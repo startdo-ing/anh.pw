@@ -1,0 +1,23 @@
+[Unit]
+Description=anh.pw Astro SSR site
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=anh-pw
+Group=anh-pw
+WorkingDirectory=/srv/startdoing/anh-pw/current
+EnvironmentFile=/etc/startdoing/anh-pw.env
+Environment=HOST=127.0.0.1
+Environment=PORT=3460
+Environment=UPLOADS_DIR=/srv/startdoing/anh-pw/uploads
+Environment=PATH=/home/anh-pw/.bun/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env bun /srv/startdoing/anh-pw/current/dist/server/entry.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

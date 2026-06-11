@@ -1,0 +1,19 @@
+---
+import BaseLayout from "./BaseLayout.astro"
+
+interface Props {
+  title?: string
+}
+
+const { title = "Dash — anh.pw" } = Astro.props
+const path = Astro.url.pathname
+---
+
+<BaseLayout title={title} wide>
+  <nav class="tabs">
+    <a href="/dash" class:list={{ active: path === "/dash" }}>Content</a>
+    <a href="/dash/tags" class:list={{ active: path === "/dash/tags" }}>Tags</a>
+    <a href="/dash/media" class:list={{ active: path === "/dash/media" }}>Media</a>
+  </nav>
+  <slot />
+</BaseLayout>

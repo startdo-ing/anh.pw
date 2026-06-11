@@ -1,0 +1,30 @@
+{
+  "name": "anh-pw",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --cwd apps/site dev",
+    "build": "bun run --cwd packages/db build && bun run --cwd apps/site build",
+    "start": "bun run --cwd apps/site start",
+    "db:generate": "bun run --cwd packages/db generate",
+    "db:migrate": "bun run --cwd packages/db migrate",
+    "db:seed": "bun ./scripts/seed.mjs",
+    "check": "bun run format && bun run typecheck && bun run lint",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "typecheck": "bun run --cwd packages/db typecheck && bun run --cwd apps/site typecheck"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.16",
+    "@types/node": "^25.9.1",
+    "@typescript/native-preview": "^7.0.0-dev.20260527.2",
+    "bun-types": "^1.3.14",
+    "typescript": "^6.0.3"
+  }
+}

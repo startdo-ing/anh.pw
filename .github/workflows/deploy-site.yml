@@ -1,0 +1,82 @@
+name: Deploy anh.pw to Home Server
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "apps/site/**"
+      - "packages/db/**"
+      - "deploy/**"
+      - "scripts/deploy.mjs"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: anh-pw-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    env:
+      HOME_SERVER_HOST: ${{ secrets.HOME_SERVER_HOST }}
+      HOME_SERVER_USER: ${{ secrets.HOME_SERVER_USER }}
+      HOME_SERVER_ANH_PW_PATH: ${{ secrets.HOME_SERVER_ANH_PW_PATH }}
+      DEPLOY_ROOT: /srv/startdoing/anh-pw
+      SYSTEMD_SERVICE: startdoing.anh-pw
+      HEALTH_URL: https://anh.pw/health
+    steps:
+      - name: 1. Setup SSH for Home Server
+        env:
+          HOME_SERVER_SSH_KEY: ${{ secrets.HOME_SERVER_SSH_KEY }}
+        run: |
+          test -n "$HOME_SERVER_HOST"
+          test -n "$HOME_SERVER_USER"
+          test -n "$HOME_SERVER_ANH_PW_PATH"
+          test -n "$HOME_SERVER_SSH_KEY"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$HOME_SERVER_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: 2. Deploy to Home Server via Cloudflare Access SSH
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          test -n "$CF_ACCESS_CLIENT_ID"
+          test -n "$CF_ACCESS_CLIENT_SECRET"
+
+          SSH_BASE_OPTS="-o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+
+          ssh -o "ProxyCommand=cloudflared access ssh --hostname %h" $SSH_BASE_OPTS ${HOME_SERVER_USER}@${HOME_SERVER_HOST} "
+            set -euo pipefail
+            cd ${HOME_SERVER_ANH_PW_PATH}
+            git pull --ff-only
+            bun install --frozen-lockfile
+            set -a
+            source /etc/startdoing/anh-pw.env
+            set +a
+            bun run db:migrate
+            GITHUB_SHA=\$(git rev-parse HEAD) DEPLOY_ROOT=${DEPLOY_ROOT} bun ./scripts/deploy.mjs
+            sudo systemctl restart ${SYSTEMD_SERVICE}
+          "
+
+      - name: 3. Verify Deployment
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          SSH_BASE_OPTS="-o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+
+          ssh -o "ProxyCommand=cloudflared access ssh --hostname %h" $SSH_BASE_OPTS ${HOME_SERVER_USER}@${HOME_SERVER_HOST} "
+            set -euo pipefail
+            systemctl is-active --quiet ${SYSTEMD_SERVICE}
+            readlink -f ${DEPLOY_ROOT}/current
+            curl -fsS ${HEALTH_URL}
+          "
+
+          echo "✅ anh.pw deployed successfully"

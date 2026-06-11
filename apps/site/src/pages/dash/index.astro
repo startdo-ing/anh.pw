@@ -1,0 +1,71 @@
+---
+import DashLayout from "../../layouts/DashLayout.astro"
+import { listAllContent } from "../../lib/content/repository"
+
+const typeFilter = Astro.url.searchParams.get("type") as "post" | "quote" | "link" | null
+const statusFilter = Astro.url.searchParams.get("status") as "draft" | "published" | null
+
+const items = await listAllContent({
+  type: typeFilter ?? undefined,
+  status: statusFilter ?? undefined,
+})
+
+const typeLabel = { post: "Post", quote: "Quote", link: "Link" }
+---
+
+<DashLayout title="Dash — anh.pw">
+  <div class="row-actions" style="margin-bottom: var(--spacing-md); justify-content: space-between;">
+    <div class="row-actions">
+      <a class="button" href="/dash/content/new">New content</a>
+      <form method="post" action="/auth/logout" style="display:inline;">
+        <button type="submit" data-variant="secondary">Sign out</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="row-actions" style="margin-bottom: var(--spacing-md);">
+    <a href="/dash" class:list={["badge", { "badge--published": !typeFilter && !statusFilter }]}>All</a>
+    <a href="/dash?type=post" class="badge">Posts</a>
+    <a href="/dash?type=quote" class="badge">Quotes</a>
+    <a href="/dash?type=link" class="badge">Links</a>
+    <a href="/dash?status=draft" class="badge">Drafts</a>
+    <a href="/dash?status=published" class="badge">Published</a>
+  </div>
+
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Title</th>
+        <th>Type</th>
+        <th>Status</th>
+        <th>Updated</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {items.length === 0 && (
+        <tr><td colspan="5" class="meta">No content yet.</td></tr>
+      )}
+      {items.map((item) => (
+        <tr>
+          <td><a href={`/dash/content/${item.id}/edit`}>{item.title}</a></td>
+          <td>{typeLabel[item.type]}</td>
+          <td>
+            <span class:list={["badge", item.status === "published" ? "badge--published" : "badge--draft"]}>
+              {item.status}
+            </span>
+          </td>
+          <td class="meta">{item.updatedAt.toLocaleDateString()}</td>
+          <td class="row-actions">
+            <a href={`/dash/content/${item.id}/edit`}>Edit</a>
+            <form method="post" action={`/api/dash/content/${item.id}/publish`} style="display:inline;">
+              <button type="submit" data-variant="secondary">
+                {item.status === "published" ? "Unpublish" : "Publish"}
+              </button>
+            </form>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</DashLayout>

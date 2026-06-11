@@ -1,0 +1,8 @@
+---
+import Canvas from "../components/Canvas.svelte"
+import BaseLayout from "../layouts/BaseLayout.astro"
+---
+
+<BaseLayout title="anh.pw" canvas wide>
+  <Canvas client:load filter="all" random={true} />
+</BaseLayout>

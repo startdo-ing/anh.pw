@@ -1,0 +1,25 @@
+{
+  "name": "@anh-pw/site",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "set -a; [ -f ../../.env.local ] && . ../../.env.local; [ -f ../../.env ] && . ../../.env; set +a; bunx --bun astro dev --host --port 3460",
+    "build": "astro build",
+    "start": "set -a; [ -f ../../.env.local ] && . ../../.env.local; [ -f ../../.env ] && . ../../.env; set +a; HOST=0.0.0.0 PORT=3460 bun ./dist/server/entry.mjs",
+    "typecheck": "tsgo -p tsconfig.json --noEmit",
+    "lint": "biome check src astro.config.mjs"
+  },
+  "dependencies": {
+    "@anh-pw/db": "workspace:*",
+    "@astrojs/node": "^10.1.0",
+    "@astrojs/svelte": "^8.1.0",
+    "astro": "^6.4.4",
+    "drizzle-orm": "^0.45.2",
+    "marked": "^15.0.12",
+    "svelte": "^5.56.2"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.1"
+  }
+}

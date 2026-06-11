@@ -1,0 +1,32 @@
+---
+import Canvas from "../../components/Canvas.svelte"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import { renderMarkdown } from "../../lib/content/markdown"
+import { findPublishedBySlug } from "../../lib/content/repository"
+
+const { slug } = Astro.params
+const item = slug ? await findPublishedBySlug("post", slug) : null
+
+if (!item) {
+  return new Response(null, { status: 404 })
+}
+
+const canonical = new URL(`/daily/${item.slug}`, Astro.site ?? Astro.url).toString()
+---
+
+<BaseLayout title={`${item.title} — anh.pw`} description={item.summary ?? undefined} canonical={canonical}>
+  <noscript>
+    <article class="card prose">
+      <h1>{item.title}</h1>
+      <p class="meta">
+        {item.publishedAt?.toLocaleDateString()}
+        {item.tagNames.map((tag) => <span class="badge">{tag}</span>)}
+      </p>
+      {item.summary && <p>{item.summary}</p>}
+      <div set:html={renderMarkdown(item.body)} />
+    </article>
+  </noscript>
+  <div class="canvas-page" style="height: calc(100vh - 57px);">
+    <Canvas client:load filter="post" initialSlug={item.slug} />
+  </div>
+</BaseLayout>

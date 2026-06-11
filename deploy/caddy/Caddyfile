@@ -1,0 +1,59 @@
+# anh.pw — Caddy reverse proxy
+# Symlink: ln -sf /path/to/deploy/caddy/Caddyfile /etc/caddy/sites-enabled/anh.pw
+
+anh.pw {
+  encode zstd gzip
+
+  handle /health {
+    respond "ok" 200
+  }
+
+  header {
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "SAMEORIGIN"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "geolocation=(), microphone=(), camera=()"
+    -Server
+  }
+
+  @immutable {
+    path /_astro/*
+  }
+  handle @immutable {
+    header Cache-Control "public, max-age=31536000, immutable"
+    root * /srv/startdoing/anh-pw/current/dist/client
+    file_server
+  }
+
+  @static {
+    path *.ico *.svg *.png *.jpg *.jpeg *.webp *.gif *.avif
+    path *.woff *.woff2 *.ttf *.otf
+  }
+  handle @static {
+    header Cache-Control "public, max-age=86400, stale-while-revalidate=3600"
+    root * /srv/startdoing/anh-pw/current/dist/client
+    file_server
+  }
+
+  handle {
+    header Cache-Control "no-store"
+    reverse_proxy 127.0.0.1:3460 {
+      transport http {
+        compression off
+      }
+      @upstream_error status 502 503 504
+      handle_response @upstream_error {
+        respond "Service temporarily unavailable" {http.response.status_code}
+      }
+    }
+  }
+
+  log {
+    output file /var/log/caddy/anh-pw.access.log {
+      roll_size 50mb
+      roll_keep 7
+    }
+    format json
+    level INFO
+  }
+}

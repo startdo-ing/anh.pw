@@ -1,0 +1,52 @@
+---
+import { globalStyles } from "../lib/ui/styles"
+
+interface Props {
+  title?: string
+  description?: string
+  canonical?: string
+  wide?: boolean
+  canvas?: boolean
+}
+
+const {
+  title = "anh.pw",
+  description = "Personal site",
+  canonical,
+  wide = false,
+  canvas = false,
+} = Astro.props
+
+const path = Astro.url.pathname
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+    <style set:html={globalStyles} />
+    <slot name="head" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a href="/" class="brand">anh.pw</a>
+      <nav>
+        <a href="/" class:list={{ active: path === "/" }}>Home</a>
+        <a href="/daily" class:list={{ active: path.startsWith("/daily") }}>Daily</a>
+        <a href="/quotes" class:list={{ active: path.startsWith("/quotes") }}>Quotes</a>
+        <a href="/links" class:list={{ active: path.startsWith("/links") }}>Links</a>
+        <a href="/dash">Dash</a>
+      </nav>
+    </header>
+    <main class:list={[{ shell: !canvas, "shell--wide": wide && !canvas, "canvas-page": canvas }]}>
+      <slot />
+    </main>
+  </body>
+</html>

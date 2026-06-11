@@ -1,0 +1,42 @@
+---
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY, RETURN_TO_PARAM } from "../../lib/auth/constants"
+import { getAuthDiagnostics } from "../../lib/auth/config"
+import { pullFlash, readSession } from "../../lib/auth/session"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+
+const session = readSession(Astro.request)
+const error = pullFlash(session, FLASH_ERROR_KEY)
+const notice = pullFlash(session, FLASH_NOTICE_KEY)
+const diagnostics = getAuthDiagnostics()
+const returnTo = Astro.url.searchParams.get(RETURN_TO_PARAM)
+---
+
+<BaseLayout title="Sign in — anh.pw">
+  <div class="card" style="max-width: 480px; margin: 48px auto;">
+    <h1>Sign in</h1>
+    <p class="meta">Admin access via Keycloak SSO.</p>
+
+    {error && <p class="banner banner--error">{error}</p>}
+    {notice && <p class="banner banner--notice">{notice}</p>}
+
+    {!diagnostics.configured && (
+      <div class="banner banner--error">
+        <strong>Configuration incomplete</strong>
+        <ul>
+          {diagnostics.errors.map((msg) => <li>{msg}</li>)}
+        </ul>
+      </div>
+    )}
+
+    {diagnostics.configured && (
+      <p>
+        <a
+          class="button"
+          href={`/auth/login${returnTo ? `?${RETURN_TO_PARAM}=${encodeURIComponent(returnTo)}` : ""}`}
+        >
+          Sign in with SSO
+        </a>
+      </p>
+    )}
+  </div>
+</BaseLayout>

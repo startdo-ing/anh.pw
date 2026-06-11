@@ -173,4 +173,5 @@ Ship value early; add the canvas once content exists.
 
 - [Design tokens](./guides/DESIGN-TOKENS.md)
 - [Keycloak integration](./guides/KEYCLOAK-INTEGRATION-GUIDE.md)
+- [Backup & smoke tests](./guides/BACKUP.md)
 - [Visual source of truth](../design.md)
