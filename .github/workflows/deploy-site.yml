@@ -1,8 +1,9 @@
-name: Deploy anh.pw to Home Server
+name: Build & Deploy anh.pw
 
 on:
   push:
-    branches: ["main"]
+    branches:
+      - main
     paths:
       - "apps/site/**"
       - "packages/db/**"
@@ -14,69 +15,77 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: anh-pw-deploy
-  cancel-in-progress: false
+  group: anh-pw-production-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
+    name: Build & Deploy Astro SSR (Production)
     runs-on: self-hosted
+    environment: production
+    if: github.repository == 'startdo-ing/anh.pw'
     env:
-      HOME_SERVER_HOST: ${{ secrets.HOME_SERVER_HOST }}
-      HOME_SERVER_USER: ${{ secrets.HOME_SERVER_USER }}
-      HOME_SERVER_ANH_PW_PATH: ${{ secrets.HOME_SERVER_ANH_PW_PATH }}
-      DEPLOY_ROOT: /srv/startdoing/anh.pw
+      DEPLOY_ENV: production
+      DEPLOY_TARGET_PATH: ${{ secrets.VPS_DEPLOY_PATH_ANH_PW }}
       SYSTEMD_SERVICE: startdoing.anh-pw
-      HEALTH_URL: https://anh.pw/health
+      LOCAL_CHECK_URL: http://127.0.0.1:3512/
+      APP_HEALTH_URL: http://127.0.0.1:3512/health
+
     steps:
-      - name: 1. Setup SSH for Home Server
-        env:
-          HOME_SERVER_SSH_KEY: ${{ secrets.HOME_SERVER_SSH_KEY }}
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun Runtime
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build SSR App
+        run: bun run build
+
+      - name: Deploy to Production Path
         run: |
-          test -n "$HOME_SERVER_HOST"
-          test -n "$HOME_SERVER_USER"
-          test -n "$HOME_SERVER_ANH_PW_PATH"
-          test -n "$HOME_SERVER_SSH_KEY"
+          if [ -z "${DEPLOY_TARGET_PATH}" ]; then
+            echo "VPS_DEPLOY_PATH_ANH_PW is required."
+            exit 1
+          fi
+          df -h "${DEPLOY_TARGET_PATH}" 2>/dev/null || df -h
+          bun ./scripts/deploy.mjs \
+            --source apps/site/dist \
+            --target-path "${DEPLOY_TARGET_PATH}" \
+            --sha "${GITHUB_SHA}" \
+            --env "${DEPLOY_ENV}" \
+            --keep 3
 
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$HOME_SERVER_SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-
-      - name: 2. Deploy to Home Server via Cloudflare Access SSH
-        env:
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      - name: Restart Production Service
         run: |
-          test -n "$CF_ACCESS_CLIENT_ID"
-          test -n "$CF_ACCESS_CLIENT_SECRET"
+          sudo -n systemctl restart "${SYSTEMD_SERVICE}"
+          sudo -n systemctl --no-pager --full status "${SYSTEMD_SERVICE}" | sed -n '1,20p'
 
-          SSH_BASE_OPTS="-o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-
-          ssh -o "ProxyCommand=cloudflared access ssh --hostname %h" $SSH_BASE_OPTS ${HOME_SERVER_USER}@${HOME_SERVER_HOST} "
-            set -euo pipefail
-            cd ${HOME_SERVER_ANH_PW_PATH}
-            git pull --ff-only
-            bun install --frozen-lockfile
-            set -a
-            source /etc/startdoing/anh.pw.env
-            set +a
-            bun run db:migrate
-            GITHUB_SHA=\$(git rev-parse HEAD) DEPLOY_ROOT=${DEPLOY_ROOT} bun ./scripts/deploy.mjs
-            sudo systemctl restart ${SYSTEMD_SERVICE}
-          "
-
-      - name: 3. Verify Deployment
-        env:
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      - name: Verify Health Endpoints
         run: |
-          SSH_BASE_OPTS="-o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl -fsS "${LOCAL_CHECK_URL}" >/dev/null \
+              && curl -fsS "${APP_HEALTH_URL}" >/dev/null; then
+              echo "Health check OK: ${LOCAL_CHECK_URL} and ${APP_HEALTH_URL}"
+              exit 0
+            fi
+            echo "Health check retry ${attempt}/30"
+            sleep 1
+          done
+          echo "Health check failed: ${LOCAL_CHECK_URL} or ${APP_HEALTH_URL}"
+          exit 1
 
-          ssh -o "ProxyCommand=cloudflared access ssh --hostname %h" $SSH_BASE_OPTS ${HOME_SERVER_USER}@${HOME_SERVER_HOST} "
-            set -euo pipefail
-            systemctl is-active --quiet ${SYSTEMD_SERVICE}
-            readlink -f ${DEPLOY_ROOT}/current
-            curl -fsS ${HEALTH_URL}
-          "
-
-          echo "✅ anh.pw deployed successfully"
+      - name: Print Deployment Status
+        run: |
+          echo "anh.pw ${DEPLOY_ENV} Astro SSR deployment succeeded."
+          echo "SHA: ${GITHUB_SHA:0:7}"
