@@ -1,8 +1,8 @@
-# Generic Keycloak Integration Guide
+# Keycloak Integration Guide
 
-This guide captures the authentication pattern proven in the url-shortener `management-web` app. Use it as a blueprint when adding Keycloak to a new app on a **different realm** (same Keycloak instance: `https://auth.startdo.ing`).
+This guide captures the authentication pattern used in this project. Use it as the source of truth when reviewing, debugging, or extending Keycloak auth in this codebase.
 
-It is intentionally generic. Replace placeholders like `{app-name}`, `{realm}`, and `{client-id}` with your app-specific values.
+It is intentionally designed to be transferable. Replace placeholders like `{app-name}`, `{realm}`, and `{client-id}` with the app-specific values found in `.env`.
 
 ---
 
@@ -31,19 +31,32 @@ Keycloak roles may exist for future mapping, but **local authorization should no
 
 ---
 
+## Two Keycloak Clients (anh.pw-specific)
+
+This app uses **two separate confidential OIDC clients** in the same realm:
+
+| Client | Purpose | Redirect URI |
+|---|---|---|
+| `anh-pw-web` | Admin login → `/dash` | `{APP_URL}/auth/callback` |
+| `anh-pw-reader` | Reader social login for comments | `{APP_URL}/auth/reader-callback` |
+
+Keeping them separate ensures reader social accounts can never escalate to admin access.
+
+---
+
 ## Recommended OIDC Flow
 
 Use the **Authorization Code flow with PKCE (S256)**, server-side:
 
 1. User clicks "Sign in with SSO".
-2. App generates PKCE `code_verifier` + `code_challenge`, stores them in the server session along with a random `state` value.
+2. App generates PKCE `code_verifier` + `code_challenge`, stores them in the server session along with a random `state` value and the `returnTo` destination.
 3. App redirects browser to Keycloak `/protocol/openid-connect/auth`.
 4. User authenticates at Keycloak.
 5. Keycloak redirects to `/auth/callback?code=…&state=…`.
 6. App validates `state`, exchanges `code` + `code_verifier` + `client_secret` at the token endpoint.
 7. App calls the userinfo endpoint with the access token.
 8. App provisions or loads the local user by `keycloak_sub`, then sets the local session cookie.
-9. App redirects to the original destination (e.g. `/dashboard`).
+9. App redirects to the original destination (e.g. `/dash`).
 
 **Do not use:** implicit flow, direct access grants (resource-owner password), or storing access tokens in the browser.
 
@@ -57,45 +70,44 @@ Use the **Authorization Code flow with PKCE (S256)**, server-side:
 
 Each app gets its own realm (or shares a realm only if you intentionally want shared users/clients).
 
-Example naming:
-
-| App | Realm |
-|-----|-------|
-| url-shortener | `startdoing` |
-| your-new-app | `{your-realm}` |
+This app: realm `anh-pw` on `https://auth.bizchain.vn`.
 
 ### 2. Create a confidential OIDC client
 
 | Setting | Value |
 |---------|-------|
-| Client ID | `{app-name}-web` (e.g. `my-app-management-web`) |
+| Client ID | `{app-name}-web` (e.g. `anh-pw-web`) |
 | Client type | OpenID Connect |
 | Client authentication | **On** |
 | Standard flow | **On** |
 | Direct access grants | **Off** |
 | Implicit flow | **Off** |
-| Authorization | **Off** (unless you need UMA/policy features) |
+| Authorization | **Off** |
 
 After saving, copy the **client secret** — you need it in app env vars.
+
+For the reader client (`anh-pw-reader`), use the same settings with its own client secret.
 
 ### 3. Configure redirect URIs and origins
 
 Use your app's public base URL (`APP_URL`) consistently everywhere.
 
-**Local development** (example port 3000):
+**Local development** (port 3460):
 
 ```
-Valid redirect URIs:          http://localhost:3000/auth/callback
-Valid post logout redirect:   http://localhost:3000/auth
-Web origins:                  http://localhost:3000
+Valid redirect URIs:          http://localhost:3460/auth/callback
+                              http://localhost:3460/auth/reader-callback
+Valid post logout redirect:   http://localhost:3460/auth
+Web origins:                  http://localhost:3460
 ```
 
-**Production** (replace host):
+**Production**:
 
 ```
-Valid redirect URIs:          https://app.example.com/auth/callback
-Valid post logout redirect:   https://app.example.com/auth
-Web origins:                  https://app.example.com
+Valid redirect URIs:          https://anh.pw/auth/callback
+                              https://anh.pw/auth/reader-callback
+Valid post logout redirect:   https://anh.pw/auth
+Web origins:                  https://anh.pw
 ```
 
 Rules:
@@ -106,8 +118,8 @@ Rules:
 
 ### 4. Prepare users
 
-- Every user who can sign in must have a **non-empty email** in Keycloak (the url-shortener app rejects login without email).
-- Set passwords or connect your upstream identity source as usual.
+- Every user who can sign in via the **admin client** must have a **non-empty email** in Keycloak.
+- Reader users (social login) need only `sub` and `name`/`preferred_username`.
 
 ### 5. Optional: reserve Keycloak role names
 
@@ -118,24 +130,26 @@ Define realm or client roles for future claim-to-role mapping:
 {app-name}-member  → local member
 ```
 
-You can assign these in Keycloak now, but the proven pattern keeps local DB roles authoritative until you implement explicit sync.
-
 ---
 
 ## Environment Variables
 
 ```env
 # App base URL — must match browser URL exactly
-APP_URL=http://localhost:3000
+APP_URL=http://localhost:3460
 
 # Signed session cookie secret — at least 32 characters
 SESSION_SECRET=replace-with-a-long-random-string
 
-# Keycloak OIDC
-KEYCLOAK_URL=https://auth.startdo.ing
-KEYCLOAK_REALM={your-realm}
-KEYCLOAK_CLIENT_ID={your-client-id}
+# Keycloak OIDC (admin client)
+KEYCLOAK_URL=https://auth.bizchain.vn
+KEYCLOAK_REALM=anh-pw
+KEYCLOAK_CLIENT_ID=anh-pw-web
 KEYCLOAK_CLIENT_SECRET=replace-with-client-secret
+
+# Keycloak OIDC (reader client — social login for comments)
+KEYCLOAK_READER_CLIENT_ID=anh-pw-reader
+KEYCLOAK_READER_CLIENT_SECRET=replace-with-reader-client-secret
 ```
 
 Notes:
@@ -154,60 +168,66 @@ Validate all required vars at startup and surface clear diagnostics when misconf
 
 ## App Implementation Checklist
 
-### Module layout (suggested)
+### Module layout
 
 ```
 src/lib/auth/
   config.ts       # env parsing, issuer/endpoint URLs, logout URL builder
-  keycloak.ts     # PKCE generation, auth URL builder, code exchange + userinfo
+  pkce.ts         # PKCE generation (code_verifier, code_challenge, state)
   session.ts      # signed HttpOnly cookie read/write
   constants.ts    # session keys, flash keys
   permissions.ts  # role → permission mapping
-  messages.ts     # user-facing error formatting
 
 src/pages/auth/
-  index           # login page with "Sign in with SSO" button
-  login.ts        # GET → generate PKCE/state, redirect to Keycloak
-  callback.ts     # GET → validate state, exchange code, provision user
-  logout.ts       # POST → clear local session, redirect to Keycloak logout
+  index.astro           # login page with "Sign in with SSO" button → /auth/login
+  login.ts              # GET → generate PKCE/state, store in session, redirect to Keycloak
+  callback.astro        # GET → validate state, exchange code+PKCE, provision admin user
+  reader-login.ts       # GET → generate PKCE/state for reader client, redirect to Keycloak
+  reader-callback.astro # GET → validate state, exchange code+PKCE, set reader session
+  logout.ts             # POST → clear local session, redirect to Keycloak logout
 ```
 
 ### Session cookie design
 
-Store in a **signed, HttpOnly, SameSite=Lax** cookie:
+Store in a **signed, HttpOnly, SameSite=Lax** cookie (`anh_session`):
 
 | Key | Purpose |
 |-----|---------|
 | `auth.userId` | Local user ID for authorization lookups |
+| `kcSession.idToken` | Used for RP-initiated logout (`id_token_hint`) |
+| `kcSession.accessToken` | Stored briefly; not used after login |
+| `readerAuth` | Reader identity `{ sub, displayName, avatarUrl }` |
 | `oidc.state` | CSRF state during login (temporary) |
 | `oidc.codeVerifier` | PKCE verifier during login (temporary) |
 | `oidc.returnTo` | Post-login redirect target (temporary) |
-| `keycloak.idToken` | Used for RP-initiated logout (`id_token_hint`) |
 | `pendingBootstrap` | First-admin setup payload (temporary) |
-| `flashes` | One-shot error/notice messages |
+| `flashError` | One-shot error message |
+| `flashNotice` | One-shot notice message |
 
 Cookie flags:
 
-- Add `Secure` when `APP_URL` starts with `https://`
-- Typical max-age: 14 days
+- Add `Secure` when `NODE_ENV=production`
+- Max-age: **14 days**
 - Sign payload with HMAC-SHA256 using `SESSION_SECRET`
 
-**Do not** put access tokens or refresh tokens in the cookie.
+**Do not** put access tokens or refresh tokens in the cookie beyond what is listed above.
 
 ### Auth routes
 
 | Route | Method | Behavior |
 |-------|--------|----------|
 | `/auth` | GET | Login landing page; show config errors if env incomplete |
-| `/auth/login` | GET | Start OIDC flow |
-| `/auth/callback` | GET | Complete OIDC flow |
+| `/auth/login` | GET | Start OIDC flow — generate PKCE + state, redirect to Keycloak |
+| `/auth/callback` | GET | Complete OIDC flow — validate state + PKCE, provision admin user |
+| `/auth/reader-login` | GET | Start reader OIDC flow |
+| `/auth/reader-callback` | GET | Complete reader OIDC flow, set `readerAuth` session |
 | `/auth/logout` | POST | End local + Keycloak session |
 
 Use POST for logout to avoid CSRF-triggered logouts.
 
 ### Middleware / route protection
 
-1. Define a set of protected paths (e.g. `/dashboard`, admin pages).
+1. Define a set of protected paths (`/dash`, `/api/dash`).
 2. On each request to a protected path:
    - Read session cookie.
    - If no `auth.userId`, redirect to `/auth?returnTo=…`.
@@ -218,41 +238,36 @@ Use POST for logout to avoid CSRF-triggered logouts.
 
 ### Local user model
 
-Minimum columns:
-
 ```sql
 users (
-  id            TEXT PRIMARY KEY,
+  id            UUID PRIMARY KEY,
   keycloak_sub  TEXT NOT NULL UNIQUE,  -- OIDC `sub` claim
   email         TEXT NOT NULL UNIQUE,
   display_name  TEXT,
-  role          TEXT NOT NULL,         -- e.g. 'admin' | 'member'
+  role          user_role NOT NULL DEFAULT 'admin',
   is_active     BOOLEAN NOT NULL DEFAULT true,
-  created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL
+  created_at    TIMESTAMPTZ NOT NULL,
+  updated_at    TIMESTAMPTZ NOT NULL
 )
 ```
 
-Provisioning rules (proven pattern):
+Provisioning rules:
 
 1. Look up by `keycloak_sub` first.
-2. If found, update email/display name from Keycloak profile.
-3. If not found, look up by email:
-   - If email belongs to a **different** `keycloak_sub`, reject (prevent account linking attacks).
-   - Otherwise insert new user with default role `member`.
-4. Reject login if user is inactive.
-
-Email normalization: lowercase before storage/comparison.
+2. If found and active → set session, redirect.
+3. If not found and `COUNT(users) = 0` → store `pendingBootstrap`, redirect to `/setup/first-admin`.
+4. If not found and users exist → reject login ("not authorized").
+5. Reject login if user is inactive.
 
 ### First-admin bootstrap
 
-For single-tenant apps with no existing users:
+For a fresh install with no existing users:
 
 1. After first successful Keycloak login, if `COUNT(users) = 0`:
    - Store Keycloak profile in `pendingBootstrap` session state.
    - Redirect to `/setup/first-admin`.
 2. User confirms; app creates first local user with role `admin`.
-3. After any user exists, disable bootstrap route (redirect to dashboard).
+3. After any user exists, the bootstrap route auto-redirects to `/dash`.
 
 Guard bootstrap with:
 
@@ -264,11 +279,9 @@ Guard bootstrap with:
 Define explicit permissions and map roles:
 
 ```typescript
-// Example
-ROLE_PERMISSIONS = {
-  admin:  ["dashboard:view", "items:manage", "users:manage"],
-  member: ["dashboard:view", "items:manage"],
-}
+// All permissions require role === 'admin' && is_active === true
+"dash:view" | "dash:write" | "content:create" | "content:edit" |
+"content:delete" | "content:publish" | "comments:moderate" | "media:upload"
 ```
 
 Check permissions in middleware and mutation handlers — not only in UI.
@@ -286,26 +299,30 @@ Check permissions in middleware and mutation handlers — not only in UI.
 ## Login Flow Diagram
 
 ```
-Browser                Your App                  Keycloak
-   |                      |                          |
-   |-- GET /dashboard --->|                          |
-   |<-- 302 /auth --------|                          |
-   |                      |                          |
-   |-- GET /auth/login -->|                          |
-   |                      |-- store state+PKCE       |
-   |<-- 302 auth URL -----|                          |
-   |------------------------------------------------->|
-   |                      |                   user logs in
-   |<-------------------------------------------------|
-   |-- GET /auth/callback?code&state ---------------->|
-   |                      |-- exchange code          |
-   |                      |------------------------->|
-   |                      |<-- access_token,id_token |
-   |                      |-- GET userinfo --------->|
-   |                      |<-- sub,email,name ------|
-   |                      |-- upsert local user      |
-   |                      |-- set session cookie     |
-   |<-- 302 /dashboard ---|                          |
+Browser               anh.pw (Astro SSR)               Keycloak
+   |                        |                               |
+   |-- GET /dash ---------->|                               |
+   |<-- 302 /auth?returnTo= |                               |
+   |                        |                               |
+   |-- GET /auth ---------->|                               |
+   |<-- 200 (login page)    |                               |
+   |                        |                               |
+   |-- GET /auth/login ---->|                               |
+   |                        |-- generate PKCE + state       |
+   |                        |-- store in session            |
+   |<-- 302 auth URL -------|                               |
+   |------------------------------------------------------->|
+   |                                              user logs in
+   |<-------------------------------------------------------|
+   |-- GET /auth/callback?code&state                        |
+   |                        |-- validate state              |
+   |                        |-- POST token (code+verifier)->|
+   |                        |<-- access_token, id_token ----|
+   |                        |-- GET userinfo -------------->|
+   |                        |<-- sub, email, name ----------|
+   |                        |-- upsert local user           |
+   |                        |-- set session cookie          |
+   |<-- 302 /dash ----------|                               |
 ```
 
 ---
@@ -317,66 +334,47 @@ Browser                Your App                  Keycloak
 - **Client secret:** Server-side only; never expose to browser.
 - **HttpOnly cookies:** Prevent XSS token theft.
 - **SameSite=Lax:** Default CSRF mitigation for session cookie.
-- **Email required:** Reject profiles without email.
-- **No cross-linking:** One email → one `keycloak_sub`.
+- **Secure flag:** Added in production (`NODE_ENV=production`).
+- **Timing-safe comparison:** Use `crypto.timingSafeEqual` for HMAC verification.
+- **Email required:** Reject admin profiles without email.
 - **Inactive users:** Deny access even with valid Keycloak login.
-- **Rate limiting:** Protect auth endpoints from abuse.
+- **Rate limiting:** Protect auth endpoints from abuse (30 req/min/IP).
 - **POST logout:** Avoid GET-triggered session termination.
+- **Reader isolation:** `readerAuth` session key never grants access to `/dash`.
 
 ---
 
 ## Troubleshooting
 
 | Symptom | Likely cause |
-|---------|--------------|
+|---------|--------------| 
 | "Configuration incomplete" on `/auth` | Missing env var, invalid URL, or `SESSION_SECRET` < 32 chars |
-| Keycloak "Invalid redirect URI" | `APP_URL` mismatch vs registered redirect URI; wrong port or path |
+| Keycloak "Invalid redirect URI" | `APP_URL` mismatch vs registered redirect URI; wrong port (use 3460) or path |
 | Callback fails after Keycloak login | Wrong `KEYCLOAK_CLIENT_SECRET`; PKCE/state expired or tampered |
-| "No email address" | Keycloak user profile missing email |
-| Wrong local user linked | Existing row with same email but different `keycloak_sub` |
+| "Not authorized" after Keycloak login | No local user with that `keycloak_sub` and DB already has users |
+| Stuck on `/setup/first-admin` | Session expired or `pendingBootstrap` missing — go through `/auth` again |
 | Logout returns to Keycloak error | Missing post-logout redirect URI in client config |
-| Login works in prod but not locally | Localhost redirect URI not registered on client |
+| Login works in prod but not locally | `localhost:3460/auth/callback` not registered on Keycloak client |
+| Reader login works but comment fails | `readerAuth` not set — reader callback may have failed |
 
 ---
 
 ## New App Setup Steps (Quick Reference)
 
-1. Create realm `{your-realm}` on `https://auth.startdo.ing`.
-2. Create confidential OIDC client `{your-client-id}`.
-3. Register localhost + production redirect/logout URIs and web origins.
-4. Create test users with email addresses.
-5. Add env vars to the new app (see above).
-6. Implement auth modules following the checklist.
-7. Add `users` table migration with `keycloak_sub`.
-8. Implement middleware protection + first-admin bootstrap (if single-tenant).
-9. Test locally against the shared Keycloak instance (no local Keycloak required).
-10. Deploy with production `APP_URL` and matching Keycloak client URIs.
-
----
-
-## What to Copy from url-shortener
-
-Reference implementation files in this repo:
-
-| File | Purpose |
-|------|---------|
-| `apps/management-web/src/lib/auth/config.ts` | Env validation, endpoint URL construction |
-| `apps/management-web/src/lib/auth/keycloak.ts` | PKCE, auth URL, token exchange, userinfo |
-| `apps/management-web/src/lib/auth/session.ts` | Signed cookie session |
-| `apps/management-web/src/pages/auth/login.ts` | Start OIDC flow |
-| `apps/management-web/src/pages/auth/callback.ts` | Complete OIDC flow + user provisioning |
-| `apps/management-web/src/pages/auth/logout.ts` | RP-initiated logout |
-| `apps/management-web/src/middleware.ts` | Route protection, bootstrap, rate limiting |
-| `apps/management-web/src/lib/models/user.ts` | Local user upsert + first-admin creation |
-| `docs/guides/KEYCLOAK-SETUP.md` | url-shortener-specific Keycloak admin steps |
-
-Adapt naming (`KEYCLOAK_REALM`, client ID, role names, cookie name) for your new app. The flow and security model should stay the same.
+1. Create realm on `https://auth.bizchain.vn` (or reuse `anh-pw`).
+2. Create confidential OIDC client `{app-name}-web`.
+3. Register localhost (`:3460`) + production redirect/logout URIs and web origins.
+4. (Optional) Create reader client `{app-name}-reader` for social login.
+5. Add env vars to the app (see above).
+6. Implement `src/lib/auth/pkce.ts`, `config.ts`, `session.ts`, `constants.ts`, `permissions.ts`.
+7. Implement auth routes: `login.ts`, `callback.astro`, `logout.ts` (and reader variants).
+8. Add `users` migration. Add `commentors` migration if using reader auth.
+9. Implement middleware protection + first-admin bootstrap.
+10. Test locally. Deploy with production `APP_URL` and matching Keycloak client URIs.
 
 ---
 
 ## Out of Scope (Current Milestone)
-
-These are documented as future work in url-shortener — do not assume they exist unless you implement them:
 
 - Automatic Keycloak role → local role synchronization
 - Access token refresh in app session
@@ -384,4 +382,4 @@ These are documented as future work in url-shortener — do not assume they exis
 - Machine-to-machine (client credentials) auth for APIs
 - Multi-tenant isolation
 
-Implement these only when your new app explicitly needs them.
+Implement these only when the app explicitly needs them.

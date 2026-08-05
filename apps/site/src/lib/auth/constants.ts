@@ -1,35 +1,33 @@
-export const FLASH_ERROR_KEY = "authError"
-export const FLASH_NOTICE_KEY = "authNotice"
-export const KEYCLOAK_SESSION_KEY = "keycloak"
-export const OIDC_STATE_KEY = "oidc"
-export const RETURN_TO_PARAM = "returnTo"
+// Session cookie
+export const SESSION_COOKIE_NAME = "anh_session"
+export const SESSION_MAX_AGE = 60 * 60 * 24 * 14 // 14 days
+
+// Session state keys
 export const SESSION_AUTH_KEY = "auth"
+export const KEYCLOAK_SESSION_KEY = "kcSession"
+export const READER_AUTH_KEY = "readerAuth"
 
-export interface PendingBootstrapState {
-  subject: string
-  email: string
-  displayName: string | null
-  returnTo?: string
-}
+// OIDC flow keys (temporary — cleared after callback)
+export const OIDC_STATE_KEY = "oidc.state"
+export const OIDC_CODE_VERIFIER_KEY = "oidc.codeVerifier"
+export const OIDC_RETURN_TO_KEY = "oidc.returnTo"
 
-export interface SessionAuthState {
-  userId: string
-}
+// Misc
+export const RETURN_TO_PARAM = "returnTo"
+export const FLASH_ERROR_KEY = "flashError"
+export const FLASH_NOTICE_KEY = "flashNotice"
 
-export interface KeycloakSessionState {
-  idToken?: string
-}
-
-export interface OidcState {
-  state: string
-  codeVerifier: string
-  returnTo?: string
-}
+// Trust level threshold for comment auto-approve
+export const TRUST_THRESHOLD = 3
 
 export interface SessionState {
-  auth?: SessionAuthState
-  flashes?: Record<string, string>
-  keycloak?: KeycloakSessionState
-  oidc?: OidcState
-  pendingBootstrap?: PendingBootstrapState
+  [SESSION_AUTH_KEY]?: { userId: string }
+  [KEYCLOAK_SESSION_KEY]?: { idToken?: string; accessToken?: string }
+  [READER_AUTH_KEY]?: { sub: string; displayName: string; avatarUrl?: string }
+  [OIDC_STATE_KEY]?: string
+  [OIDC_CODE_VERIFIER_KEY]?: string
+  [OIDC_RETURN_TO_KEY]?: string
+  [FLASH_ERROR_KEY]?: string
+  [FLASH_NOTICE_KEY]?: string
+  pendingBootstrap?: { subject: string; email: string; displayName: string; returnTo?: string }
 }

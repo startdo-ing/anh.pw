@@ -14,10 +14,12 @@
     "@anh-pw/db": "workspace:*",
     "@astrojs/node": "^10.1.0",
     "@astrojs/svelte": "^8.1.0",
-    "astro": "^6.4.4",
+    "@tailwindcss/vite": "^4.1.0",
+    "astro": "^5.7.0",
     "drizzle-orm": "^0.45.2",
     "marked": "^15.0.12",
-    "svelte": "^5.56.2"
+    "svelte": "^5.56.2",
+    "tailwindcss": "^4.1.0"
   },
   "devDependencies": {
     "@types/node": "^25.9.1"

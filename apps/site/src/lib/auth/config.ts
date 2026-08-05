@@ -17,32 +17,52 @@ export interface AuthConfig {
   userinfoEndpoint: string
 }
 
-const authDiagnostics = buildAuthDiagnostics()
+let _authDiagnostics: AuthDiagnostics | null = null
 
 export function getAuthDiagnostics(): Readonly<AuthDiagnostics> {
-  return authDiagnostics
+  if (!_authDiagnostics) {
+    _authDiagnostics = buildAuthDiagnostics()
+  }
+  return _authDiagnostics
 }
 
 export function getAuthConfig(): AuthConfig | null {
+  const diag = getAuthDiagnostics()
   const clientSecret = process.env.KEYCLOAK_CLIENT_SECRET?.trim()
-  if (
-    !authDiagnostics.configured ||
-    authDiagnostics.issuer == null ||
-    authDiagnostics.clientId == null ||
-    authDiagnostics.appUrl == null ||
-    !clientSecret
-  ) {
+  if (!diag.configured || diag.issuer == null || diag.clientId == null || diag.appUrl == null || !clientSecret) {
     return null
   }
 
-  const issuer = ensureTrailingSlash(authDiagnostics.issuer)
-  const redirectUri = new URL("/auth/callback", authDiagnostics.appUrl).toString()
+  const issuer = ensureTrailingSlash(diag.issuer)
+  const redirectUri = new URL("/auth/callback", diag.appUrl).toString()
 
   return {
     authEndpoint: new URL("protocol/openid-connect/auth", issuer).toString(),
-    clientId: authDiagnostics.clientId,
+    clientId: diag.clientId,
     clientSecret,
-    issuer: authDiagnostics.issuer,
+    issuer: diag.issuer,
+    redirectUri,
+    tokenEndpoint: new URL("protocol/openid-connect/token", issuer).toString(),
+    userinfoEndpoint: new URL("protocol/openid-connect/userinfo", issuer).toString(),
+  }
+}
+
+export function getReaderAuthConfig(): AuthConfig | null {
+  const diag = getAuthDiagnostics()
+  if (diag.appUrl == null || diag.issuer == null) return null
+
+  const readerClientId = process.env.KEYCLOAK_READER_CLIENT_ID?.trim()
+  const readerClientSecret = process.env.KEYCLOAK_READER_CLIENT_SECRET?.trim()
+  if (!readerClientId || !readerClientSecret) return null
+
+  const issuer = ensureTrailingSlash(diag.issuer)
+  const redirectUri = new URL("/auth/reader-callback", diag.appUrl).toString()
+
+  return {
+    authEndpoint: new URL("protocol/openid-connect/auth", issuer).toString(),
+    clientId: readerClientId,
+    clientSecret: readerClientSecret,
+    issuer: diag.issuer,
     redirectUri,
     tokenEndpoint: new URL("protocol/openid-connect/token", issuer).toString(),
     userinfoEndpoint: new URL("protocol/openid-connect/userinfo", issuer).toString(),
@@ -50,24 +70,16 @@ export function getAuthConfig(): AuthConfig | null {
 }
 
 export function getKeycloakLogoutUrl(idTokenHint?: string) {
-  if (authDiagnostics.issuer == null || authDiagnostics.logoutRedirectUrl == null) {
-    return "/auth"
-  }
+  const diag = getAuthDiagnostics()
+  if (diag.issuer == null || diag.logoutRedirectUrl == null) return "/auth"
 
   const logoutUrl = new URL(
     "protocol/openid-connect/logout",
-    ensureTrailingSlash(authDiagnostics.issuer),
+    ensureTrailingSlash(diag.issuer),
   )
-  logoutUrl.searchParams.set("post_logout_redirect_uri", authDiagnostics.logoutRedirectUrl)
-
-  if (authDiagnostics.clientId != null) {
-    logoutUrl.searchParams.set("client_id", authDiagnostics.clientId)
-  }
-
-  if (idTokenHint) {
-    logoutUrl.searchParams.set("id_token_hint", idTokenHint)
-  }
-
+  logoutUrl.searchParams.set("post_logout_redirect_uri", diag.logoutRedirectUrl)
+  if (diag.clientId != null) logoutUrl.searchParams.set("client_id", diag.clientId)
+  if (idTokenHint) logoutUrl.searchParams.set("id_token_hint", idTokenHint)
   return logoutUrl.toString()
 }
 
@@ -80,8 +92,8 @@ function buildAuthDiagnostics(): AuthDiagnostics {
   const clientSecret = requiredEnv("KEYCLOAK_CLIENT_SECRET", errors)
   const rawSessionSecret = process.env.SESSION_SECRET?.trim()
 
-  if (rawSessionSecret == null || rawSessionSecret.length < 32) {
-    errors.push("SESSION_SECRET must be set to at least 32 characters")
+  if (!rawSessionSecret || rawSessionSecret.length < 32) {
+    errors.push("SESSION_SECRET must be at least 32 characters")
   }
 
   const issuer =
@@ -109,7 +121,6 @@ function parseUrl(value: string | undefined, name: string, errors: string[]) {
     errors.push(`${name} is missing`)
     return null
   }
-
   try {
     return new URL(value)
   } catch {
@@ -124,6 +135,5 @@ function requiredEnv(name: string, errors: string[]) {
     errors.push(`${name} is missing`)
     return null
   }
-
   return value
 }

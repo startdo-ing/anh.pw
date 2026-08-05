@@ -1,37 +1,52 @@
 ---
 import DashLayout from "../../layouts/DashLayout.astro"
-import { listAllContent } from "../../lib/content/repository"
+import { listAllContent } from "../../lib/models/content"
+import { getAllComments } from "../../lib/models/comments"
+import { getTagsWithCounts } from "../../lib/models/tags"
 
-const typeFilter = Astro.url.searchParams.get("type") as "post" | "quote" | "link" | null
-const statusFilter = Astro.url.searchParams.get("status") as "draft" | "published" | null
+const [allContent, pendingComments, tags] = await Promise.all([
+  listAllContent(),
+  getAllComments("pending"),
+  getTagsWithCounts(),
+])
 
-const items = await listAllContent({
-  type: typeFilter ?? undefined,
-  status: statusFilter ?? undefined,
-})
-
-const typeLabel = { post: "Post", quote: "Quote", link: "Link" }
+const published = allContent.filter((c) => c.status === "published").length
+const drafts = allContent.filter((c) => c.status === "draft").length
 ---
 
-<DashLayout title="Dash — anh.pw">
-  <div class="row-actions" style="margin-bottom: var(--spacing-md); justify-content: space-between;">
-    <div class="row-actions">
-      <a class="button" href="/dash/content/new">New content</a>
-      <form method="post" action="/auth/logout" style="display:inline;">
-        <button type="submit" data-variant="secondary">Sign out</button>
-      </form>
+<DashLayout title="Overview — anh.pw">
+  <!-- Stats cards -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <span class="stat-card__value">{published}</span>
+      <span class="stat-card__label">Published</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-card__value">{drafts}</span>
+      <span class="stat-card__label">Drafts</span>
+    </div>
+    <div class="stat-card stat-card--alert" data-highlight={pendingComments.length > 0 ? "true" : undefined}>
+      <span class="stat-card__value">{pendingComments.length}</span>
+      <span class="stat-card__label">Pending Comments</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-card__value">{tags.length}</span>
+      <span class="stat-card__label">Tags</span>
     </div>
   </div>
 
-  <div class="row-actions" style="margin-bottom: var(--spacing-md);">
-    <a href="/dash" class:list={["badge", { "badge--published": !typeFilter && !statusFilter }]}>All</a>
-    <a href="/dash?type=post" class="badge">Posts</a>
-    <a href="/dash?type=quote" class="badge">Quotes</a>
-    <a href="/dash?type=link" class="badge">Links</a>
-    <a href="/dash?status=draft" class="badge">Drafts</a>
-    <a href="/dash?status=published" class="badge">Published</a>
+  <!-- Quick actions -->
+  <div class="row-actions" style="margin-bottom:var(--spacing-lg);">
+    <a href="/dash/posts/new" class="btn">✏️ New Post</a>
+    {pendingComments.length > 0 && (
+      <a href="/dash/comments" class="btn" data-variant="secondary">
+        💬 Review {pendingComments.length} comment{pendingComments.length !== 1 ? "s" : ""}
+      </a>
+    )}
   </div>
 
+  <!-- Recent content -->
+  <h2 style="margin-bottom:var(--spacing-md);">Recent Content</h2>
   <table class="table">
     <thead>
       <tr>
@@ -43,29 +58,69 @@ const typeLabel = { post: "Post", quote: "Quote", link: "Link" }
       </tr>
     </thead>
     <tbody>
-      {items.length === 0 && (
-        <tr><td colspan="5" class="meta">No content yet.</td></tr>
-      )}
-      {items.map((item) => (
+      {allContent.slice(0, 10).map((item) => (
         <tr>
-          <td><a href={`/dash/content/${item.id}/edit`}>{item.title}</a></td>
-          <td>{typeLabel[item.type]}</td>
+          <td>
+            <a href={`/dash/posts/${item.id}/edit`}>{item.title}</a>
+          </td>
+          <td><span class="badge">{item.type}</span></td>
           <td>
             <span class:list={["badge", item.status === "published" ? "badge--published" : "badge--draft"]}>
               {item.status}
             </span>
           </td>
-          <td class="meta">{item.updatedAt.toLocaleDateString()}</td>
-          <td class="row-actions">
-            <a href={`/dash/content/${item.id}/edit`}>Edit</a>
-            <form method="post" action={`/api/dash/content/${item.id}/publish`} style="display:inline;">
-              <button type="submit" data-variant="secondary">
-                {item.status === "published" ? "Unpublish" : "Publish"}
-              </button>
-            </form>
+          <td class="meta">{item.updatedAt.toLocaleDateString("vi-VN")}</td>
+          <td>
+            <a href={`/dash/posts/${item.id}/edit`} class="btn" data-variant="ghost" data-size="sm">Edit</a>
           </td>
         </tr>
       ))}
+      {allContent.length === 0 && (
+        <tr><td colspan="5" class="meta" style="text-align:center; padding:var(--spacing-lg);">No content yet. <a href="/dash/posts/new">Create your first post</a></td></tr>
+      )}
     </tbody>
   </table>
 </DashLayout>
+
+<style>
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: var(--spacing-md);
+    margin-bottom: var(--spacing-lg);
+  }
+
+  .stat-card {
+    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-md);
+    border: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .stat-card[data-highlight="true"] {
+    border-color: color-mix(in srgb, var(--color-tertiary) 40%, transparent);
+    background: color-mix(in srgb, var(--color-tertiary) 5%, var(--color-surface));
+  }
+
+  .stat-card__value {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--color-primary);
+  }
+
+  .stat-card[data-highlight="true"] .stat-card__value {
+    color: var(--color-tertiary);
+  }
+
+  .stat-card__label {
+    font-size: var(--font-size-label);
+    color: var(--color-secondary);
+    text-transform: uppercase;
+    letter-spacing: var(--letter-spacing-label);
+    font-weight: 500;
+  }
+</style>

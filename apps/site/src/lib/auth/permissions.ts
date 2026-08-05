@@ -1,16 +1,24 @@
-import type { Viewer } from "../models/user"
+export type Viewer = {
+  id: string
+  email: string
+  displayName: string | null
+  role: "admin"
+  isActive: boolean
+}
 
-export type AppPermission = "dash:view" | "content:manage" | "tags:manage" | "media:manage"
-
-export const ROLE_PERMISSIONS = {
-  admin: ["dash:view", "content:manage", "tags:manage", "media:manage"],
-} as const satisfies Record<Viewer["role"], readonly AppPermission[]>
-
-export function hasPermission(
-  viewerOrRole: Pick<Viewer, "role"> | Viewer["role"],
-  permission: AppPermission,
-) {
-  const role = typeof viewerOrRole === "string" ? viewerOrRole : viewerOrRole.role
-  const permissions: readonly AppPermission[] = ROLE_PERMISSIONS[role]
-  return permissions.includes(permission)
+export function hasPermission(viewer: Viewer, permission: string): boolean {
+  if (!viewer.isActive) return false
+  switch (permission) {
+    case "dash:view":
+    case "dash:write":
+    case "content:create":
+    case "content:edit":
+    case "content:delete":
+    case "content:publish":
+    case "comments:moderate":
+    case "media:upload":
+      return viewer.role === "admin"
+    default:
+      return false
+  }
 }

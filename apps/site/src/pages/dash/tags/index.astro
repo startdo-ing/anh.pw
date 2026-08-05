@@ -1,0 +1,53 @@
+---
+import DashLayout from "../../../layouts/DashLayout.astro"
+import { getTagsWithCounts } from "../../../lib/models/tags"
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../lib/auth/constants"
+import { popFlash } from "../../../lib/auth/session"
+
+const session = Astro.locals.session
+const flashError = popFlash(session, FLASH_ERROR_KEY)
+const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
+
+const tags = await getTagsWithCounts()
+---
+
+<DashLayout title="Tags — anh.pw">
+  {flashError && <div class="banner banner--error">{flashError}</div>}
+  {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
+
+  <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
+    <span class="meta">{tags.length} tag{tags.length !== 1 ? "s" : ""} total</span>
+    <form method="post" action="/api/dash/tags/create" class="row-actions">
+      <input type="text" name="name" placeholder="New tag name..." style="width:180px;" required />
+      <button type="submit" data-size="sm">+ Add Tag</button>
+    </form>
+  </div>
+
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Tag</th>
+        <th>Slug</th>
+        <th>Posts</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {tags.length === 0 && (
+        <tr><td colspan="4" class="meta" style="text-align:center; padding:var(--spacing-lg);">No tags yet.</td></tr>
+      )}
+      {tags.map((tag) => (
+        <tr>
+          <td><strong>#{tag.name}</strong></td>
+          <td class="meta">{tag.slug}</td>
+          <td>{tag.count}</td>
+          <td>
+            <form method="post" action={`/api/dash/tags/${tag.id}/delete`} onsubmit="return confirm('Delete this tag? It will be removed from all posts.')">
+              <button type="submit" data-variant="ghost" data-size="sm">🗑 Delete</button>
+            </form>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</DashLayout>

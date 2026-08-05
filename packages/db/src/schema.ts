@@ -3,20 +3,34 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
-  real,
+  smallint,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core"
 
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
 export const userRole = pgEnum("user_role", ["admin"])
 
-export const contentType = pgEnum("content_type", ["post", "quote", "link"])
+export const contentType = pgEnum("content_type", [
+  "post",
+  "article",
+  "image",
+  "link",
+  "code",
+  "video",
+])
 
 export const contentStatus = pgEnum("content_status", ["draft", "published"])
+
+export const commentStatus = pgEnum("comment_status", ["pending", "approved", "spam"])
+
+// ─── Users (admin only — Keycloak-backed) ─────────────────────────────────────
 
 export const users = pgTable(
   "users",
@@ -30,11 +44,13 @@ export const users = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [
-    index("users_email_idx").on(table.email),
-    index("users_keycloak_sub_idx").on(table.keycloakSub),
+  (t) => [
+    index("users_email_idx").on(t.email),
+    index("users_keycloak_sub_idx").on(t.keycloakSub),
   ],
 )
+
+// ─── Content Items ─────────────────────────────────────────────────────────────
 
 export const contentItems = pgTable(
   "content_items",
@@ -48,22 +64,24 @@ export const contentItems = pgTable(
     externalUrl: text("external_url"),
     status: contentStatus("status").notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
-    canvasOffsetX: real("canvas_offset_x").notNull().default(0),
-    canvasOffsetY: real("canvas_offset_y").notNull().default(0),
-    layoutX: real("layout_x"),
-    layoutY: real("layout_y"),
+    /** JSONB: { x: boolean, facebook: boolean, zalo: boolean, linkedin: boolean } */
+    posseChannels: jsonb("posse_channels").$type<{
+      x?: boolean
+      facebook?: boolean
+      zalo?: boolean
+      linkedin?: boolean
+    }>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [
-    index("content_items_type_status_published_idx").on(
-      table.type,
-      table.status,
-      table.publishedAt,
-    ),
-    index("content_items_slug_idx").on(table.slug),
+  (t) => [
+    index("content_items_type_status_published_idx").on(t.type, t.status, t.publishedAt),
+    index("content_items_slug_idx").on(t.slug),
+    index("content_items_published_at_idx").on(t.publishedAt),
   ],
 )
+
+// ─── Tags ──────────────────────────────────────────────────────────────────────
 
 export const tags = pgTable("tags", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -82,22 +100,84 @@ export const contentTags = pgTable(
       .notNull()
       .references(() => tags.id, { onDelete: "cascade" }),
   },
-  (table) => [primaryKey({ columns: [table.contentItemId, table.tagId] })],
+  (t) => [primaryKey({ columns: [t.contentItemId, t.tagId] })],
 )
+
+// ─── Media Assets ──────────────────────────────────────────────────────────────
 
 export const mediaAssets = pgTable("media_assets", {
   id: uuid("id").primaryKey().defaultRandom(),
   filename: text("filename").notNull(),
   mime: text("mime").notNull(),
   size: integer("size").notNull(),
+  /** Path on CDN storage (relative to bucket root) */
   storagePath: text("storage_path").notNull(),
+  /** Full public CDN URL */
+  cdnUrl: text("cdn_url").notNull(),
+  width: integer("width"),
+  height: integer("height"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 })
+
+export const contentMedia = pgTable(
+  "content_media",
+  {
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    mediaAssetId: uuid("media_asset_id")
+      .notNull()
+      .references(() => mediaAssets.id, { onDelete: "cascade" }),
+    displayOrder: smallint("display_order").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.contentItemId, t.mediaAssetId] })],
+)
+
+// ─── Commentors (reader identity + trust) ─────────────────────────────────────
+
+export const commentors = pgTable(
+  "commentors",
+  {
+    keycloakSub: text("keycloak_sub").primaryKey(),
+    displayName: text("display_name").notNull(),
+    avatarUrl: text("avatar_url"),
+    approvedCount: integer("approved_count").notNull().default(0),
+    isTrusted: boolean("is_trusted").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+)
+
+// ─── Comments ──────────────────────────────────────────────────────────────────
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    commentorSub: text("commentor_sub")
+      .notNull()
+      .references(() => commentors.keycloakSub, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    status: commentStatus("status").notNull().default("pending"),
+    autoApproved: boolean("auto_approved").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("comments_content_item_status_idx").on(t.contentItemId, t.status),
+    index("comments_status_created_idx").on(t.status, t.createdAt),
+  ],
+)
+
+// ─── Relations ────────────────────────────────────────────────────────────────
 
 export const usersRelations = relations(users, () => ({}))
 
 export const contentItemsRelations = relations(contentItems, ({ many }) => ({
   contentTags: many(contentTags),
+  contentMedia: many(contentMedia),
+  comments: many(comments),
 }))
 
 export const tagsRelations = relations(tags, ({ many }) => ({
@@ -112,5 +192,35 @@ export const contentTagsRelations = relations(contentTags, ({ one }) => ({
   tag: one(tags, {
     fields: [contentTags.tagId],
     references: [tags.id],
+  }),
+}))
+
+export const mediaAssetsRelations = relations(mediaAssets, ({ many }) => ({
+  contentMedia: many(contentMedia),
+}))
+
+export const contentMediaRelations = relations(contentMedia, ({ one }) => ({
+  contentItem: one(contentItems, {
+    fields: [contentMedia.contentItemId],
+    references: [contentItems.id],
+  }),
+  mediaAsset: one(mediaAssets, {
+    fields: [contentMedia.mediaAssetId],
+    references: [mediaAssets.id],
+  }),
+}))
+
+export const commentorsRelations = relations(commentors, ({ many }) => ({
+  comments: many(comments),
+}))
+
+export const commentsRelations = relations(comments, ({ one }) => ({
+  contentItem: one(contentItems, {
+    fields: [comments.contentItemId],
+    references: [contentItems.id],
+  }),
+  commentor: one(commentors, {
+    fields: [comments.commentorSub],
+    references: [commentors.keycloakSub],
   }),
 }))

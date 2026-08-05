@@ -1,0 +1,290 @@
+import { db } from "@anh-pw/db"
+import { contentItems, contentTags, tags } from "@anh-pw/db/schema"
+import { and, desc, eq, gt, lt, sql } from "drizzle-orm"
+
+export type ContentType = "post" | "article" | "image" | "link" | "code" | "video"
+export type ContentStatus = "draft" | "published"
+
+export interface ContentItem {
+  id: string
+  type: ContentType
+  slug: string
+  title: string
+  summary: string | null
+  body: string
+  externalUrl: string | null
+  status: ContentStatus
+  publishedAt: Date | null
+  posseChannels: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
+  createdAt: Date
+  updatedAt: Date
+  tagNames: string[]
+}
+
+export interface FeedItem {
+  id: string
+  type: ContentType
+  slug: string
+  title: string
+  summary: string | null
+  externalUrl: string | null
+  publishedAt: Date
+  tagNames: string[]
+}
+
+const PAGE_SIZE = 20
+
+/** Public feed — cursor-paginated, published only */
+export async function getFeedPage(opts: {
+  type?: ContentType
+  tag?: string
+  before?: Date
+  cursor?: string
+}): Promise<{ items: FeedItem[]; nextCursor: string | null }> {
+  const conditions = [eq(contentItems.status, "published")]
+
+  if (opts.type) conditions.push(eq(contentItems.type, opts.type))
+
+  if (opts.cursor) {
+    try {
+      const cursorDate = new Date(opts.cursor)
+      conditions.push(lt(contentItems.publishedAt, cursorDate))
+    } catch {
+      // ignore bad cursor
+    }
+  } else if (opts.before) {
+    conditions.push(lt(contentItems.publishedAt, opts.before))
+  }
+
+  let query = db
+    .select({
+      id: contentItems.id,
+      type: contentItems.type,
+      slug: contentItems.slug,
+      title: contentItems.title,
+      summary: contentItems.summary,
+      externalUrl: contentItems.externalUrl,
+      publishedAt: contentItems.publishedAt,
+    })
+    .from(contentItems)
+    .where(and(...conditions))
+    .orderBy(desc(contentItems.publishedAt))
+    .limit(PAGE_SIZE + 1)
+
+  // Tag filter — subquery join
+  if (opts.tag) {
+    const tagRow = await db.select({ id: tags.id }).from(tags).where(eq(tags.slug, opts.tag)).limit(1)
+    if (!tagRow[0]) return { items: [], nextCursor: null }
+    const tagId = tagRow[0].id
+    const taggedIds = await db
+      .select({ contentItemId: contentTags.contentItemId })
+      .from(contentTags)
+      .where(eq(contentTags.tagId, tagId))
+    const idSet = new Set(taggedIds.map((r) => r.contentItemId))
+    const rows = await query
+    const filtered = rows.filter((r) => idSet.has(r.id))
+    const page = filtered.slice(0, PAGE_SIZE)
+    const hasMore = filtered.length > PAGE_SIZE
+    return {
+      items: await enrichWithTags(page as FeedItem[]),
+      nextCursor: hasMore ? page[page.length - 1]?.publishedAt?.toISOString() ?? null : null,
+    }
+  }
+
+  const rows = await query
+  const hasMore = rows.length > PAGE_SIZE
+  const page = rows.slice(0, PAGE_SIZE)
+
+  return {
+    items: await enrichWithTags(page as FeedItem[]),
+    nextCursor: hasMore ? page[page.length - 1]?.publishedAt?.toISOString() ?? null : null,
+  }
+}
+
+/** Heatmap data — count of published items grouped by date for past year */
+export async function getHeatmapData(): Promise<{ date: string; count: number }[]> {
+  const oneYearAgo = new Date()
+  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1)
+
+  const rows = await db
+    .select({
+      date: sql<string>`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`,
+      count: sql<number>`COUNT(*)::int`,
+    })
+    .from(contentItems)
+    .where(
+      and(
+        eq(contentItems.status, "published"),
+        gt(contentItems.publishedAt, oneYearAgo),
+      ),
+    )
+    .groupBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
+    .orderBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
+
+  return rows.map((r) => ({ date: r.date, count: Number(r.count) }))
+}
+
+/** Get a single published post by slug */
+export async function getPublishedBySlug(slug: string): Promise<ContentItem | null> {
+  const rows = await db
+    .select()
+    .from(contentItems)
+    .where(and(eq(contentItems.slug, slug), eq(contentItems.status, "published")))
+    .limit(1)
+
+  const item = rows[0]
+  if (!item) return null
+  const [withTags] = await enrichWithTags([item as FeedItem])
+  return { ...item, tagNames: withTags?.tagNames ?? [] } as ContentItem
+}
+
+/** List all content for dash — with filters */
+export async function listAllContent(opts?: {
+  type?: ContentType
+  status?: ContentStatus
+}): Promise<ContentItem[]> {
+  const conditions = []
+  if (opts?.type) conditions.push(eq(contentItems.type, opts.type))
+  if (opts?.status) conditions.push(eq(contentItems.status, opts.status))
+
+  const rows = await db
+    .select()
+    .from(contentItems)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(contentItems.updatedAt))
+
+  return enrichWithTags(rows as FeedItem[]) as Promise<ContentItem[]>
+}
+
+/** Create a new content item */
+export async function createContent(data: {
+  type: ContentType
+  slug: string
+  title: string
+  summary?: string
+  body?: string
+  externalUrl?: string
+  tagNames?: string[]
+}): Promise<ContentItem> {
+  const rows = await db
+    .insert(contentItems)
+    .values({
+      type: data.type,
+      slug: data.slug,
+      title: data.title,
+      summary: data.summary ?? null,
+      body: data.body ?? "",
+      externalUrl: data.externalUrl ?? null,
+      status: "draft",
+    })
+    .returning()
+
+  const item = rows[0]!
+  if (data.tagNames?.length) {
+    await syncTags(item.id, data.tagNames)
+  }
+  return { ...item, tagNames: data.tagNames ?? [] } as ContentItem
+}
+
+/** Update an existing content item */
+export async function updateContent(
+  id: string,
+  data: Partial<{
+    title: string
+    summary: string | null
+    body: string
+    externalUrl: string | null
+    slug: string
+    type: ContentType
+    posseChannels: ContentItem["posseChannels"]
+    tagNames: string[]
+  }>,
+): Promise<ContentItem | null> {
+  const { tagNames, ...fields } = data
+  const updateFields: Record<string, unknown> = { ...fields, updatedAt: new Date() }
+
+  const rows = await db
+    .update(contentItems)
+    .set(updateFields)
+    .where(eq(contentItems.id, id))
+    .returning()
+
+  const item = rows[0]
+  if (!item) return null
+
+  if (tagNames !== undefined) {
+    await syncTags(id, tagNames)
+  }
+
+  const [withTags] = await enrichWithTags([item as FeedItem])
+  return { ...item, tagNames: withTags?.tagNames ?? [] } as ContentItem
+}
+
+/** Toggle publish/unpublish */
+export async function setPublished(id: string, published: boolean): Promise<void> {
+  await db
+    .update(contentItems)
+    .set({
+      status: published ? "published" : "draft",
+      publishedAt: published ? new Date() : null,
+      updatedAt: new Date(),
+    })
+    .where(eq(contentItems.id, id))
+}
+
+/** Delete a content item */
+export async function deleteContent(id: string): Promise<void> {
+  await db.delete(contentItems).where(eq(contentItems.id, id))
+}
+
+// ── Internal helpers ────────────────────────────────────────────────────────
+
+async function enrichWithTags<T extends { id: string }>(
+  items: T[],
+): Promise<(T & { tagNames: string[] })[]> {
+  if (items.length === 0) return []
+
+  const ids = items.map((i) => i.id)
+  const tagRows = await db
+    .select({
+      contentItemId: contentTags.contentItemId,
+      name: tags.name,
+    })
+    .from(contentTags)
+    .innerJoin(tags, eq(contentTags.tagId, tags.id))
+    .where(sql`${contentTags.contentItemId} = ANY(${sql.raw(`ARRAY['${ids.join("','")}']::uuid[]`)})`)
+
+  const tagMap = new Map<string, string[]>()
+  for (const row of tagRows) {
+    if (!tagMap.has(row.contentItemId)) tagMap.set(row.contentItemId, [])
+    tagMap.get(row.contentItemId)!.push(row.name)
+  }
+
+  return items.map((item) => ({ ...item, tagNames: tagMap.get(item.id) ?? [] }))
+}
+
+async function syncTags(contentItemId: string, tagNames: string[]): Promise<void> {
+  // Remove existing
+  await db.delete(contentTags).where(eq(contentTags.contentItemId, contentItemId))
+
+  if (tagNames.length === 0) return
+
+  // Upsert tags
+  const tagRows = await Promise.all(
+    tagNames.map(async (name) => {
+      const slug = name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "")
+      const existing = await db.select().from(tags).where(eq(tags.slug, slug)).limit(1)
+      if (existing[0]) return existing[0]
+      const inserted = await db.insert(tags).values({ name, slug }).returning()
+      return inserted[0]!
+    }),
+  )
+
+  // Insert content_tags
+  await db.insert(contentTags).values(
+    tagRows.filter(Boolean).map((tag) => ({
+      contentItemId,
+      tagId: tag!.id,
+    })),
+  )
+}

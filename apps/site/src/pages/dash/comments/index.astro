@@ -1,0 +1,117 @@
+---
+import DashLayout from "../../../layouts/DashLayout.astro"
+import { getAllComments } from "../../../lib/models/comments"
+
+const statusFilter = (Astro.url.searchParams.get("status") ?? "pending") as "pending" | "approved" | "spam"
+const comments = await getAllComments(statusFilter)
+---
+
+<DashLayout title="Comments — anh.pw">
+  <div class="tabs">
+    <a href="/dash/comments?status=pending" data-active={statusFilter === "pending" ? "true" : undefined}>
+      Pending
+    </a>
+    <a href="/dash/comments?status=approved" data-active={statusFilter === "approved" ? "true" : undefined}>
+      Approved
+    </a>
+    <a href="/dash/comments?status=spam" data-active={statusFilter === "spam" ? "true" : undefined}>
+      Spam
+    </a>
+  </div>
+
+  {comments.length === 0 ? (
+    <div class="meta" style="text-align:center; padding:var(--spacing-xl);">
+      No {statusFilter} comments.
+    </div>
+  ) : (
+    <div class="comment-list">
+      {comments.map((c) => (
+        <div class="comment-card">
+          <div class="comment-card__header">
+            <div class="comment-card__author">
+              {c.commentor.avatarUrl && (
+                <img src={c.commentor.avatarUrl} alt="" width="28" height="28" class="avatar" />
+              )}
+              <span class="comment-card__name">{c.commentor.displayName}</span>
+              {c.commentor.isTrusted && <span class="badge badge--approved">Trusted</span>}
+              {c.autoApproved && <span class="badge" style="font-size:0.6rem;">Auto</span>}
+            </div>
+            <time class="meta">{c.createdAt.toLocaleDateString("vi-VN")}</time>
+          </div>
+          <p class="comment-card__body">{c.body}</p>
+          <div class="comment-card__actions row-actions">
+            {statusFilter !== "approved" && (
+              <form method="post" action={`/api/dash/comments/${c.id}/approve`} style="display:inline;">
+                <button type="submit" data-size="sm">✅ Approve</button>
+              </form>
+            )}
+            {statusFilter !== "spam" && (
+              <form method="post" action={`/api/dash/comments/${c.id}/reject`} style="display:inline;">
+                <button type="submit" data-variant="secondary" data-size="sm">❌ Reject</button>
+              </form>
+            )}
+            <form method="post" action={`/api/dash/comments/${c.id}/spam`} style="display:inline;">
+              <button type="submit" data-variant="danger" data-size="sm">🚫 Block</button>
+            </form>
+            <a href={`/${c.contentItemId}`} class="btn" data-variant="ghost" data-size="sm" target="_blank">
+              View post ↗
+            </a>
+          </div>
+        </div>
+      ))}
+    </div>
+  )}
+</DashLayout>
+
+<style>
+  .comment-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+
+  .comment-card {
+    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-md);
+    border: 1px solid var(--color-border);
+  }
+
+  .comment-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    gap: var(--spacing-sm);
+  }
+
+  .comment-card__author {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .comment-card__name {
+    font-weight: 600;
+    font-size: 0.875rem;
+  }
+
+  .avatar {
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .comment-card__body {
+    margin: 0 0 12px;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--color-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .comment-card__actions {
+    border-top: 1px solid var(--color-border);
+    padding-top: 10px;
+  }
+</style>

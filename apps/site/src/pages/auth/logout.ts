@@ -1,18 +1,16 @@
-import type { APIRoute } from "astro"
-
 import { getKeycloakLogoutUrl } from "../../lib/auth/config"
-import { readSession, setSessionCookie } from "../../lib/auth/session"
+import { KEYCLOAK_SESSION_KEY } from "../../lib/auth/constants"
+import { readSession, redirectWithSession } from "../../lib/auth/session"
+import type { APIRoute } from "astro"
 
 export const POST: APIRoute = async ({ request }) => {
   const session = readSession(request)
-  const idToken = session.keycloak?.idToken
+  const kcSession = session[KEYCLOAK_SESSION_KEY]
+  const idToken = kcSession?.idToken
+
+  // Clear session
+  const cleared = {}
   const logoutUrl = getKeycloakLogoutUrl(idToken)
 
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: logoutUrl,
-      "Set-Cookie": setSessionCookie({}),
-    },
-  })
+  return redirectWithSession(logoutUrl, cleared)
 }

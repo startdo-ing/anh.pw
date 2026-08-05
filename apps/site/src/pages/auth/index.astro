@@ -1,42 +1,53 @@
 ---
-import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY, RETURN_TO_PARAM } from "../../lib/auth/constants"
-import { getAuthDiagnostics } from "../../lib/auth/config"
-import { pullFlash, readSession } from "../../lib/auth/session"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { getAuthDiagnostics } from "../../lib/auth/config"
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY, RETURN_TO_PARAM } from "../../lib/auth/constants"
+import { popFlash, redirectWithSession } from "../../lib/auth/session"
 
-const session = readSession(Astro.request)
-const error = pullFlash(session, FLASH_ERROR_KEY)
-const notice = pullFlash(session, FLASH_NOTICE_KEY)
-const diagnostics = getAuthDiagnostics()
-const returnTo = Astro.url.searchParams.get(RETURN_TO_PARAM)
+const session = Astro.locals.session
+const returnTo = Astro.url.searchParams.get(RETURN_TO_PARAM) ?? "/dash"
+
+// Already authenticated → redirect
+if (session.auth) {
+  return Astro.redirect(returnTo)
+}
+
+const diag = getAuthDiagnostics()
+const configured = diag.configured
+
+const flashError = popFlash(session, FLASH_ERROR_KEY)
+const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
+
+const loginUrl = `/auth/login${returnTo !== "/dash" ? `?${RETURN_TO_PARAM}=${encodeURIComponent(returnTo)}` : ""}`
 ---
 
-<BaseLayout title="Sign in — anh.pw">
-  <div class="card" style="max-width: 480px; margin: 48px auto;">
-    <h1>Sign in</h1>
-    <p class="meta">Admin access via Keycloak SSO.</p>
-
-    {error && <p class="banner banner--error">{error}</p>}
-    {notice && <p class="banner banner--notice">{notice}</p>}
-
-    {!diagnostics.configured && (
-      <div class="banner banner--error">
-        <strong>Configuration incomplete</strong>
-        <ul>
-          {diagnostics.errors.map((msg) => <li>{msg}</li>)}
-        </ul>
-      </div>
-    )}
-
-    {diagnostics.configured && (
-      <p>
-        <a
-          class="button"
-          href={`/auth/login${returnTo ? `?${RETURN_TO_PARAM}=${encodeURIComponent(returnTo)}` : ""}`}
-        >
-          Sign in with SSO
-        </a>
+<BaseLayout title="Sign In — anh.pw" description="Admin sign in">
+  <div class="shell" style="max-width:420px; padding-top:var(--spacing-xl);">
+    <div class="card" style="padding:var(--spacing-lg);">
+      <h1 style="font-size:1.5rem; margin-bottom:var(--spacing-sm);">Admin Sign In</h1>
+      <p class="meta" style="margin-bottom:var(--spacing-lg);">
+        Authentication is handled through Keycloak SSO.
       </p>
-    )}
+
+      {flashError && <div class="banner banner--error">{flashError}</div>}
+      {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
+
+      {!configured ? (
+        <div class="banner banner--error">
+          <strong>Keycloak is not configured.</strong>
+          <ul style="margin:8px 0 0; padding-left:20px;">
+            {diag.errors.map((e) => <li>{e}</li>)}
+          </ul>
+        </div>
+      ) : (
+        <a href={loginUrl} class="btn" style="width:100%; justify-content:center;">
+          Sign in with Keycloak
+        </a>
+      )}
+
+      <p class="meta" style="margin-top:var(--spacing-md); text-align:center;">
+        <a href="/">← Back to site</a>
+      </p>
+    </div>
   </div>
 </BaseLayout>

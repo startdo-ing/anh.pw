@@ -1,17 +1,12 @@
 import type { APIRoute } from "astro"
+import { deleteContent } from "../../../../../lib/models/content"
+import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
+import { FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
 
-import { deleteContent } from "../../../../../lib/content/repository"
-
-export const POST: APIRoute = async ({ params }) => {
-  const id = params.id
-  if (!id) {
-    return new Response("Not found", { status: 404 })
-  }
-
+export const POST: APIRoute = async ({ request, params }) => {
+  const session = readSession(request)
+  const id = params.id!
   await deleteContent(id)
-
-  return new Response(null, {
-    status: 302,
-    headers: { Location: "/dash" },
-  })
+  flash(session, FLASH_NOTICE_KEY, "Post deleted.")
+  return redirectWithSession("/dash/posts", session)
 }

@@ -1,177 +1,260 @@
-# anh.pw — product vision
+# anh.pw — product vision & technical reference
 
-Personal site at [https://anh.pw](https://anh.pw), self-hosted on a home server.
+Personal site at [https://anh.pw](https://anh.pw), self-hosted on a home server (VPS + Caddy).
 
 ---
 
 ## Stack
 
 | Layer | Choice |
-|-------|--------|
+|---|---|
 | Runtime | Bun |
-| Site | Astro 6.4.4 |
-| Interactive UI | Svelte 5.56.2 |
-| Database | Postgres 18 |
-| ORM | Drizzle |
-| Auth (admin only) | Keycloak — see [KEYCLOAK-INTEGRATION-GUIDE](./guides/KEYCLOAK-INTEGRATION-GUIDE.md) |
-| Visual language | Notion Beige — see [design.md](../design.md) |
+| Site | Astro 5 (SSR, Node adapter) |
+| Interactive UI | Svelte 5 (Runes) |
+| Styling | Tailwind CSS v4 (`@tailwindcss/vite`) |
+| Database | PostgreSQL 18 |
+| ORM | Drizzle ORM + drizzle-kit |
+| Auth (admin) | Keycloak OIDC — see [KEYCLOAK-INTEGRATION-GUIDE](./guides/KEYCLOAK-INTEGRATION-GUIDE.md) |
+| Auth (readers) | Keycloak OIDC (separate reader client — social login for comments) |
+| Media / CDN | Cloudflare R2 via `assets.anh.pw` |
+| Notifications | Telegram Bot (1-click comment moderation) |
+| Visual language | Notion Beige palette — see [DESIGN-TOKENS](./guides/DESIGN-TOKENS.md) |
 
 ---
 
 ## Core idea
 
-**One spatial surface, four filtered views.**
+**One chronological feed, deeply filtered.**
 
-Every piece of content — blog post, quote, link, image — is a **block** on a 2D canvas. The visitor pans and zooms with mouse or keyboard. Clicking a block animates it to fullscreen to read the full content.
+Every piece of content — post, article, image, link, code snippet, video — lives in a single `content_items` table. The homepage shows a reverse-chronological infinite-scroll feed of everything published. Visitors filter by type or tag. A heatmap shows yearly posting activity and doubles as a date-jump navigation.
 
-The four public routes are not four different apps. They are the **same canvas component** with different filters:
+### Public routes
 
-| Route | Filter | Purpose |
-|-------|--------|---------|
-| `/` | All types, mixed | Homepage — random subset of blocks on each visit |
-| `/daily/*` | Posts | Writings, tags, comments |
-| `/quotes/*` | Quotes | Curated quote collection |
-| `/links/*` | Links | Saved links, articles, bookmarks |
+| Route | Purpose |
+|---|---|
+| `/` | Infinite feed — all types, reverse-chron, filterable by type + tag |
+| `/[slug]` | Detail page for any content item + comments |
+| `/tags` | Tag cloud (weighted by usage) |
+| `/about` | Static about page |
+| `/api/feed.json` | Cursor-paginated JSON feed (type, tag, date filters) |
+| `/api/heatmap.json` | 365-day post-count data for the heatmap |
+| `/api/search.json` | Full-text search (ILIKE on title/body/summary) |
+| `/api/comments/:contentId` | GET approved comments; POST new comment |
 
-Global affordances on every canvas view:
+### Content types
 
-- **Search** — fixed icon top-right, or `Ctrl+K` / `Ctrl+F` → floating spotlight-style query over title, body, and tags
-- **Deep links** — each block has a canonical URL (e.g. `/daily/my-post`) for sharing and SEO; opening that URL lands directly in fullscreen for that block
+| Type | Icon | Description |
+|---|---|---|
+| `post` | ✏️ | Short personal entries |
+| `article` | 📰 | Long-form with full Markdown body |
+| `image` | 📸 | Photo-first, caption optional |
+| `link` | 🔗 | External URL + optional note; click goes straight to external site |
+| `code` | 💻 | Code snippet or project note |
+| `video` | 🎥 | Video embed or self-hosted |
 
-### Canvas vs. classic pages (important)
+### POSSE cross-posting
 
-The canvas is the **discovery layer**. Each item still has a normal server-rendered detail page behind the fullscreen animation so that:
+When publishing, the admin can tick which channels to syndicate to. Channels stored as `posse_channels` JSONB on `content_items`. Stubs exist for:
 
-- Search engines can index content
-- Links work without JavaScript
-- Accessibility tools get a real document, not only a spatial UI
-
-Homepage “sexy” direction: warm Notion Beige palette, generous whitespace, blocks as soft cards with subtle depth — calm and explorable, not flashy.
-
-### Canvas layout
-
-**Auto-layout with manual nudge.**
-
-- When you publish (or update) content, the app **places blocks automatically** — e.g. grid or force-directed packing so nothing overlaps and new items get a sensible slot.
-- In `/dash`, you can **nudge** a block: drag on a mini-map or edit `canvas_x` / `canvas_y` offsets so important pieces sit where you want.
-- Stored coordinates are **offsets from the auto-computed position**, not the only source of truth — re-layout on publish should respect nudges where possible.
-
-### Homepage behavior
-
-On each first visit to `/`, show a **random sample** of published blocks (all types). Refresh or return later → a new random set. Filtered routes (`/daily`, `/quotes`, `/links`) show all items of that type, laid out the same way (not random).
-
-### Link blocks
-
-On the canvas, clicking a **link** block opens the **external URL in a new tab** (`target="_blank"`, `rel="noopener"`). Optional on-site note page at `/links/:slug` still exists for SEO and your commentary; the canvas gesture is “go to the thing,” not “open a reader on anh.pw first.”
-
-### Who can create content
-
-**Author-only.** This is a personal site — only you publish posts, quotes, and links, via `/dash` after Keycloak login. The public site is read-only. Visitors may leave moderated comments on posts; they cannot create or edit any site content.
+- 𝕏 (Twitter API v2)
+- Facebook Graph API
+- Zalo OA API
+- LinkedIn Share API
 
 ---
 
-## Content model (draft)
+## Content model
 
-```
-content_items
-  id, type (post | quote | link | image)
-  slug, title, summary, body (markdown)
-  status (draft | published)
-  published_at
-  canvas_offset_x, canvas_offset_y   -- manual nudge on top of auto-layout
+```sql
+-- Enums
+content_type:   post | article | image | link | code | video
+content_status: draft | published
+comment_status: pending | approved | spam
+user_role:      admin
+
+-- Admin users (Keycloak-backed)
+users
+  id uuid PK
+  keycloak_sub text UNIQUE
+  email text UNIQUE
+  display_name text
+  role user_role DEFAULT 'admin'
+  is_active boolean DEFAULT true
   created_at, updated_at
 
-tags, content_tags            -- many-to-many
+-- All content
+content_items
+  id uuid PK
+  type content_type
+  slug text UNIQUE
+  title text
+  summary text
+  body text (Markdown)
+  external_url text          -- for links
+  status content_status DEFAULT 'draft'
+  published_at timestamptz
+  posse_channels jsonb       -- { x, facebook, zalo, linkedin }
+  created_at, updated_at
 
-media_assets
-  id, filename, mime, size, storage_path, created_at
+-- Tags (many-to-many with content)
+tags            id, name UNIQUE, slug UNIQUE
+content_tags    content_item_id FK, tag_id FK  (composite PK)
 
+-- Media (Cloudflare R2)
+media_assets    id, filename, mime, size, storage_path, cdn_url, width, height
+content_media   content_item_id FK, media_asset_id FK, display_order  (composite PK)
+
+-- Reader identity (social login via Keycloak reader client)
+commentors
+  keycloak_sub text PK
+  display_name text
+  avatar_url text
+  approved_count integer DEFAULT 0   -- incremented on each approval
+  is_trusted boolean DEFAULT false   -- true when approved_count >= 3
+
+-- Comments (moderated)
 comments
-  id, content_item_id
-  author_name, author_email
-  body, status (pending | approved | spam)
-  verification_token          -- optional email confirm
+  id uuid PK
+  content_item_id FK → content_items
+  commentor_sub FK → commentors
+  body text
+  status comment_status DEFAULT 'pending'
+  auto_approved boolean DEFAULT false  -- true if commentor.is_trusted at submit time
   created_at
 ```
 
-Posts get tags and comments. Quotes and links are lighter (title + body or URL + note). Images can be first-class blocks or inline in markdown.
+**Trust threshold** — after 3 approved comments, `is_trusted` is set to `true` and future comments auto-approve without moderation.
+
+---
+
+## Auth flows
+
+### Admin (`/dash`)
+
+1. Visit `/auth` → redirect to Keycloak admin client
+2. Keycloak callback → `/auth/callback` exchanges code for tokens
+3. If no local users exist → `/setup/first-admin` to bootstrap the first admin account
+4. Session stored as HMAC-signed cookie (`SESSION_SECRET`); 7-day TTL
+5. All `/dash` and `/api/dash/*` routes are protected by middleware
+
+### Readers (comments)
+
+1. Click "Đăng nhập để bình luận" → redirect to Keycloak reader client
+2. Callback → `/auth/reader-callback` sets `readerAuth` in session
+3. Session is shared; reader identity separate from admin identity
+4. Commentors logged out via `/auth/logout` (clears entire session)
 
 ---
 
 ## Admin — `/dash`
 
-Private CMS for you only. Sign in via Keycloak (`auth.startdo.ing`), same pattern as other startdoing apps.
+Private CMS, admin-only. Sidebar nav with:
 
-**v1 editor (GitHub-style):**
+| Section | Routes |
+|---|---|
+| Overview | `/dash` — stats cards (published, drafts, pending comments, tags), recent content table |
+| Posts | `/dash/posts` — filter by type/status; `/dash/posts/new`; `/dash/posts/[id]/edit` |
+| Media | `/dash/media` — CDN-backed media library (requires `CDN_UPLOAD_ENDPOINT`) |
+| Tags | `/dash/tags` — create/delete, usage counts |
+| Comments | `/dash/comments` — Pending / Approved / Spam tabs; approve/reject/block actions |
 
-1. Tab **Write** — plain markdown textarea
-2. Tab **Preview** — rendered HTML
+**Comment moderation also works via Telegram** — each pending comment triggers a bot message with inline keyboard buttons `[✅ Approve] [❌ Reject] [🚫 Block Spam]`. Callback handled at `POST /api/telegram/webhook`.
 
-Paste or upload an image in Write → server stores the file → inserts `![alt](/media/…)` at the caret. No WYSIWYG in v1; add later if needed.
+### Editor
 
-**Dash capabilities:**
-
-- CRUD for all content types
-- Publish / unpublish
-- Mini-map preview with drag-to-nudge (offsets applied on top of auto-layout)
-- Comment moderation queue (approve / reject / mark spam)
-- Tag management
-
----
-
-## File storage (no S3 required for v1)
-
-On a home server, start simple:
-
-| Concern | v1 approach |
-|---------|-------------|
-| Where files live | Local disk, e.g. `data/uploads/` or a Docker volume |
-| Metadata | `media_assets` table in Postgres |
-| Serving | App route `/media/:id` or static files behind reverse proxy |
-| Backups | Filesystem backup + Postgres dump |
-
-**Later**, if you want an S3-compatible API (MinIO on the same box, or Cloudflare R2), keep the same `media_assets` abstraction — only the storage driver changes.
+Markdown textarea with live-updating character/tag counts. POSSE checkboxes on the sidebar. Save draft or publish in one click.
 
 ---
 
-## Comments — proposed design
+## Comments
 
-**Visitors do not register.** Form: name, email, comment.
+Readers sign in with Keycloak (social / SSO). Anonymous comments are not supported.
 
-| Step | Behavior |
-|------|----------|
-| Submit | Save as `pending`; show “Thanks, awaiting moderation” |
-| Email | If email looks valid, send a **verification link** (not just a copy). Clicking confirms the address and optionally lets them edit/delete their comment within a time window |
-| Moderation | You approve in `/dash`; only `approved` comments render on the post |
-| Your replies | v1: reply from dash only (shown on site). v2: optional email thread via Reply-To |
-
-**Abuse controls (lightweight):**
-
-- Rate limit by IP (e.g. 3 comments / hour)
-- Honeypot field
-- Optional Cloudflare Turnstile if spam appears
-- No anonymous edit after verification window closes
-
-Public conversation on the post is **your choice per thread** — you can keep email as the “official” channel and use the site as a curated subset.
+| Step | Behaviour |
+|---|---|
+| Submit | Saved as `pending`; site shows "Bình luận đang chờ duyệt 🙏" |
+| Auto-approve | If `commentor.is_trusted` → immediately `approved`, no notification |
+| Notification | Telegram bot message with approve/reject/block buttons |
+| Approve | Sets `approved`, increments `approvedCount`; if count ≥ 3 → `isTrusted = true` |
+| Reject | Returns to `pending` (or admin re-reviews) |
+| Block | Marks `spam`; future comments from that sub are not auto-approved |
 
 ---
 
-## Suggested build order
+## Media / CDN
 
-Ship value early; add the canvas once content exists.
+Media assets are uploaded to **Cloudflare R2** via a signed proxy endpoint. Metadata stored in `media_assets`.
 
-1. **Foundation** — Astro + Postgres + Drizzle, design tokens, Keycloak `/dash` login
-2. **Content** — markdown posts, tags, media upload, classic list + detail pages at `/daily/*`
-3. **Collections** — quotes and links with the same CRUD + detail pages
-4. **Canvas** — spatial homepage and filtered views; block → fullscreen animation
-5. **Search** — spotlight (`Ctrl+K`) over indexed content
-6. **Comments** — form, moderation, email verification
+| Env var | Purpose |
+|---|---|
+| `CDN_UPLOAD_ENDPOINT` | R2 upload proxy URL (e.g. `https://assets.anh.pw/upload`) |
+| `CDN_UPLOAD_SECRET` | Shared secret for the upload proxy |
+| `CDN_BASE_URL` | Public base URL for assets (e.g. `https://assets.anh.pw`) |
+
+---
+
+## Environment variables
+
+See [`.env.example`](../.env.example) for the full list. Required:
+
+```
+APP_URL                          # e.g. https://anh.pw
+DATABASE_URL                     # postgres://...
+SESSION_SECRET                   # ≥ 32 chars, random
+
+KEYCLOAK_URL                     # e.g. https://auth.bizchain.vn
+KEYCLOAK_REALM
+KEYCLOAK_CLIENT_ID               # admin client
+KEYCLOAK_CLIENT_SECRET
+
+KEYCLOAK_READER_CLIENT_ID        # reader/social client
+KEYCLOAK_READER_CLIENT_SECRET
+
+TELEGRAM_BOT_TOKEN               # optional — comment moderation
+TELEGRAM_CHAT_ID
+TELEGRAM_WEBHOOK_SECRET
+
+CDN_UPLOAD_ENDPOINT              # optional — media uploads
+CDN_UPLOAD_SECRET
+CDN_BASE_URL
+```
+
+---
+
+## Running locally
+
+```bash
+# 1. Copy env
+cp .env.example .env.local
+# Fill in DATABASE_URL, SESSION_SECRET, KEYCLOAK_*, etc.
+
+# 2. Install
+bun install
+
+# 3. Migrate DB
+bun run db:generate
+bun run db:migrate
+
+# 4. Dev server (port 3460)
+bun run dev
+```
+
+---
+
+## Deployment
+
+Self-hosted via Caddy (reverse proxy) + Docker Compose. See [deploy/](../deploy/) and [BACKUP.md](./guides/BACKUP.md).
+
+```
+Internet → Caddy (anh.pw) → Astro SSR (port 3460)
+                           → assets.anh.pw (Cloudflare R2)
+                           → Keycloak (auth.bizchain.vn)
+```
 
 ---
 
 ## Related docs
 
-- [Design tokens](./guides/DESIGN-TOKENS.md)
 - [Keycloak integration](./guides/KEYCLOAK-INTEGRATION-GUIDE.md)
+- [Design tokens](./guides/DESIGN-TOKENS.md)
 - [Backup & smoke tests](./guides/BACKUP.md)
-- [Visual source of truth](../design.md)

@@ -1,6 +1,7 @@
 import { setMaxListeners } from "node:events"
 import node from "@astrojs/node"
 import svelte from "@astrojs/svelte"
+import tailwindcss from "@tailwindcss/vite"
 import { defineConfig } from "astro/config"
 
 setMaxListeners(50)
@@ -13,6 +14,7 @@ export default defineConfig({
     checkOrigin: false,
   },
   vite: {
+    plugins: [tailwindcss()],
     ssr: {
       external: ["postgres"],
     },

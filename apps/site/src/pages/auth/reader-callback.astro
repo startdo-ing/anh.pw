@@ -1,0 +1,86 @@
+---
+import { getReaderAuthConfig } from "../../lib/auth/config"
+import {
+  FLASH_ERROR_KEY,
+  OIDC_CODE_VERIFIER_KEY,
+  OIDC_RETURN_TO_KEY,
+  OIDC_STATE_KEY,
+  READER_AUTH_KEY,
+} from "../../lib/auth/constants"
+import { flash, readSession, redirectWithSession } from "../../lib/auth/session"
+
+const session = readSession(Astro.request)
+const code = Astro.url.searchParams.get("code")
+const stateParam = Astro.url.searchParams.get("state")
+
+const readerConfig = getReaderAuthConfig()
+
+if (!readerConfig || !code) {
+  flash(session, FLASH_ERROR_KEY, "Reader login failed: missing code or configuration.")
+  return redirectWithSession("/", session)
+}
+
+// Validate state
+const storedState = session[OIDC_STATE_KEY]
+const codeVerifier = session[OIDC_CODE_VERIFIER_KEY]
+const returnTo = session[OIDC_RETURN_TO_KEY] ?? "/"
+
+if (!storedState || storedState !== stateParam || !codeVerifier) {
+  flash(session, FLASH_ERROR_KEY, "Login failed: invalid state. Please try again.")
+  session[OIDC_STATE_KEY] = undefined
+  session[OIDC_CODE_VERIFIER_KEY] = undefined
+  session[OIDC_RETURN_TO_KEY] = undefined
+  return redirectWithSession(returnTo, session)
+}
+
+// Clear temporary OIDC keys
+session[OIDC_STATE_KEY] = undefined
+session[OIDC_CODE_VERIFIER_KEY] = undefined
+session[OIDC_RETURN_TO_KEY] = undefined
+
+// Exchange code for tokens (with PKCE verifier)
+const tokenRes = await fetch(readerConfig.tokenEndpoint, {
+  method: "POST",
+  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: readerConfig.redirectUri,
+    client_id: readerConfig.clientId,
+    client_secret: readerConfig.clientSecret,
+    code_verifier: codeVerifier,
+  }),
+})
+
+if (!tokenRes.ok) {
+  flash(session, FLASH_ERROR_KEY, "Reader token exchange failed.")
+  return redirectWithSession(returnTo, session)
+}
+
+const tokens = await tokenRes.json() as { access_token: string }
+
+// Get userinfo
+const userInfoRes = await fetch(readerConfig.userinfoEndpoint, {
+  headers: { Authorization: `Bearer ${tokens.access_token}` },
+})
+
+if (!userInfoRes.ok) {
+  flash(session, FLASH_ERROR_KEY, "Failed to fetch reader profile from Keycloak.")
+  return redirectWithSession(returnTo, session)
+}
+
+const userInfo = await userInfoRes.json() as {
+  sub: string
+  name?: string
+  preferred_username?: string
+  picture?: string
+}
+
+session[READER_AUTH_KEY] = {
+  sub: userInfo.sub,
+  displayName: userInfo.name ?? userInfo.preferred_username ?? "Reader",
+  avatarUrl: userInfo.picture,
+}
+
+return redirectWithSession(returnTo, session)
+---

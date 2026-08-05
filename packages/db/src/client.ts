@@ -1,37 +1,18 @@
-import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js"
+import { drizzle } from "drizzle-orm/postgres-js"
 import postgres from "postgres"
+import * as schema from "./schema"
 
-import * as schema from "./schema.js"
-
-export type AnhPwDatabase = PostgresJsDatabase<typeof schema>
-
-export interface DatabaseHandle {
-  db: AnhPwDatabase
-  sql: postgres.Sql
-  close(): Promise<void>
+const connectionString = process.env.DATABASE_URL
+if (!connectionString) {
+  throw new Error("DATABASE_URL environment variable is required")
 }
 
-let singleton: DatabaseHandle | null = null
+const sql = postgres(connectionString, {
+  max: 10,
+  idle_timeout: 30,
+  connect_timeout: 10,
+})
 
-export function createDatabase(databaseUrl?: string): DatabaseHandle {
-  const url = databaseUrl ?? process.env.DATABASE_URL?.trim()
-  if (!url) {
-    throw new Error("DATABASE_URL is required to create the database client.")
-  }
+export const db = drizzle(sql, { schema })
 
-  const sql = postgres(url, { max: 10 })
-  const db = drizzle(sql, { schema })
-
-  return {
-    close: () => sql.end(),
-    db,
-    sql,
-  }
-}
-
-export function getDatabase(): DatabaseHandle {
-  if (!singleton) {
-    singleton = createDatabase()
-  }
-  return singleton
-}
+export type Database = typeof db

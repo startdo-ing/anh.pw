@@ -1,51 +1,82 @@
 ---
-import { globalStyles } from "../lib/ui/styles"
-
 interface Props {
   title?: string
   description?: string
   canonical?: string
-  wide?: boolean
-  canvas?: boolean
+  ogImage?: string
 }
 
 const {
-  title = "anh.pw",
-  description = "Personal site",
+  title = "anh.pw — Brian Cao",
+  description = "Nhật ký cá nhân, suy nghĩ, hình ảnh và liên kết của anh Brian Cao (Cao Hồng Anh).",
   canonical,
-  wide = false,
-  canvas = false,
+  ogImage,
 } = Astro.props
 
 const path = Astro.url.pathname
+const canonicalUrl = canonical ?? Astro.url.href
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="vi" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
     <meta name="description" content={description} />
-    {canonical && <link rel="canonical" href={canonical} />}
+    <title>{title}</title>
+
+    <!-- Canonical -->
+    <link rel="canonical" href={canonicalUrl} />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    {ogImage && <meta property="og:image" content={ogImage} />}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {ogImage && <meta name="twitter:image" content={ogImage} />}
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-    <style set:html={globalStyles} />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Global CSS (Tailwind v4) -->
+    <link rel="stylesheet" href="/src/styles/global.css" />
+
     <slot name="head" />
+
+    <!-- Theme init (prevent flash) -->
+    <script is:inline>
+      ;(function () {
+        const saved = localStorage.getItem("theme")
+        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
+        const theme = saved ?? (prefersDark ? "dark" : "light")
+        document.documentElement.setAttribute("data-theme", theme)
+      })()
+    </script>
   </head>
   <body>
     <header class="site-header">
       <a href="/" class="brand">anh.pw</a>
       <nav>
-        <a href="/" class:list={{ active: path === "/" }}>Home</a>
-        <a href="/daily" class:list={{ active: path.startsWith("/daily") }}>Daily</a>
-        <a href="/quotes" class:list={{ active: path.startsWith("/quotes") }}>Quotes</a>
-        <a href="/links" class:list={{ active: path.startsWith("/links") }}>Links</a>
-        <a href="/dash">Dash</a>
+        <a href="/" data-active={path === "/" ? "true" : undefined}>Feed</a>
+        <a href="/tags" data-active={path.startsWith("/tags") ? "true" : undefined}>Tags</a>
+        <a href="/about" data-active={path.startsWith("/about") ? "true" : undefined}>About</a>
       </nav>
+      <div class="row-actions" style="flex-shrink:0;">
+        <!-- Theme toggle, rendered by Svelte island to avoid SSR mismatch -->
+        <slot name="header-actions" />
+      </div>
     </header>
-    <main class:list={[{ shell: !canvas, "shell--wide": wide && !canvas, "canvas-page": canvas }]}>
+
+    <main>
       <slot />
     </main>
   </body>

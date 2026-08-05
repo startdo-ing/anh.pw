@@ -1,19 +1,183 @@
 ---
-import BaseLayout from "./BaseLayout.astro"
-
 interface Props {
   title?: string
 }
-
 const { title = "Dash — anh.pw" } = Astro.props
 const path = Astro.url.pathname
+const viewer = Astro.locals.viewer
 ---
 
-<BaseLayout title={title} wide>
-  <nav class="tabs">
-    <a href="/dash" class:list={{ active: path === "/dash" }}>Content</a>
-    <a href="/dash/tags" class:list={{ active: path === "/dash/tags" }}>Tags</a>
-    <a href="/dash/media" class:list={{ active: path === "/dash/media" }}>Media</a>
-  </nav>
-  <slot />
-</BaseLayout>
+<!doctype html>
+<html lang="vi" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles/global.css" />
+    <script is:inline>
+      ;(function () {
+        const saved = localStorage.getItem("theme")
+        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
+        const theme = saved ?? (prefersDark ? "dark" : "light")
+        document.documentElement.setAttribute("data-theme", theme)
+      })()
+    </script>
+    <style>
+      .dash-shell {
+        display: flex;
+        min-height: 100dvh;
+      }
+      .dash-sidebar {
+        width: 220px;
+        flex-shrink: 0;
+        background: var(--color-surface);
+        border-right: 1px solid var(--color-border);
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        overflow-y: auto;
+        padding: var(--spacing-md) 0;
+      }
+      .dash-sidebar-brand {
+        padding: 0 var(--spacing-md) var(--spacing-md);
+        font-weight: 700;
+        font-size: 0.95rem;
+        color: var(--color-primary);
+        border-bottom: 1px solid var(--color-border);
+        margin-bottom: var(--spacing-sm);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .dash-sidebar-brand span {
+        font-size: var(--font-size-label);
+        color: var(--color-secondary);
+        font-weight: 400;
+      }
+      .dash-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 0 var(--spacing-sm);
+        flex: 1;
+      }
+      .dash-nav a {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: var(--radius-md);
+        color: var(--color-secondary);
+        font-size: 0.875rem;
+        text-decoration: none;
+        transition: background 0.1s ease, color 0.1s ease;
+      }
+      .dash-nav a:hover {
+        background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
+        color: var(--color-primary);
+        text-decoration: none;
+      }
+      .dash-nav a[data-active="true"] {
+        background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
+        color: var(--color-tertiary);
+        font-weight: 500;
+      }
+      .dash-nav-section {
+        font-size: 0.65rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--color-secondary);
+        padding: var(--spacing-md) 12px 4px;
+        font-weight: 600;
+      }
+      .dash-footer {
+        padding: var(--spacing-sm) var(--spacing-md);
+        border-top: 1px solid var(--color-border);
+        font-size: var(--font-size-label);
+        color: var(--color-secondary);
+      }
+      .dash-main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background: var(--color-neutral);
+      }
+      .dash-topbar {
+        padding: var(--spacing-sm) var(--spacing-lg);
+        border-bottom: 1px solid var(--color-border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--color-surface);
+        gap: var(--spacing-md);
+        min-height: 52px;
+      }
+      .dash-content {
+        padding: var(--spacing-lg);
+        flex: 1;
+      }
+      @media (max-width: 768px) {
+        .dash-sidebar { display: none; }
+        .dash-content { padding: var(--spacing-md); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="dash-shell">
+      <aside class="dash-sidebar">
+        <div class="dash-sidebar-brand">
+          anh.pw <span>Dash</span>
+        </div>
+        <nav class="dash-nav">
+          <a href="/dash" data-active={path === "/dash" ? "true" : undefined}>
+            📊 Overview
+          </a>
+
+          <div class="dash-nav-section">Content</div>
+          <a href="/dash/posts" data-active={path.startsWith("/dash/posts") ? "true" : undefined}>
+            ✏️ Posts
+          </a>
+          <a href="/dash/media" data-active={path.startsWith("/dash/media") ? "true" : undefined}>
+            🖼️ Media
+          </a>
+          <a href="/dash/tags" data-active={path.startsWith("/dash/tags") ? "true" : undefined}>
+            🏷️ Tags
+          </a>
+
+          <div class="dash-nav-section">Community</div>
+          <a href="/dash/comments" data-active={path.startsWith("/dash/comments") ? "true" : undefined}>
+            💬 Comments
+          </a>
+
+          <div class="dash-nav-section">Site</div>
+          <a href="/" target="_blank" rel="noopener">↗ View Site</a>
+        </nav>
+        <div class="dash-footer">
+          {viewer?.email}
+        </div>
+      </aside>
+
+      <div class="dash-main">
+        <div class="dash-topbar">
+          <div style="font-weight:600; font-size:0.95rem;">{title.replace(" — anh.pw", "")}</div>
+          <form method="post" action="/auth/logout">
+            <button type="submit" data-variant="secondary" data-size="sm">Sign out</button>
+          </form>
+        </div>
+        <div class="dash-content">
+          <slot />
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,8 +1,17 @@
 ---
-import Canvas from "../components/Canvas.svelte"
 import BaseLayout from "../layouts/BaseLayout.astro"
+import Feed from "../components/Feed.svelte"
+import ThemeToggle from "../components/ThemeToggle.svelte"
+import { getTagsWithCounts } from "../lib/models/tags"
+
+const tags = await getTagsWithCounts()
+const tagData = tags.slice(0, 50) // top 50 tags for the cloud
 ---
 
-<BaseLayout title="anh.pw" canvas wide>
-  <Canvas client:load filter="all" random={true} />
+<BaseLayout
+  title="anh.pw — Brian Cao"
+  description="Nhật ký cá nhân, suy nghĩ, hình ảnh và liên kết của Cao Hồng Anh (Brian Cao)."
+>
+  <ThemeToggle slot="header-actions" client:load />
+  <Feed initialTags={tagData} client:load />
 </BaseLayout>

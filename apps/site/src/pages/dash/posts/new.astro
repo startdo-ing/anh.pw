@@ -1,0 +1,150 @@
+---
+import DashLayout from "../../../../layouts/DashLayout.astro"
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
+import { popFlash } from "../../../../lib/auth/session"
+import { getTagsWithCounts } from "../../../../lib/models/tags"
+
+const session = Astro.locals.session
+const flashError = popFlash(session, FLASH_ERROR_KEY)
+const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
+
+const tags = await getTagsWithCounts()
+const tagNames = tags.map((t) => t.name)
+
+const contentTypes = [
+  { value: "post", label: "✏️ Post" },
+  { value: "article", label: "📰 Article" },
+  { value: "image", label: "📸 Image" },
+  { value: "link", label: "🔗 Link" },
+  { value: "code", label: "💻 Code" },
+  { value: "video", label: "🎥 Video" },
+]
+---
+
+<DashLayout title="New Post — anh.pw">
+  {flashError && <div class="banner banner--error">{flashError}</div>}
+  {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
+
+  <form method="post" action="/api/dash/content/create" class="composer">
+    <div class="composer__grid">
+      <!-- Left: main editor -->
+      <div class="composer__main">
+        <div class="form-row">
+          <label for="title">Title *</label>
+          <input type="text" id="title" name="title" required placeholder="Post title..." autofocus />
+        </div>
+
+        <div class="form-row">
+          <label for="body">Body (Markdown)</label>
+          <textarea id="body" name="body" placeholder="Write in Markdown..." style="min-height:320px;"></textarea>
+        </div>
+
+        <div class="form-row">
+          <label for="summary">Summary (optional)</label>
+          <input type="text" id="summary" name="summary" placeholder="Short description..." />
+        </div>
+      </div>
+
+      <!-- Right: meta -->
+      <div class="composer__meta">
+        <div class="form-row">
+          <label for="type">Content Type</label>
+          <select id="type" name="type">
+            {contentTypes.map((ct) => (
+              <option value={ct.value}>{ct.label}</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="form-row" id="external-url-row">
+          <label for="external_url">External URL (for links)</label>
+          <input type="url" id="external_url" name="external_url" placeholder="https://..." />
+        </div>
+
+        <div class="form-row">
+          <label for="tags">Tags (comma-separated)</label>
+          <input
+            type="text"
+            id="tags"
+            name="tags"
+            placeholder="astro, vietnam, life..."
+            list="tag-suggestions"
+          />
+          <datalist id="tag-suggestions">
+            {tagNames.map((n) => <option value={n} />)}
+          </datalist>
+        </div>
+
+        <div class="form-row">
+          <label>POSSE — Cross-post to</label>
+          <div class="posse-checks">
+            <label class="check-label"><input type="checkbox" name="posse_x" value="1" /> 𝕏 (Twitter)</label>
+            <label class="check-label"><input type="checkbox" name="posse_facebook" value="1" /> Facebook</label>
+            <label class="check-label"><input type="checkbox" name="posse_zalo" value="1" /> Zalo OA</label>
+            <label class="check-label"><input type="checkbox" name="posse_linkedin" value="1" /> LinkedIn</label>
+          </div>
+        </div>
+
+        <div class="row-actions" style="margin-top:auto; padding-top:var(--spacing-md);">
+          <button type="submit" name="action" value="draft">Save Draft</button>
+          <button type="submit" name="action" value="publish" data-variant="secondary">Save & Publish</button>
+        </div>
+      </div>
+    </div>
+  </form>
+</DashLayout>
+
+<style>
+  .composer__grid {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    gap: var(--spacing-lg);
+    align-items: start;
+  }
+
+  .composer__meta {
+    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-md);
+    border: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    position: sticky;
+    top: calc(56px + var(--spacing-md));
+  }
+
+  .posse-checks {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .check-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.875rem;
+    color: var(--color-primary);
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+    cursor: pointer;
+  }
+
+  .check-label input[type="checkbox"] {
+    width: auto;
+    padding: 0;
+    border: none;
+    accent-color: var(--color-tertiary);
+  }
+
+  @media (max-width: 768px) {
+    .composer__grid {
+      grid-template-columns: 1fr;
+    }
+    .composer__meta {
+      position: static;
+    }
+  }
+</style>

@@ -1,0 +1,108 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro"
+import CommentSection from "../components/CommentSection.svelte"
+import ThemeToggle from "../components/ThemeToggle.svelte"
+import { getPublishedBySlug } from "../lib/models/content"
+import { marked } from "marked"
+
+const { slug } = Astro.params
+if (!slug) return Astro.redirect("/")
+
+const item = await getPublishedBySlug(slug)
+if (!item) return new Response("Not found", { status: 404 })
+
+const bodyHtml = item.body ? marked.parse(item.body) : ""
+const readerAuth = Astro.locals.readerAuth
+
+const formattedDate = item.publishedAt
+  ? new Date(item.publishedAt).toLocaleDateString("vi-VN", {
+      year: "numeric", month: "long", day: "numeric",
+    })
+  : null
+
+const TYPE_ICONS: Record<string, string> = {
+  post: "✏️", article: "📰", image: "📸", link: "🔗", code: "💻", video: "🎥",
+}
+---
+
+<BaseLayout
+  title={`${item.title} — anh.pw`}
+  description={item.summary ?? undefined}
+  ogImage={`/og/${slug}`}
+>
+  <ThemeToggle slot="header-actions" client:load />
+
+  <div class="shell" style="max-width:720px;">
+    <article class="post-article">
+      <!-- Type + date -->
+      <div class="post-meta">
+        <span class="badge">{TYPE_ICONS[item.type] ?? ""} {item.type}</span>
+        {formattedDate && <time class="meta" datetime={item.publishedAt?.toISOString()}>{formattedDate}</time>}
+      </div>
+
+      <h1>{item.title}</h1>
+
+      {item.summary && <p class="post-summary">{item.summary}</p>}
+
+      <!-- Tags -->
+      {item.tagNames.length > 0 && (
+        <div class="tag-list" style="margin-bottom:var(--spacing-lg);">
+          {item.tagNames.map((tag) => (
+            <a href={`/?tag=${tag.toLowerCase().replace(/\s+/g, "-")}`} class="tag">#{tag}</a>
+          ))}
+        </div>
+      )}
+
+      {item.type === "link" && item.externalUrl ? (
+        <div class="link-card">
+          <a href={item.externalUrl} target="_blank" rel="noopener noreferrer">
+            {item.externalUrl} ↗
+          </a>
+        </div>
+      ) : (
+        <div class="prose" set:html={bodyHtml} />
+      )}
+    </article>
+
+    <hr class="post-divider" />
+
+    <!-- Comments -->
+    <CommentSection
+      contentId={item.id}
+      readerAuth={readerAuth}
+      client:load
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .post-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: var(--spacing-md);
+  }
+
+  .post-summary {
+    font-size: 1.1rem;
+    color: var(--color-secondary);
+    line-height: 1.6;
+    margin: 0 0 var(--spacing-md);
+  }
+
+  .link-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-left: 4px solid var(--color-tertiary);
+    border-radius: var(--radius-md);
+    padding: var(--spacing-md);
+    margin: var(--spacing-md) 0;
+    word-break: break-all;
+  }
+
+  .post-divider {
+    border: none;
+    border-top: 1px solid var(--color-border);
+    margin: var(--spacing-xl) 0 var(--spacing-lg);
+  }
+</style>

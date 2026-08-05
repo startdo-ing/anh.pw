@@ -1,17 +1,12 @@
 import type { APIRoute } from "astro"
+import { deleteTag } from "../../../../../lib/models/tags"
+import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
+import { FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
 
-import { deleteTag } from "../../../../../lib/content/repository"
-
-export const POST: APIRoute = async ({ params }) => {
-  const id = params.id
-  if (!id) {
-    return new Response("Not found", { status: 404 })
-  }
-
+export const POST: APIRoute = async ({ request, params }) => {
+  const session = readSession(request)
+  const id = params.id!
   await deleteTag(id)
-
-  return new Response(null, {
-    status: 302,
-    headers: { Location: "/dash/tags" },
-  })
+  flash(session, FLASH_NOTICE_KEY, "Tag deleted.")
+  return redirectWithSession("/dash/tags", session)
 }

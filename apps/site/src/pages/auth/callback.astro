@@ -1,0 +1,131 @@
+---
+import { getAuthConfig } from "../../lib/auth/config"
+import {
+  FLASH_ERROR_KEY,
+  FLASH_NOTICE_KEY,
+  KEYCLOAK_SESSION_KEY,
+  OIDC_CODE_VERIFIER_KEY,
+  OIDC_RETURN_TO_KEY,
+  OIDC_STATE_KEY,
+  SESSION_AUTH_KEY,
+} from "../../lib/auth/constants"
+import { flash, readSession, redirectWithSession } from "../../lib/auth/session"
+import { countLocalUsers, createFirstAdminFromKeycloak, findUserByKeycloakSub } from "../../lib/models/user"
+
+const session = readSession(Astro.request)
+const code = Astro.url.searchParams.get("code")
+const stateParam = Astro.url.searchParams.get("state")
+
+const authConfig = getAuthConfig()
+
+// Validate we have everything we need
+if (!authConfig || !code) {
+  flash(session, FLASH_ERROR_KEY, "Authentication failed: missing code or configuration.")
+  return redirectWithSession("/auth", session)
+}
+
+// Validate state (CSRF protection)
+const storedState = session[OIDC_STATE_KEY]
+const codeVerifier = session[OIDC_CODE_VERIFIER_KEY]
+const returnTo = session[OIDC_RETURN_TO_KEY] ?? "/dash"
+
+if (!storedState || storedState !== stateParam) {
+  flash(session, FLASH_ERROR_KEY, "Authentication failed: invalid state. Please try again.")
+  // Clear OIDC temporary keys
+  session[OIDC_STATE_KEY] = undefined
+  session[OIDC_CODE_VERIFIER_KEY] = undefined
+  session[OIDC_RETURN_TO_KEY] = undefined
+  return redirectWithSession("/auth", session)
+}
+
+if (!codeVerifier) {
+  flash(session, FLASH_ERROR_KEY, "Authentication failed: PKCE verifier missing.")
+  session[OIDC_STATE_KEY] = undefined
+  session[OIDC_CODE_VERIFIER_KEY] = undefined
+  session[OIDC_RETURN_TO_KEY] = undefined
+  return redirectWithSession("/auth", session)
+}
+
+// Clear temporary OIDC keys before token exchange
+session[OIDC_STATE_KEY] = undefined
+session[OIDC_CODE_VERIFIER_KEY] = undefined
+session[OIDC_RETURN_TO_KEY] = undefined
+
+// Exchange code for tokens (with PKCE code_verifier)
+const tokenRes = await fetch(authConfig.tokenEndpoint, {
+  method: "POST",
+  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: authConfig.redirectUri,
+    client_id: authConfig.clientId,
+    client_secret: authConfig.clientSecret,
+    code_verifier: codeVerifier,
+  }),
+})
+
+if (!tokenRes.ok) {
+  const err = await tokenRes.text()
+  console.error("[auth/callback] Token exchange failed:", err)
+  flash(session, FLASH_ERROR_KEY, "Token exchange failed. Please try again.")
+  return redirectWithSession("/auth", session)
+}
+
+const tokens = await tokenRes.json() as {
+  access_token: string
+  id_token?: string
+  refresh_token?: string
+}
+
+// Get userinfo
+const userInfoRes = await fetch(authConfig.userinfoEndpoint, {
+  headers: { Authorization: `Bearer ${tokens.access_token}` },
+})
+if (!userInfoRes.ok) {
+  flash(session, FLASH_ERROR_KEY, "Failed to fetch user info from Keycloak.")
+  return redirectWithSession("/auth", session)
+}
+
+const userInfo = await userInfoRes.json() as {
+  sub: string
+  email?: string
+  name?: string
+  preferred_username?: string
+}
+
+if (!userInfo.email) {
+  flash(session, FLASH_ERROR_KEY, "Your Keycloak account has no email address. Please add one.")
+  return redirectWithSession("/auth", session)
+}
+
+// Look up local user by keycloak_sub
+const existingUser = await findUserByKeycloakSub(userInfo.sub)
+if (existingUser && existingUser.isActive) {
+  session[SESSION_AUTH_KEY] = { userId: existingUser.id }
+  session[KEYCLOAK_SESSION_KEY] = { idToken: tokens.id_token, accessToken: tokens.access_token }
+  flash(session, FLASH_NOTICE_KEY, `Welcome back, ${existingUser.displayName ?? existingUser.email}!`)
+  return redirectWithSession(returnTo, session)
+}
+
+if (existingUser && !existingUser.isActive) {
+  flash(session, FLASH_ERROR_KEY, "Your account is inactive. Contact the administrator.")
+  return redirectWithSession("/auth", session)
+}
+
+// No local user — first-admin bootstrap if DB is empty
+const localCount = await countLocalUsers()
+if (localCount === 0) {
+  session.pendingBootstrap = {
+    subject: userInfo.sub,
+    email: userInfo.email.toLowerCase(),
+    displayName: userInfo.name ?? userInfo.preferred_username ?? userInfo.email,
+    returnTo,
+  }
+  return redirectWithSession("/setup/first-admin", session)
+}
+
+// Users exist but this sub is not authorized
+flash(session, FLASH_ERROR_KEY, "Your account is not authorized to access this site.")
+return redirectWithSession("/auth", session)
+---

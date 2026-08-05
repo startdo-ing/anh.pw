@@ -1,34 +1,56 @@
 # anh.pw
 
-Personal site — Bun + Astro SSR + Svelte + Postgres + Drizzle.
+Personal site — Bun + Astro 5 SSR + Svelte 5 + PostgreSQL + Drizzle ORM.
 
-See [docs/README.md](docs/README.md) for product vision.
+→ [docs/README.md](docs/README.md) — full product vision, content model & auth flows
 
 ## Quick start
 
 ```bash
 cp .env.example .env.local
-# Edit DATABASE_URL, SESSION_SECRET, KEYCLOAK_*
+# Edit DATABASE_URL, SESSION_SECRET, KEYCLOAK_* at minimum
 
 bun install
-bun run db:migrate
-bun run db:seed   # optional dev data
-bun run dev       # http://localhost:3460
+bun run db:generate   # generate SQL from schema
+bun run db:migrate    # apply migrations
+bun run dev           # http://localhost:3460
 ```
 
 ## Scripts
 
 | Command | Description |
-|---------|-------------|
-| `bun run dev` | Astro dev server on port 3460 |
-| `bun run build` | Production build |
-| `bun run start` | Run production server |
-| `bun run db:migrate` | Apply SQL migrations |
-| `bun run db:seed` | Seed sample content |
+|---|---|
+| `bun run dev` | Astro dev server (port 3460, auto-reloads) |
+| `bun run build` | Production build (`packages/db` → `apps/site`) |
+| `bun run start` | Run the production Node server |
+| `bun run db:generate` | Generate SQL migrations from Drizzle schema |
+| `bun run db:migrate` | Apply pending migrations to the database |
+| `bun run typecheck` | Type-check all packages with `tsgo` |
+| `bun run lint` | Biome lint across the monorepo |
+| `bun run lint:fix` | Biome lint + auto-fix |
+| `bun run format` | Biome format (write) |
+| `bun run check` | format + typecheck + lint (CI gate) |
+
+## Monorepo layout
+
+```
+apps/
+  site/          # Astro 5 SSR site (the main app)
+packages/
+  db/            # Drizzle schema + client (shared)
+deploy/
+  caddy/         # Caddyfile
+  systemd/       # systemd service unit
+docs/
+  README.md      # Product vision & technical reference
+  guides/        # Keycloak setup, design tokens, backup
+scripts/
+  deploy.mjs     # Manual deploy helper
+```
 
 ## Deploy
 
-Home server: Caddy + systemd. See [deploy/caddy/Caddyfile](deploy/caddy/Caddyfile) and [deploy/systemd/startdoing.anh-pw.service](deploy/systemd/startdoing.anh-pw.service).
+Self-hosted: Caddy reverse proxy + systemd. See [deploy/caddy/Caddyfile](deploy/caddy/Caddyfile) and [deploy/systemd/](deploy/systemd/).
 
 **Manual deploy:**
 
@@ -39,11 +61,11 @@ sudo systemctl restart startdoing.anh-pw
 
 **GitHub Actions** (push to `main`): [`.github/workflows/deploy-site.yml`](.github/workflows/deploy-site.yml)
 
-Reuses the same secrets as other startdoing home-server workflows (`HOME_SERVER_HOST`, `HOME_SERVER_USER`, `HOME_SERVER_SSH_KEY`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`). Add repo-specific:
+Uses shared home-server secrets (`HOME_SERVER_HOST`, `HOME_SERVER_USER`, `HOME_SERVER_SSH_KEY`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`) plus:
 
-| Secret | Example |
-|--------|---------|
-| `HOME_SERVER_ANH_PW_PATH` | `/home/you/startdoing/anh.pw` — git clone path on the server |
+| Secret | Value |
+|---|---|
+| `HOME_SERVER_ANH_PW_PATH` | Git clone path on the server, e.g. `/home/you/startdoing/anh.pw` |
 
 Server prerequisites: Bun, `/etc/startdoing/anh-pw.env`, systemd unit installed, Caddy configured.
 

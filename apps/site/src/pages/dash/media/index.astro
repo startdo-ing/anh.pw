@@ -1,0 +1,28 @@
+---
+import DashLayout from "../../../layouts/DashLayout.astro"
+---
+
+<DashLayout title="Media — anh.pw">
+  <div class="media-placeholder">
+    <div class="media-placeholder__icon">🖼️</div>
+    <h2>Media Library</h2>
+    <p class="meta">
+      Media uploads are proxied to <strong>assets.anh.pw</strong> (Cloudflare R2).<br />
+      Configure <code>CDN_UPLOAD_ENDPOINT</code> and <code>CDN_UPLOAD_SECRET</code> in your environment to enable uploads.
+    </p>
+    <p class="meta">You can attach media when creating or editing posts.</p>
+  </div>
+</DashLayout>
+
+<style>
+  .media-placeholder {
+    text-align: center;
+    padding: var(--spacing-xl);
+    border: 2px dashed var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+  .media-placeholder__icon {
+    font-size: 3rem;
+    margin-bottom: var(--spacing-md);
+  }
+</style>

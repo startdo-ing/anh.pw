@@ -1,13 +1,39 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../lib/auth/constants"
+import { popFlash } from "../../lib/auth/session"
+
+const session = Astro.locals.session
+const flashError = popFlash(session, FLASH_ERROR_KEY)
+const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
+const pending = session.pendingBootstrap
 ---
 
-<BaseLayout title="First admin setup — anh.pw">
-  <div class="card" style="max-width: 480px; margin: 48px auto;">
-    <h1>First admin setup</h1>
-    <p class="meta">Confirm to create the first local admin account from your Keycloak profile.</p>
-    <form method="post">
-      <button type="submit">Create admin account</button>
-    </form>
+<BaseLayout title="Setup — anh.pw" description="First admin setup">
+  <div class="shell" style="max-width:480px; padding-top:var(--spacing-xl);">
+    <div class="card" style="padding:var(--spacing-lg);">
+      <h1 style="font-size:1.5rem; margin-bottom:var(--spacing-sm);">🛠️ First Admin Setup</h1>
+      <p class="meta" style="margin-bottom:var(--spacing-lg);">
+        You're about to claim the admin account for <strong>{pending?.email}</strong>.
+      </p>
+
+      {flashError && <div class="banner banner--error">{flashError}</div>}
+      {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
+
+      {pending ? (
+        <form method="post" action="/setup/first-admin">
+          <p style="margin-bottom:var(--spacing-md);">
+            This will create the first local admin account linked to your Keycloak identity.
+            This action can only be performed once.
+          </p>
+          <button type="submit">Claim Admin Account</button>
+        </form>
+      ) : (
+        <div class="banner banner--error">
+          No pending bootstrap session found.
+          <a href="/auth">Sign in with Keycloak first</a>.
+        </div>
+      )}
+    </div>
   </div>
 </BaseLayout>
