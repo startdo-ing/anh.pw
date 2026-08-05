@@ -24,7 +24,7 @@ jobs:
       HOME_SERVER_HOST: ${{ secrets.HOME_SERVER_HOST }}
       HOME_SERVER_USER: ${{ secrets.HOME_SERVER_USER }}
       HOME_SERVER_ANH_PW_PATH: ${{ secrets.HOME_SERVER_ANH_PW_PATH }}
-      DEPLOY_ROOT: /srv/startdoing/anh-pw
+      DEPLOY_ROOT: /srv/startdoing/anh.pw
       SYSTEMD_SERVICE: startdoing.anh-pw
       HEALTH_URL: https://anh.pw/health
     steps:
@@ -58,7 +58,7 @@ jobs:
             git pull --ff-only
             bun install --frozen-lockfile
             set -a
-            source /etc/startdoing/anh-pw.env
+            source /etc/startdoing/anh.pw.env
             set +a
             bun run db:migrate
             GITHUB_SHA=\$(git rev-parse HEAD) DEPLOY_ROOT=${DEPLOY_ROOT} bun ./scripts/deploy.mjs

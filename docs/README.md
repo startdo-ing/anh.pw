@@ -235,7 +235,7 @@ bun install
 bun run db:generate
 bun run db:migrate
 
-# 4. Dev server (port 3460)
+# 4. Dev server (port 3512)
 bun run dev
 ```
 
@@ -246,7 +246,7 @@ bun run dev
 Self-hosted via Caddy (reverse proxy) + Docker Compose. See [deploy/](../deploy/) and [BACKUP.md](./guides/BACKUP.md).
 
 ```
-Internet → Caddy (anh.pw) → Astro SSR (port 3460)
+Internet → Caddy (anh.pw) → Astro SSR (port 3512)
                            → assets.anh.pw (Cloudflare R2)
                            → Keycloak (auth.bizchain.vn)
 ```

@@ -92,13 +92,13 @@ For the reader client (`anh-pw-reader`), use the same settings with its own clie
 
 Use your app's public base URL (`APP_URL`) consistently everywhere.
 
-**Local development** (port 3460):
+**Local development** (port 3512):
 
 ```
-Valid redirect URIs:          http://localhost:3460/auth/callback
-                              http://localhost:3460/auth/reader-callback
-Valid post logout redirect:   http://localhost:3460/auth
-Web origins:                  http://localhost:3460
+Valid redirect URIs:          http://localhost:3512/auth/callback
+                              http://localhost:3512/auth/reader-callback
+Valid post logout redirect:   http://localhost:3512/auth
+Web origins:                  http://localhost:3512
 ```
 
 **Production**:
@@ -136,7 +136,7 @@ Define realm or client roles for future claim-to-role mapping:
 
 ```env
 # App base URL — must match browser URL exactly
-APP_URL=http://localhost:3460
+APP_URL=http://localhost:3512
 
 # Signed session cookie secret — at least 32 characters
 SESSION_SECRET=replace-with-a-long-random-string
@@ -349,12 +349,12 @@ Browser               anh.pw (Astro SSR)               Keycloak
 | Symptom | Likely cause |
 |---------|--------------| 
 | "Configuration incomplete" on `/auth` | Missing env var, invalid URL, or `SESSION_SECRET` < 32 chars |
-| Keycloak "Invalid redirect URI" | `APP_URL` mismatch vs registered redirect URI; wrong port (use 3460) or path |
+| Keycloak "Invalid redirect URI" | `APP_URL` mismatch vs registered redirect URI; wrong port (use 3512) or path |
 | Callback fails after Keycloak login | Wrong `KEYCLOAK_CLIENT_SECRET`; PKCE/state expired or tampered |
 | "Not authorized" after Keycloak login | No local user with that `keycloak_sub` and DB already has users |
 | Stuck on `/setup/first-admin` | Session expired or `pendingBootstrap` missing — go through `/auth` again |
 | Logout returns to Keycloak error | Missing post-logout redirect URI in client config |
-| Login works in prod but not locally | `localhost:3460/auth/callback` not registered on Keycloak client |
+| Login works in prod but not locally | `localhost:3512/auth/callback` not registered on Keycloak client |
 | Reader login works but comment fails | `readerAuth` not set — reader callback may have failed |
 
 ---
@@ -363,7 +363,7 @@ Browser               anh.pw (Astro SSR)               Keycloak
 
 1. Create realm on `https://auth.bizchain.vn` (or reuse `anh-pw`).
 2. Create confidential OIDC client `{app-name}-web`.
-3. Register localhost (`:3460`) + production redirect/logout URIs and web origins.
+3. Register localhost (`:3512`) + production redirect/logout URIs and web origins.
 4. (Optional) Create reader client `{app-name}-reader` for social login.
 5. Add env vars to the app (see above).
 6. Implement `src/lib/auth/pkce.ts`, `config.ts`, `session.ts`, `constants.ts`, `permissions.ts`.

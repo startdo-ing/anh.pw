@@ -7,17 +7,33 @@ Wants=network-online.target
 Type=simple
 User=anh-pw
 Group=anh-pw
-WorkingDirectory=/srv/startdoing/anh-pw/current
-EnvironmentFile=/etc/startdoing/anh-pw.env
+WorkingDirectory=/srv/startdoing/anh.pw/current
+
+# App environment — secrets live here, not in the repo
+EnvironmentFile=/etc/startdoing/anh.pw.env
+
+# Bind only to loopback; Caddy reverse-proxies on the public interface
 Environment=HOST=127.0.0.1
-Environment=PORT=3460
-Environment=UPLOADS_DIR=/srv/startdoing/anh-pw/uploads
-Environment=PATH=/home/anh-pw/.bun/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/usr/bin/env bun /srv/startdoing/anh-pw/current/dist/server/entry.mjs
+Environment=PORT=3512
+Environment=NODE_ENV=production
+
+Environment=PATH=/home/anhpw/.bun/bin:/usr/local/bin:/usr/bin:/bin
+
+ExecStart=/home/anhpw/.bun/bin/bun /srv/startdoing/anh.pw/current/dist/server/entry.mjs
+
 Restart=on-failure
 RestartSec=5
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+# Hardening
 NoNewPrivileges=true
 PrivateTmp=true
+ProtectSystem=strict
+# current is a symlink; the real files live under releases/<sha>.
+# ReadWritePaths must cover the entire deploy root so the runtime can
+# read dist/ and write nothing (app is read-only in production).
+ReadOnlyPaths=/srv/startdoing/anh.pw
 
 [Install]
 WantedBy=multi-user.target

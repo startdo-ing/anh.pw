@@ -13,14 +13,14 @@ cp .env.example .env.local
 bun install
 bun run db:generate   # generate SQL from schema
 bun run db:migrate    # apply migrations
-bun run dev           # http://localhost:3460
+bun run dev           # http://localhost:3512
 ```
 
 ## Scripts
 
 | Command | Description |
 |---|---|
-| `bun run dev` | Astro dev server (port 3460, auto-reloads) |
+| `bun run dev` | Astro dev server (port 3512, auto-reloads) |
 | `bun run build` | Production build (`packages/db` → `apps/site`) |
 | `bun run start` | Run the production Node server |
 | `bun run db:generate` | Generate SQL migrations from Drizzle schema |
@@ -55,7 +55,7 @@ Self-hosted: Caddy reverse proxy + systemd. See [deploy/caddy/Caddyfile](deploy/
 **Manual deploy:**
 
 ```bash
-DEPLOY_ROOT=/srv/startdoing/anh-pw bun ./scripts/deploy.mjs
+DEPLOY_ROOT=/srv/startdoing/anh.pw bun ./scripts/deploy.mjs
 sudo systemctl restart startdoing.anh-pw
 ```
 
@@ -67,6 +67,6 @@ Uses shared home-server secrets (`HOME_SERVER_HOST`, `HOME_SERVER_USER`, `HOME_S
 |---|---|
 | `HOME_SERVER_ANH_PW_PATH` | Git clone path on the server, e.g. `/home/you/startdoing/anh.pw` |
 
-Server prerequisites: Bun, `/etc/startdoing/anh-pw.env`, systemd unit installed, Caddy configured.
+Server prerequisites: Bun, `/etc/startdoing/anh.pw.env`, systemd unit installed, Caddy configured.
 
 Backups: [docs/guides/BACKUP.md](docs/guides/BACKUP.md)

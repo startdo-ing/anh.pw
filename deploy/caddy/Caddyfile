@@ -1,5 +1,11 @@
 # anh.pw — Caddy reverse proxy
-# Symlink: ln -sf /path/to/deploy/caddy/Caddyfile /etc/caddy/sites-enabled/anh.pw
+# Upstream: Astro SSR (Node/Bun) on localhost:3512
+# Systemd: startdoing.anh-pw.service
+#
+# Install:
+#   sudo ln -sf /etc/caddy/sites-available/startdoing.anh.pw.caddy \
+#               /etc/caddy/sites-enabled/startdoing.anh.pw.caddy
+#   sudo systemctl reload caddy
 
 anh.pw {
   encode zstd gzip
@@ -9,10 +15,14 @@ anh.pw {
   }
 
   header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
     X-Content-Type-Options "nosniff"
     X-Frame-Options "SAMEORIGIN"
     Referrer-Policy "strict-origin-when-cross-origin"
-    Permissions-Policy "geolocation=(), microphone=(), camera=()"
+    Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+    Cross-Origin-Opener-Policy "same-origin"
+    Cross-Origin-Resource-Policy "same-origin"
+    Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; img-src 'self' data: https://assets.anh.pw; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; connect-src 'self'"
     -Server
   }
 
@@ -21,27 +31,35 @@ anh.pw {
   }
   handle @immutable {
     header Cache-Control "public, max-age=31536000, immutable"
-    root * /srv/startdoing/anh-pw/current/dist/client
-    file_server
+    reverse_proxy 127.0.0.1:3512 {
+      transport http {
+        compression off
+      }
+    }
   }
 
   @static {
     path *.ico *.svg *.png *.jpg *.jpeg *.webp *.gif *.avif
     path *.woff *.woff2 *.ttf *.otf
+    path *.webmanifest
   }
   handle @static {
     header Cache-Control "public, max-age=86400, stale-while-revalidate=3600"
-    root * /srv/startdoing/anh-pw/current/dist/client
-    file_server
+    reverse_proxy 127.0.0.1:3512 {
+      transport http {
+        compression off
+      }
+    }
   }
 
   handle {
     header Cache-Control "no-store"
-    reverse_proxy 127.0.0.1:3460 {
+    reverse_proxy 127.0.0.1:3512 {
       transport http {
         compression off
+        response_header_timeout 30s
       }
-      @upstream_error status 502 503 504
+      @upstream_error status 502 504
       handle_response @upstream_error {
         respond "Service temporarily unavailable" {http.response.status_code}
       }
@@ -49,7 +67,7 @@ anh.pw {
   }
 
   log {
-    output file /var/log/caddy/anh-pw.access.log {
+    output file /var/log/caddy/startdoing.anh.pw.access.log {
       roll_size 50mb
       roll_keep 7
     }
