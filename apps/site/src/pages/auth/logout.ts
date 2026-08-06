@@ -1,7 +1,7 @@
+import type { APIRoute } from "astro"
 import { getKeycloakLogoutUrl } from "../../lib/auth/config"
 import { KEYCLOAK_SESSION_KEY } from "../../lib/auth/constants"
 import { readSession, redirectWithSession } from "../../lib/auth/session"
-import type { APIRoute } from "astro"
 
 export const POST: APIRoute = async ({ request }) => {
   const session = readSession(request)

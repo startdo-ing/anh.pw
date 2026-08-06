@@ -1,8 +1,8 @@
 ---
-import DashLayout from "../../../../layouts/DashLayout.astro"
-import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
-import { popFlash } from "../../../../lib/auth/session"
-import { getTagsWithCounts } from "../../../../lib/models/tags"
+import DashLayout from "../../../layouts/DashLayout.astro"
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../lib/auth/constants"
+import { popFlash } from "../../../lib/auth/session"
+import { getTagsWithCounts } from "../../../lib/models/tags"
 
 const session = Astro.locals.session
 const flashError = popFlash(session, FLASH_ERROR_KEY)

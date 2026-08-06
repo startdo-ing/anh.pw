@@ -1,6 +1,6 @@
 import {
-  FLASH_ERROR_KEY,
-  FLASH_NOTICE_KEY,
+  type FLASH_ERROR_KEY,
+  type FLASH_NOTICE_KEY,
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE,
   type SessionState,
@@ -72,12 +72,19 @@ export function redirectWithSession(location: string, state: SessionState): Resp
 }
 
 /** Set a flash message in the session. */
-export function flash(state: SessionState, key: typeof FLASH_ERROR_KEY | typeof FLASH_NOTICE_KEY, message: string) {
+export function flash(
+  state: SessionState,
+  key: typeof FLASH_ERROR_KEY | typeof FLASH_NOTICE_KEY,
+  message: string,
+) {
   state[key] = message
 }
 
 /** Read and clear a flash message from the session. */
-export function popFlash(state: SessionState, key: typeof FLASH_ERROR_KEY | typeof FLASH_NOTICE_KEY): string | undefined {
+export function popFlash(
+  state: SessionState,
+  key: typeof FLASH_ERROR_KEY | typeof FLASH_NOTICE_KEY,
+): string | undefined {
   const value = state[key]
   state[key] = undefined
   return value

@@ -28,7 +28,7 @@ export interface FeedItem {
   title: string
   summary: string | null
   externalUrl: string | null
-  publishedAt: Date
+  publishedAt: Date | null
   tagNames: string[]
 }
 
@@ -56,7 +56,7 @@ export async function getFeedPage(opts: {
     conditions.push(lt(contentItems.publishedAt, opts.before))
   }
 
-  let query = db
+  const query = db
     .select({
       id: contentItems.id,
       type: contentItems.type,
@@ -73,7 +73,11 @@ export async function getFeedPage(opts: {
 
   // Tag filter — subquery join
   if (opts.tag) {
-    const tagRow = await db.select({ id: tags.id }).from(tags).where(eq(tags.slug, opts.tag)).limit(1)
+    const tagRow = await db
+      .select({ id: tags.id })
+      .from(tags)
+      .where(eq(tags.slug, opts.tag))
+      .limit(1)
     if (!tagRow[0]) return { items: [], nextCursor: null }
     const tagId = tagRow[0].id
     const taggedIds = await db
@@ -87,7 +91,7 @@ export async function getFeedPage(opts: {
     const hasMore = filtered.length > PAGE_SIZE
     return {
       items: await enrichWithTags(page as FeedItem[]),
-      nextCursor: hasMore ? page[page.length - 1]?.publishedAt?.toISOString() ?? null : null,
+      nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
     }
   }
 
@@ -97,7 +101,7 @@ export async function getFeedPage(opts: {
 
   return {
     items: await enrichWithTags(page as FeedItem[]),
-    nextCursor: hasMore ? page[page.length - 1]?.publishedAt?.toISOString() ?? null : null,
+    nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
   }
 }
 
@@ -112,12 +116,7 @@ export async function getHeatmapData(): Promise<{ date: string; count: number }[
       count: sql<number>`COUNT(*)::int`,
     })
     .from(contentItems)
-    .where(
-      and(
-        eq(contentItems.status, "published"),
-        gt(contentItems.publishedAt, oneYearAgo),
-      ),
-    )
+    .where(and(eq(contentItems.status, "published"), gt(contentItems.publishedAt, oneYearAgo)))
     .groupBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
     .orderBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
 
@@ -134,8 +133,8 @@ export async function getPublishedBySlug(slug: string): Promise<ContentItem | nu
 
   const item = rows[0]
   if (!item) return null
-  const [withTags] = await enrichWithTags([item as FeedItem])
-  return { ...item, tagNames: withTags?.tagNames ?? [] } as ContentItem
+  const [withTags] = await enrichWithTags([item])
+  return { ...item, tagNames: withTags?.tagNames ?? [] }
 }
 
 /** List all content for dash — with filters */
@@ -153,7 +152,7 @@ export async function listAllContent(opts?: {
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(contentItems.updatedAt))
 
-  return enrichWithTags(rows as FeedItem[]) as Promise<ContentItem[]>
+  return enrichWithTags(rows)
 }
 
 /** Create a new content item */
@@ -179,7 +178,8 @@ export async function createContent(data: {
     })
     .returning()
 
-  const item = rows[0]!
+  const item = rows[0]
+  if (!item) throw new Error("Failed to insert content item")
   if (data.tagNames?.length) {
     await syncTags(item.id, data.tagNames)
   }
@@ -216,8 +216,8 @@ export async function updateContent(
     await syncTags(id, tagNames)
   }
 
-  const [withTags] = await enrichWithTags([item as FeedItem])
-  return { ...item, tagNames: withTags?.tagNames ?? [] } as ContentItem
+  const [withTags] = await enrichWithTags([item])
+  return { ...item, tagNames: withTags?.tagNames ?? [] }
 }
 
 /** Toggle publish/unpublish */
@@ -252,12 +252,14 @@ async function enrichWithTags<T extends { id: string }>(
     })
     .from(contentTags)
     .innerJoin(tags, eq(contentTags.tagId, tags.id))
-    .where(sql`${contentTags.contentItemId} = ANY(${sql.raw(`ARRAY['${ids.join("','")}']::uuid[]`)})`)
+    .where(
+      sql`${contentTags.contentItemId} = ANY(${sql.raw(`ARRAY['${ids.join("','")}']::uuid[]`)})`,
+    )
 
   const tagMap = new Map<string, string[]>()
   for (const row of tagRows) {
     if (!tagMap.has(row.contentItemId)) tagMap.set(row.contentItemId, [])
-    tagMap.get(row.contentItemId)!.push(row.name)
+    tagMap.get(row.contentItemId)?.push(row.name)
   }
 
   return items.map((item) => ({ ...item, tagNames: tagMap.get(item.id) ?? [] }))
@@ -272,19 +274,24 @@ async function syncTags(contentItemId: string, tagNames: string[]): Promise<void
   // Upsert tags
   const tagRows = await Promise.all(
     tagNames.map(async (name) => {
-      const slug = name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "")
+      const slug = name
+        .toLowerCase()
+        .replace(/\s+/g, "-")
+        .replace(/[^a-z0-9-]/g, "")
       const existing = await db.select().from(tags).where(eq(tags.slug, slug)).limit(1)
       if (existing[0]) return existing[0]
       const inserted = await db.insert(tags).values({ name, slug }).returning()
-      return inserted[0]!
+      return inserted[0]
     }),
   )
 
   // Insert content_tags
   await db.insert(contentTags).values(
-    tagRows.filter(Boolean).map((tag) => ({
-      contentItemId,
-      tagId: tag!.id,
-    })),
+    tagRows
+      .filter((tag): tag is NonNullable<typeof tag> => tag != null)
+      .map((tag) => ({
+        contentItemId,
+        tagId: tag.id,
+      })),
   )
 }

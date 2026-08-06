@@ -1,11 +1,11 @@
 import type { APIRoute } from "astro"
-import { setPublished } from "../../../../../lib/models/content"
-import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
 import { FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
+import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
+import { setPublished } from "../../../../../lib/models/content"
 
 export const POST: APIRoute = async ({ request, params }) => {
   const session = readSession(request)
-  const id = params.id!
+  const id = params.id ?? ""
 
   // Check current status and toggle
   const { listAllContent } = await import("../../../../../lib/models/content")

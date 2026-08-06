@@ -29,7 +29,13 @@ export function getAuthDiagnostics(): Readonly<AuthDiagnostics> {
 export function getAuthConfig(): AuthConfig | null {
   const diag = getAuthDiagnostics()
   const clientSecret = process.env.KEYCLOAK_CLIENT_SECRET?.trim()
-  if (!diag.configured || diag.issuer == null || diag.clientId == null || diag.appUrl == null || !clientSecret) {
+  if (
+    !diag.configured ||
+    diag.issuer == null ||
+    diag.clientId == null ||
+    diag.appUrl == null ||
+    !clientSecret
+  ) {
     return null
   }
 
@@ -73,10 +79,7 @@ export function getKeycloakLogoutUrl(idTokenHint?: string) {
   const diag = getAuthDiagnostics()
   if (diag.issuer == null || diag.logoutRedirectUrl == null) return "/auth"
 
-  const logoutUrl = new URL(
-    "protocol/openid-connect/logout",
-    ensureTrailingSlash(diag.issuer),
-  )
+  const logoutUrl = new URL("protocol/openid-connect/logout", ensureTrailingSlash(diag.issuer))
   logoutUrl.searchParams.set("post_logout_redirect_uri", diag.logoutRedirectUrl)
   if (diag.clientId != null) logoutUrl.searchParams.set("client_id", diag.clientId)
   if (idTokenHint) logoutUrl.searchParams.set("id_token_hint", idTokenHint)

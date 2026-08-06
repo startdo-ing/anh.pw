@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 
-import { getDatabase } from "@anh-pw/db"
+import { db } from "@anh-pw/db"
 import { mediaAssets } from "@anh-pw/db/schema"
 import { desc, eq } from "drizzle-orm"
 
@@ -29,7 +29,6 @@ export async function saveUpload(file: File) {
   const buffer = Buffer.from(await file.arrayBuffer())
   await Bun.write(storagePath, buffer)
 
-  const { db } = getDatabase()
   const [asset] = await db
     .insert(mediaAssets)
     .values({
@@ -38,6 +37,7 @@ export async function saveUpload(file: File) {
       mime: file.type || "application/octet-stream",
       size: file.size,
       storagePath,
+      cdnUrl: `${process.env.APP_URL ?? ""}/media/${id}`,
     })
     .returning()
 
@@ -45,11 +45,9 @@ export async function saveUpload(file: File) {
 }
 
 export async function findMediaAsset(id: string) {
-  const { db } = getDatabase()
   return db.query.mediaAssets.findFirst({ where: eq(mediaAssets.id, id) })
 }
 
 export async function listMediaAssets() {
-  const { db } = getDatabase()
   return db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt))
 }

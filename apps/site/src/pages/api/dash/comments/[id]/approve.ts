@@ -1,11 +1,11 @@
 import type { APIRoute } from "astro"
-import { approveComment, rejectComment } from "../../../../../lib/models/comments"
-import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
 import { FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
+import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
+import { approveComment } from "../../../../../lib/models/comments"
 
-export const POST: APIRoute = async ({ request, params, url }) => {
+export const POST: APIRoute = async ({ request, params }) => {
   const session = readSession(request)
-  const id = params.id!
+  const id = params.id ?? ""
 
   await approveComment(id)
 

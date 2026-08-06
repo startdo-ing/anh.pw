@@ -118,7 +118,8 @@ export async function createComment(data: {
     .where(eq(commentors.keycloakSub, data.commentorSub))
     .limit(1)
 
-  const commentor = commentorRow[0]!
+  const commentor = commentorRow[0]
+  if (!commentor) throw new Error("Commentor not found after upsert")
   const autoApproved = commentor.isTrusted
 
   const rows = await db
@@ -132,7 +133,8 @@ export async function createComment(data: {
     })
     .returning()
 
-  const comment = rows[0]!
+  const comment = rows[0]
+  if (!comment) throw new Error("Failed to insert comment")
   return {
     comment: {
       ...comment,

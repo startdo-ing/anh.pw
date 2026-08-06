@@ -1,23 +1,23 @@
 import type { APIRoute } from "astro"
-import { getApprovedComments, createComment } from "../../../lib/models/comments"
-import { notifyNewComment } from "../../../lib/telegram/bot"
+import { createComment, getApprovedComments } from "../../../lib/models/comments"
 import { getPublishedBySlug } from "../../../lib/models/content"
+import { notifyNewComment } from "../../../lib/telegram/bot"
 
 export const GET: APIRoute = async ({ params }) => {
-  const contentId = params.contentId!
+  const contentId = params.contentId ?? ""
   const comments = await getApprovedComments(contentId)
   return Response.json(comments)
 }
 
 export const POST: APIRoute = async ({ request, params, locals }) => {
-  const contentId = params.contentId!
+  const contentId = params.contentId ?? ""
   const readerAuth = locals.readerAuth
 
   if (!readerAuth) {
     return Response.json({ error: "Authentication required" }, { status: 401 })
   }
 
-  const body = await request.json() as { body?: string }
+  const body = (await request.json()) as { body?: string }
   const commentBody = body.body?.trim()
 
   if (!commentBody || commentBody.length < 2 || commentBody.length > 2000) {

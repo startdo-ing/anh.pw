@@ -1,4 +1,4 @@
-import { getDatabase } from "@anh-pw/db"
+import { db } from "@anh-pw/db"
 import { contentItems } from "@anh-pw/db/schema"
 import { and, asc, eq } from "drizzle-orm"
 
@@ -37,9 +37,9 @@ export function getBlockPosition(item: {
   }
 }
 
-export async function relayoutPublishedItems(type?: "post" | "quote" | "link") {
-  const { db } = getDatabase()
-
+export async function relayoutPublishedItems(
+  type?: "post" | "article" | "image" | "link" | "code" | "video",
+) {
   const conditions = [eq(contentItems.status, "published")]
   if (type) {
     conditions.push(eq(contentItems.type, type))
@@ -62,7 +62,10 @@ export async function relayoutPublishedItems(type?: "post" | "quote" | "link") {
 
 export async function relayoutAllPublished() {
   await relayoutPublishedItems("post")
-  await relayoutPublishedItems("quote")
+  await relayoutPublishedItems("article")
+  await relayoutPublishedItems("image")
   await relayoutPublishedItems("link")
+  await relayoutPublishedItems("code")
+  await relayoutPublishedItems("video")
   await relayoutPublishedItems()
 }

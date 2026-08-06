@@ -27,16 +27,20 @@ export async function getTagsWithCounts(): Promise<TagWithCount[]> {
 }
 
 /** List all tags */
-export async function listTags(): Promise<typeof tags.$inferSelect[]> {
+export async function listTags(): Promise<(typeof tags.$inferSelect)[]> {
   return db.select().from(tags).orderBy(tags.name)
 }
 
 /** Create a tag */
 export async function createTag(name: string): Promise<typeof tags.$inferSelect> {
-  const slug = name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "")
+  const slug = name
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
   const rows = await db.insert(tags).values({ name, slug }).onConflictDoNothing().returning()
   const existing = rows[0] ?? (await db.select().from(tags).where(eq(tags.slug, slug)).limit(1))[0]
-  return existing!
+  if (!existing) throw new Error(`Failed to create or find tag: ${name}`)
+  return existing
 }
 
 /** Delete a tag */

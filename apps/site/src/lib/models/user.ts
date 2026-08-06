@@ -34,10 +34,45 @@ export async function countLocalUsers(): Promise<number> {
   return rows.length
 }
 
+export async function upsertViewerFromKeycloak(data: {
+  subject: string
+  email: string
+  displayName: string | null
+}): Promise<Viewer> {
+  const rows = await db
+    .insert(users)
+    .values({
+      keycloakSub: data.subject,
+      email: data.email,
+      displayName: data.displayName,
+      role: "admin",
+      isActive: true,
+    })
+    .onConflictDoUpdate({
+      target: users.keycloakSub,
+      set: {
+        email: data.email,
+        displayName: data.displayName,
+        updatedAt: new Date(),
+      },
+    })
+    .returning()
+
+  const user = rows[0]
+  if (!user) throw new Error("Failed to upsert Keycloak user.")
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    isActive: user.isActive,
+  }
+}
+
 export async function createFirstAdminFromKeycloak(data: {
   subject: string
   email: string
-  displayName: string
+  displayName: string | null
 }): Promise<Viewer | null> {
   const existing = await countLocalUsers()
   if (existing > 0) return null

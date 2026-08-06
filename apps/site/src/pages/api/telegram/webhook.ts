@@ -10,7 +10,7 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response("Unauthorized", { status: 401 })
   }
 
-  const body = await request.json() as TelegramUpdate
+  const body = (await request.json()) as TelegramUpdate
 
   if (body.callback_query) {
     const { id: cbId, data } = body.callback_query

@@ -1,7 +1,7 @@
-import type { APIRoute } from "astro"
 import { db } from "@anh-pw/db"
-import { contentItems, contentTags, tags } from "@anh-pw/db/schema"
-import { and, eq, ilike, or, sql } from "drizzle-orm"
+import { contentItems } from "@anh-pw/db/schema"
+import type { APIRoute } from "astro"
+import { and, eq, ilike, or } from "drizzle-orm"
 
 export const GET: APIRoute = async ({ url }) => {
   const q = url.searchParams.get("q")?.trim()

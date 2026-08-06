@@ -7,6 +7,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  real,
   smallint,
   text,
   timestamp,
@@ -44,10 +45,7 @@ export const users = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    index("users_email_idx").on(t.email),
-    index("users_keycloak_sub_idx").on(t.keycloakSub),
-  ],
+  (t) => [index("users_email_idx").on(t.email), index("users_keycloak_sub_idx").on(t.keycloakSub)],
 )
 
 // ─── Content Items ─────────────────────────────────────────────────────────────
@@ -64,6 +62,10 @@ export const contentItems = pgTable(
     externalUrl: text("external_url"),
     status: contentStatus("status").notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    canvasOffsetX: real("canvas_offset_x").notNull().default(0),
+    canvasOffsetY: real("canvas_offset_y").notNull().default(0),
+    layoutX: real("layout_x"),
+    layoutY: real("layout_y"),
     /** JSONB: { x: boolean, facebook: boolean, zalo: boolean, linkedin: boolean } */
     posseChannels: jsonb("posse_channels").$type<{
       x?: boolean
@@ -135,17 +137,14 @@ export const contentMedia = pgTable(
 
 // ─── Commentors (reader identity + trust) ─────────────────────────────────────
 
-export const commentors = pgTable(
-  "commentors",
-  {
-    keycloakSub: text("keycloak_sub").primaryKey(),
-    displayName: text("display_name").notNull(),
-    avatarUrl: text("avatar_url"),
-    approvedCount: integer("approved_count").notNull().default(0),
-    isTrusted: boolean("is_trusted").notNull().default(false),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-)
+export const commentors = pgTable("commentors", {
+  keycloakSub: text("keycloak_sub").primaryKey(),
+  displayName: text("display_name").notNull(),
+  avatarUrl: text("avatar_url"),
+  approvedCount: integer("approved_count").notNull().default(0),
+  isTrusted: boolean("is_trusted").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+})
 
 // ─── Comments ──────────────────────────────────────────────────────────────────
 

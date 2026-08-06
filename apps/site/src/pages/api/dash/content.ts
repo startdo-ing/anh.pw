@@ -4,7 +4,14 @@ import { createContent } from "../../../lib/content/repository"
 
 export const POST: APIRoute = async ({ request }) => {
   const form = await request.formData()
-  const type = form.get("type")?.toString() as "post" | "quote" | "link" | undefined
+  const type = form.get("type")?.toString() as
+    | "post"
+    | "article"
+    | "image"
+    | "link"
+    | "code"
+    | "video"
+    | undefined
   const title = form.get("title")?.toString()
 
   if (!type || !title) {

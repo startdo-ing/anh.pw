@@ -1,11 +1,11 @@
-import { getDatabase } from "@anh-pw/db"
+import { db } from "@anh-pw/db"
 import { contentItems, contentTags, tags } from "@anh-pw/db/schema"
 import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm"
 
 import { relayoutPublishedItems } from "./layout"
 import { slugify, uniqueSlug } from "./slug"
 
-export type ContentType = "post" | "quote" | "link"
+export type ContentType = "post" | "article" | "image" | "link" | "code" | "video"
 export type ContentStatus = "draft" | "published"
 
 export interface ContentItemWithTags {
@@ -36,8 +36,6 @@ export interface ContentInput {
   slug?: string
   tagNames?: string[]
 }
-
-const { db } = getDatabase()
 
 async function loadTagsForItems(itemIds: string[]): Promise<Map<string, string[]>> {
   if (itemIds.length === 0) {

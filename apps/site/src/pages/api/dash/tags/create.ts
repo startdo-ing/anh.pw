@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro"
-import { createTag } from "../../../../lib/models/tags"
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
 import { flash, readSession, redirectWithSession } from "../../../../lib/auth/session"
-import { FLASH_NOTICE_KEY, FLASH_ERROR_KEY } from "../../../../lib/auth/constants"
+import { createTag } from "../../../../lib/models/tags"
 
 export const POST: APIRoute = async ({ request }) => {
   const session = readSession(request)

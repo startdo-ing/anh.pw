@@ -1,13 +1,13 @@
 import type { APIRoute } from "astro"
-import { updateContent, setPublished } from "../../../../../lib/models/content"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
 import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
-import { crossPost } from "../../../../../lib/posse/index"
 import type { ContentType } from "../../../../../lib/models/content"
+import { setPublished, updateContent } from "../../../../../lib/models/content"
+import { crossPost } from "../../../../../lib/posse/index"
 
 export const POST: APIRoute = async ({ request, params }) => {
   const session = readSession(request)
-  const id = params.id!
+  const id = params.id ?? ""
   const form = await request.formData()
 
   const title = form.get("title")?.toString().trim()
@@ -19,7 +19,10 @@ export const POST: APIRoute = async ({ request, params }) => {
   const tagsRaw = form.get("tags")?.toString() ?? ""
   const action = form.get("action")?.toString() ?? "save"
 
-  const tagNames = tagsRaw.split(",").map((t) => t.trim()).filter(Boolean)
+  const tagNames = tagsRaw
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean)
 
   if (!title) {
     flash(session, FLASH_ERROR_KEY, "Title is required.")
@@ -34,8 +37,14 @@ export const POST: APIRoute = async ({ request, params }) => {
   }
 
   const updated = await updateContent(id, {
-    title, body, summary: summary ?? null, externalUrl: externalUrl ?? null,
-    type, slug, posseChannels, tagNames,
+    title,
+    body,
+    summary: summary ?? null,
+    externalUrl: externalUrl ?? null,
+    type,
+    slug,
+    posseChannels,
+    tagNames,
   })
 
   if (!updated) {
@@ -45,7 +54,7 @@ export const POST: APIRoute = async ({ request, params }) => {
 
   if (action === "publish" && updated.status !== "published") {
     await setPublished(id, true)
-    await crossPost({ ...updated, publishedAt: new Date() }, posseChannels)
+    await crossPost(updated, posseChannels)
     flash(session, FLASH_NOTICE_KEY, `"${title}" published.`)
   } else {
     flash(session, FLASH_NOTICE_KEY, `"${title}" saved.`)

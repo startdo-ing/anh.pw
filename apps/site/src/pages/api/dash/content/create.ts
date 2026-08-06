@@ -1,10 +1,9 @@
 import type { APIRoute } from "astro"
-import { createContent } from "../../../../lib/models/content"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
 import { flash, readSession, redirectWithSession } from "../../../../lib/auth/session"
-import { crossPost } from "../../../../lib/posse/index"
-import { setPublished } from "../../../../lib/models/content"
 import type { ContentType } from "../../../../lib/models/content"
+import { createContent, setPublished } from "../../../../lib/models/content"
+import { crossPost } from "../../../../lib/posse/index"
 
 export const POST: APIRoute = async ({ request }) => {
   const session = readSession(request)
@@ -29,8 +28,10 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   // Generate slug from title
-  const slug =
-    `${Date.now()}-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`
+  const slug = `${Date.now()}-${title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")}`
 
   const item = await createContent({
     type,
@@ -52,9 +53,13 @@ export const POST: APIRoute = async ({ request }) => {
       zalo: !!form.get("posse_zalo"),
       linkedin: !!form.get("posse_linkedin"),
     }
-    await crossPost({ ...item, publishedAt: new Date() }, channels)
+    await crossPost(item, channels)
   }
 
-  flash(session, FLASH_NOTICE_KEY, `"${title}" ${action === "publish" ? "published" : "saved as draft"}.`)
+  flash(
+    session,
+    FLASH_NOTICE_KEY,
+    `"${title}" ${action === "publish" ? "published" : "saved as draft"}.`,
+  )
   return redirectWithSession(`/dash/posts/${item.id}/edit`, session)
 }

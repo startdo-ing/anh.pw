@@ -22,7 +22,7 @@ export const GET: APIRoute = async ({ url }) => {
 
   const blocks = items.map((item) => {
     const pos = getBlockPosition(item)
-    const basePath = item.type === "post" ? "/daily" : item.type === "quote" ? "/quotes" : "/links"
+    const basePath = item.type === "post" ? "/daily" : "/links"
     return {
       id: item.id,
       type: item.type,

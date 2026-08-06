@@ -29,5 +29,10 @@ export interface SessionState {
   [OIDC_RETURN_TO_KEY]?: string
   [FLASH_ERROR_KEY]?: string
   [FLASH_NOTICE_KEY]?: string
-  pendingBootstrap?: { subject: string; email: string; displayName: string; returnTo?: string }
+  pendingBootstrap?: {
+    subject: string
+    email: string
+    displayName: string | null
+    returnTo?: string
+  }
 }
