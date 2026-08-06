@@ -83,8 +83,8 @@ const serverEntry = path.join(sourcePath, "server", "entry.mjs")
 if (!existsSync(serverEntry)) {
   fail(
     `SSR server entry not found at ${serverEntry}.\n` +
-      `Expected Astro Node standalone build output with vite.ssr.noExternal.\n` +
-      `Hint: ensure astro.config.mjs has vite.ssr.noExternal: ["postgres"] then rebuild.`,
+    `Expected Astro Node standalone build output with vite.ssr.noExternal.\n` +
+    `Hint: ensure astro.config.mjs has vite.ssr.noExternal: ["postgres"] then rebuild.`,
   )
 }
 
@@ -224,8 +224,8 @@ function assertEnoughDiskSpace(targetPath) {
   if (free < MIN_FREE_BYTES) {
     fail(
       `Not enough free disk space under ${targetPath}: ${formatBytes(free)} free ` +
-        `(need at least ${formatBytes(MIN_FREE_BYTES)}). ` +
-        `Prune /srv/startdoing/anh.pw/releases before redeploying.`,
+      `(need at least ${formatBytes(MIN_FREE_BYTES)}). ` +
+      `Prune /srv/startdoing/anh.pw/releases before redeploying.`,
     )
   }
 }
@@ -236,7 +236,7 @@ function logDiskSpace(targetPath) {
   console.log(`Free disk after deploy (${targetPath}): ${formatBytes(free)}`)
 }
 
-function getFreeBytes(targetPath) {
+async function getFreeBytes(targetPath) {
   try {
     const { statfsSync } = await import("node:fs").catch(() => ({}))
     if (typeof statfsSync === "function") {

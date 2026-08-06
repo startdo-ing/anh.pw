@@ -25,7 +25,7 @@ bun run dev           # http://localhost:3512
 | `bun run start` | Run the production Node server |
 | `bun run db:generate` | Generate SQL migrations from Drizzle schema |
 | `bun run db:migrate` | Apply pending migrations to the database |
-| `bun run typecheck` | Type-check all packages with `tsgo` |
+| `bun run typecheck` | Type-check all packages with `tsc` |
 | `bun run lint` | Biome lint across the monorepo |
 | `bun run lint:fix` | Biome lint + auto-fix |
 | `bun run format` | Biome format (write) |

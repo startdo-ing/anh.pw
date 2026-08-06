@@ -5,8 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=anh-pw
-Group=anh-pw
+User=anhpw
+Group=anhpw
 WorkingDirectory=/srv/startdoing/anh.pw/current
 
 # App environment — secrets live here, not in the repo

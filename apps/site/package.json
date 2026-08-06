@@ -7,21 +7,21 @@
     "dev": "set -a; [ -f ../../.env.local ] && . ../../.env.local; [ -f ../../.env ] && . ../../.env; set +a; bunx --bun astro dev --host --port 3512",
     "build": "astro build",
     "start": "set -a; [ -f ../../.env.local ] && . ../../.env.local; [ -f ../../.env ] && . ../../.env; set +a; HOST=0.0.0.0 PORT=3512 bun ./dist/server/entry.mjs",
-    "typecheck": "tsgo -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "biome check src astro.config.mjs"
   },
   "dependencies": {
     "@anh-pw/db": "workspace:*",
-    "@astrojs/node": "^10.1.0",
-    "@astrojs/svelte": "^8.1.0",
+    "@astrojs/node": "^11.0.0",
+    "@astrojs/svelte": "^9.0.0",
     "@tailwindcss/vite": "^4.1.0",
-    "astro": "^5.7.0",
+    "astro": "^7.1.6",
     "drizzle-orm": "^0.45.2",
     "marked": "^15.0.12",
     "svelte": "^5.56.2",
     "tailwindcss": "^4.1.0"
   },
   "devDependencies": {
-    "@types/node": "^25.9.1"
+    "@types/node": "^25.9.5"
   }
 }

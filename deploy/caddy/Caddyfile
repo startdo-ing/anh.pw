@@ -3,8 +3,7 @@
 # Systemd: startdoing.anh-pw.service
 #
 # Install:
-#   sudo ln -sf /etc/caddy/sites-available/startdoing.anh.pw.caddy \
-#               /etc/caddy/sites-enabled/startdoing.anh.pw.caddy
+#   sudo ln -sf /etc/caddy/sites-available/startdoing.anh.pw.caddy /etc/caddy/sites-enabled/startdoing.anh.pw.caddy
 #   sudo systemctl reload caddy
 
 anh.pw {
