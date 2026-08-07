@@ -22,20 +22,54 @@
 
   let scrollTarget = 0
   let scrollAnimId: number | null = null
+  let isScrolling = $state(false)
+  let scrollIdleTimer: ReturnType<typeof setTimeout> | null = null
+  let scrollContainerWidth = $state(0)
 
-  // Grid spans 3 months in the past through 9 months in the future
+  /** Minimum calendar months before today; future extends on wide screens to fill width */
+  const PAST_MONTHS = 3
+  const FUTURE_MONTHS = 6
+  const WEEK_COL_WIDTH = 14
+  const GRID_GAP = 2
+  const FILL_WIDTH_MIN = 640
+  const DEFAULT_CONTAINER_WIDTH = 360
+
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const todayStr = today.toISOString().slice(0, 10)
+
+  function addDays(date: Date, days: number): Date {
+    const d = new Date(date)
+    d.setDate(d.getDate() + days)
+    return d
+  }
+
+  function daysBetweenInclusive(start: Date, end: Date): number {
+    return Math.round((end.getTime() - start.getTime()) / 86400000) + 1
+  }
+
+  function targetWeekColumns(containerWidth: number): number {
+    return Math.max(1, Math.floor((containerWidth + GRID_GAP) / (WEEK_COL_WIDTH + GRID_GAP)))
+  }
 
   const cells = $derived.by(() => {
     const result: { date: string; count: number; isToday: boolean; isFuture: boolean }[] = []
     const countMap = new Map(data.map((d) => [d.date, d.count]))
 
     const start = new Date(today)
-    start.setMonth(start.getMonth() - 3)
-    const end = new Date(today)
-    end.setMonth(end.getMonth() + 9)
+    start.setMonth(start.getMonth() - PAST_MONTHS)
+
+    const minEnd = new Date(today)
+    minEnd.setMonth(minEnd.getMonth() + FUTURE_MONTHS)
+    const minDays = daysBetweenInclusive(start, minEnd)
+
+    const width =
+      scrollContainerWidth > 0 ? scrollContainerWidth : DEFAULT_CONTAINER_WIDTH
+    const shouldFillWidth = width >= FILL_WIDTH_MIN
+    const targetCols = shouldFillWidth ? targetWeekColumns(width) : 0
+    const widthDays = shouldFillWidth ? targetCols * 7 - start.getDay() : 0
+    const numDays = Math.max(minDays, widthDays)
+    const end = addDays(start, numDays - 1)
 
     const d = new Date(start)
     while (d <= end) {
@@ -86,14 +120,28 @@
   }
 
   function onCellMouseEnter(e: MouseEvent, cell: { date: string; count: number } | null) {
-    if (!cell) return
+    if (!cell || isScrolling) return
     hoveredDay = cell
     tooltipX = e.clientX
     tooltipY = e.clientY
   }
 
   function onCellMouseLeave() {
+    if (isScrolling) return
     hoveredDay = null
+  }
+
+  function onHeatmapScroll() {
+    if (!isScrolling) {
+      isScrolling = true
+      hoveredDay = null
+    }
+
+    if (scrollIdleTimer) clearTimeout(scrollIdleTimer)
+    scrollIdleTimer = setTimeout(() => {
+      isScrolling = false
+      scrollIdleTimer = null
+    }, 120)
   }
 
   // Month labels — find first cell of each month
@@ -159,8 +207,22 @@
 
   onMount(() => {
     const el = wrapperEl
+    const scrollContainer = scrollEl
+    let resizeObserver: ResizeObserver | undefined
+
     if (el) {
       el.addEventListener("wheel", onHeatmapWheel, { passive: false })
+    }
+    if (scrollContainer) {
+      scrollContainer.addEventListener("scroll", onHeatmapScroll, { passive: true })
+      const syncWidth = () => {
+        const raw = scrollContainer.clientWidth
+        const viewportCap = window.innerWidth
+        scrollContainerWidth = Math.min(raw, viewportCap)
+      }
+      resizeObserver = new ResizeObserver(syncWidth)
+      resizeObserver.observe(scrollContainer)
+      syncWidth()
     }
 
     fetch("/api/heatmap.json")
@@ -178,9 +240,17 @@
         cancelAnimationFrame(scrollAnimId)
         scrollAnimId = null
       }
+      if (scrollIdleTimer) {
+        clearTimeout(scrollIdleTimer)
+        scrollIdleTimer = null
+      }
       if (el) {
         el.removeEventListener("wheel", onHeatmapWheel)
       }
+      if (scrollContainer) {
+        scrollContainer.removeEventListener("scroll", onHeatmapScroll)
+      }
+      resizeObserver?.disconnect()
     }
   })
 </script>
@@ -194,10 +264,10 @@
   </div>
 
   <div class="heatmap-body">
-    <div class="heatmap-scroll" bind:this={scrollEl}>
+    <div class="heatmap-scroll" bind:this={scrollEl} class:heatmap-scroll--scrolling={isScrolling}>
       <div class="heatmap-grid-wrapper">
       <!-- Month labels -->
-      <div class="month-labels" style="grid-template-columns: repeat({weeks.length}, 14px);">
+      <div class="month-labels" style="grid-template-columns: repeat({weeks.length}, {WEEK_COL_WIDTH}px);">
         {#each weeks as _, wi}
           {@const label = monthLabels.find((m) => m.weekIndex === wi)}
           <div class="month-label">{label?.label ?? ""}</div>
@@ -205,7 +275,7 @@
       </div>
 
       <!-- Grid -->
-      <div class="heatmap-grid" style="grid-template-columns: repeat({weeks.length}, 14px);">
+      <div class="heatmap-grid" style="grid-template-columns: repeat({weeks.length}, {WEEK_COL_WIDTH}px);">
         {#each weeks as week, wi}
           <div class="heatmap-col">
             {#each week as cell}
@@ -214,7 +284,7 @@
               {:else}
                 <button
                   type="button"
-                  class="heatmap-cell"
+                  class="heatmap-cell hit-area"
                   data-level={getLevel(cell.count)}
                   data-today={cell.isToday ? "true" : undefined}
                   data-future={cell.isFuture ? "true" : undefined}
@@ -242,7 +312,7 @@
   </div>
 
   <!-- Tooltip -->
-  {#if hoveredDay}
+  {#if hoveredDay && !isScrolling}
     <div
       class="heatmap-tooltip"
       style="left:{tooltipX + 12}px; top:{tooltipY - 40}px;"
@@ -257,6 +327,8 @@
   .heatmap-wrapper {
     position: relative;
     padding: 20px 0;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .heatmap-header {
@@ -277,14 +349,20 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .heatmap-scroll {
     overflow-x: auto;
+    overflow-y: hidden;
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .heatmap-scroll:hover {
@@ -293,6 +371,7 @@
 
   .heatmap-scroll::-webkit-scrollbar {
     height: 4px;
+    width: 0;
   }
 
   .heatmap-scroll::-webkit-scrollbar-track {
@@ -311,6 +390,10 @@
 
   .heatmap-scroll:hover::-webkit-scrollbar-thumb:hover {
     background: color-mix(in srgb, var(--color-secondary) 35%, transparent);
+  }
+
+  .heatmap-scroll--scrolling .heatmap-cell {
+    pointer-events: none;
   }
 
   .heatmap-grid-wrapper {
@@ -342,6 +425,11 @@
     gap: 2px;
   }
 
+  /* Full 2px cell gap — hit areas overlap slightly so there is no dead zone */
+  .heatmap-grid button.heatmap-cell.hit-area {
+    --hit-area-inset: -2px;
+  }
+
   .heatmap-cell {
     width: 12px;
     height: 12px;
@@ -349,8 +437,13 @@
     border: none;
     cursor: default;
     padding: 0;
-    transition: opacity 0.1s ease, transform 0.1s ease;
+    transition:
+      opacity 0.1s ease,
+      transform 0.1s ease,
+      outline-color 0.1s ease;
     flex-shrink: 0;
+    outline: 2px solid transparent;
+    outline-offset: 1px;
   }
 
   .heatmap-cell--empty {
@@ -360,6 +453,12 @@
   .heatmap-cell[data-has-posts="true"] {
     cursor: pointer;
   }
+
+  .heatmap-grid button.heatmap-cell:hover {
+    outline-color: var(--color-primary);
+    z-index: 1;
+  }
+
   .heatmap-cell[data-has-posts="true"]:hover {
     opacity: 0.75;
     transform: scale(1.2);
@@ -390,8 +489,11 @@
   }
 
   .heatmap-cell[data-today="true"] {
-    outline: 2px solid var(--color-tertiary);
-    outline-offset: 1px;
+    outline-color: var(--color-tertiary);
+  }
+
+  .heatmap-cell[data-today="true"]:hover {
+    outline-color: var(--color-tertiary);
   }
 
   .heatmap-legend {

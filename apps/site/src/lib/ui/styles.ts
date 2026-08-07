@@ -50,8 +50,9 @@ h2 { font-size: 1.25rem; font-weight: 700; margin: 0 0 var(--spacing-sm); }
 }
 
 .site-header nav { display: flex; gap: var(--spacing-md); align-items: center; }
-.site-header nav a { color: var(--color-secondary); font-size: var(--font-size-label); letter-spacing: 0.02em; text-transform: uppercase; }
-.site-header nav a:hover, .site-header nav a.active { color: var(--color-primary); }
+.site-header nav a { color: var(--color-secondary); font-size: var(--font-size-label); letter-spacing: 0.02em; text-transform: uppercase; font-weight: 500; }
+.site-header nav a:hover { color: var(--color-primary); }
+.site-header nav a[data-active="true"] { color: var(--color-primary); font-weight: 700; }
 
 .brand { font-weight: 700; color: var(--color-primary); text-decoration: none; }
 .brand:hover { text-decoration: none; }

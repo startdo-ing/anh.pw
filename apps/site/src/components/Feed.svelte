@@ -233,6 +233,8 @@
 <style>
   .feed-root {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .feed-section {
@@ -245,9 +247,12 @@
   }
 
   .section-inner {
-    max-width: var(--content-width);
+    width: 100%;
+    max-width: min(var(--content-width), 100%);
     margin: 0 auto;
     padding: 0 var(--spacing-md);
+    min-width: 0;
+    box-sizing: border-box;
   }
 
   .filter-section {

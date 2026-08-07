@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css"
+import SiteHeader from "../components/SiteHeader.svelte"
 import ThemeToggle from "../components/ThemeToggle.svelte"
 
 interface Props {
@@ -64,14 +65,7 @@ const canonicalUrl = canonical ?? Astro.url.href
   </head>
   <body>
     <header class="site-header">
-      <a href="/" class="brand">anh.pw</a>
-      <nav>
-        <a href="/" data-active={path === "/" ? "true" : undefined}>Feed</a>
-        <a href="/links" data-active={path.startsWith("/links") ? "true" : undefined}>Links</a>
-        <a href="/quotes" data-active={path.startsWith("/quotes") ? "true" : undefined}>Quotes</a>
-        <a href="/tags" data-active={path.startsWith("/tags") ? "true" : undefined}>Tags</a>
-        <a href="/about" data-active={path.startsWith("/about") ? "true" : undefined}>About</a>
-      </nav>
+      <SiteHeader client:load path={path} />
       <div class="row-actions" style="flex-shrink:0;">
         <ThemeToggle client:load />
         <slot name="header-actions" />
