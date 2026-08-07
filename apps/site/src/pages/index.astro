@@ -10,6 +10,7 @@ const tagData = tags.slice(0, 50)
 ---
 
 <BaseLayout>
+  <h1 class="sr-only">{i18n.t("nav.feed")}</h1>
   <Feed
     initialTags={tagData}
     locale={i18n.locale}

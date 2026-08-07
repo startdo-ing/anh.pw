@@ -74,9 +74,17 @@
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 <div class="spotlight-backdrop" onclick={onClose}>
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-  <div class="spotlight-panel" onclick={(e) => e.stopPropagation()}>
+  <div
+    class="spotlight-panel"
+    role="dialog"
+    aria-modal="true"
+    aria-label={messages["search.label"]}
+    onclick={(e) => e.stopPropagation()}
+  >
+    <label class="sr-only" for="spotlight-search">{messages["search.label"]}</label>
     <input
       bind:this={inputEl}
+      id="spotlight-search"
       type="search"
       class="spotlight-input"
       placeholder={messages["search.placeholder"]}

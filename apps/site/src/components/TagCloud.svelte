@@ -18,7 +18,7 @@
 </script>
 
 {#if tags.length > 0}
-  <div class="tag-cloud" aria-label={messages["tag.cloudAria"]}>
+  <div class="flex flex-wrap items-center gap-1 py-3" aria-label={messages["tag.cloudAria"]}>
     {#each tags as tag (tag.slug)}
       <button
         type="button"
@@ -32,13 +32,3 @@
     {/each}
   </div>
 {/if}
-
-<style>
-  .tag-cloud {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    align-items: center;
-    padding: 12px 0;
-  }
-</style>

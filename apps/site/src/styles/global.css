@@ -16,6 +16,7 @@
   --font-size-h1: 2rem;
   --font-size-body: 0.95rem;
   --font-size-label: 0.72rem;
+  --text-label: 0.72rem;
   --font-weight-display: 700;
   --font-weight-heading: 700;
   --line-height-body: 1.6;
@@ -320,12 +321,6 @@ select {
     border-color 0.15s ease,
     box-shadow 0.15s ease;
 }
-input:focus,
-textarea:focus,
-select:focus {
-  border-color: var(--color-tertiary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-tertiary) 15%, transparent);
-}
 textarea {
   min-height: 200px;
   resize: vertical;
@@ -511,6 +506,11 @@ label {
 }
 .prose a {
   color: var(--color-tertiary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose a:hover {
+  text-decoration: underline;
 }
 .prose ul,
 .prose ol {
@@ -605,32 +605,32 @@ label {
   gap: 4px;
   margin-top: var(--spacing-sm);
 }
-.tag {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-label);
-  background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
-  color: var(--color-secondary);
-  cursor: pointer;
-  border: none;
-  opacity: 1;
+
+@utility tag {
+  @apply inline-block px-2 py-0.5 rounded-sm text-label text-primary bg-secondary/10 border-0 cursor-pointer no-underline opacity-100 transition-[background-color,color] duration-150;
   transform: none;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-  text-decoration: none;
+
+  &:hover,
+  &[data-active="true"] {
+    @apply bg-tertiary/15 text-tertiary no-underline opacity-100;
+    transform: none;
+  }
+
+  &:active {
+    transform: none;
+  }
 }
-.tag:hover,
-.tag[data-active="true"] {
-  background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
-  color: var(--color-tertiary);
-  text-decoration: none;
-  opacity: 1;
-  transform: none;
-}
-.tag:active {
-  transform: none;
+
+@utility tag-cloud-link {
+  @apply inline-flex items-baseline gap-1.5 px-2.5 py-1.5 rounded-sm border border-border text-secondary leading-snug no-underline transition-[color,background-color,border-color] duration-150;
+
+  &:hover {
+    @apply bg-tertiary/10 border-tertiary/30 text-tertiary no-underline;
+  }
+
+  & small {
+    @apply text-secondary text-[0.68em];
+  }
 }
 
 /* ── Type icon colors ── */
@@ -706,6 +706,21 @@ label {
 }
 .animate-scale-in {
   animation: fade-in-scale 0.25s ease both;
+}
+
+@layer base {
+  button:focus-visible,
+  a:focus-visible,
+  [role="tab"]:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    @apply outline-2 outline-offset-2 outline-tertiary;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    @apply border-tertiary ring-[3px] ring-tertiary/15 outline-none;
+  }
 }
 
 /* ── Scrollbar ── */

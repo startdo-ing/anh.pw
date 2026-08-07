@@ -47,6 +47,7 @@ export interface Messages {
   "heatmap.cellAria": string
 
   "search.placeholder": string
+  "search.label": string
   "search.noResults": string
 
   "tag.cloudAria": string
@@ -71,6 +72,8 @@ export interface Messages {
   "theme.dark": string
 
   "lang.switcher": string
+
+  "a11y.skipToContent": string
 
   "explore.eyebrow": string
 
@@ -168,6 +171,7 @@ const en: Messages = {
   "heatmap.cellAria": "{date}: {count} posts",
 
   "search.placeholder": "Search title, body, tags…",
+  "search.label": "Search",
   "search.noResults": "No results",
 
   "tag.cloudAria": "Tag cloud",
@@ -192,6 +196,8 @@ const en: Messages = {
   "theme.dark": "dark",
 
   "lang.switcher": "Language",
+
+  "a11y.skipToContent": "Skip to main content",
 
   "explore.eyebrow": "Explore the archive",
 
@@ -291,6 +297,7 @@ const zh: Messages = {
   "heatmap.cellAria": "{date}：{count} 篇",
 
   "search.placeholder": "搜索标题、正文、标签…",
+  "search.label": "搜索",
   "search.noResults": "无结果",
 
   "tag.cloudAria": "标签云",
@@ -315,6 +322,8 @@ const zh: Messages = {
   "theme.dark": "深色",
 
   "lang.switcher": "语言",
+
+  "a11y.skipToContent": "跳转到主要内容",
 
   "explore.eyebrow": "浏览归档",
 
@@ -413,6 +422,7 @@ const vi: Messages = {
   "heatmap.cellAria": "{date}: {count} bài",
 
   "search.placeholder": "Tìm tiêu đề, nội dung, thẻ…",
+  "search.label": "Tìm kiếm",
   "search.noResults": "Không có kết quả",
 
   "tag.cloudAria": "Đám mây thẻ",
@@ -437,6 +447,8 @@ const vi: Messages = {
   "theme.dark": "tối",
 
   "lang.switcher": "Ngôn ngữ",
+
+  "a11y.skipToContent": "Chuyển đến nội dung chính",
 
   "explore.eyebrow": "Khám phá kho lưu trữ",
 

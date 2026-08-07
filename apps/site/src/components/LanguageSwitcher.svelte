@@ -58,11 +58,10 @@
     data-variant="ghost"
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label={messages["lang.switcher"]}
     onclick={toggle}
   >
     <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(locale)}</span>
-    <span class="lang-switcher__current" aria-hidden="true">{localeLabel(locale)}</span>
+    <span class="lang-switcher__current">{localeLabel(locale)}</span>
     <span class="lang-switcher__chevron" aria-hidden="true">▾</span>
   </button>
 

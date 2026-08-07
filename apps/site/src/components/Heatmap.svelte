@@ -34,7 +34,7 @@
   /** Minimum calendar months before today; future extends on wide screens to fill width */
   const PAST_MONTHS = 3
   const FUTURE_MONTHS = 6
-  const WEEK_COL_WIDTH = 14
+  const WEEK_COL_WIDTH = 26
   const GRID_GAP = 2
   const FILL_WIDTH_MIN = 640
   const DEFAULT_CONTAINER_WIDTH = 360
@@ -289,8 +289,7 @@
               {:else}
                 <button
                   type="button"
-                  class="heatmap-cell hit-area"
-                  data-level={getLevel(cell.count)}
+                  class="heatmap-cell-btn"
                   data-today={cell.isToday ? "true" : undefined}
                   data-future={cell.isFuture ? "true" : undefined}
                   data-has-posts={cell.count > 0 ? "true" : undefined}
@@ -300,7 +299,14 @@
                   aria-label={messages["heatmap.cellAria"]
                     .replace("{date}", cell.date)
                     .replace("{count}", String(cell.count))}
-                ></button>
+                >
+                  <span
+                    class="heatmap-cell-dot"
+                    data-level={getLevel(cell.count)}
+                    data-today={cell.isToday ? "true" : undefined}
+                    data-future={cell.isFuture ? "true" : undefined}
+                  ></span>
+                </button>
               {/if}
             {/each}
           </div>
@@ -312,7 +318,7 @@
     <div class="heatmap-legend">
       <span class="meta">{messages["heatmap.less"]}</span>
       {#each [0, 1, 2, 3, 4] as level}
-        <div class="heatmap-cell heatmap-cell--legend" data-level={level}></div>
+        <div class="heatmap-cell-dot heatmap-cell-dot--legend" data-level={level}></div>
       {/each}
       <span class="meta">{messages["heatmap.more"]}</span>
     </div>
@@ -444,75 +450,74 @@
     gap: 2px;
   }
 
-  /* Full 2px cell gap — hit areas overlap slightly so there is no dead zone */
-  .heatmap-grid button.heatmap-cell.hit-area {
-    --hit-area-inset: -2px;
-  }
-
-  .heatmap-cell {
-    width: 12px;
-    height: 12px;
-    border-radius: 2px;
-    border: none;
-    cursor: default;
+  /* 24×24 tap target; 12×12 visual dot inside */
+  .heatmap-cell-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
     padding: 0;
-    transition:
-      opacity 0.1s ease,
-      transform 0.1s ease,
-      outline-color 0.1s ease;
+    border: none;
+    background: transparent;
+    cursor: default;
     flex-shrink: 0;
+    border-radius: 2px;
+    transition: outline-color 0.1s ease;
     outline: 2px solid transparent;
     outline-offset: 1px;
   }
 
-  .heatmap-cell--empty {
-    background: transparent;
-  }
-
-  .heatmap-cell[data-has-posts="true"] {
+  .heatmap-cell-btn[data-has-posts="true"] {
     cursor: pointer;
   }
 
-  .heatmap-grid button.heatmap-cell:hover {
+  .heatmap-grid button.heatmap-cell-btn:hover {
     outline-color: var(--color-primary);
     z-index: 1;
   }
 
-  .heatmap-cell[data-has-posts="true"]:hover {
-    opacity: 0.75;
-    transform: scale(1.2);
+  .heatmap-cell-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    transition:
+      opacity 0.1s ease,
+      transform 0.1s ease;
+    flex-shrink: 0;
   }
 
-  .heatmap-cell[data-level="0"] {
+  .heatmap-cell-dot[data-level="0"] {
     background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
   }
-  .heatmap-cell[data-level="1"] {
+  .heatmap-cell-dot[data-level="1"] {
     background: color-mix(in srgb, var(--color-tertiary) 30%, transparent);
   }
-  .heatmap-cell[data-level="2"] {
+  .heatmap-cell-dot[data-level="2"] {
     background: color-mix(in srgb, var(--color-tertiary) 50%, transparent);
   }
-  .heatmap-cell[data-level="3"] {
+  .heatmap-cell-dot[data-level="3"] {
     background: color-mix(in srgb, var(--color-tertiary) 70%, transparent);
   }
-  .heatmap-cell[data-level="4"] {
+  .heatmap-cell-dot[data-level="4"] {
     background: var(--color-tertiary);
   }
 
-  .heatmap-cell[data-future="true"] {
+  .heatmap-cell-dot[data-future="true"] {
     background: color-mix(in srgb, var(--color-secondary) 16%, transparent);
   }
 
-  .heatmap-cell[data-future="true"][data-has-posts="true"] {
+  .heatmap-cell-dot[data-future="true"][data-level]:not([data-level="0"]) {
     background: color-mix(in srgb, var(--color-secondary) 28%, transparent);
   }
 
-  .heatmap-cell[data-today="true"] {
+  .heatmap-cell-btn[data-today="true"] {
     outline-color: var(--color-tertiary);
   }
 
-  .heatmap-cell[data-today="true"]:hover {
-    outline-color: var(--color-tertiary);
+  .heatmap-cell-btn[data-has-posts="true"]:hover .heatmap-cell-dot {
+    opacity: 0.75;
+    transform: scale(1.2);
   }
 
   .heatmap-legend {
@@ -522,9 +527,18 @@
     flex-shrink: 0;
   }
 
-  .heatmap-cell--legend {
-    cursor: default;
+  .heatmap-cell-dot--legend {
     pointer-events: none;
+  }
+
+  .heatmap-scroll--scrolling .heatmap-cell-btn {
+    pointer-events: none;
+  }
+
+  .heatmap-cell--empty {
+    width: 24px;
+    height: 24px;
+    background: transparent;
   }
 
   .heatmap-tooltip {

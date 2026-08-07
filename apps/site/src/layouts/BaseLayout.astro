@@ -3,7 +3,7 @@ import "../styles/global.css"
 import SiteHeader from "../components/SiteHeader.svelte"
 import ThemeToggle from "../components/ThemeToggle.svelte"
 import LanguageSwitcher from "../components/LanguageSwitcher.svelte"
-import { createTranslator } from "../lib/i18n"
+import { createTranslator, LOCALES, localeToHtmlLang, withLangParam } from "../lib/i18n"
 
 interface Props {
   title?: string
@@ -24,7 +24,9 @@ const path = Astro.url.pathname
 const search = Astro.url.search
 const pageTitle = title ?? i18n.t("site.title")
 const pageDescription = description ?? i18n.t("site.description")
-const canonicalUrl = canonical ?? Astro.url.href
+const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
+const canonicalUrl = canonical ?? `${siteUrl}${path}`
+const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
 ---
 
 <!doctype html>
@@ -38,16 +40,26 @@ const canonicalUrl = canonical ?? Astro.url.href
     <!-- Canonical -->
     <link rel="canonical" href={canonicalUrl} />
 
+    <!-- hreflang -->
+    {LOCALES.map((loc) => (
+      <link
+        rel="alternate"
+        hreflang={localeToHtmlLang(loc)}
+        href={`${siteUrl}${withLangParam(path, "", loc)}`}
+      />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={`${siteUrl}${path}`} />
+
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDescription} />
     <meta property="og:url" content={canonicalUrl} />
-    {ogImage && <meta property="og:image" content={ogImage} />}
+    {absoluteOgImage && <meta property="og:image" content={absoluteOgImage} />}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={pageDescription} />
-    {ogImage && <meta name="twitter:image" content={ogImage} />}
+    {absoluteOgImage && <meta name="twitter:image" content={absoluteOgImage} />}
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -70,6 +82,12 @@ const canonicalUrl = canonical ?? Astro.url.href
     </script>
   </head>
   <body>
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-100 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:shadow-modal focus:text-primary"
+    >
+      {i18n.t("a11y.skipToContent")}
+    </a>
     <header class="site-header">
       <SiteHeader client:load path={path} messages={i18n.messages} />
       <div class="row-actions" style="flex-shrink:0;">
@@ -85,7 +103,7 @@ const canonicalUrl = canonical ?? Astro.url.href
       </div>
     </header>
 
-    <main>
+    <main id="main-content">
       <slot />
     </main>
   </body>

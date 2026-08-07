@@ -147,7 +147,9 @@
         >
         <a href="/auth/logout" class="meta" style="font-size:0.7rem;">{messages["comments.signOut"]}</a>
       </div>
+      <label class="sr-only" for="comment-body">{messages["comments.placeholder"]}</label>
       <textarea
+        id="comment-body"
         bind:value={body}
         placeholder={messages["comments.placeholder"]}
         rows={3}
