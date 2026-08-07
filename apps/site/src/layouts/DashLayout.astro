@@ -1,4 +1,6 @@
 ---
+import "../styles/global.css"
+
 interface Props {
   title?: string
 }
@@ -20,7 +22,6 @@ const viewer = Astro.locals.viewer
       href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/src/styles/global.css" />
     <script is:inline>
       ;(function () {
         const saved = localStorage.getItem("theme")

@@ -6,7 +6,7 @@ import { getPublishedBySlug } from "../lib/models/content"
 import { marked } from "marked"
 
 const { slug } = Astro.params
-if (!slug) return Astro.redirect("/")
+if (!slug) return new Response(null, { status: 404 })
 
 const item = await getPublishedBySlug(slug)
 if (!item) return new Response("Not found", { status: 404 })

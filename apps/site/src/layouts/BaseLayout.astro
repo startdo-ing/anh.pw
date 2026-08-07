@@ -1,4 +1,6 @@
 ---
+import "../styles/global.css"
+
 interface Props {
   title?: string
   description?: string
@@ -46,9 +48,6 @@ const canonicalUrl = canonical ?? Astro.url.href
       href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&display=swap"
       rel="stylesheet"
     />
-
-    <!-- Global CSS (Tailwind v4) -->
-    <link rel="stylesheet" href="/src/styles/global.css" />
 
     <slot name="head" />
 
