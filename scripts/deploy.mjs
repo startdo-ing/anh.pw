@@ -5,7 +5,7 @@
  * Directory layout on the VPS:
  *   /srv/startdoing/anh.pw/
  *     releases/<sha>/
- *       dist/              ← Astro SSR build (self-contained; postgres is noExternal/bundled)
+ *       dist/              ← Astro SSR build (self-contained; postgres/drizzle bundled)
  *       deploy-meta.json   ← audit trail
  *     current -> releases/<sha>   ← atomic symlink, what systemd points to
  *
@@ -20,7 +20,7 @@
  *
  * Requires:
  *   - 'bun run build' already run (apps/site/dist must exist)
- *   - postgres bundled via vite.ssr.noExternal (no node_modules shipped)
+ *   - postgres + drizzle-orm bundled via vite.ssr.noExternal (no node_modules shipped)
  */
 
 import { execFileSync } from "node:child_process"
@@ -84,7 +84,7 @@ if (!existsSync(serverEntry)) {
   fail(
     `SSR server entry not found at ${serverEntry}.\n` +
       `Expected Astro Node standalone build output with vite.ssr.noExternal.\n` +
-      `Hint: ensure astro.config.mjs has vite.ssr.noExternal: ["postgres"] then rebuild.`,
+      `Hint: ensure astro.config.mjs has vite.ssr.noExternal: ["postgres", "drizzle-orm", "@anh-pw/db"] then rebuild.`,
   )
 }
 
@@ -111,7 +111,7 @@ try {
   mkdirSync(releasePath, { recursive: true })
 
   // Production artifact is dist/ only.
-  // postgres is bundled via vite.ssr.noExternal — no node_modules needed.
+  // postgres + drizzle-orm are bundled via vite.ssr.noExternal — no node_modules needed.
   copyTree(sourcePath, path.join(releasePath, "dist"))
 
   // Write audit trail.
