@@ -1,18 +1,21 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro"
+import { createTranslator } from "../lib/i18n"
+
+const { t } = createTranslator(Astro.locals.locale)
 ---
 
 <BaseLayout
-  title="Không tìm thấy — anh.pw"
-  description="Trang bạn tìm không tồn tại trên anh.pw."
+  title={t("error404.title")}
+  description={t("error404.description")}
 >
   <div class="shell content-page">
-    <h1>Không tìm thấy</h1>
+    <h1>{t("error404.heading")}</h1>
     <p style="color: var(--color-secondary); margin: 0 0 var(--spacing-lg);">
-      Trang này không tồn tại hoặc đã được chuyển đi.
+      {t("error404.body")}
     </p>
     <p>
-      <a href="/">← Về trang chủ</a>
+      <a href="/">{t("error404.back")}</a>
     </p>
   </div>
 </BaseLayout>

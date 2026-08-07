@@ -1,24 +1,26 @@
 ---
 import PageIntro from "../../components/PageIntro.astro"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { createTranslator } from "../../lib/i18n"
 import { getFeedPage } from "../../lib/models/content"
 
+const { t } = createTranslator(Astro.locals.locale)
 const { items } = await getFeedPage({ type: "quote" })
 ---
 
 <BaseLayout
-  title="Quotes — anh.pw"
-  description="Quotes and passages collected in the archive."
+  title={`${t("quotes.title")} — anh.pw`}
+  description={t("quotes.lede")}
 >
   <div class="shell content-page">
     <PageIntro
-      eyebrow="Explore the archive"
-      title="Quotes"
-      lede="Words and passages worth remembering."
+      eyebrow={t("explore.eyebrow")}
+      title={t("quotes.title")}
+      lede={t("quotes.lede")}
     />
 
     <div class="page-body">
-      {items.length === 0 && <p class="empty-state">No quotes yet.</p>}
+      {items.length === 0 && <p class="empty-state">{t("quotes.empty")}</p>}
       {items.length > 0 && (
         <ul class="plain-list">
           {items.map((item) => (
@@ -31,7 +33,7 @@ const { items } = await getFeedPage({ type: "quote" })
           ))}
         </ul>
       )}
-      <p class="meta page-footer-link"><a href="/?type=quote">View all in feed →</a></p>
+      <p class="meta page-footer-link"><a href="/?type=quote">{t("quotes.viewAll")}</a></p>
     </div>
   </div>
 </BaseLayout>

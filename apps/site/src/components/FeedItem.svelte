@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { localeToDateLocale, type Locale } from "../lib/i18n"
+
   interface FeedItem {
     id: string
     type: "post" | "article" | "image" | "link" | "code" | "video" | "quote"
@@ -20,22 +22,13 @@
     quote: "🗨️",
   }
 
-  const TYPE_LABELS: Record<FeedItem["type"], string> = {
-    post: "Post",
-    article: "Bài viết",
-    image: "Ảnh",
-    link: "Liên kết",
-    code: "Code",
-    video: "Video",
-    quote: "Trích dẫn",
-  }
-
   interface Props {
     item: FeedItem
     onTagClick?: (slug: string) => void
+    locale: Locale
   }
 
-  const { item, onTagClick }: Props = $props()
+  const { item, onTagClick, locale }: Props = $props()
 
   const href = $derived(
     item.type === "link" && item.externalUrl
@@ -46,7 +39,7 @@
   const isExternal = $derived(item.type === "link" && !!item.externalUrl)
 
   const formattedDate = $derived(
-    new Date(item.publishedAt).toLocaleDateString("vi-VN", {
+    new Date(item.publishedAt).toLocaleDateString(localeToDateLocale(locale), {
       year: "numeric",
       month: "short",
       day: "numeric",
@@ -55,24 +48,21 @@
 </script>
 
 <article class="feed-item hit-area-card" data-type={item.type}>
-  <div class="feed-item__meta">
-    <span class="type-badge" data-type={item.type}>
-      {TYPE_ICONS[item.type]} {TYPE_LABELS[item.type]}
-    </span>
-    <time class="meta" datetime={item.publishedAt}>{formattedDate}</time>
+  <div class="feed-item__title-row">
+    <h2 class="feed-item__title">
+      <a
+        class="hit-area-stretch"
+        href={href}
+        target={isExternal ? "_blank" : undefined}
+        rel={isExternal ? "noopener noreferrer" : undefined}
+      >
+        <span class="type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
+        {item.title}
+        {#if isExternal}<span class="external-icon" aria-hidden="true">↗</span>{/if}
+      </a>
+    </h2>
+    <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
   </div>
-
-  <h2 class="feed-item__title">
-    <a
-      class="hit-area-stretch"
-      href={href}
-      target={isExternal ? "_blank" : undefined}
-      rel={isExternal ? "noopener noreferrer" : undefined}
-    >
-      {item.title}
-      {#if isExternal}<span class="external-icon" aria-hidden="true">↗</span>{/if}
-    </a>
-  </h2>
 
   {#if item.summary}
     <p class="feed-item__summary">{item.summary}</p>
@@ -97,45 +87,46 @@
   .feed-item {
     background: var(--color-surface);
     border-radius: var(--radius-lg);
-    padding: 20px 24px;
-    border: 1px solid var(--color-border);
-    box-shadow: var(--shadow-card);
-    transition: box-shadow 0.15s ease, transform 0.15s ease;
+    padding: 16px 20px 18px;
+    border: 1px solid color-mix(in srgb, var(--color-secondary) 30%, transparent);
+    box-shadow:
+      0 1px 2px color-mix(in srgb, #191918 8%, transparent),
+      0 2px 8px color-mix(in srgb, #191918 4%, transparent);
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
     animation: fade-in 0.3s ease both;
     cursor: pointer;
   }
 
   .feed-item:hover {
-    box-shadow: var(--shadow-card-hover);
-    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--color-secondary) 42%, transparent);
+    box-shadow:
+      0 2px 4px color-mix(in srgb, #191918 10%, transparent),
+      0 6px 20px color-mix(in srgb, #191918 8%, transparent);
   }
 
-  .feed-item__meta {
+  .feed-item__title-row {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 10px;
+    align-items: flex-start;
+    gap: 16px;
   }
 
-  .type-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 2px 8px;
-    border-radius: 20px;
-    background: color-mix(in srgb, var(--type-color, var(--color-secondary)) 10%, transparent);
-    color: var(--type-color, var(--color-secondary));
+  .feed-item__date {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding-top: 0.2em;
+  }
+
+  .type-icon {
+    margin-right: 0.35em;
   }
 
   .feed-item__title {
+    flex: 1;
+    min-width: 0;
     font-size: 1.1rem;
     font-weight: 600;
-    margin: 0 0 8px;
-    line-height: 1.3;
+    margin: 0;
+    line-height: 1.35;
     letter-spacing: -0.01em;
   }
 
@@ -160,7 +151,7 @@
     color: var(--color-secondary);
     font-size: 0.9rem;
     line-height: 1.6;
-    margin: 0;
+    margin: 8px 0 0;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;

@@ -2,6 +2,7 @@
 
 import type { SessionState } from "./lib/auth/constants"
 import type { Viewer } from "./lib/auth/permissions"
+import type { Locale } from "./lib/i18n"
 
 declare global {
   namespace App {
@@ -13,6 +14,7 @@ declare global {
         displayName: string
         avatarUrl?: string
       } | null
+      locale: Locale
     }
   }
 }

@@ -1,6 +1,7 @@
 ---
 import PageIntro from "../../components/PageIntro.astro"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { createTranslator, localeToDateLocale } from "../../lib/i18n"
 import { getContentByDate } from "../../lib/models/content"
 
 const { date } = Astro.params
@@ -8,9 +9,12 @@ if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
   return new Response(null, { status: 404 })
 }
 
+const i18n = createTranslator(Astro.locals.locale)
+const { t, locale } = i18n
+const dateLocale = localeToDateLocale(locale)
 const items = await getContentByDate(date)
 
-const formattedDate = new Date(`${date}T00:00:00`).toLocaleDateString("vi-VN", {
+const formattedDate = new Date(`${date}T00:00:00`).toLocaleDateString(dateLocale, {
   weekday: "long",
   year: "numeric",
   month: "long",
@@ -24,13 +28,13 @@ const TYPE_ICONS: Record<string, string> = {
 
 <BaseLayout
   title={`${formattedDate} — anh.pw`}
-  description={`Content published on ${formattedDate}`}
+  description={t("daily.description", { date: formattedDate })}
 >
   <div class="shell content-page">
-    <PageIntro eyebrow="Daily archive" title={formattedDate} />
+    <PageIntro eyebrow={t("daily.eyebrow")} title={formattedDate} />
 
     <div class="page-body">
-      {items.length === 0 && <p class="empty-state">Nothing published on this day.</p>}
+      {items.length === 0 && <p class="empty-state">{t("daily.empty")}</p>}
       {items.length > 0 && (
         <ul class="plain-list">
           {items.map((item) => (

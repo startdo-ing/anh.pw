@@ -613,6 +613,9 @@ label {
   background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
   color: var(--color-secondary);
   cursor: pointer;
+  border: none;
+  opacity: 1;
+  transform: none;
   transition:
     background 0.15s ease,
     color 0.15s ease;
@@ -623,6 +626,11 @@ label {
   background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
   color: var(--color-tertiary);
   text-decoration: none;
+  opacity: 1;
+  transform: none;
+}
+.tag:active {
+  transform: none;
 }
 
 /* ── Type icon colors ── */

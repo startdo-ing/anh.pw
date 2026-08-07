@@ -1,24 +1,26 @@
 ---
 import PageIntro from "../../components/PageIntro.astro"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { createTranslator } from "../../lib/i18n"
 import { getFeedPage } from "../../lib/models/content"
 
+const { t } = createTranslator(Astro.locals.locale)
 const { items } = await getFeedPage({ type: "link" })
 ---
 
 <BaseLayout
-  title="Links — anh.pw"
-  description="Bookmarks and links saved and shared from the archive."
+  title={`${t("links.title")} — anh.pw`}
+  description={t("links.lede")}
 >
   <div class="shell content-page">
     <PageIntro
-      eyebrow="Explore the archive"
-      title="Links"
-      lede="Bookmarks and pages worth keeping, collected from across the web."
+      eyebrow={t("explore.eyebrow")}
+      title={t("links.title")}
+      lede={t("links.lede")}
     />
 
     <div class="page-body">
-      {items.length === 0 && <p class="empty-state">No links yet.</p>}
+      {items.length === 0 && <p class="empty-state">{t("links.empty")}</p>}
       {items.length > 0 && (
         <ul class="plain-list">
           {items.map((item) => (
@@ -36,7 +38,7 @@ const { items } = await getFeedPage({ type: "link" })
           ))}
         </ul>
       )}
-      <p class="meta page-footer-link"><a href="/?type=link">View all in feed →</a></p>
+      <p class="meta page-footer-link"><a href="/?type=link">{t("links.viewAll")}</a></p>
     </div>
   </div>
 </BaseLayout>

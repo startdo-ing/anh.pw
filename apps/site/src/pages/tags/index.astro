@@ -1,26 +1,28 @@
 ---
 import PageIntro from "../../components/PageIntro.astro"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { createTranslator } from "../../lib/i18n"
 import { getTagsWithCounts } from "../../lib/models/tags"
 
+const { t } = createTranslator(Astro.locals.locale)
 const tags = await getTagsWithCounts()
 const maxCount = Math.max(1, ...tags.map((tag) => tag.count))
 ---
 
 <BaseLayout
-  title="Tags — anh.pw"
-  description="Browse the topics and tags used across anh.pw."
+  title={`${t("tags.title")} — anh.pw`}
+  description={t("tags.lede")}
 >
   <div class="shell content-page">
     <PageIntro
-      eyebrow="Explore the archive"
-      title="Tags"
-      lede="Browse the ideas, places, and projects that recur across the site."
+      eyebrow={t("explore.eyebrow")}
+      title={t("tags.title")}
+      lede={t("tags.lede")}
     />
 
     <div class="page-body">
       {tags.length > 0 ? (
-        <div class="tag-cloud" aria-label="All tags">
+        <div class="tag-cloud" aria-label={t("tags.allTagsAria")}>
           {tags.map((tag) => {
             const size = 0.9 + (tag.count / maxCount) * 0.55
             return (
@@ -28,7 +30,7 @@ const maxCount = Math.max(1, ...tags.map((tag) => tag.count))
                 href={`/?tag=${encodeURIComponent(tag.slug)}`}
                 class="tag-cloud__tag"
                 style={`font-size:${size.toFixed(2)}rem`}
-                title={`${tag.count} ${tag.count === 1 ? "item" : "items"}`}
+                title={`${tag.count} ${tag.count === 1 ? t("tags.item") : t("tags.items")}`}
               >
                 <span>#{tag.name}</span>
                 <small>{tag.count}</small>
@@ -37,7 +39,7 @@ const maxCount = Math.max(1, ...tags.map((tag) => tag.count))
           })}
         </div>
       ) : (
-        <p class="empty-state">No tags yet. They will appear here as the archive grows.</p>
+        <p class="empty-state">{t("tags.empty")}</p>
       )}
     </div>
   </div>
@@ -61,7 +63,7 @@ const maxCount = Math.max(1, ...tags.map((tag) => tag.count))
     color: var(--color-secondary);
     line-height: 1.3;
     text-decoration: none;
-    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
   }
 
   .tag-cloud__tag:hover {
@@ -69,7 +71,6 @@ const maxCount = Math.max(1, ...tags.map((tag) => tag.count))
     border-color: color-mix(in srgb, var(--color-tertiary) 30%, transparent);
     color: var(--color-tertiary);
     text-decoration: none;
-    transform: translateY(-1px);
   }
 
   .tag-cloud__tag small {

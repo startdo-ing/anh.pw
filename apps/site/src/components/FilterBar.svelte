@@ -1,25 +1,28 @@
 <script lang="ts">
+  import type { Messages } from "../lib/i18n"
+
   type FilterType = "all" | "post" | "article" | "image" | "link" | "code" | "video" | "quote"
 
   interface Props {
     activeType: FilterType
     onTypeChange: (type: FilterType) => void
+    messages: Messages
   }
 
-  const { activeType, onTypeChange }: Props = $props()
+  const { activeType, onTypeChange, messages }: Props = $props()
 
   const filters: { type: FilterType; label: string; icon: string }[] = [
-    { type: "all", label: "All", icon: "🌐" },
-    { type: "image", label: "Images", icon: "📸" },
-    { type: "article", label: "Articles", icon: "📰" },
-    { type: "link", label: "Links", icon: "🔗" },
-    { type: "quote", label: "Quotes", icon: "🗨️" },
-    { type: "code", label: "Code", icon: "💻" },
-    { type: "video", label: "Videos", icon: "🎥" },
+    { type: "all", label: messages["filter.all"], icon: "🌐" },
+    { type: "image", label: messages["filter.images"], icon: "📸" },
+    { type: "article", label: messages["filter.articles"], icon: "📰" },
+    { type: "link", label: messages["filter.links"], icon: "🔗" },
+    { type: "quote", label: messages["filter.quotes"], icon: "🗨️" },
+    { type: "code", label: messages["filter.code"], icon: "💻" },
+    { type: "video", label: messages["filter.videos"], icon: "🎥" },
   ]
 </script>
 
-<div class="filter-bar" role="tablist" aria-label="Content type filter">
+<div class="filter-bar" role="tablist" aria-label={messages["filter.contentTypeAria"]}>
   {#each filters as f}
     <button
       type="button"
@@ -58,24 +61,34 @@
     font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
-    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    opacity: 1;
     transform: none;
+    transition:
+      color 0.15s ease,
+      background-color 0.15s ease,
+      border-color 0.15s ease;
   }
 
   .filter-tab:hover {
-    background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
     color: var(--color-primary);
-    transform: none;
+    border-color: color-mix(in srgb, var(--color-tertiary) 40%, transparent);
     opacity: 1;
+    transform: none;
+  }
+
+  .filter-tab:active {
+    transform: none;
   }
 
   .filter-tab[data-active="true"] {
-    background: var(--color-primary);
-    color: var(--color-neutral);
-    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
+    border-color: color-mix(in srgb, var(--color-tertiary) 40%, transparent);
+    color: var(--color-primary);
+    font-weight: 600;
   }
 
   .filter-tab__icon {
     font-size: 0.9em;
+    line-height: 1;
   }
 </style>

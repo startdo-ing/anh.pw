@@ -10,7 +10,27 @@ import {
 } from "./lib/auth/constants"
 import { hasPermission } from "./lib/auth/permissions"
 import { flash, readSession, redirectWithSession } from "./lib/auth/session"
+import {
+  buildLocaleCookie,
+  isLocale,
+  LOCALE_COOKIE,
+  type Locale,
+  parseCookieValue,
+  resolveLocale,
+} from "./lib/i18n"
 import { countLocalUsers, createFirstAdminFromKeycloak, findViewerById } from "./lib/models/user"
+
+function withLocaleCookie(response: Response, langParam: string | null, locale: Locale): Response {
+  if (!langParam || !isLocale(langParam)) return response
+
+  const headers = new Headers(response.headers)
+  headers.append("Set-Cookie", buildLocaleCookie(locale))
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
 
 const authRateLimiter = (() => {
   const windows = new Map<string, number[]>()
@@ -37,10 +57,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { request, url } = context
   const session = readSession(request)
   const pathname = url.pathname
+  const langParam = url.searchParams.get("lang")
+  const cookieLocale = parseCookieValue(request.headers.get("cookie"), LOCALE_COOKIE)
+  const locale = resolveLocale(langParam, cookieLocale)
 
   // Store session + reader auth on context locals for use in pages
   context.locals.session = session
   context.locals.readerAuth = session[READER_AUTH_KEY] ?? null
+  context.locals.locale = locale
 
   // Rate limit auth endpoints
   if (pathname.startsWith("/auth") || pathname === "/setup/first-admin") {
@@ -49,30 +73,30 @@ export const onRequest = defineMiddleware(async (context, next) => {
       request.headers.get("x-real-ip") ??
       "unknown"
     if (!authRateLimiter.isAllowed(ip)) {
-      return new Response("Too Many Requests", { status: 429 })
+      return withLocaleCookie(new Response("Too Many Requests", { status: 429 }), langParam, locale)
     }
   }
 
   // First-admin setup
   if (pathname === "/setup/first-admin") {
     if (request.method === "POST") {
-      return handleFirstAdminClaim(session)
+      return withLocaleCookie(await handleFirstAdminClaim(session), langParam, locale)
     }
     if (request.method === "GET") {
       if ((await countLocalUsers()) > 0) {
         session.pendingBootstrap = undefined
-        return redirectWithSession("/dash", session)
+        return withLocaleCookie(redirectWithSession("/dash", session), langParam, locale)
       }
       if (session.pendingBootstrap == null) {
         flash(session, FLASH_ERROR_KEY, "Sign in with Keycloak before claiming admin.")
-        return redirectWithSession("/auth", session)
+        return withLocaleCookie(redirectWithSession("/auth", session), langParam, locale)
       }
     }
   }
 
   // Public routes — pass through
   if (!isAdminProtectedPath(pathname)) {
-    return next()
+    return withLocaleCookie(await next(), langParam, locale)
   }
 
   // Guard: /dash and /api/dash require admin
@@ -80,7 +104,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (authState == null) {
     const destination = new URL("/auth", url)
     destination.searchParams.set(RETURN_TO_PARAM, `${pathname}${url.search}`)
-    return redirectWithSession(`${destination.pathname}${destination.search}`, session)
+    return withLocaleCookie(
+      redirectWithSession(`${destination.pathname}${destination.search}`, session),
+      langParam,
+      locale,
+    )
   }
 
   const viewer = await findViewerById(authState.userId)
@@ -89,16 +117,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
     session[KEYCLOAK_SESSION_KEY] = undefined
     const destination = new URL("/auth", url)
     destination.searchParams.set(RETURN_TO_PARAM, `${pathname}${url.search}`)
-    return redirectWithSession(`${destination.pathname}${destination.search}`, session)
+    return withLocaleCookie(
+      redirectWithSession(`${destination.pathname}${destination.search}`, session),
+      langParam,
+      locale,
+    )
   }
 
   if (!hasPermission(viewer, "dash:view")) {
     flash(session, FLASH_ERROR_KEY, "Admin access required.")
-    return redirectWithSession("/auth", session)
+    return withLocaleCookie(redirectWithSession("/auth", session), langParam, locale)
   }
 
   context.locals.viewer = viewer
-  return next()
+  return withLocaleCookie(await next(), langParam, locale)
 })
 
 async function handleFirstAdminClaim(session: SessionState) {

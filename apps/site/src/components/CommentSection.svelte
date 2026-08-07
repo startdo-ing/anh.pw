@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
+
   interface Comment {
     id: string
     body: string
@@ -13,9 +15,13 @@
   interface Props {
     contentId: string
     readerAuth: { sub: string; displayName: string; avatarUrl?: string } | null
+    locale: Locale
+    messages: Messages
   }
 
-  const { contentId, readerAuth }: Props = $props()
+  const { contentId, readerAuth, locale, messages }: Props = $props()
+
+  const dateLocale = localeToDateLocale(locale)
 
   let comments = $state<Comment[]>([])
   let loading = $state(true)
@@ -60,34 +66,34 @@
         autoApproved?: boolean
         status?: string
         error?: string
+        comment?: Comment
       }
 
       if (!res.ok) {
         submitStatus = "error"
-        submitMessage = data.error ?? "Failed to submit comment."
-      } else if (data.autoApproved) {
+        submitMessage = data.error ?? messages["comments.submitError"]
+      } else if (data.autoApproved && data.comment) {
         submitStatus = "success"
-        submitMessage = "Comment published!"
-        comments = [...comments, data.comment as Comment]
+        submitMessage = messages["comments.published"]
+        comments = [...comments, data.comment]
         body = ""
       } else {
         submitStatus = "pending"
-        submitMessage = "Cảm ơn bạn! Bình luận đang chờ anh Brian duyệt 🙏"
+        submitMessage = messages["comments.pending"]
         body = ""
       }
     } catch {
       submitStatus = "error"
-      submitMessage = "Network error. Please try again."
+      submitMessage = messages["comments.networkError"]
     } finally {
       submitting = false
     }
   }
 </script>
 
-<section class="comments-section" aria-label="Comments">
-  <h2 class="comments-title">Comments ({comments.length})</h2>
+<section class="comments-section" aria-label={messages["comments.title"]}>
+  <h2 class="comments-title">{messages["comments.title"]} ({comments.length})</h2>
 
-  <!-- Comment list -->
   {#if loading}
     <div class="skeleton" style="height:60px; margin-bottom:12px;"></div>
     <div class="skeleton" style="height:60px;"></div>
@@ -106,11 +112,15 @@
               {/if}
               <span class="comment__name">{comment.commentor.displayName}</span>
               {#if comment.commentor.isTrusted}
-                <span class="badge badge--approved" style="font-size:0.6rem;">✓ Trusted</span>
+                <span class="badge badge--approved" style="font-size:0.6rem;">✓ {messages["comments.trusted"]}</span>
               {/if}
             </div>
             <time class="meta" datetime={comment.createdAt}>
-              {new Date(comment.createdAt).toLocaleDateString("vi-VN", { year: "numeric", month: "short", day: "numeric" })}
+              {new Date(comment.createdAt).toLocaleDateString(dateLocale, {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+              })}
             </time>
           </div>
           <p class="comment__body">{comment.body}</p>
@@ -118,10 +128,9 @@
       {/each}
     </div>
   {:else}
-    <p class="meta" style="margin-bottom:var(--spacing-md);">Chưa có bình luận nào. Hãy là người đầu tiên!</p>
+    <p class="meta" style="margin-bottom:var(--spacing-md);">{messages["comments.empty"]}</p>
   {/if}
 
-  <!-- Submit status -->
   {#if submitStatus === "pending"}
     <div class="banner banner--notice animate-fade-in">{submitMessage}</div>
   {:else if submitStatus === "success"}
@@ -130,16 +139,17 @@
     <div class="banner banner--error animate-fade-in">{submitMessage}</div>
   {/if}
 
-  <!-- Comment form -->
   {#if readerAuth}
     <form class="comment-form" onsubmit={handleSubmit}>
       <div class="comment-form__header">
-        <span class="meta">Commenting as <strong>{readerAuth.displayName}</strong></span>
-        <a href="/auth/logout" class="meta" style="font-size:0.7rem;">Sign out</a>
+        <span class="meta"
+          >{messages["comments.commentingAs"]} <strong>{readerAuth.displayName}</strong></span
+        >
+        <a href="/auth/logout" class="meta" style="font-size:0.7rem;">{messages["comments.signOut"]}</a>
       </div>
       <textarea
         bind:value={body}
-        placeholder="Viết bình luận..."
+        placeholder={messages["comments.placeholder"]}
         rows={3}
         maxlength={2000}
         required
@@ -148,15 +158,15 @@
       <div class="comment-form__footer">
         <span class="meta">{body.length}/2000</span>
         <button type="submit" disabled={submitting || !body.trim() || submitStatus === "pending"}>
-          {submitting ? "Đang gửi…" : "Gửi bình luận"}
+          {submitting ? messages["comments.submitting"] : messages["comments.submit"]}
         </button>
       </div>
     </form>
   {:else}
     <div class="login-prompt">
-      <p>Đăng nhập để bình luận:</p>
+      <p>{messages["comments.loginPrompt"]}</p>
       <a href="/auth/reader-login" class="btn" data-variant="secondary">
-        Đăng nhập với Keycloak
+        {messages["comments.loginButton"]}
       </a>
     </div>
   {/if}

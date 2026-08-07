@@ -2,9 +2,14 @@
 import BaseLayout from "../layouts/BaseLayout.astro"
 import CommentSection from "../components/CommentSection.svelte"
 import { verifyPreviewToken } from "../lib/auth/preview"
+import { createTranslator, localeToDateLocale } from "../lib/i18n"
 import { getBySlugAnyStatus, getPublishedBySlug } from "../lib/models/content"
 import { resolveSlug } from "../lib/models/slug"
 import { marked } from "marked"
+
+const i18n = createTranslator(Astro.locals.locale)
+const { t, locale, messages } = i18n
+const dateLocale = localeToDateLocale(locale)
 
 const { slug } = Astro.params
 if (!slug) return new Response(null, { status: 404 })
@@ -47,7 +52,7 @@ const bodyHtml = item.body ? marked.parse(item.body) : ""
 const readerAuth = Astro.locals.readerAuth
 
 const formattedDate = item.publishedAt
-  ? new Date(item.publishedAt).toLocaleDateString("vi-VN", {
+  ? new Date(item.publishedAt).toLocaleDateString(dateLocale, {
       year: "numeric", month: "long", day: "numeric",
     })
   : null
@@ -67,7 +72,7 @@ const TYPE_ICONS: Record<string, string> = {
   <div class="shell content-page">
     {isPreview && (
       <div class="banner banner--notice" style="margin-bottom:var(--spacing-md);">
-        🔒 Preview — this {item.status} is not visible to the public.
+        🔒 {t("post.preview", { status: item.status })}
       </div>
     )}
     <article class="post-article">
@@ -107,6 +112,8 @@ const TYPE_ICONS: Record<string, string> = {
     <CommentSection
       contentId={item.id}
       readerAuth={readerAuth}
+      locale={locale}
+      messages={messages}
       client:load
     />
   </div>

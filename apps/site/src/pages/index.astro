@@ -1,15 +1,19 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro"
 import Feed from "../components/Feed.svelte"
+import { createTranslator } from "../lib/i18n"
 import { getTagsWithCounts } from "../lib/models/tags"
 
+const i18n = createTranslator(Astro.locals.locale)
 const tags = await getTagsWithCounts()
-const tagData = tags.slice(0, 50) // top 50 tags for the cloud
+const tagData = tags.slice(0, 50)
 ---
 
-<BaseLayout
-  title="anh.pw — Brian Cao"
-  description="Nhật ký cá nhân, suy nghĩ, hình ảnh và liên kết của Cao Hồng Anh (Brian Cao)."
->
-  <Feed initialTags={tagData} client:load />
+<BaseLayout>
+  <Feed
+    initialTags={tagData}
+    locale={i18n.locale}
+    messages={i18n.messages}
+    client:load
+  />
 </BaseLayout>

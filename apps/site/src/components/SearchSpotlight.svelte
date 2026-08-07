@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Messages } from "../lib/i18n"
+
   interface Block {
     id: string
     type: string
@@ -12,9 +14,10 @@
   interface Props {
     onSelect: (block: Block) => void
     onClose: () => void
+    messages: Messages
   }
 
-  const { onSelect, onClose }: Props = $props()
+  const { onSelect, onClose, messages }: Props = $props()
 
   let query = $state("")
   let results = $state<Block[]>([])
@@ -76,7 +79,7 @@
       bind:this={inputEl}
       type="search"
       class="spotlight-input"
-      placeholder="Search title, body, tags…"
+      placeholder={messages["search.placeholder"]}
       value={query}
       oninput={onInput}
       onkeydown={onKeyDown}
@@ -99,7 +102,7 @@
         </li>
       {/each}
       {#if query && results.length === 0}
-        <li class="spotlight-empty">No results</li>
+        <li class="spotlight-empty">{messages["search.noResults"]}</li>
       {/if}
     </ul>
   </div>

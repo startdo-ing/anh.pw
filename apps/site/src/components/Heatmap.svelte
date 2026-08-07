@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte"
+  import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
 
   interface HeatmapDay {
     date: string
@@ -8,9 +9,13 @@
 
   interface Props {
     onDateSelect?: (date: string) => void
+    locale: Locale
+    messages: Messages
   }
 
-  const { onDateSelect }: Props = $props()
+  const { onDateSelect, locale, messages }: Props = $props()
+
+  const dateLocale = localeToDateLocale(locale)
 
   let data = $state<HeatmapDay[]>([])
   let loading = $state(true)
@@ -155,7 +160,7 @@
       const m = d.getMonth()
       if (m !== lastMonth) {
         labels.push({
-          label: d.toLocaleString("vi-VN", { month: "short" }),
+          label: d.toLocaleString(dateLocale, { month: "short" }),
           weekIndex: wi,
         })
         lastMonth = m
@@ -257,9 +262,9 @@
 
 <div class="heatmap-wrapper" bind:this={wrapperEl}>
   <div class="heatmap-header">
-    <h2 class="heatmap-title">Activity</h2>
+    <h2 class="heatmap-title">{messages["heatmap.activity"]}</h2>
     {#if !loading}
-      <span class="meta">{totalPosts} posts</span>
+      <span class="meta">{messages["heatmap.totalPosts"].replace("{count}", String(totalPosts))}</span>
     {/if}
   </div>
 
@@ -292,7 +297,9 @@
                   onclick={() => onCellClick(cell)}
                   onmouseenter={(e) => onCellMouseEnter(e, cell)}
                   onmouseleave={onCellMouseLeave}
-                  aria-label="{cell.date}: {cell.count} posts"
+                  aria-label={messages["heatmap.cellAria"]
+                    .replace("{date}", cell.date)
+                    .replace("{count}", String(cell.count))}
                 ></button>
               {/if}
             {/each}
@@ -303,11 +310,11 @@
     </div>
 
     <div class="heatmap-legend">
-      <span class="meta">Less</span>
+      <span class="meta">{messages["heatmap.less"]}</span>
       {#each [0, 1, 2, 3, 4] as level}
         <div class="heatmap-cell heatmap-cell--legend" data-level={level}></div>
       {/each}
-      <span class="meta">More</span>
+      <span class="meta">{messages["heatmap.more"]}</span>
     </div>
   </div>
 
@@ -317,8 +324,18 @@
       class="heatmap-tooltip"
       style="left:{tooltipX + 12}px; top:{tooltipY - 40}px;"
     >
-      <strong>{hoveredDay.count} post{hoveredDay.count !== 1 ? "s" : ""}</strong>
-      <span>{new Date(hoveredDay.date + "T00:00:00").toLocaleDateString("vi-VN", { weekday: "short", year: "numeric", month: "short", day: "numeric" })}</span>
+      <strong
+        >{hoveredDay.count}
+        {hoveredDay.count === 1 ? messages["heatmap.post"] : messages["heatmap.posts"]}</strong
+      >
+      <span
+        >{new Date(hoveredDay.date + "T00:00:00").toLocaleDateString(dateLocale, {
+          weekday: "short",
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        })}</span
+      >
     </div>
   {/if}
 </div>
@@ -398,6 +415,8 @@
 
   .heatmap-grid-wrapper {
     display: inline-block;
+    /* Room for outline (2px + 1px offset) and hover scale on edge cells */
+    padding: 4px 4px 4px 4px;
   }
 
   .month-labels {

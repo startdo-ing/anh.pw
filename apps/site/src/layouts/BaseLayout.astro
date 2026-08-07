@@ -2,6 +2,8 @@
 import "../styles/global.css"
 import SiteHeader from "../components/SiteHeader.svelte"
 import ThemeToggle from "../components/ThemeToggle.svelte"
+import LanguageSwitcher from "../components/LanguageSwitcher.svelte"
+import { createTranslator } from "../lib/i18n"
 
 interface Props {
   title?: string
@@ -11,36 +13,40 @@ interface Props {
 }
 
 const {
-  title = "anh.pw — Brian Cao",
-  description = "Nhật ký cá nhân, suy nghĩ, hình ảnh và liên kết của anh Brian Cao (Cao Hồng Anh).",
+  title,
+  description,
   canonical,
   ogImage,
 } = Astro.props
 
+const i18n = createTranslator(Astro.locals.locale)
 const path = Astro.url.pathname
+const search = Astro.url.search
+const pageTitle = title ?? i18n.t("site.title")
+const pageDescription = description ?? i18n.t("site.description")
 const canonicalUrl = canonical ?? Astro.url.href
 ---
 
 <!doctype html>
-<html lang="vi" data-theme="light">
+<html lang={i18n.htmlLang} data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content={description} />
-    <title>{title}</title>
+    <meta name="description" content={pageDescription} />
+    <title>{pageTitle}</title>
 
     <!-- Canonical -->
     <link rel="canonical" href={canonicalUrl} />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
     <meta property="og:url" content={canonicalUrl} />
     {ogImage && <meta property="og:image" content={ogImage} />}
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={description} />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDescription} />
     {ogImage && <meta name="twitter:image" content={ogImage} />}
 
     <!-- Fonts -->
@@ -65,9 +71,16 @@ const canonicalUrl = canonical ?? Astro.url.href
   </head>
   <body>
     <header class="site-header">
-      <SiteHeader client:load path={path} />
+      <SiteHeader client:load path={path} messages={i18n.messages} />
       <div class="row-actions" style="flex-shrink:0;">
-        <ThemeToggle client:load />
+        <LanguageSwitcher
+          client:load
+          locale={i18n.locale}
+          path={path}
+          search={search}
+          messages={i18n.messages}
+        />
+        <ThemeToggle client:load messages={i18n.messages} />
         <slot name="header-actions" />
       </div>
     </header>

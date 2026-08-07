@@ -1,5 +1,6 @@
 <script lang="ts">
   import Avatar from "./Avatar.svelte"
+  import type { Messages } from "../lib/i18n"
 
   interface NavLink {
     href: string
@@ -9,19 +10,20 @@
 
   interface Props {
     path: string
+    messages: Messages
   }
 
-  const { path }: Props = $props()
+  const { path, messages }: Props = $props()
 
   const avatarSrc = "/images/brian-avatar.jpg"
   const avatarAlt = "Brian Cao"
 
   const links = $derived<NavLink[]>([
-    { href: "/", label: "Feed", isActive: path === "/" },
-    { href: "/links", label: "Links", isActive: path.startsWith("/links") },
-    { href: "/quotes", label: "Quotes", isActive: path.startsWith("/quotes") },
-    { href: "/tags", label: "Tags", isActive: path.startsWith("/tags") },
-    { href: "/about", label: "About", isActive: path.startsWith("/about") },
+    { href: "/", label: messages["nav.feed"], isActive: path === "/" },
+    { href: "/links", label: messages["nav.links"], isActive: path.startsWith("/links") },
+    { href: "/quotes", label: messages["nav.quotes"], isActive: path.startsWith("/quotes") },
+    { href: "/tags", label: messages["nav.tags"], isActive: path.startsWith("/tags") },
+    { href: "/about", label: messages["nav.about"], isActive: path.startsWith("/about") },
   ])
 
   let menuOpen = $state(false)
@@ -49,7 +51,7 @@
     panel.className = "site-nav-panel"
     panel.setAttribute("role", "dialog")
     panel.setAttribute("aria-modal", "true")
-    panel.setAttribute("aria-label", "Main menu")
+    panel.setAttribute("aria-label", messages["nav.mainMenu"])
 
     for (const link of links) {
       const a = document.createElement("a")
@@ -91,7 +93,7 @@
       data-variant="ghost"
       aria-expanded={menuOpen}
       aria-controls="site-nav-panel"
-      aria-label={menuOpen ? "Close menu" : "Open menu"}
+      aria-label={menuOpen ? messages["nav.closeMenu"] : messages["nav.openMenu"]}
       onclick={toggleMenu}
     >
       <Avatar src={avatarSrc} alt={avatarAlt} size={28} />
@@ -102,7 +104,7 @@
     <a href="/" class="brand__name">Brian Cao</a>
   </div>
 
-  <nav class="site-nav" aria-label="Main">
+  <nav class="site-nav" aria-label={messages["nav.main"]}>
     <div class="site-nav__desktop">
       {#each links as link}
         <a href={link.href} data-active={link.isActive ? "true" : undefined}>{link.label}</a>

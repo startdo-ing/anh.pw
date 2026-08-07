@@ -1,33 +1,35 @@
 ---
 import PageIntro from "../components/PageIntro.astro"
 import BaseLayout from "../layouts/BaseLayout.astro"
+import { createTranslator } from "../lib/i18n"
+
+const i18n = createTranslator(Astro.locals.locale)
+const { t } = i18n
 ---
 
 <BaseLayout
-  title="About — anh.pw"
-  description="About anh.pw, the personal site and notebook of Brian Cao."
+  title={`${t("about.title")} — anh.pw`}
+  description={t("about.lede")}
 >
   <div class="shell content-page">
     <PageIntro
-      eyebrow="A personal archive"
-      title="About anh.pw"
-      lede="This is the personal site and notebook of Cao Hồng Anh, also known as Brian Cao. It is a place for short notes, longer essays, images, links, code, and things worth keeping."
+      eyebrow={t("about.eyebrow")}
+      title={t("about.title")}
+      lede={t("about.lede")}
     />
 
     <article class="prose page-body">
-      <h2>What lives here</h2>
+      <h2>{t("about.whatLivesHere")}</h2>
       <p>
-        Everything is collected in one chronological archive. Use the feed to browse recent entries,
-        or use <a href="/tags">Tags</a> to follow a recurring thread through the years.
+        {t("about.whatLivesHereBody1")}
+        <a href="/tags">{t("nav.tags")}</a>
+        {t("about.whatLivesHereBody2")}
       </p>
 
-      <h2>A work in progress</h2>
-      <p>
-        anh.pw is self-hosted and deliberately small. The site changes as the ideas, tools, and
-        experiments behind it change too.
-      </p>
+      <h2>{t("about.wip")}</h2>
+      <p>{t("about.wipBody")}</p>
 
-      <p><a href="/">← Back to the feed</a></p>
+      <p><a href="/">{t("about.back")}</a></p>
     </article>
   </div>
 </BaseLayout>

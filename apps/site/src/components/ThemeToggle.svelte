@@ -1,5 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte"
+  import type { Messages } from "../lib/i18n"
+
+  interface Props {
+    messages: Messages
+  }
+
+  const { messages }: Props = $props()
 
   let theme = $state<"light" | "dark">("light")
 
@@ -20,14 +27,18 @@
     document.documentElement.setAttribute("data-theme", theme)
     localStorage.setItem("theme", theme)
   }
+
+  const ariaLabel = $derived(
+    `${messages["theme.toggle"]} — ${theme === "light" ? messages["theme.dark"] : messages["theme.light"]}`,
+  )
 </script>
 
 <button
   type="button"
   data-variant="ghost"
   onclick={toggle}
-  aria-label="Toggle {theme === 'light' ? 'dark' : 'light'} mode"
-  title="Toggle theme"
+  aria-label={ariaLabel}
+  title={messages["theme.toggle"]}
   style="font-size:1rem; padding:6px 8px;"
 >
   {#if theme === "light"}
