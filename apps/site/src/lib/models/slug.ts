@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
 import { contentItems, reservedPaths, slugAliases } from "@anh-pw/db/schema"
-import { and, eq, ne, asc } from "drizzle-orm"
+import { and, asc, eq, ne } from "drizzle-orm"
 import { isValidSlugFormat, normalizeSlug } from "../slug"
 
 export type SlugConflictReason = "invalid" | "reserved" | "duplicate"
@@ -31,7 +31,11 @@ export async function checkSlugAvailability(
     return { ok: false, conflict: { reason: "invalid", slug } }
   }
 
-  const reserved = await db.select().from(reservedPaths).where(eq(reservedPaths.path, slug)).limit(1)
+  const reserved = await db
+    .select()
+    .from(reservedPaths)
+    .where(eq(reservedPaths.path, slug))
+    .limit(1)
   if (reserved[0]) {
     return { ok: false, conflict: { reason: "reserved", slug } }
   }
@@ -149,10 +153,7 @@ export async function getAliasesForContent(contentItemId: string): Promise<SlugA
 
 export async function createSlugAlias(slug: string, contentItemId: string): Promise<void> {
   const normalized = normalizeSlug(slug)
-  await db
-    .insert(slugAliases)
-    .values({ slug: normalized, contentItemId })
-    .onConflictDoNothing()
+  await db.insert(slugAliases).values({ slug: normalized, contentItemId }).onConflictDoNothing()
 }
 
 export async function deleteSlugAlias(id: string): Promise<void> {
@@ -172,7 +173,10 @@ export async function listReservedPaths(): Promise<ReservedPath[]> {
   return db.select().from(reservedPaths).orderBy(asc(reservedPaths.path))
 }
 
-export async function createReservedPath(path: string, note?: string): Promise<ReservedPath | null> {
+export async function createReservedPath(
+  path: string,
+  note?: string,
+): Promise<ReservedPath | null> {
   const normalized = normalizeSlug(path)
   if (!isValidSlugFormat(normalized)) return null
 
