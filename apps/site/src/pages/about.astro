@@ -1,0 +1,62 @@
+---
+import ThemeToggle from "../components/ThemeToggle.svelte"
+import BaseLayout from "../layouts/BaseLayout.astro"
+---
+
+<BaseLayout
+  title="About — anh.pw"
+  description="About anh.pw, the personal site and notebook of Brian Cao."
+>
+  <ThemeToggle slot="header-actions" client:load />
+
+  <div class="shell about-page">
+    <article class="prose">
+      <p class="eyebrow">A personal archive</p>
+      <h1>About anh.pw</h1>
+
+      <p class="intro">
+        This is the personal site and notebook of <strong>Cao Hồng Anh</strong>, also known as Brian Cao.
+        It is a place for short notes, longer essays, images, links, code, and things worth keeping.
+      </p>
+
+      <h2>What lives here</h2>
+      <p>
+        Everything is collected in one chronological archive. Use the feed to browse recent entries,
+        or use <a href="/tags">Tags</a> to follow a recurring thread through the years.
+      </p>
+
+      <h2>A work in progress</h2>
+      <p>
+        anh.pw is self-hosted and deliberately small. The site changes as the ideas, tools, and
+        experiments behind it change too.
+      </p>
+
+      <p><a href="/">← Back to the feed</a></p>
+    </article>
+  </div>
+</BaseLayout>
+
+<style>
+  .about-page {
+    max-width: 720px;
+    padding-top: var(--spacing-xl);
+  }
+
+  .about-page .prose {
+    max-width: 640px;
+  }
+
+  .eyebrow {
+    margin: 0 0 var(--spacing-sm);
+    color: var(--color-tertiary);
+    font-size: var(--font-size-label);
+    font-weight: 600;
+    letter-spacing: var(--letter-spacing-label);
+    text-transform: uppercase;
+  }
+
+  .intro {
+    font-size: 1.15rem;
+    line-height: 1.7;
+  }
+</style>
