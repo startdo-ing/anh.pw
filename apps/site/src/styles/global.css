@@ -113,9 +113,6 @@ a {
   color: var(--color-tertiary);
   text-decoration: none;
 }
-a:hover {
-  text-decoration: underline;
-}
 
 /* ── Headings ── */
 h1 {
@@ -509,9 +506,6 @@ label {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.prose a:hover {
-  text-decoration: underline;
-}
 .prose ul,
 .prose ol {
   padding-left: var(--spacing-lg);
@@ -607,12 +601,17 @@ label {
 }
 
 @utility tag {
-  @apply inline-block px-2 py-0.5 rounded-sm text-label text-primary bg-secondary/10 border-0 cursor-pointer no-underline opacity-100 transition-[background-color,color] duration-150;
+  @apply inline-block px-2 py-0.5 rounded-sm text-label border-0 cursor-pointer no-underline opacity-100 transition-[background-color,color] duration-150;
+  background: color-mix(in srgb, var(--color-secondary) 8%, var(--color-surface));
+  color: var(--color-secondary);
   transform: none;
 
   &:hover,
   &[data-active="true"] {
-    @apply bg-tertiary/15 text-tertiary no-underline opacity-100;
+    background: color-mix(in srgb, var(--color-tertiary) 10%, var(--color-surface));
+    color: var(--color-tertiary);
+    text-decoration: none;
+    opacity: 1;
     transform: none;
   }
 
@@ -621,15 +620,60 @@ label {
   }
 }
 
+button.tag {
+  padding: 4px 8px;
+  background: color-mix(in srgb, var(--color-secondary) 8%, var(--color-surface));
+  color: var(--color-secondary);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-label);
+  font-weight: 500;
+  opacity: 1;
+  transform: none;
+}
+
+button.tag:hover,
+button.tag[data-active="true"] {
+  background: color-mix(in srgb, var(--color-tertiary) 10%, var(--color-surface));
+  color: var(--color-tertiary);
+  opacity: 1;
+  transform: none;
+}
+
+button.tag:active {
+  opacity: 1;
+  transform: none;
+}
+
 @utility tag-cloud-link {
-  @apply inline-flex items-baseline gap-1.5 px-2.5 py-1.5 rounded-sm border border-border text-secondary leading-snug no-underline transition-[color,background-color,border-color] duration-150;
+  @apply inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-border text-secondary leading-snug no-underline transition-[color,background-color,border-color] duration-150;
 
   &:hover {
     @apply bg-tertiary/10 border-tertiary/30 text-tertiary no-underline;
   }
 
-  & small {
-    @apply text-secondary text-[0.68em];
+  & .tag-cloud-link__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.4em;
+    padding: 0.12em 0.5em;
+    border-radius: 999px;
+    font-size: 0.58em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    line-height: 1.15;
+    background: color-mix(in srgb, var(--color-secondary) 14%, transparent);
+    color: var(--color-secondary);
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  &:hover .tag-cloud-link__count {
+    background: color-mix(in srgb, var(--color-tertiary) 20%, transparent);
+    color: var(--color-tertiary);
   }
 }
 

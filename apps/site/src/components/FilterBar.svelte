@@ -81,10 +81,10 @@
   }
 
   .filter-tab[data-active="true"] {
-    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
-    border-color: color-mix(in srgb, var(--color-tertiary) 40%, transparent);
-    color: var(--color-primary);
-    font-weight: 600;
+    background: color-mix(in srgb, var(--color-tertiary) 24%, var(--color-surface));
+    border-color: color-mix(in srgb, var(--color-tertiary) 55%, transparent);
+    color: var(--color-tertiary);
+    font-weight: 700;
   }
 
   .filter-tab__icon {

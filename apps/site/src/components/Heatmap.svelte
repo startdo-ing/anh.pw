@@ -34,8 +34,8 @@
   /** Minimum calendar months before today; future extends on wide screens to fill width */
   const PAST_MONTHS = 3
   const FUTURE_MONTHS = 6
-  const WEEK_COL_WIDTH = 26
-  const GRID_GAP = 2
+  const WEEK_COL_WIDTH = 14
+  const GRID_GAP = 1
   const FILL_WIDTH_MIN = 640
   const DEFAULT_CONTAINER_WIDTH = 360
 
@@ -427,7 +427,7 @@
 
   .month-labels {
     display: grid;
-    gap: 2px;
+    gap: 1px;
     margin-bottom: 4px;
   }
 
@@ -441,22 +441,22 @@
 
   .heatmap-grid {
     display: grid;
-    gap: 2px;
+    gap: 1px;
   }
 
   .heatmap-col {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
   }
 
-  /* 24×24 tap target; 12×12 visual dot inside */
+  /* 14×14 cell; 12×12 visual dot inside */
   .heatmap-cell-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 14px;
+    height: 14px;
     padding: 0;
     border: none;
     background: transparent;
@@ -536,8 +536,8 @@
   }
 
   .heatmap-cell--empty {
-    width: 24px;
-    height: 24px;
+    width: 14px;
+    height: 14px;
     background: transparent;
   }
 

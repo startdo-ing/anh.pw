@@ -33,7 +33,7 @@ const maxCount = Math.max(1, ...tags.map((tag) => tag.count))
                 title={`${tag.count} ${tag.count === 1 ? t("tags.item") : t("tags.items")}`}
               >
                 <span>#{tag.name}</span>
-                <small>{tag.count}</small>
+                <span class="tag-cloud-link__count">{tag.count}</span>
               </a>
             )
           })}

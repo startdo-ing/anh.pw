@@ -245,12 +245,9 @@
 
   :global(.site-nav-backdrop) {
     position: fixed;
-    top: 56px;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
     z-index: 48;
-    background: color-mix(in srgb, var(--color-primary) 50%, transparent);
+    background: var(--color-surface);
     animation: site-nav-fade-in 0.2s ease both;
   }
 
@@ -259,14 +256,13 @@
     top: 56px;
     left: 0;
     right: 0;
+    bottom: 0;
     z-index: 49;
     display: flex;
     flex-direction: column;
     gap: 2px;
     padding: var(--spacing-sm);
     background: var(--color-surface);
-    border-bottom: 1px solid var(--color-border);
-    box-shadow: var(--shadow-modal);
     animation: site-nav-slide-in 0.22s ease both;
   }
 

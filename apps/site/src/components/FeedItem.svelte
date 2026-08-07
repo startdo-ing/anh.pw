@@ -117,6 +117,7 @@
   }
 
   .type-icon {
+    font-size: 0.85rem;
     margin-right: 0.35em;
   }
 
