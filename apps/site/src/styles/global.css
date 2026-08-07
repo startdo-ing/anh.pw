@@ -472,6 +472,87 @@ label {
   padding-left: var(--spacing-lg);
 }
 
+/* ── Hit area (expand tap targets without layout shift) ── */
+.hit-area {
+  --hit-area-inset: -0.5rem -0.75rem;
+  position: relative;
+}
+
+.hit-area::before {
+  content: "";
+  position: absolute;
+  inset: var(--hit-area-inset);
+}
+
+.hit-area-list > li {
+  position: relative;
+}
+
+.hit-area-list > li > .hit-area {
+  position: static;
+}
+
+.hit-area-list > li > .hit-area::before {
+  --hit-area-inset: -0.25rem 0;
+}
+
+.hit-area-card {
+  position: relative;
+}
+
+.hit-area-stretch {
+  position: static;
+}
+
+.hit-area-stretch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.hit-area-card .tag.hit-area {
+  --hit-area-inset: -0.3rem -0.5rem;
+  z-index: 2;
+}
+
+/* ── Plain list (links, quotes, daily) ── */
+.plain-list {
+  list-style: none;
+  margin: var(--spacing-md) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.plain-list__item {
+  padding-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.plain-list__item.hit-area-card {
+  cursor: pointer;
+}
+
+.plain-list__title {
+  display: block;
+  font-weight: 600;
+  font-size: 1.05rem;
+  color: var(--color-tertiary);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.plain-list__item:hover .plain-list__title {
+  color: var(--color-primary);
+}
+
+.plain-list__summary {
+  margin: 4px 0 0;
+  pointer-events: none;
+}
+
 /* ── Tag list ── */
 .tag-list {
   display: flex;

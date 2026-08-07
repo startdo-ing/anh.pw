@@ -54,7 +54,7 @@
   )
 </script>
 
-<article class="feed-item" data-type={item.type}>
+<article class="feed-item hit-area-card" data-type={item.type}>
   <div class="feed-item__meta">
     <span class="type-badge" data-type={item.type}>
       {TYPE_ICONS[item.type]} {TYPE_LABELS[item.type]}
@@ -64,6 +64,7 @@
 
   <h2 class="feed-item__title">
     <a
+      class="hit-area-stretch"
       href={href}
       target={isExternal ? "_blank" : undefined}
       rel={isExternal ? "noopener noreferrer" : undefined}
@@ -79,10 +80,10 @@
 
   {#if item.tagNames.length > 0}
     <div class="tag-list" style="margin-top:10px;">
-      {#each item.tagNames as tagName}
+      {#each item.tagNames as tagName (tagName)}
         <button
           type="button"
-          class="tag"
+          class="tag hit-area"
           onclick={() => onTagClick?.(tagName.toLowerCase().replace(/\s+/g, "-"))}
         >
           #{tagName}
@@ -101,6 +102,7 @@
     box-shadow: var(--shadow-card);
     transition: box-shadow 0.15s ease, transform 0.15s ease;
     animation: fade-in 0.3s ease both;
+    cursor: pointer;
   }
 
   .feed-item:hover {
@@ -143,7 +145,7 @@
     transition: color 0.15s ease;
   }
 
-  .feed-item__title a:hover {
+  .feed-item:hover .feed-item__title a {
     color: var(--color-tertiary);
     text-decoration: none;
   }
