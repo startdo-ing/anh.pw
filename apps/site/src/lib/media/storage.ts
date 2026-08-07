@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises"
+import { mkdir, unlink } from "node:fs/promises"
 import path from "node:path"
 
 import { db } from "@anh-pw/db"
@@ -50,4 +50,15 @@ export async function findMediaAsset(id: string) {
 
 export async function listMediaAssets() {
   return db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt))
+}
+
+export async function deleteMediaAsset(id: string) {
+  const asset = await findMediaAsset(id)
+  if (!asset) return false
+
+  await db.delete(mediaAssets).where(eq(mediaAssets.id, id))
+  await unlink(asset.storagePath).catch(() => {
+    // file already gone — DB row removal is what matters
+  })
+  return true
 }

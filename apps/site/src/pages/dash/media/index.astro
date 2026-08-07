@@ -1,17 +1,70 @@
 ---
 import DashLayout from "../../../layouts/DashLayout.astro"
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../lib/auth/constants"
+import { popFlash } from "../../../lib/auth/session"
+import { listMediaAssets } from "../../../lib/media/storage"
+
+const session = Astro.locals.session
+const flashError = popFlash(session, FLASH_ERROR_KEY)
+const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
+
+const assets = await listMediaAssets()
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ["KB", "MB", "GB"]
+  let value = bytes
+  let i = -1
+  do {
+    value /= 1024
+    i++
+  } while (value >= 1024 && i < units.length - 1)
+  return `${value.toFixed(1)} ${units[i]}`
+}
 ---
 
 <DashLayout title="Media — anh.pw">
-  <div class="media-placeholder">
-    <div class="media-placeholder__icon">🖼️</div>
-    <h2>Media Library</h2>
-    <p class="meta">
-      Media uploads are proxied to <strong>assets.anh.pw</strong> (Cloudflare R2).<br />
-      Configure <code>CDN_UPLOAD_ENDPOINT</code> and <code>CDN_UPLOAD_SECRET</code> in your environment to enable uploads.
-    </p>
-    <p class="meta">You can attach media when creating or editing posts.</p>
-  </div>
+  {flashError && <div class="banner banner--error">{flashError}</div>}
+  {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
+
+  <form method="post" action="/api/dash/media/upload" enctype="multipart/form-data" class="card row-actions" style="margin-bottom:var(--spacing-lg); align-items:center;">
+    <input type="file" name="file" accept="image/*,video/*,application/pdf" required />
+    <button type="submit">Upload</button>
+    <span class="meta">Max 10 MB per file.</span>
+  </form>
+
+  {assets.length === 0 ? (
+    <div class="media-placeholder">
+      <div class="media-placeholder__icon">🖼️</div>
+      <h2>No media yet</h2>
+      <p class="meta">Upload an image, video, or PDF above to get started.</p>
+    </div>
+  ) : (
+    <div class="media-grid">
+      {assets.map((asset) => (
+        <div class="media-card">
+          {asset.mime.startsWith("image/") ? (
+            <img src={asset.cdnUrl} alt={asset.filename} class="media-card__thumb" loading="lazy" />
+          ) : (
+            <div class="media-card__thumb media-card__thumb--icon">
+              {asset.mime.startsWith("video/") ? "🎥" : "📄"}
+            </div>
+          )}
+          <div class="media-card__body">
+            <span class="media-card__name" title={asset.filename}>{asset.filename}</span>
+            <span class="meta">{formatBytes(asset.size)}</span>
+            <input type="text" readonly value={asset.cdnUrl} class="media-card__url" onclick="this.select()" />
+            <div class="row-actions">
+              <a href={asset.cdnUrl} target="_blank" rel="noopener" class="btn" data-variant="ghost" data-size="sm">View</a>
+              <form method="post" action={`/api/dash/media/${asset.id}/delete`} onsubmit="return confirm('Delete this file?')">
+                <button type="submit" data-variant="danger" data-size="sm">Delete</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )}
 </DashLayout>
 
 <style>
@@ -24,5 +77,55 @@ import DashLayout from "../../../layouts/DashLayout.astro"
   .media-placeholder__icon {
     font-size: 3rem;
     margin-bottom: var(--spacing-md);
+  }
+
+  .media-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--spacing-md);
+  }
+
+  .media-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .media-card__thumb {
+    width: 100%;
+    height: 140px;
+    object-fit: cover;
+    background: var(--color-neutral);
+  }
+
+  .media-card__thumb--icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.5rem;
+  }
+
+  .media-card__body {
+    padding: var(--spacing-sm) var(--spacing-md);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .media-card__name {
+    font-weight: 600;
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .media-card__url {
+    font-size: 0.7rem;
+    color: var(--color-secondary);
+    margin: 4px 0;
   }
 </style>
