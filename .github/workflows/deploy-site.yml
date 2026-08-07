@@ -30,7 +30,7 @@ jobs:
     env:
       DEPLOY_ENV: production
       DEPLOY_TARGET_PATH: ${{ secrets.VPS_DEPLOY_PATH_ANH_PW }}
-      SYSTEMD_SERVICE: startdoing.anh-pw
+      SYSTEMD_SERVICE: startdoing.anh.pw
       LOCAL_CHECK_URL: http://127.0.0.1:3512/
       APP_HEALTH_URL: http://127.0.0.1:3512/health
 
