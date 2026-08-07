@@ -8,10 +8,12 @@ export const POST: APIRoute = async ({ request }) => {
   const session = readSession(request)
   const form = await request.formData()
   const file = form.get("file")
+  const pick = form.get("pick") === "1"
+  const redirectTo = pick ? "/dash/media?pick=1" : "/dash/media"
 
   if (!(file instanceof File) || file.size === 0) {
     flash(session, FLASH_ERROR_KEY, "Choose a file to upload.")
-    return redirectWithSession("/dash/media", session)
+    return redirectWithSession(redirectTo, session)
   }
 
   try {
@@ -22,5 +24,5 @@ export const POST: APIRoute = async ({ request }) => {
     flash(session, FLASH_ERROR_KEY, message)
   }
 
-  return redirectWithSession("/dash/media", session)
+  return redirectWithSession(redirectTo, session)
 }

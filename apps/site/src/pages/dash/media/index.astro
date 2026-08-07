@@ -2,12 +2,14 @@
 import DashLayout from "../../../layouts/DashLayout.astro"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../lib/auth/constants"
 import { popFlash } from "../../../lib/auth/session"
+import { MEDIA_PICK_MESSAGE } from "../../../lib/media/picker"
 import { listMediaAssets } from "../../../lib/media/storage"
 
 const session = Astro.locals.session
 const flashError = popFlash(session, FLASH_ERROR_KEY)
 const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
 
+const pickMode = Astro.url.searchParams.get("pick") === "1"
 const assets = await listMediaAssets()
 
 function formatBytes(bytes: number): string {
@@ -23,11 +25,18 @@ function formatBytes(bytes: number): string {
 }
 ---
 
-<DashLayout title="Media — anh.pw">
+<DashLayout title={pickMode ? "Insert media — anh.pw" : "Media — anh.pw"}>
   {flashError && <div class="banner banner--error">{flashError}</div>}
   {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
 
+  {pickMode && (
+    <div class="banner banner--notice" style="margin-bottom:var(--spacing-md);">
+      Pick an item to insert into your post. Upload first if you need a new file.
+    </div>
+  )}
+
   <form method="post" action="/api/dash/media/upload" enctype="multipart/form-data" class="card row-actions" style="margin-bottom:var(--spacing-lg); align-items:center;">
+    {pickMode && <input type="hidden" name="pick" value="1" />}
     <input type="file" name="file" accept="image/*,video/*,application/pdf" required />
     <button type="submit">Upload</button>
     <span class="meta">Max 10 MB per file.</span>
@@ -53,12 +62,30 @@ function formatBytes(bytes: number): string {
           <div class="media-card__body">
             <span class="media-card__name" title={asset.filename}>{asset.filename}</span>
             <span class="meta">{formatBytes(asset.size)}</span>
-            <input type="text" readonly value={asset.cdnUrl} class="media-card__url" onclick="this.select()" />
+            {!pickMode && (
+              <input type="text" readonly value={asset.cdnUrl} class="media-card__url" onclick="this.select()" />
+            )}
             <div class="row-actions">
-              <a href={asset.cdnUrl} target="_blank" rel="noopener" class="btn" data-variant="ghost" data-size="sm">View</a>
-              <form method="post" action={`/api/dash/media/${asset.id}/delete`} onsubmit="return confirm('Delete this file?')">
-                <button type="submit" data-variant="danger" data-size="sm">Delete</button>
-              </form>
+              {pickMode ? (
+                <button
+                  type="button"
+                  class="js-media-insert"
+                  data-url={asset.cdnUrl}
+                  data-filename={asset.filename}
+                  data-mime={asset.mime}
+                  data-variant="secondary"
+                  data-size="sm"
+                >
+                  Insert
+                </button>
+              ) : (
+                <a href={asset.cdnUrl} target="_blank" rel="noopener" class="btn" data-variant="ghost" data-size="sm">View</a>
+              )}
+              {!pickMode && (
+                <form method="post" action={`/api/dash/media/${asset.id}/delete`} onsubmit="return confirm('Delete this file?')">
+                  <button type="submit" data-variant="danger" data-size="sm">Delete</button>
+                </form>
+              )}
             </div>
           </div>
         </div>
@@ -66,6 +93,31 @@ function formatBytes(bytes: number): string {
     </div>
   )}
 </DashLayout>
+
+{pickMode && (
+  <script define:vars={{ MEDIA_PICK_MESSAGE }}>
+    document.querySelectorAll(".js-media-insert").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const url = btn.getAttribute("data-url") || ""
+        const filename = btn.getAttribute("data-filename") || ""
+        const mime = btn.getAttribute("data-mime") || ""
+        const payload = { type: MEDIA_PICK_MESSAGE, url, filename, mime }
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, window.location.origin)
+          window.close()
+          return
+        }
+        const md = mime.startsWith("image/") ? `![${filename}](${url})` : `[${filename}](${url})`
+        try {
+          await navigator.clipboard.writeText(md)
+          btn.textContent = "Copied!"
+        } catch {
+          btn.textContent = "Copy failed"
+        }
+      })
+    })
+  </script>
+)}
 
 <style>
   .media-placeholder {

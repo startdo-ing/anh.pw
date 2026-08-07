@@ -1,18 +1,95 @@
-import { mkdir, unlink } from "node:fs/promises"
-import path from "node:path"
-
 import { db } from "@anh-pw/db"
 import { mediaAssets } from "@anh-pw/db/schema"
+import { AwsClient } from "aws4fetch"
 import { desc, eq } from "drizzle-orm"
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
-export function getUploadsDir(): string {
-  return process.env.UPLOADS_DIR?.trim() || path.join(process.cwd(), "data", "uploads")
+type R2Config = {
+  accountId: string
+  accessKeyId: string
+  secretAccessKey: string
+  bucket: string
+  cdnBase: string
 }
 
-export async function ensureUploadsDir() {
-  await mkdir(getUploadsDir(), { recursive: true })
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim()
+  if (!value) {
+    throw new Error(
+      `Media uploads require Cloudflare R2. Missing ${name}. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, and CDN_BASE_URL.`,
+    )
+  }
+  return value
+}
+
+function getR2Config(): R2Config {
+  return {
+    accountId: requireEnv("R2_ACCOUNT_ID"),
+    accessKeyId: requireEnv("R2_ACCESS_KEY_ID"),
+    secretAccessKey: requireEnv("R2_SECRET_ACCESS_KEY"),
+    bucket: requireEnv("R2_BUCKET_NAME"),
+    cdnBase: requireEnv("CDN_BASE_URL").replace(/\/$/, ""),
+  }
+}
+
+function r2Client(config: R2Config) {
+  return new AwsClient({
+    accessKeyId: config.accessKeyId,
+    secretAccessKey: config.secretAccessKey,
+    service: "s3",
+    region: "auto",
+  })
+}
+
+function r2ObjectUrl(config: R2Config, key: string) {
+  const encodedKey = key
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/")
+  return `https://${config.accountId}.r2.cloudflarestorage.com/${config.bucket}/${encodedKey}`
+}
+
+function publicCdnUrl(config: R2Config, key: string) {
+  const encodedKey = key
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/")
+  return `${config.cdnBase}/${encodedKey}`
+}
+
+/** Skip R2 ops for legacy rows that stored a local filesystem path. */
+function isR2ObjectKey(storagePath: string) {
+  return Boolean(storagePath) && !storagePath.startsWith("/") && !storagePath.includes("\\")
+}
+
+async function putObject(config: R2Config, key: string, body: ArrayBuffer, contentType: string) {
+  const client = r2Client(config)
+  const response = await client.fetch(r2ObjectUrl(config, key), {
+    method: "PUT",
+    headers: {
+      "Content-Type": contentType,
+    },
+    body,
+  })
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "")
+    throw new Error(
+      `R2 upload failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+    )
+  }
+}
+
+async function deleteObject(config: R2Config, key: string) {
+  const client = r2Client(config)
+  const response = await client.fetch(r2ObjectUrl(config, key), { method: "DELETE" })
+  // 404 = already gone
+  if (!response.ok && response.status !== 404) {
+    const detail = await response.text().catch(() => "")
+    throw new Error(
+      `R2 delete failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+    )
+  }
 }
 
 export async function saveUpload(file: File) {
@@ -20,24 +97,24 @@ export async function saveUpload(file: File) {
     throw new Error("File exceeds 10 MB limit.")
   }
 
-  await ensureUploadsDir()
-
+  const config = getR2Config()
   const id = crypto.randomUUID()
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_")
-  const storagePath = path.join(getUploadsDir(), `${id}-${safeName}`)
+  const storagePath = `media/${id}-${safeName}`
+  const mime = file.type || "application/octet-stream"
+  const buffer = await file.arrayBuffer()
 
-  const buffer = Buffer.from(await file.arrayBuffer())
-  await Bun.write(storagePath, buffer)
+  await putObject(config, storagePath, buffer, mime)
 
   const [asset] = await db
     .insert(mediaAssets)
     .values({
       id,
       filename: file.name,
-      mime: file.type || "application/octet-stream",
+      mime,
       size: file.size,
       storagePath,
-      cdnUrl: `${process.env.APP_URL ?? ""}/media/${id}`,
+      cdnUrl: publicCdnUrl(config, storagePath),
     })
     .returning()
 
@@ -56,9 +133,10 @@ export async function deleteMediaAsset(id: string) {
   const asset = await findMediaAsset(id)
   if (!asset) return false
 
+  if (isR2ObjectKey(asset.storagePath)) {
+    await deleteObject(getR2Config(), asset.storagePath)
+  }
+
   await db.delete(mediaAssets).where(eq(mediaAssets.id, id))
-  await unlink(asset.storagePath).catch(() => {
-    // file already gone — DB row removal is what matters
-  })
   return true
 }

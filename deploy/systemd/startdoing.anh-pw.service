@@ -31,8 +31,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 # current is a symlink; the real files live under releases/<sha>.
-# ReadWritePaths must cover the entire deploy root so the runtime can
-# read dist/ and write nothing (app is read-only in production).
+# Deploy tree is read-only; media uploads go to Cloudflare R2 (no local writes).
 ReadOnlyPaths=/srv/startdoing/anh.pw
 
 [Install]

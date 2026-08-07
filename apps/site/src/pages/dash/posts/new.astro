@@ -38,7 +38,9 @@ const contentTypes = [
         <div class="form-row">
           <label for="body">Body (Markdown)</label>
           <textarea id="body" name="body" placeholder="Write in Markdown..." style="min-height:320px;"></textarea>
-          <a href="/dash/media" target="_blank" class="meta">🖼️ Media library →</a>
+          <button type="button" class="meta media-insert-link" id="open-media-picker">
+            🖼️ Insert from media library…
+          </button>
         </div>
 
         <div class="form-row">
@@ -96,7 +98,50 @@ const contentTypes = [
   </form>
 </DashLayout>
 
+<script>
+  import {
+    insertAtCursor,
+    isMediaPickPayload,
+    markdownForMedia,
+  } from "../../../lib/media/picker"
+
+  const body = document.getElementById("body")
+  document.getElementById("open-media-picker")?.addEventListener("click", () => {
+    const w = 880
+    const h = 720
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2))
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2))
+    window.open(
+      "/dash/media?pick=1",
+      "anh-pw-media-picker",
+      `popup=yes,width=${w},height=${h},left=${left},top=${top}`,
+    )
+  })
+
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin) return
+    if (!isMediaPickPayload(event.data) || !(body instanceof HTMLTextAreaElement)) return
+    insertAtCursor(body, markdownForMedia(event.data.filename, event.data.url, event.data.mime))
+  })
+</script>
+
 <style>
+  .media-insert-link {
+    appearance: none;
+    background: none;
+    border: none;
+    padding: 0;
+    margin-top: 6px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--color-tertiary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .media-insert-link:hover {
+    color: var(--color-primary);
+  }
+
   .composer__grid {
     display: grid;
     grid-template-columns: 1fr 280px;

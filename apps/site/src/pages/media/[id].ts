@@ -1,8 +1,8 @@
-import { readFile } from "node:fs/promises"
 import type { APIRoute } from "astro"
 
 import { findMediaAsset } from "../../lib/media/storage"
 
+/** Legacy local proxy — redirect to the public CDN URL. */
 export const GET: APIRoute = async ({ params }) => {
   const id = params.id
   if (!id) {
@@ -10,15 +10,9 @@ export const GET: APIRoute = async ({ params }) => {
   }
 
   const asset = await findMediaAsset(id)
-  if (!asset) {
+  if (!asset?.cdnUrl) {
     return new Response("Not found", { status: 404 })
   }
 
-  const data = await readFile(asset.storagePath)
-  return new Response(data, {
-    headers: {
-      "Content-Type": asset.mime,
-      "Cache-Control": "public, max-age=86400",
-    },
-  })
+  return Response.redirect(asset.cdnUrl, 302)
 }

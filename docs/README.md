@@ -154,7 +154,7 @@ Private CMS, admin-only. Sidebar nav with:
 |---|---|
 | Overview | `/dash` — stats cards (published, drafts, pending comments, tags), recent content table |
 | Posts | `/dash/posts` — filter by type/status; `/dash/posts/new`; `/dash/posts/[id]/edit` |
-| Media | `/dash/media` — CDN-backed media library (requires `CDN_UPLOAD_ENDPOINT`) |
+| Media | `/dash/media` — R2-backed media library (requires `R2_*` + `CDN_BASE_URL`) |
 | Tags | `/dash/tags` — create/delete, usage counts |
 | Comments | `/dash/comments` — Pending / Approved / Spam tabs; approve/reject/block actions |
 
@@ -183,13 +183,15 @@ Readers sign in with Keycloak (social / SSO). Anonymous comments are not support
 
 ## Media / CDN
 
-Media assets are uploaded to **Cloudflare R2** via a signed proxy endpoint. Metadata stored in `media_assets`.
+Media assets are uploaded from the dash to **Cloudflare R2** (S3 API). Metadata is stored in `media_assets`; public URLs use `CDN_BASE_URL`.
 
 | Env var | Purpose |
 |---|---|
-| `CDN_UPLOAD_ENDPOINT` | R2 upload proxy URL (e.g. `https://assets.anh.pw/upload`) |
-| `CDN_UPLOAD_SECRET` | Shared secret for the upload proxy |
-| `CDN_BASE_URL` | Public base URL for assets (e.g. `https://assets.anh.pw`) |
+| `R2_ACCOUNT_ID` | Cloudflare account ID (R2 S3 endpoint host) |
+| `R2_ACCESS_KEY_ID` | R2 API token access key |
+| `R2_SECRET_ACCESS_KEY` | R2 API token secret |
+| `R2_BUCKET_NAME` | Bucket name |
+| `CDN_BASE_URL` | Public base URL (e.g. `https://assets.anh.pw`) |
 
 ---
 
@@ -214,8 +216,10 @@ TELEGRAM_BOT_TOKEN               # optional — comment moderation
 TELEGRAM_CHAT_ID
 TELEGRAM_WEBHOOK_SECRET
 
-CDN_UPLOAD_ENDPOINT              # optional — media uploads
-CDN_UPLOAD_SECRET
+R2_ACCOUNT_ID                    # media uploads (Cloudflare R2)
+R2_ACCESS_KEY_ID
+R2_SECRET_ACCESS_KEY
+R2_BUCKET_NAME
 CDN_BASE_URL
 ```
 
