@@ -13,6 +13,7 @@ export const globalStyles = `
   --spacing-sm: 8px;
   --spacing-md: 16px;
   --spacing-lg: 32px;
+  --content-width: 800px;
   --rounded-sm: 4px;
   --rounded-md: 6px;
   --rounded-lg: 10px;
@@ -36,7 +37,7 @@ a:hover { text-decoration: underline; }
 h1 { font-size: var(--font-size-h1); font-weight: 700; letter-spacing: -0.02em; margin: 0 0 var(--spacing-md); }
 h2 { font-size: 1.25rem; font-weight: 700; margin: 0 0 var(--spacing-sm); }
 
-.shell { max-width: 960px; margin: 0 auto; padding: var(--spacing-lg) var(--spacing-md); }
+.shell { max-width: var(--content-width); margin: 0 auto; padding: var(--spacing-lg) var(--spacing-md); }
 .shell--wide { max-width: 1200px; }
 
 .site-header {

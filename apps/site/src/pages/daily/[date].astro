@@ -1,4 +1,5 @@
 ---
+import PageIntro from "../../components/PageIntro.astro"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { getContentByDate } from "../../lib/models/content"
 
@@ -21,20 +22,28 @@ const TYPE_ICONS: Record<string, string> = {
 }
 ---
 
-<BaseLayout title={`${formattedDate} — anh.pw`} description={`Nội dung đăng ngày ${formattedDate}`}>
-  <div class="shell" style="max-width:720px;">
-    <h1>📅 {formattedDate}</h1>
-    {items.length === 0 && <p class="meta">Không có bài viết nào vào ngày này.</p>}
-    <ul class="plain-list">
-      {items.map((item) => (
-        <li class="plain-list__item hit-area-card">
-          <span class="badge">{TYPE_ICONS[item.type] ?? ""} {item.type}</span>
-          <a class="plain-list__title hit-area-stretch" href={`/${item.slug}`}>
-            {item.title}
-          </a>
-          {item.summary && <p class="meta plain-list__summary">{item.summary}</p>}
-        </li>
-      ))}
-    </ul>
+<BaseLayout
+  title={`${formattedDate} — anh.pw`}
+  description={`Content published on ${formattedDate}`}
+>
+  <div class="shell content-page">
+    <PageIntro eyebrow="Daily archive" title={formattedDate} />
+
+    <div class="page-body">
+      {items.length === 0 && <p class="empty-state">Nothing published on this day.</p>}
+      {items.length > 0 && (
+        <ul class="plain-list">
+          {items.map((item) => (
+            <li class="plain-list__item hit-area-card">
+              <span class="badge">{TYPE_ICONS[item.type] ?? ""} {item.type}</span>
+              <a class="plain-list__title hit-area-stretch" href={`/${item.slug}`}>
+                {item.title}
+              </a>
+              {item.summary && <p class="meta plain-list__summary">{item.summary}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   </div>
 </BaseLayout>

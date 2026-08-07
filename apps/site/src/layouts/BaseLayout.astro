@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css"
+import ThemeToggle from "../components/ThemeToggle.svelte"
 
 interface Props {
   title?: string
@@ -72,7 +73,7 @@ const canonicalUrl = canonical ?? Astro.url.href
         <a href="/about" data-active={path.startsWith("/about") ? "true" : undefined}>About</a>
       </nav>
       <div class="row-actions" style="flex-shrink:0;">
-        <!-- Theme toggle, rendered by Svelte island to avoid SSR mismatch -->
+        <ThemeToggle client:load />
         <slot name="header-actions" />
       </div>
     </header>

@@ -1,29 +1,42 @@
 ---
+import PageIntro from "../../components/PageIntro.astro"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { getFeedPage } from "../../lib/models/content"
 
 const { items } = await getFeedPage({ type: "link" })
 ---
 
-<BaseLayout title="Links — anh.pw" description="Liên kết mình đã lưu và chia sẻ.">
-  <div class="shell" style="max-width:720px;">
-    <h1>🔗 Links</h1>
-    {items.length === 0 && <p class="meta">Chưa có liên kết nào.</p>}
-    <ul class="plain-list">
-      {items.map((item) => (
-        <li class="plain-list__item hit-area-card">
-          <a
-            class="plain-list__title hit-area-stretch"
-            href={item.externalUrl ?? `/${item.slug}`}
-            target={item.externalUrl ? "_blank" : undefined}
-            rel={item.externalUrl ? "noopener noreferrer" : undefined}
-          >
-            {item.title}
-          </a>
-          {item.summary && <p class="meta plain-list__summary">{item.summary}</p>}
-        </li>
-      ))}
-    </ul>
-    <p class="meta"><a href="/?type=link">Xem tất cả trong feed →</a></p>
+<BaseLayout
+  title="Links — anh.pw"
+  description="Bookmarks and links saved and shared from the archive."
+>
+  <div class="shell content-page">
+    <PageIntro
+      eyebrow="Explore the archive"
+      title="Links"
+      lede="Bookmarks and pages worth keeping, collected from across the web."
+    />
+
+    <div class="page-body">
+      {items.length === 0 && <p class="empty-state">No links yet.</p>}
+      {items.length > 0 && (
+        <ul class="plain-list">
+          {items.map((item) => (
+            <li class="plain-list__item hit-area-card">
+              <a
+                class="plain-list__title hit-area-stretch"
+                href={item.externalUrl ?? `/${item.slug}`}
+                target={item.externalUrl ? "_blank" : undefined}
+                rel={item.externalUrl ? "noopener noreferrer" : undefined}
+              >
+                {item.title}
+              </a>
+              {item.summary && <p class="meta plain-list__summary">{item.summary}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p class="meta page-footer-link"><a href="/?type=link">View all in feed →</a></p>
+    </div>
   </div>
 </BaseLayout>

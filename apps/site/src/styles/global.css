@@ -29,6 +29,9 @@
   --spacing-lg: 32px;
   --spacing-xl: 64px;
 
+  /* ── Layout ── */
+  --content-width: 800px;
+
   /* ── Radius ── */
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -127,12 +130,54 @@ h3 {
 
 /* ── Layout Shells ── */
 .shell {
-  max-width: 960px;
+  max-width: var(--content-width);
   margin: 0 auto;
   padding: var(--spacing-lg) var(--spacing-md);
 }
 .shell--wide {
   max-width: 1200px;
+}
+
+/* ── Content pages (about, tags, links, quotes, etc.) ── */
+.content-page {
+  padding-top: var(--spacing-xl);
+}
+
+.page-intro {
+  margin-bottom: 0;
+}
+
+.page-intro .eyebrow {
+  margin: 0 0 var(--spacing-sm);
+  color: var(--color-tertiary);
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
+}
+
+.page-intro .lede {
+  margin: 0;
+  color: var(--color-secondary);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.page-body {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--spacing-lg);
+}
+
+.page-body .plain-list {
+  margin-top: 0;
+}
+
+.page-footer-link {
+  margin: var(--spacing-md) 0 0;
+}
+
+.empty-state {
+  color: var(--color-secondary);
 }
 
 /* ── Site Header ── */
@@ -153,6 +198,11 @@ h3 {
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 var(--spacing-sm);
+  margin-left: calc(-1 * var(--spacing-sm));
   font-weight: 700;
   font-size: 1rem;
   color: var(--color-primary);
@@ -167,10 +217,13 @@ h3 {
 
 .site-header nav {
   display: flex;
-  gap: var(--spacing-md);
-  align-items: center;
+  align-items: stretch;
+  align-self: stretch;
 }
 .site-header nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--spacing-sm);
   color: var(--color-secondary);
   font-size: var(--font-size-label);
   letter-spacing: var(--letter-spacing-label);

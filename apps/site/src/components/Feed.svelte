@@ -245,7 +245,7 @@
   }
 
   .section-inner {
-    max-width: 800px;
+    max-width: var(--content-width);
     margin: 0 auto;
     padding: 0 var(--spacing-md);
   }
@@ -270,7 +270,7 @@
   }
 
   .feed-list {
-    max-width: 800px;
+    max-width: var(--content-width);
     margin: 0 auto;
     padding: var(--spacing-md);
     display: flex;

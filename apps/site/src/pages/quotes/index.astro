@@ -1,24 +1,37 @@
 ---
+import PageIntro from "../../components/PageIntro.astro"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { getFeedPage } from "../../lib/models/content"
 
 const { items } = await getFeedPage({ type: "quote" })
 ---
 
-<BaseLayout title="Quotes — anh.pw" description="Những câu trích dẫn mình thích.">
-  <div class="shell" style="max-width:720px;">
-    <h1>🗨️ Quotes</h1>
-    {items.length === 0 && <p class="meta">Chưa có trích dẫn nào.</p>}
-    <ul class="plain-list">
-      {items.map((item) => (
-        <li class="plain-list__item hit-area-card">
-          <a class="plain-list__title hit-area-stretch" href={`/${item.slug}`}>
-            {item.title}
-          </a>
-          {item.summary && <p class="meta plain-list__summary">{item.summary}</p>}
-        </li>
-      ))}
-    </ul>
-    <p class="meta"><a href="/?type=quote">Xem tất cả trong feed →</a></p>
+<BaseLayout
+  title="Quotes — anh.pw"
+  description="Quotes and passages collected in the archive."
+>
+  <div class="shell content-page">
+    <PageIntro
+      eyebrow="Explore the archive"
+      title="Quotes"
+      lede="Words and passages worth remembering."
+    />
+
+    <div class="page-body">
+      {items.length === 0 && <p class="empty-state">No quotes yet.</p>}
+      {items.length > 0 && (
+        <ul class="plain-list">
+          {items.map((item) => (
+            <li class="plain-list__item hit-area-card">
+              <a class="plain-list__title hit-area-stretch" href={`/${item.slug}`}>
+                {item.title}
+              </a>
+              {item.summary && <p class="meta plain-list__summary">{item.summary}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p class="meta page-footer-link"><a href="/?type=quote">View all in feed →</a></p>
+    </div>
   </div>
 </BaseLayout>

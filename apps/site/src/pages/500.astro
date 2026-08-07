@@ -1,15 +1,12 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro"
-import ThemeToggle from "../components/ThemeToggle.svelte"
 ---
 
 <BaseLayout
   title="Lỗi máy chủ — anh.pw"
   description="Đã xảy ra lỗi trên máy chủ. Vui lòng thử lại sau."
 >
-  <ThemeToggle slot="header-actions" client:load />
-
-  <div class="shell" style="max-width: 40rem; padding-top: var(--spacing-xl);">
+  <div class="shell content-page">
     <h1>Lỗi máy chủ</h1>
     <p style="color: var(--color-secondary); margin: 0 0 var(--spacing-lg);">
       Xin lỗi, có lỗi xảy ra. Vui lòng thử lại sau một chút.
