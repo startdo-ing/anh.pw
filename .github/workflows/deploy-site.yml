@@ -68,7 +68,8 @@ jobs:
           fi
           bun run db:migrate
           # Fail fast if core tables are still missing (stale schema_migrations row).
-          bun -e '
+          # Run from packages/db so the workspace `postgres` dependency resolves.
+          bun --cwd packages/db -e '
             import postgres from "postgres"
             const sql = postgres(process.env.DATABASE_URL, { max: 1 })
             try {
