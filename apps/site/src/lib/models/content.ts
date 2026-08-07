@@ -105,10 +105,10 @@ export async function getFeedPage(opts: {
   }
 }
 
-/** Heatmap data — count of published items grouped by date for past year */
+/** Heatmap data — count of published items grouped by date (past 3 months) */
 export async function getHeatmapData(): Promise<{ date: string; count: number }[]> {
-  const oneYearAgo = new Date()
-  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1)
+  const threeMonthsAgo = new Date()
+  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3)
 
   const rows = await db
     .select({
@@ -116,7 +116,7 @@ export async function getHeatmapData(): Promise<{ date: string; count: number }[
       count: sql<number>`COUNT(*)::int`,
     })
     .from(contentItems)
-    .where(and(eq(contentItems.status, "published"), gt(contentItems.publishedAt, oneYearAgo)))
+    .where(and(eq(contentItems.status, "published"), gt(contentItems.publishedAt, threeMonthsAgo)))
     .groupBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
     .orderBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
 

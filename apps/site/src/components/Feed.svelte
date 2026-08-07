@@ -158,6 +158,13 @@
     </div>
   </div>
 
+  <!-- Filter bar -->
+  <div class="feed-section filter-section">
+    <div class="section-inner">
+      <FilterBar activeType={activeType} onTypeChange={onTypeChange} />
+    </div>
+  </div>
+
   <!-- Tag Cloud -->
   {#if initialTags.length > 0}
     <div class="feed-section">
@@ -170,13 +177,6 @@
       </div>
     </div>
   {/if}
-
-  <!-- Filter bar -->
-  <div class="feed-section filter-section">
-    <div class="section-inner">
-      <FilterBar activeType={activeType} onTypeChange={onTypeChange} />
-    </div>
-  </div>
 
   <!-- Active tag indicator -->
   {#if activeTag}

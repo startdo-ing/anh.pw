@@ -17,25 +17,41 @@
   let hoveredDay = $state<HeatmapDay | null>(null)
   let tooltipX = $state(0)
   let tooltipY = $state(0)
+  let scrollEl = $state<HTMLDivElement | null>(null)
+  let wrapperEl = $state<HTMLDivElement | null>(null)
 
-  // Build a full 52-week + partial week grid
+  let scrollTarget = 0
+  let scrollAnimId: number | null = null
+
+  // Grid spans 3 months in the past through 9 months in the future
   const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const todayStr = today.toISOString().slice(0, 10)
+
   const cells = $derived.by(() => {
-    const result: { date: string; count: number; isToday: boolean }[] = []
+    const result: { date: string; count: number; isToday: boolean; isFuture: boolean }[] = []
     const countMap = new Map(data.map((d) => [d.date, d.count]))
-    // Go back 364 days + today = 365 days
-    for (let i = 364; i >= 0; i--) {
-      const d = new Date(today)
-      d.setDate(d.getDate() - i)
+
+    const start = new Date(today)
+    start.setMonth(start.getMonth() - 3)
+    const end = new Date(today)
+    end.setMonth(end.getMonth() + 9)
+
+    const d = new Date(start)
+    while (d <= end) {
       const dateStr = d.toISOString().slice(0, 10)
       result.push({
         date: dateStr,
         count: countMap.get(dateStr) ?? 0,
-        isToday: i === 0,
+        isToday: dateStr === todayStr,
+        isFuture: dateStr > todayStr,
       })
+      d.setDate(d.getDate() + 1)
     }
     return result
   })
+
+  const totalPosts = $derived(cells.reduce((s, c) => s + c.count, 0))
 
   // Group cells into weeks (columns)
   const weeks = $derived.by(() => {
@@ -100,7 +116,53 @@
     return labels
   })
 
+  function clampScrollLeft(el: HTMLElement, value: number) {
+    return Math.max(0, Math.min(el.scrollWidth - el.clientWidth, value))
+  }
+
+  function runScrollAnimation() {
+    const el = scrollEl
+    if (!el) {
+      scrollAnimId = null
+      return
+    }
+
+    const diff = scrollTarget - el.scrollLeft
+    if (Math.abs(diff) < 0.5) {
+      el.scrollLeft = scrollTarget
+      scrollAnimId = null
+      return
+    }
+
+    el.scrollLeft += diff * 0.18
+    scrollAnimId = requestAnimationFrame(runScrollAnimation)
+  }
+
+  function onHeatmapWheel(e: WheelEvent) {
+    const el = scrollEl
+    if (!el || el.scrollWidth <= el.clientWidth) return
+
+    const delta = e.deltaY !== 0 ? e.deltaY : e.deltaX
+    if (delta === 0) return
+
+    e.preventDefault()
+
+    if (scrollAnimId === null) {
+      scrollTarget = el.scrollLeft
+    }
+    scrollTarget = clampScrollLeft(el, scrollTarget + delta)
+
+    if (scrollAnimId === null) {
+      scrollAnimId = requestAnimationFrame(runScrollAnimation)
+    }
+  }
+
   onMount(() => {
+    const el = wrapperEl
+    if (el) {
+      el.addEventListener("wheel", onHeatmapWheel, { passive: false })
+    }
+
     fetch("/api/heatmap.json")
       .then((r) => r.json())
       .then((d) => {
@@ -110,19 +172,30 @@
       .catch(() => {
         loading = false
       })
+
+    return () => {
+      if (scrollAnimId !== null) {
+        cancelAnimationFrame(scrollAnimId)
+        scrollAnimId = null
+      }
+      if (el) {
+        el.removeEventListener("wheel", onHeatmapWheel)
+      }
+    }
   })
 </script>
 
-<div class="heatmap-wrapper">
+<div class="heatmap-wrapper" bind:this={wrapperEl}>
   <div class="heatmap-header">
     <h2 class="heatmap-title">Activity</h2>
     {#if !loading}
-      <span class="meta">{data.reduce((s, d) => s + d.count, 0)} posts in the last year</span>
+      <span class="meta">{totalPosts} posts</span>
     {/if}
   </div>
 
-  <div class="heatmap-scroll">
-    <div class="heatmap-grid-wrapper">
+  <div class="heatmap-body">
+    <div class="heatmap-scroll" bind:this={scrollEl}>
+      <div class="heatmap-grid-wrapper">
       <!-- Month labels -->
       <div class="month-labels" style="grid-template-columns: repeat({weeks.length}, 14px);">
         {#each weeks as _, wi}
@@ -144,6 +217,7 @@
                   class="heatmap-cell"
                   data-level={getLevel(cell.count)}
                   data-today={cell.isToday ? "true" : undefined}
+                  data-future={cell.isFuture ? "true" : undefined}
                   data-has-posts={cell.count > 0 ? "true" : undefined}
                   onclick={() => onCellClick(cell)}
                   onmouseenter={(e) => onCellMouseEnter(e, cell)}
@@ -156,8 +230,8 @@
         {/each}
       </div>
     </div>
+    </div>
 
-    <!-- Legend -->
     <div class="heatmap-legend">
       <span class="meta">Less</span>
       {#each [0, 1, 2, 3, 4] as level}
@@ -199,10 +273,44 @@
     color: var(--color-primary);
   }
 
+  .heatmap-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
   .heatmap-scroll {
     overflow-x: auto;
-    padding-bottom: 8px;
+    scroll-behavior: smooth;
+    scrollbar-gutter: stable;
     scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .heatmap-scroll:hover {
+    scrollbar-color: color-mix(in srgb, var(--color-secondary) 22%, transparent) transparent;
+  }
+
+  .heatmap-scroll::-webkit-scrollbar {
+    height: 4px;
+  }
+
+  .heatmap-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .heatmap-scroll::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 2px;
+    transition: background 0.2s ease;
+  }
+
+  .heatmap-scroll:hover::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--color-secondary) 22%, transparent);
+  }
+
+  .heatmap-scroll:hover::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--color-secondary) 35%, transparent);
   }
 
   .heatmap-grid-wrapper {
@@ -273,6 +381,14 @@
     background: var(--color-tertiary);
   }
 
+  .heatmap-cell[data-future="true"] {
+    background: color-mix(in srgb, var(--color-secondary) 16%, transparent);
+  }
+
+  .heatmap-cell[data-future="true"][data-has-posts="true"] {
+    background: color-mix(in srgb, var(--color-secondary) 28%, transparent);
+  }
+
   .heatmap-cell[data-today="true"] {
     outline: 2px solid var(--color-tertiary);
     outline-offset: 1px;
@@ -282,7 +398,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin-top: 8px;
+    flex-shrink: 0;
   }
 
   .heatmap-cell--legend {
