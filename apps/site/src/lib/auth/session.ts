@@ -1,6 +1,7 @@
 import {
   type FLASH_ERROR_KEY,
   type FLASH_NOTICE_KEY,
+  FLASH_SLUG_CONFLICT_KEY,
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE,
   type SessionState,
@@ -87,6 +88,13 @@ export function popFlash(
 ): string | undefined {
   const value = state[key]
   state[key] = undefined
+  return value
+}
+
+/** Read and clear a slug conflict flash from the session. */
+export function popSlugConflict(state: SessionState): SessionState[typeof FLASH_SLUG_CONFLICT_KEY] {
+  const value = state[FLASH_SLUG_CONFLICT_KEY]
+  state[FLASH_SLUG_CONFLICT_KEY] = undefined
   return value
 }
 

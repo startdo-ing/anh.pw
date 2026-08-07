@@ -6,10 +6,8 @@
  */
 
 import { eq } from "drizzle-orm"
-import { getDatabase } from "../packages/db/src/client.ts"
+import { db } from "../packages/db/src/client.ts"
 import { contentItems, contentTags, tags } from "../packages/db/src/schema.ts"
-
-const { db, close } = getDatabase()
 
 function slugify(value) {
   return value
@@ -163,5 +161,5 @@ try {
 
   console.log("Seed complete.")
 } finally {
-  await close()
+  process.exit(0)
 }

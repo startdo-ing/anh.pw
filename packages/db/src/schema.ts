@@ -79,6 +79,30 @@ export const contentItems = pgTable(
   ],
 )
 
+// ─── Slug Aliases (old slugs → content item, 301 redirect) ───────────────────
+
+export const slugAliases = pgTable(
+  "slug_aliases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("slug_aliases_slug_idx").on(t.slug), index("slug_aliases_content_item_idx").on(t.contentItemId)],
+)
+
+// ─── Reserved Paths (slugs that cannot be used for content) ──────────────────
+
+export const reservedPaths = pgTable("reserved_paths", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  path: text("path").notNull().unique(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
 // ─── Tags ──────────────────────────────────────────────────────────────────────
 
 export const tags = pgTable("tags", {
@@ -173,6 +197,14 @@ export const contentItemsRelations = relations(contentItems, ({ many }) => ({
   contentTags: many(contentTags),
   contentMedia: many(contentMedia),
   comments: many(comments),
+  slugAliases: many(slugAliases),
+}))
+
+export const slugAliasesRelations = relations(slugAliases, ({ one }) => ({
+  contentItem: one(contentItems, {
+    fields: [slugAliases.contentItemId],
+    references: [contentItems.id],
+  }),
 }))
 
 export const tagsRelations = relations(tags, ({ many }) => ({

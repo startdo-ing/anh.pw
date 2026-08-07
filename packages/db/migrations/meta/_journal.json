@@ -15,6 +15,13 @@
       "when": 1786095412409,
       "tag": "0002_quote_and_drop_canvas",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1786100000000,
+      "tag": "0003_slug_aliases_reserved_paths",
+      "breakpoints": true
     }
   ]
 }

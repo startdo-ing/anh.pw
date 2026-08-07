@@ -20,6 +20,9 @@
     "format": "biome format --write .",
     "typecheck": "bun run --cwd packages/db typecheck && bun run --cwd apps/site typecheck"
   },
+  "dependencies": {
+    "drizzle-orm": "^0.45.2"
+  },
   "devDependencies": {
     "@biomejs/biome": "^2.5.7",
     "@types/node": "^25.9.5",

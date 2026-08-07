@@ -1,9 +1,15 @@
 import type { APIRoute } from "astro"
-import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
+import {
+  FLASH_ERROR_KEY,
+  FLASH_NOTICE_KEY,
+  FLASH_SLUG_CONFLICT_KEY,
+} from "../../../../lib/auth/constants"
 import { flash, readSession, redirectWithSession } from "../../../../lib/auth/session"
 import type { ContentType } from "../../../../lib/models/content"
 import { createContent, setPublished } from "../../../../lib/models/content"
+import { checkSlugAvailability } from "../../../../lib/models/slug"
 import { crossPost } from "../../../../lib/posse/index"
+import { slugify } from "../../../../lib/slug"
 
 export const POST: APIRoute = async ({ request }) => {
   const session = readSession(request)
@@ -16,6 +22,7 @@ export const POST: APIRoute = async ({ request }) => {
   const externalUrl = form.get("external_url")?.toString().trim() || undefined
   const tagsRaw = form.get("tags")?.toString() ?? ""
   const action = form.get("action")?.toString() ?? "draft"
+  const slugInput = form.get("slug")?.toString().trim()
 
   const tagNames = tagsRaw
     .split(",")
@@ -27,15 +34,18 @@ export const POST: APIRoute = async ({ request }) => {
     return redirectWithSession("/dash/posts/new", session)
   }
 
-  // Generate slug from title
-  const slug = `${Date.now()}-${title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")}`
+  const rawSlug = slugInput || slugify(title)
+  const slugCheck = await checkSlugAvailability(rawSlug)
+
+  if (!slugCheck.ok) {
+    session[FLASH_SLUG_CONFLICT_KEY] = slugCheck.conflict
+    flash(session, FLASH_ERROR_KEY, "Please fix the slug before saving.")
+    return redirectWithSession("/dash/posts/new", session)
+  }
 
   const item = await createContent({
     type,
-    slug,
+    slug: slugCheck.slug,
     title,
     summary,
     body,
@@ -46,7 +56,6 @@ export const POST: APIRoute = async ({ request }) => {
   if (action === "publish") {
     await setPublished(item.id, true)
 
-    // POSSE cross-posting
     const channels = {
       x: !!form.get("posse_x"),
       facebook: !!form.get("posse_facebook"),

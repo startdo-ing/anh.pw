@@ -4,6 +4,7 @@ import CommentSection from "../components/CommentSection.svelte"
 import ThemeToggle from "../components/ThemeToggle.svelte"
 import { verifyPreviewToken } from "../lib/auth/preview"
 import { getBySlugAnyStatus, getPublishedBySlug } from "../lib/models/content"
+import { resolveSlug } from "../lib/models/slug"
 import { marked } from "marked"
 
 const { slug } = Astro.params
@@ -11,8 +12,26 @@ if (!slug) return new Response(null, { status: 404 })
 
 const previewToken = Astro.url.searchParams.get("preview")
 
+// Resolve canonical slug (handles alias redirects)
+const resolved = await resolveSlug(slug)
+
+if (resolved?.isAlias) {
+  const redirectUrl = previewToken
+    ? `/${resolved.canonicalSlug}?preview=${previewToken}`
+    : `/${resolved.canonicalSlug}`
+  return Astro.redirect(redirectUrl, 301)
+}
+
 let item = await getPublishedBySlug(slug)
 let isPreview = false
+
+if (!item && previewToken && resolved) {
+  const candidate = await getBySlugAnyStatus(resolved.canonicalSlug)
+  if (candidate && verifyPreviewToken(candidate.id, previewToken)) {
+    item = candidate
+    isPreview = true
+  }
+}
 
 if (!item && previewToken) {
   const candidate = await getBySlugAnyStatus(slug)
@@ -24,6 +43,7 @@ if (!item && previewToken) {
 
 if (!item) return new Response("Not found", { status: 404 })
 
+const canonicalSlug = item.slug
 const bodyHtml = item.body ? marked.parse(item.body) : ""
 const readerAuth = Astro.locals.readerAuth
 
@@ -41,7 +61,7 @@ const TYPE_ICONS: Record<string, string> = {
 <BaseLayout
   title={`${item.title} — anh.pw`}
   description={item.summary ?? undefined}
-  ogImage={`/og/${slug}`}
+  ogImage={`/og/${canonicalSlug}`}
 >
   {isPreview && <meta slot="head" name="robots" content="noindex, nofollow" />}
   <ThemeToggle slot="header-actions" client:load />

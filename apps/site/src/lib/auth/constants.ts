@@ -16,6 +16,7 @@ export const OIDC_RETURN_TO_KEY = "oidc.returnTo"
 export const RETURN_TO_PARAM = "returnTo"
 export const FLASH_ERROR_KEY = "flashError"
 export const FLASH_NOTICE_KEY = "flashNotice"
+export const FLASH_SLUG_CONFLICT_KEY = "flashSlugConflict"
 
 // Trust level threshold for comment auto-approve
 export const TRUST_THRESHOLD = 3
@@ -29,6 +30,13 @@ export interface SessionState {
   [OIDC_RETURN_TO_KEY]?: string
   [FLASH_ERROR_KEY]?: string
   [FLASH_NOTICE_KEY]?: string
+  [FLASH_SLUG_CONFLICT_KEY]?: {
+    slug: string
+    reason: "invalid" | "reserved" | "duplicate"
+    conflictId?: string
+    conflictTitle?: string
+    conflictSlug?: string
+  }
   pendingBootstrap?: {
     subject: string
     email: string

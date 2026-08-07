@@ -1,11 +1,12 @@
 ---
 import DashLayout from "../../../../layouts/DashLayout.astro"
+import SlugField from "../../../../components/SlugField.svelte"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
 import { createPreviewToken } from "../../../../lib/auth/preview"
-import { popFlash } from "../../../../lib/auth/session"
+import { popFlash, popSlugConflict } from "../../../../lib/auth/session"
 import { listAllContent } from "../../../../lib/models/content"
+import { getAliasesForContent } from "../../../../lib/models/slug"
 import { getTagsWithCounts } from "../../../../lib/models/tags"
-import { marked } from "marked"
 
 const { id } = Astro.params
 if (!id) return Astro.redirect("/dash/posts")
@@ -13,10 +14,13 @@ if (!id) return Astro.redirect("/dash/posts")
 const session = Astro.locals.session
 const flashError = popFlash(session, FLASH_ERROR_KEY)
 const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
+const slugConflict = popSlugConflict(session)
 
 const allContent = await listAllContent()
 const item = allContent.find((c) => c.id === id)
 if (!item) return new Response("Not found", { status: 404 })
+
+const aliases = await getAliasesForContent(item.id)
 
 const tags = await getTagsWithCounts()
 const tagNames = tags.map((t) => t.name)
@@ -77,8 +81,14 @@ const previewUrl =
         </div>
 
         <div class="form-row">
-          <label for="slug">Slug</label>
-          <input type="text" id="slug" name="slug" value={item.slug} />
+          <SlugField
+            client:load
+            initialSlug={item.slug}
+            originalSlug={item.slug}
+            excludeId={item.id}
+            initialConflict={slugConflict}
+            aliases={aliases}
+          />
         </div>
 
         <div class="form-row">

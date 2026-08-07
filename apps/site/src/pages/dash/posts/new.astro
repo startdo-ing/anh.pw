@@ -1,12 +1,14 @@
 ---
 import DashLayout from "../../../layouts/DashLayout.astro"
+import SlugField from "../../../components/SlugField.svelte"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../lib/auth/constants"
-import { popFlash } from "../../../lib/auth/session"
+import { popFlash, popSlugConflict } from "../../../lib/auth/session"
 import { getTagsWithCounts } from "../../../lib/models/tags"
 
 const session = Astro.locals.session
 const flashError = popFlash(session, FLASH_ERROR_KEY)
 const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
+const slugConflict = popSlugConflict(session)
 
 const tags = await getTagsWithCounts()
 const tagNames = tags.map((t) => t.name)
@@ -26,13 +28,20 @@ const contentTypes = [
   {flashError && <div class="banner banner--error">{flashError}</div>}
   {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
 
-  <form method="post" action="/api/dash/content/create" class="composer">
+  <form method="post" action="/api/dash/content/create" class="composer" id="new-post-form">
     <div class="composer__grid">
-      <!-- Left: main editor -->
       <div class="composer__main">
         <div class="form-row">
           <label for="title">Title *</label>
           <input type="text" id="title" name="title" required placeholder="Post title..." autofocus />
+        </div>
+
+        <div class="form-row">
+          <SlugField
+            client:load
+            autoFromTitle={true}
+            initialConflict={slugConflict}
+          />
         </div>
 
         <div class="form-row">
@@ -49,7 +58,6 @@ const contentTypes = [
         </div>
       </div>
 
-      <!-- Right: meta -->
       <div class="composer__meta">
         <div class="form-row">
           <label for="type">Content Type</label>
@@ -104,6 +112,12 @@ const contentTypes = [
     isMediaPickPayload,
     markdownForMedia,
   } from "../../../lib/media/picker"
+
+  // Pass title changes to SlugField for auto-generation
+  const titleInput = document.getElementById("title")
+  titleInput?.addEventListener("input", () => {
+    document.dispatchEvent(new CustomEvent("slug-title-change", { detail: titleInput.value }))
+  })
 
   const body = document.getElementById("body")
   document.getElementById("open-media-picker")?.addEventListener("click", () => {
