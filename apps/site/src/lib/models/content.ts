@@ -2,7 +2,7 @@ import { db } from "@anh-pw/db"
 import { contentItems, contentTags, tags } from "@anh-pw/db/schema"
 import { and, desc, eq, gt, lt, sql } from "drizzle-orm"
 
-export type ContentType = "post" | "article" | "image" | "link" | "code" | "video"
+export type ContentType = "post" | "article" | "image" | "link" | "code" | "video" | "quote"
 export type ContentStatus = "draft" | "published"
 
 export interface ContentItem {
@@ -121,6 +121,22 @@ export async function getHeatmapData(): Promise<{ date: string; count: number }[
     .orderBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
 
   return rows.map((r) => ({ date: r.date, count: Number(r.count) }))
+}
+
+/** All published items on a given calendar date (Asia/Ho_Chi_Minh), any type */
+export async function getContentByDate(date: string): Promise<ContentItem[]> {
+  const rows = await db
+    .select()
+    .from(contentItems)
+    .where(
+      and(
+        eq(contentItems.status, "published"),
+        sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh') = ${date}`,
+      ),
+    )
+    .orderBy(desc(contentItems.publishedAt))
+
+  return enrichWithTags(rows)
 }
 
 /** Get a single published post by slug */

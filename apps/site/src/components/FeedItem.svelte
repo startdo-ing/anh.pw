@@ -1,7 +1,7 @@
 <script lang="ts">
   interface FeedItem {
     id: string
-    type: "post" | "article" | "image" | "link" | "code" | "video"
+    type: "post" | "article" | "image" | "link" | "code" | "video" | "quote"
     slug: string
     title: string
     summary: string | null
@@ -17,6 +17,7 @@
     link: "🔗",
     code: "💻",
     video: "🎥",
+    quote: "🗨️",
   }
 
   const TYPE_LABELS: Record<FeedItem["type"], string> = {
@@ -26,6 +27,7 @@
     link: "Liên kết",
     code: "Code",
     video: "Video",
+    quote: "Trích dẫn",
   }
 
   interface Props {

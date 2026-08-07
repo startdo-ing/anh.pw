@@ -1,8 +1,37 @@
 ---
-import Canvas from "../../components/Canvas.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { getFeedPage } from "../../lib/models/content"
+
+const { items } = await getFeedPage({ type: "link" })
 ---
 
-<BaseLayout title="Links — anh.pw" canvas wide>
-  <Canvas client:load filter="link" />
+<BaseLayout title="Links — anh.pw" description="Liên kết mình đã lưu và chia sẻ.">
+  <div class="shell" style="max-width:720px;">
+    <h1>🔗 Links</h1>
+    {items.length === 0 && <p class="meta">Chưa có liên kết nào.</p>}
+    <ul class="plain-list">
+      {items.map((item) => (
+        <li class="plain-list__item">
+          <a href={`/${item.slug}`}>{item.title}</a>
+          {item.summary && <p class="meta">{item.summary}</p>}
+        </li>
+      ))}
+    </ul>
+    <p class="meta"><a href="/?type=link">Xem tất cả trong feed →</a></p>
+  </div>
 </BaseLayout>
+
+<style>
+  .plain-list {
+    list-style: none;
+    margin: var(--spacing-md) 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+  .plain-list__item {
+    padding-bottom: var(--spacing-md);
+    border-bottom: 1px solid var(--color-border);
+  }
+</style>

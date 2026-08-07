@@ -1,0 +1,53 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import { getContentByDate } from "../../lib/models/content"
+
+const { date } = Astro.params
+if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  return new Response(null, { status: 404 })
+}
+
+const items = await getContentByDate(date)
+
+const formattedDate = new Date(`${date}T00:00:00`).toLocaleDateString("vi-VN", {
+  weekday: "long",
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+})
+
+const TYPE_ICONS: Record<string, string> = {
+  post: "✏️", article: "📰", image: "📸", link: "🔗", code: "💻", video: "🎥", quote: "🗨️",
+}
+---
+
+<BaseLayout title={`${formattedDate} — anh.pw`} description={`Nội dung đăng ngày ${formattedDate}`}>
+  <div class="shell" style="max-width:720px;">
+    <h1>📅 {formattedDate}</h1>
+    {items.length === 0 && <p class="meta">Không có bài viết nào vào ngày này.</p>}
+    <ul class="plain-list">
+      {items.map((item) => (
+        <li class="plain-list__item">
+          <span class="badge">{TYPE_ICONS[item.type] ?? ""} {item.type}</span>
+          <a href={`/${item.slug}`}>{item.title}</a>
+          {item.summary && <p class="meta">{item.summary}</p>}
+        </li>
+      ))}
+    </ul>
+  </div>
+</BaseLayout>
+
+<style>
+  .plain-list {
+    list-style: none;
+    margin: var(--spacing-md) 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+  .plain-list__item {
+    padding-bottom: var(--spacing-md);
+    border-bottom: 1px solid var(--color-border);
+  }
+</style>

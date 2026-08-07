@@ -5,7 +5,7 @@
   import Heatmap from "./Heatmap.svelte"
   import TagCloud from "./TagCloud.svelte"
 
-  type FilterType = "all" | "post" | "article" | "image" | "link" | "code" | "video"
+  type FilterType = "all" | "post" | "article" | "image" | "link" | "code" | "video" | "quote"
 
   interface FeedItemData {
     id: string
@@ -111,11 +111,13 @@
 
   function onTypeChange(type: FilterType) {
     activeType = type
+    syncUrl()
     loadFeed(true)
   }
 
   function onTagClick(slug: string) {
     activeTag = activeTag === slug ? undefined : slug
+    syncUrl()
     loadFeed(true)
   }
 
@@ -123,10 +125,27 @@
     dateJumpTarget = date
     activeType = "all"
     activeTag = undefined
+    syncUrl()
     loadFeed(true)
   }
 
+  /** Reflect the current filter in the URL so it can be shared/bookmarked */
+  function syncUrl() {
+    const params = new URLSearchParams()
+    if (activeType !== "all") params.set("type", activeType)
+    if (activeTag) params.set("tag", activeTag)
+    const query = params.toString()
+    const next = query ? `?${query}` : window.location.pathname
+    window.history.replaceState(null, "", next)
+  }
+
   onMount(() => {
+    const params = new URLSearchParams(window.location.search)
+    const typeParam = params.get("type") as FilterType | null
+    const validTypes: FilterType[] = ["post", "article", "image", "link", "code", "video", "quote"]
+    if (typeParam && validTypes.includes(typeParam)) activeType = typeParam
+    activeTag = params.get("tag") ?? undefined
+
     void loadFeed(true)
   })
 </script>
@@ -168,7 +187,7 @@
         type="button"
         data-variant="ghost"
         data-size="sm"
-        onclick={() => { activeTag = undefined; loadFeed(true) }}
+        onclick={() => { activeTag = undefined; syncUrl(); loadFeed(true) }}
       >
         ✕ Clear
       </button>

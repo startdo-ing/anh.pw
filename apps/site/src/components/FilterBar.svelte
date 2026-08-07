@@ -1,5 +1,5 @@
 <script lang="ts">
-  type FilterType = "all" | "post" | "article" | "image" | "link" | "code" | "video"
+  type FilterType = "all" | "post" | "article" | "image" | "link" | "code" | "video" | "quote"
 
   interface Props {
     activeType: FilterType
@@ -13,6 +13,7 @@
     { type: "image", label: "Images", icon: "📸" },
     { type: "article", label: "Articles", icon: "📰" },
     { type: "link", label: "Links", icon: "🔗" },
+    { type: "quote", label: "Quotes", icon: "🗨️" },
     { type: "code", label: "Code", icon: "💻" },
     { type: "video", label: "Videos", icon: "🎥" },
   ]

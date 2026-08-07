@@ -7,7 +7,6 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
-  real,
   smallint,
   text,
   timestamp,
@@ -25,6 +24,7 @@ export const contentType = pgEnum("content_type", [
   "link",
   "code",
   "video",
+  "quote",
 ])
 
 export const contentStatus = pgEnum("content_status", ["draft", "published"])
@@ -62,10 +62,6 @@ export const contentItems = pgTable(
     externalUrl: text("external_url"),
     status: contentStatus("status").notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
-    canvasOffsetX: real("canvas_offset_x").notNull().default(0),
-    canvasOffsetY: real("canvas_offset_y").notNull().default(0),
-    layoutX: real("layout_x"),
-    layoutY: real("layout_y"),
     /** JSONB: { x: boolean, facebook: boolean, zalo: boolean, linkedin: boolean } */
     posseChannels: jsonb("posse_channels").$type<{
       x?: boolean

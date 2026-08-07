@@ -1,8 +1,37 @@
 ---
-import Canvas from "../../components/Canvas.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { getFeedPage } from "../../lib/models/content"
+
+const { items } = await getFeedPage({ type: "quote" })
 ---
 
-<BaseLayout title="Quotes — anh.pw" canvas wide>
-  <Canvas client:load filter="quote" />
+<BaseLayout title="Quotes — anh.pw" description="Những câu trích dẫn mình thích.">
+  <div class="shell" style="max-width:720px;">
+    <h1>🗨️ Quotes</h1>
+    {items.length === 0 && <p class="meta">Chưa có trích dẫn nào.</p>}
+    <ul class="plain-list">
+      {items.map((item) => (
+        <li class="plain-list__item">
+          <a href={`/${item.slug}`}>{item.title}</a>
+          {item.summary && <p class="meta">{item.summary}</p>}
+        </li>
+      ))}
+    </ul>
+    <p class="meta"><a href="/?type=quote">Xem tất cả trong feed →</a></p>
+  </div>
 </BaseLayout>
+
+<style>
+  .plain-list {
+    list-style: none;
+    margin: var(--spacing-md) 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+  .plain-list__item {
+    padding-bottom: var(--spacing-md);
+    border-bottom: 1px solid var(--color-border);
+  }
+</style>

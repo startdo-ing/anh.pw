@@ -1,31 +1,12 @@
 ---
-import Canvas from "../../components/Canvas.svelte"
-import BaseLayout from "../../layouts/BaseLayout.astro"
-import { renderMarkdown } from "../../lib/content/markdown"
-import { findPublishedBySlug } from "../../lib/content/repository"
+import { getPublishedBySlug } from "../../lib/models/content"
 
 const { slug } = Astro.params
-const item = slug ? await findPublishedBySlug("link", slug) : null
+const item = slug ? await getPublishedBySlug(slug) : null
 
-if (!item) {
+if (!item || item.type !== "link") {
   return new Response(null, { status: 404 })
 }
 
-const canonical = new URL(`/links/${item.slug}`, Astro.site ?? Astro.url).toString()
+return Astro.redirect(`/${item.slug}`, 301)
 ---
-
-<BaseLayout title={`${item.title} — anh.pw`} description={item.summary ?? undefined} canonical={canonical}>
-  <noscript>
-    <article class="card prose">
-      <h1>{item.title}</h1>
-      {item.externalUrl && (
-        <p><a href={item.externalUrl} target="_blank" rel="noopener">{item.externalUrl}</a></p>
-      )}
-      {item.summary && <p>{item.summary}</p>}
-      <div set:html={renderMarkdown(item.body)} />
-    </article>
-  </noscript>
-  <div class="canvas-page" style="height: calc(100vh - 57px);">
-    <Canvas client:load filter="link" initialSlug={item.slug} />
-  </div>
-</BaseLayout>

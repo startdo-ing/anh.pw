@@ -58,8 +58,6 @@ const posts = [
     summary: "First post on anh.pw",
     body: "Welcome to my personal site.\n\nThis is **markdown** content.",
     status: "published",
-    layoutX: 0,
-    layoutY: 0,
   },
   {
     type: "post",
@@ -68,8 +66,6 @@ const posts = [
     summary: "Notes on shipping a spatial blog",
     body: "Phase 1 is foundation. Phase 2 is the canvas.",
     status: "published",
-    layoutX: 328,
-    layoutY: 0,
   },
   {
     type: "post",
@@ -78,8 +74,6 @@ const posts = [
     summary: "Notion Beige and whitespace",
     body: "Warm neutrals, one accent, no gradients.",
     status: "published",
-    layoutX: 656,
-    layoutY: 0,
   },
 ]
 
@@ -138,8 +132,7 @@ try {
     await seedItem(post, ["meta", "start"])
   }
 
-  const qy = 228
-  for (const [i, quote] of quotes.entries()) {
+  for (const quote of quotes) {
     await seedItem(
       {
         type: "quote",
@@ -148,15 +141,12 @@ try {
         summary: null,
         body: quote.body,
         status: "published",
-        layoutX: (i % 4) * 328,
-        layoutY: qy,
       },
       ["quotes"],
     )
   }
 
-  const ly = 456
-  for (const [i, link] of links.entries()) {
+  for (const link of links) {
     await seedItem(
       {
         type: "link",
@@ -166,8 +156,6 @@ try {
         body: link.body,
         externalUrl: link.externalUrl,
         status: "published",
-        layoutX: (i % 4) * 328,
-        layoutY: ly,
       },
       ["links"],
     )

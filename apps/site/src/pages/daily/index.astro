@@ -1,8 +1,4 @@
 ---
-import Canvas from "../../components/Canvas.svelte"
-import BaseLayout from "../../layouts/BaseLayout.astro"
+const vnDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())
+return Astro.redirect(`/daily/${vnDate}`)
 ---
-
-<BaseLayout title="Daily — anh.pw" canvas wide>
-  <Canvas client:load filter="post" />
-</BaseLayout>

@@ -8,6 +8,13 @@
       "when": 1786084958704,
       "tag": "0001_initial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1786095412409,
+      "tag": "0002_quote_and_drop_canvas",
+      "breakpoints": true
     }
   ]
 }
