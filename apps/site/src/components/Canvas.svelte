@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte"
   import SearchSpotlight from "./SearchSpotlight.svelte"
 
   interface Block {
@@ -36,22 +37,6 @@
 
   const BLOCK_WIDTH = 280
   const BLOCK_HEIGHT = 160
-
-  async function loadBlocks() {
-    const params = new URLSearchParams()
-    if (filter !== "all") params.set("type", filter)
-    if (random) params.set("random", "true")
-    const response = await fetch(`/api/blocks.json?${params}`)
-    const data = (await response.json()) as { blocks: Block[] }
-    blocks = data.blocks
-
-    if (initialSlug) {
-      const match = blocks.find((b) => b.slug === initialSlug)
-      if (match) {
-        await openFullscreen(match)
-      }
-    }
-  }
 
   async function openFullscreen(block: Block) {
     if (block.type === "link" && block.externalUrl) {
@@ -144,11 +129,37 @@
     openFullscreen(block)
   }
 
-  $effect(() => {
+  onMount(() => {
     reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    loadBlocks()
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
+  })
+
+  $effect(() => {
+    const type = filter
+    const isRandom = random
+    const slug = initialSlug
+    let cancelled = false
+
+    const params = new URLSearchParams()
+    if (type !== "all") params.set("type", type)
+    if (isRandom) params.set("random", "true")
+
+    fetch(`/api/blocks.json?${params}`)
+      .then((r) => r.json())
+      .then(async (data: { blocks: Block[] }) => {
+        if (cancelled) return
+        blocks = data.blocks
+        if (slug) {
+          const match = data.blocks.find((b) => b.slug === slug)
+          if (match) await openFullscreen(match)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
   })
 </script>
 

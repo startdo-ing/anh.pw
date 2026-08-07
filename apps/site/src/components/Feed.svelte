@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte"
   import FeedItem from "./FeedItem.svelte"
   import FilterBar from "./FilterBar.svelte"
   import Heatmap from "./Heatmap.svelte"
@@ -100,7 +101,7 @@
       const res = await fetch(`/api/feed.json?${params}`)
       const data = (await res.json()) as { items: FeedItemData[]; nextCursor: string | null }
       items = [...items, ...data.items]
-      nextCursor = data.nextCursor
+      nextCursor = data.items.length === 0 ? null : data.nextCursor
     } catch {
       // silently fail on load-more
     } finally {
@@ -125,8 +126,8 @@
     loadFeed(true)
   }
 
-  $effect(() => {
-    loadFeed(true)
+  onMount(() => {
+    void loadFeed(true)
   })
 </script>
 
@@ -177,7 +178,7 @@
   <!-- Feed list -->
   <div class="feed-list">
     {#if loading}
-      {#each Array.from({ length: 5 }) as _, i}
+      {#each Array.from({ length: 5 }) as _, i (i)}
         <div class="skeleton-card" style="animation-delay: {i * 0.08}s">
           <div class="skeleton" style="width:80px; height:18px; margin-bottom:10px;"></div>
           <div class="skeleton" style="width:70%; height:22px; margin-bottom:8px;"></div>

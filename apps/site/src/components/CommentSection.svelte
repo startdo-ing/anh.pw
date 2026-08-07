@@ -25,13 +25,21 @@
   let submitMessage = $state("")
 
   $effect(() => {
-    fetch(`/api/comments/${contentId}`)
+    const id = contentId
+    let cancelled = false
+    fetch(`/api/comments/${id}`)
       .then((r) => r.json())
       .then((data) => {
+        if (cancelled) return
         comments = data
         loading = false
       })
-      .catch(() => { loading = false })
+      .catch(() => {
+        if (!cancelled) loading = false
+      })
+    return () => {
+      cancelled = true
+    }
   })
 
   async function handleSubmit(e: SubmitEvent) {

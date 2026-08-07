@@ -1,10 +1,18 @@
 <script lang="ts">
+  import { onMount } from "svelte"
+
   let theme = $state<"light" | "dark">("light")
 
-  $effect(() => {
+  onMount(() => {
     const saved = localStorage.getItem("theme")
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
-    theme = (saved as "light" | "dark") ?? (prefersDark ? "dark" : "light")
+    theme =
+      saved === "light" || saved === "dark"
+        ? saved
+        : prefersDark
+          ? "dark"
+          : "light"
+    document.documentElement.setAttribute("data-theme", theme)
   })
 
   function toggle() {

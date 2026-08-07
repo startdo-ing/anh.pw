@@ -25,14 +25,6 @@
   const BLOCK_W = 280
   const BLOCK_H = 160
 
-  async function loadBlocks() {
-    const response = await fetch(`/api/blocks.json?type=${contentType}`)
-    const data = (await response.json()) as {
-      blocks: { id: string; title: string; x: number; y: number }[]
-    }
-    blocks = data.blocks
-  }
-
   async function saveOffsets() {
     await fetch(`/api/dash/content/${contentId}/offsets.json`, {
       method: "PATCH",
@@ -64,7 +56,17 @@
   }
 
   $effect(() => {
-    loadBlocks()
+    const type = contentType
+    let cancelled = false
+    fetch(`/api/blocks.json?type=${type}`)
+      .then((r) => r.json())
+      .then((data: { blocks: Block[] }) => {
+        if (!cancelled) blocks = data.blocks
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   })
 </script>
 

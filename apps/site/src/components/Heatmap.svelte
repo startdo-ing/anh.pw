@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from "svelte"
+
   interface HeatmapDay {
     date: string
     count: number
@@ -98,7 +100,7 @@
     return labels
   })
 
-  $effect(() => {
+  onMount(() => {
     fetch("/api/heatmap.json")
       .then((r) => r.json())
       .then((d) => {
