@@ -2,13 +2,26 @@
 import BaseLayout from "../layouts/BaseLayout.astro"
 import CommentSection from "../components/CommentSection.svelte"
 import ThemeToggle from "../components/ThemeToggle.svelte"
-import { getPublishedBySlug } from "../lib/models/content"
+import { verifyPreviewToken } from "../lib/auth/preview"
+import { getBySlugAnyStatus, getPublishedBySlug } from "../lib/models/content"
 import { marked } from "marked"
 
 const { slug } = Astro.params
 if (!slug) return new Response(null, { status: 404 })
 
-const item = await getPublishedBySlug(slug)
+const previewToken = Astro.url.searchParams.get("preview")
+
+let item = await getPublishedBySlug(slug)
+let isPreview = false
+
+if (!item && previewToken) {
+  const candidate = await getBySlugAnyStatus(slug)
+  if (candidate && verifyPreviewToken(candidate.id, previewToken)) {
+    item = candidate
+    isPreview = true
+  }
+}
+
 if (!item) return new Response("Not found", { status: 404 })
 
 const bodyHtml = item.body ? marked.parse(item.body) : ""
@@ -30,9 +43,15 @@ const TYPE_ICONS: Record<string, string> = {
   description={item.summary ?? undefined}
   ogImage={`/og/${slug}`}
 >
+  {isPreview && <meta slot="head" name="robots" content="noindex, nofollow" />}
   <ThemeToggle slot="header-actions" client:load />
 
   <div class="shell" style="max-width:720px;">
+    {isPreview && (
+      <div class="banner banner--notice" style="margin-bottom:var(--spacing-md);">
+        🔒 Preview — this {item.status} is not visible to the public.
+      </div>
+    )}
     <article class="post-article">
       <!-- Type + date -->
       <div class="post-meta">

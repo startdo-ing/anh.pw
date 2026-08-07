@@ -1,6 +1,7 @@
 ---
 import DashLayout from "../../../../layouts/DashLayout.astro"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
+import { createPreviewToken } from "../../../../lib/auth/preview"
 import { popFlash } from "../../../../lib/auth/session"
 import { listAllContent } from "../../../../lib/models/content"
 import { getTagsWithCounts } from "../../../../lib/models/tags"
@@ -31,6 +32,10 @@ const contentTypes = [
 ]
 
 const posseChannels = item.posseChannels ?? {}
+const previewUrl =
+  item.status === "draft"
+    ? new URL(`/${item.slug}?preview=${createPreviewToken(item.id)}`, Astro.url).toString()
+    : null
 ---
 
 <DashLayout title={`Edit: ${item.title} — anh.pw`}>
@@ -55,6 +60,13 @@ const posseChannels = item.posseChannels ?? {}
       </form>
     </div>
   </div>
+
+  {previewUrl && (
+    <div class="row-actions" style="margin-bottom:var(--spacing-md);">
+      <input type="text" readonly value={previewUrl} onclick="this.select()" style="flex:1; font-size:0.8rem;" />
+      <a href={previewUrl} target="_blank" class="btn" data-variant="secondary" data-size="sm">🔗 Preview</a>
+    </div>
+  )}
 
   <form method="post" action={`/api/dash/content/${item.id}/update`} class="composer">
     <div class="composer__grid">

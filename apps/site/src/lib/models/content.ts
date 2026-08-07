@@ -153,6 +153,16 @@ export async function getPublishedBySlug(slug: string): Promise<ContentItem | nu
   return { ...item, tagNames: withTags?.tagNames ?? [] }
 }
 
+/** Get a single item by slug regardless of status — only for verified preview links */
+export async function getBySlugAnyStatus(slug: string): Promise<ContentItem | null> {
+  const rows = await db.select().from(contentItems).where(eq(contentItems.slug, slug)).limit(1)
+
+  const item = rows[0]
+  if (!item) return null
+  const [withTags] = await enrichWithTags([item])
+  return { ...item, tagNames: withTags?.tagNames ?? [] }
+}
+
 /** List all content for dash — with filters */
 export async function listAllContent(opts?: {
   type?: ContentType
