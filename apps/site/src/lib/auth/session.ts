@@ -1,7 +1,16 @@
 import {
-  type FLASH_ERROR_KEY,
-  type FLASH_NOTICE_KEY,
+  ADMIN_OIDC_CODE_VERIFIER_KEY,
+  ADMIN_OIDC_RETURN_TO_KEY,
+  ADMIN_OIDC_STATE_KEY,
+  FLASH_ERROR_KEY,
+  FLASH_NOTICE_KEY,
   FLASH_SLUG_CONFLICT_KEY,
+  KEYCLOAK_SESSION_KEY,
+  READER_AUTH_KEY,
+  READER_OIDC_CODE_VERIFIER_KEY,
+  READER_OIDC_RETURN_TO_KEY,
+  READER_OIDC_STATE_KEY,
+  SESSION_AUTH_KEY,
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE,
   type SessionState,
@@ -34,7 +43,7 @@ export function decodeSession(value: string): SessionState {
   }
 }
 
-/** Read the session from the incoming request cookie. */
+/** Read the session from the incoming request cookie (middleware entry point only). */
 export function readSession(request: Request): SessionState {
   const cookieHeader = request.headers.get("cookie") ?? ""
   const cookies = Object.fromEntries(
@@ -62,15 +71,11 @@ export function buildSetCookie(state: SessionState): string {
   return parts.join("; ")
 }
 
-/** True when a handler already wrote the session cookie (e.g. logout, OAuth callback). */
-export function responseSetsSessionCookie(response: Response): boolean {
-  return response.headers
-    .getSetCookie()
-    .some((header) => header.startsWith(`${SESSION_COOKIE_NAME}=`))
-}
-
-/** Append session cookie to a rendered response (persists flash clears, etc.). */
-export function withSessionCookie(response: Response, state: SessionState): Response {
+/**
+ * Persist session state on a response. Only middleware should call this —
+ * handlers mutate `locals.session` and return redirects/responses without cookies.
+ */
+export function commitSession(response: Response, state: SessionState): Response {
   const headers = new Headers(response.headers)
   headers.append("Set-Cookie", buildSetCookie(state))
   return new Response(response.body, {
@@ -80,19 +85,33 @@ export function withSessionCookie(response: Response, state: SessionState): Resp
   })
 }
 
-/** Redirect response that also writes the session cookie. */
-export function redirectWithSession(
-  location: string,
-  state: SessionState,
-  status: 302 | 303 = 302,
-): Response {
+/** Redirect without writing the session cookie (middleware commits session). */
+export function redirectTo(location: string, status: 302 | 303 = 302): Response {
   return new Response(null, {
     status,
-    headers: {
-      Location: location,
-      "Set-Cookie": buildSetCookie(state),
-    },
+    headers: { Location: location },
   })
+}
+
+/** Remove admin auth from the request session. Reader identity is preserved. */
+export function clearAdminSession(session: SessionState): void {
+  delete session[SESSION_AUTH_KEY]
+  delete session[KEYCLOAK_SESSION_KEY]
+  delete session[ADMIN_OIDC_STATE_KEY]
+  delete session[ADMIN_OIDC_CODE_VERIFIER_KEY]
+  delete session[ADMIN_OIDC_RETURN_TO_KEY]
+  delete session.pendingBootstrap
+  delete session[FLASH_ERROR_KEY]
+  delete session[FLASH_NOTICE_KEY]
+  delete session[FLASH_SLUG_CONFLICT_KEY]
+}
+
+/** Remove reader auth from the request session. */
+export function clearReaderSession(session: SessionState): void {
+  delete session[READER_AUTH_KEY]
+  delete session[READER_OIDC_STATE_KEY]
+  delete session[READER_OIDC_CODE_VERIFIER_KEY]
+  delete session[READER_OIDC_RETURN_TO_KEY]
 }
 
 /** Set a flash message in the session. */

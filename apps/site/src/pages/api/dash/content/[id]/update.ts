@@ -4,14 +4,14 @@ import {
   FLASH_NOTICE_KEY,
   FLASH_SLUG_CONFLICT_KEY,
 } from "../../../../../lib/auth/constants"
-import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
+import { flash, redirectTo } from "../../../../../lib/auth/session"
 import type { ContentType } from "../../../../../lib/models/content"
 import { listAllContent, setPublished, updateContent } from "../../../../../lib/models/content"
 import { checkSlugAvailability, createSlugAlias } from "../../../../../lib/models/slug"
 import { crossPost } from "../../../../../lib/posse/index"
 
-export const POST: APIRoute = async ({ request, params }) => {
-  const session = readSession(request)
+export const POST: APIRoute = async ({ locals, request, params }) => {
+  const session = locals.session
   const id = params.id ?? ""
   const form = await request.formData()
 
@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ request, params }) => {
 
   if (!title) {
     flash(session, FLASH_ERROR_KEY, "Title is required.")
-    return redirectWithSession(`/dash/posts/${id}/edit`, session)
+    return redirectTo(`/dash/posts/${id}/edit`)
   }
 
   const allItems = await listAllContent()
@@ -40,7 +40,7 @@ export const POST: APIRoute = async ({ request, params }) => {
 
   if (!itemBefore) {
     flash(session, FLASH_ERROR_KEY, "Post not found.")
-    return redirectWithSession("/dash/posts", session)
+    return redirectTo("/dash/posts")
   }
 
   const previousSlug = itemBefore.slug
@@ -52,7 +52,7 @@ export const POST: APIRoute = async ({ request, params }) => {
   if (!slugCheck.ok) {
     session[FLASH_SLUG_CONFLICT_KEY] = slugCheck.conflict
     flash(session, FLASH_ERROR_KEY, "Please fix the slug before saving.")
-    return redirectWithSession(`/dash/posts/${id}/edit`, session)
+    return redirectTo(`/dash/posts/${id}/edit`)
   }
 
   if (slugChanged && keepPreviousSlug) {
@@ -77,7 +77,7 @@ export const POST: APIRoute = async ({ request, params }) => {
 
   if (!updated) {
     flash(session, FLASH_ERROR_KEY, "Post not found.")
-    return redirectWithSession("/dash/posts", session)
+    return redirectTo("/dash/posts")
   }
 
   if (action === "publish" && updated.status !== "published") {
@@ -93,5 +93,5 @@ export const POST: APIRoute = async ({ request, params }) => {
     flash(session, FLASH_NOTICE_KEY, `"${title}" saved.`)
   }
 
-  return redirectWithSession(`/dash/posts/${id}/edit`, session)
+  return redirectTo(`/dash/posts/${id}/edit`)
 }

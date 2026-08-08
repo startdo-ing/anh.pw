@@ -11,16 +11,16 @@ import {
 } from "../../lib/auth/constants"
 import { exchangeCodeForProfile } from "../../lib/auth/keycloak"
 import { formatAuthError, missingConfigurationMessage } from "../../lib/auth/messages"
-import { flash, readSession, redirectWithSession } from "../../lib/auth/session"
+import { flash, redirectTo } from "../../lib/auth/session"
 import { countLocalUsers, upsertViewerFromKeycloak } from "../../lib/models/user"
 
-export const GET: APIRoute = async ({ request, url }) => {
-  const session = readSession(request)
+export const GET: APIRoute = async ({ locals, url }) => {
+  const session = locals.session
   const authConfig = getAuthConfig()
 
   if (authConfig == null) {
     flash(session, FLASH_ERROR_KEY, missingConfigurationMessage())
-    return redirectWithSession("/auth", session)
+    return redirectTo("/auth")
   }
 
   const state = url.searchParams.get("state")
@@ -34,7 +34,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     session[ADMIN_OIDC_STATE_KEY] = undefined
     session[ADMIN_OIDC_CODE_VERIFIER_KEY] = undefined
     session[ADMIN_OIDC_RETURN_TO_KEY] = undefined
-    return redirectWithSession("/auth", session)
+    return redirectTo("/auth")
   }
 
   try {
@@ -44,7 +44,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       session[ADMIN_OIDC_STATE_KEY] = undefined
       session[ADMIN_OIDC_CODE_VERIFIER_KEY] = undefined
       session[ADMIN_OIDC_RETURN_TO_KEY] = undefined
-      return redirectWithSession("/auth", session)
+      return redirectTo("/auth")
     }
 
     const normalizedEmail = profile.email.toLowerCase()
@@ -62,7 +62,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       session[ADMIN_OIDC_STATE_KEY] = undefined
       session[ADMIN_OIDC_CODE_VERIFIER_KEY] = undefined
       session[ADMIN_OIDC_RETURN_TO_KEY] = undefined
-      return redirectWithSession("/setup/first-admin", session)
+      return redirectTo("/setup/first-admin")
     }
 
     const viewer = await upsertViewerFromKeycloak({
@@ -76,7 +76,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       session[ADMIN_OIDC_STATE_KEY] = undefined
       session[ADMIN_OIDC_CODE_VERIFIER_KEY] = undefined
       session[ADMIN_OIDC_RETURN_TO_KEY] = undefined
-      return redirectWithSession("/auth", session)
+      return redirectTo("/auth")
     }
 
     session[SESSION_AUTH_KEY] = { userId: viewer.id }
@@ -86,12 +86,12 @@ export const GET: APIRoute = async ({ request, url }) => {
     session[ADMIN_OIDC_CODE_VERIFIER_KEY] = undefined
     session[ADMIN_OIDC_RETURN_TO_KEY] = undefined
 
-    return redirectWithSession(returnTo ?? "/dash", session)
+    return redirectTo(returnTo ?? "/dash")
   } catch (error) {
     flash(session, FLASH_ERROR_KEY, formatAuthError(error))
     session[ADMIN_OIDC_STATE_KEY] = undefined
     session[ADMIN_OIDC_CODE_VERIFIER_KEY] = undefined
     session[ADMIN_OIDC_RETURN_TO_KEY] = undefined
-    return redirectWithSession("/auth", session)
+    return redirectTo("/auth")
   }
 }

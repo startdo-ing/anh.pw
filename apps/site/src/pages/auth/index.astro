@@ -3,7 +3,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro"
 import { getAuthDiagnostics } from "../../lib/auth/config"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY, RETURN_TO_PARAM } from "../../lib/auth/constants"
 import { adminLoginUrl, sanitizeReturnTo } from "../../lib/auth/returnTo"
-import { popFlash, redirectWithSession } from "../../lib/auth/session"
+import { popFlash } from "../../lib/auth/session"
 
 const session = Astro.locals.session
 const returnTo = sanitizeReturnTo(Astro.url.searchParams.get(RETURN_TO_PARAM), "/dash")
