@@ -1,6 +1,7 @@
 <script lang="ts">
   import Avatar from "./Avatar.svelte"
   import type { Messages } from "../lib/i18n"
+  import { readerLoginUrl } from "../lib/auth/returnTo"
 
   interface NavLink {
     href: string
@@ -25,6 +26,8 @@
     { href: "/tags", label: messages["nav.tags"], isActive: path.startsWith("/tags") },
     { href: "/about", label: messages["nav.about"], isActive: path.startsWith("/about") },
   ])
+
+  const loginHref = $derived(readerLoginUrl(path))
 
   let menuOpen = $state(false)
 
@@ -53,15 +56,32 @@
     panel.setAttribute("aria-modal", "true")
     panel.setAttribute("aria-label", messages["nav.mainMenu"])
 
+    const nav = document.createElement("nav")
+    nav.className = "site-nav-panel__nav"
+    nav.setAttribute("aria-label", messages["nav.main"])
+
     for (const link of links) {
       const a = document.createElement("a")
       a.href = link.href
-      a.className = "site-nav-panel__link"
+      a.className = "site-nav-panel__link hover-underline"
       a.textContent = link.label
       if (link.isActive) a.setAttribute("data-active", "true")
       a.addEventListener("click", () => closeMenu())
-      panel.appendChild(a)
+      nav.appendChild(a)
     }
+
+    const footer = document.createElement("div")
+    footer.className = "site-nav-panel__footer"
+
+    const loginLink = document.createElement("a")
+    loginLink.href = loginHref
+    loginLink.className = "site-nav-panel__link site-nav-panel__link--footer hover-underline"
+    loginLink.textContent = messages["nav.login"]
+    loginLink.addEventListener("click", () => closeMenu())
+    footer.appendChild(loginLink)
+
+    panel.appendChild(nav)
+    panel.appendChild(footer)
 
     document.body.appendChild(backdrop)
     document.body.appendChild(panel)
@@ -98,16 +118,20 @@
     >
       <Avatar src={avatarSrc} alt={avatarAlt} size={28} />
     </button>
-    <span class="brand__avatar" aria-hidden="true">
-      <Avatar src={avatarSrc} alt="" size={28} />
-    </span>
-    <a href="/" class="brand__name">Brian Cao</a>
+    <a href={loginHref} class="brand__avatar" aria-label={messages["nav.login"]}>
+      <Avatar src={avatarSrc} alt={avatarAlt} size={28} />
+    </a>
+    <a href="/" class="brand__name hover-underline">Brian Cao</a>
   </div>
 
   <nav class="site-nav" aria-label={messages["nav.main"]}>
     <div class="site-nav__desktop">
       {#each links as link}
-        <a href={link.href} data-active={link.isActive ? "true" : undefined}>{link.label}</a>
+        <a
+          href={link.href}
+          class="hover-underline"
+          data-active={link.isActive ? "true" : undefined}>{link.label}</a
+        >
       {/each}
     </div>
   </nav>
@@ -165,6 +189,22 @@
     display: flex;
     align-items: center;
     line-height: 0;
+    border-radius: 50%;
+    text-decoration: none;
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    transition:
+      outline-color 0.15s ease,
+      opacity 0.15s ease;
+  }
+
+  .brand__avatar:hover {
+    outline-color: var(--color-tertiary);
+    opacity: 0.88;
+  }
+
+  .brand__avatar:focus-visible {
+    outline-color: var(--color-tertiary);
   }
 
   .site-nav {
@@ -260,10 +300,24 @@
     z-index: 49;
     display: flex;
     flex-direction: column;
-    gap: 2px;
     padding: var(--spacing-sm);
     background: var(--color-surface);
     animation: site-nav-slide-in 0.22s ease both;
+  }
+
+  :global(.site-nav-panel__nav) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  :global(.site-nav-panel__footer) {
+    flex-shrink: 0;
+    margin-top: auto;
+    padding-top: var(--spacing-sm);
+    border-top: 1px solid color-mix(in srgb, var(--color-secondary) 14%, transparent);
   }
 
   :global(.site-nav-panel__link) {

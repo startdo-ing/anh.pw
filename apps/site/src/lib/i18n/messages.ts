@@ -13,6 +13,7 @@ export interface Messages {
   "nav.openMenu": string
   "nav.closeMenu": string
   "nav.main": string
+  "nav.login": string
 
   "filter.all": string
   "filter.images": string
@@ -137,6 +138,7 @@ const en: Messages = {
   "nav.openMenu": "Open menu",
   "nav.closeMenu": "Close menu",
   "nav.main": "Main",
+  "nav.login": "Login",
 
   "filter.all": "All",
   "filter.images": "Images",
@@ -263,6 +265,7 @@ const zh: Messages = {
   "nav.openMenu": "打开菜单",
   "nav.closeMenu": "关闭菜单",
   "nav.main": "主导航",
+  "nav.login": "登录",
 
   "filter.all": "全部",
   "filter.images": "图片",
@@ -388,6 +391,7 @@ const vi: Messages = {
   "nav.openMenu": "Mở menu",
   "nav.closeMenu": "Đóng menu",
   "nav.main": "Chính",
+  "nav.login": "Đăng nhập",
 
   "filter.all": "Tất cả",
   "filter.images": "Ảnh",

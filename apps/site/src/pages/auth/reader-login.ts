@@ -8,6 +8,7 @@ import {
   RETURN_TO_PARAM,
 } from "../../lib/auth/constants"
 import { generateCodeChallenge, generateCodeVerifier, generateState } from "../../lib/auth/pkce"
+import { sanitizeReturnTo } from "../../lib/auth/returnTo"
 import { flash, readSession, redirectWithSession } from "../../lib/auth/session"
 
 export const GET: APIRoute = async ({ request, url }) => {
@@ -16,17 +17,15 @@ export const GET: APIRoute = async ({ request, url }) => {
 
   if (!readerConfig) {
     flash(session, FLASH_ERROR_KEY, "Reader login is not configured.")
-    const returnTo = url.searchParams.get(RETURN_TO_PARAM) ?? "/"
-    return redirectWithSession(returnTo, session)
+    return redirectWithSession(sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM)), session)
   }
 
   // Already has reader auth — just redirect back
   if (session.readerAuth) {
-    const returnTo = url.searchParams.get(RETURN_TO_PARAM) ?? "/"
-    return redirectWithSession(returnTo, session)
+    return redirectWithSession(sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM)), session)
   }
 
-  const returnTo = url.searchParams.get(RETURN_TO_PARAM) ?? "/"
+  const returnTo = sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM))
 
   const codeVerifier = generateCodeVerifier()
   const codeChallenge = generateCodeChallenge(codeVerifier)

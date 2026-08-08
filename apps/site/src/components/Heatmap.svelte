@@ -149,21 +149,28 @@
     }, 120)
   }
 
-  // Month labels — find first cell of each month
+  // Month labels — month + year on the same row (year when it changes)
   const monthLabels = $derived.by(() => {
-    const labels: { label: string; weekIndex: number }[] = []
+    const labels: { month: string; year: string | null; weekIndex: number }[] = []
     let lastMonth = -1
+    let lastYear = -1
     weeks.forEach((week, wi) => {
       const firstReal = week.find((c) => c !== null)
       if (!firstReal) return
       const d = new Date(firstReal.date)
       const m = d.getMonth()
+      const y = d.getFullYear()
       if (m !== lastMonth) {
         labels.push({
-          label: d.toLocaleString(dateLocale, { month: "short" }),
+          month: d.toLocaleString(dateLocale, { month: "short" }),
+          year:
+            y !== lastYear
+              ? d.toLocaleString(dateLocale, { year: "numeric" })
+              : null,
           weekIndex: wi,
         })
         lastMonth = m
+        lastYear = y
       }
     })
     return labels
@@ -271,11 +278,18 @@
   <div class="heatmap-body">
     <div class="heatmap-scroll" bind:this={scrollEl} class:heatmap-scroll--scrolling={isScrolling}>
       <div class="heatmap-grid-wrapper">
-      <!-- Month labels -->
+      <!-- Month + year labels -->
       <div class="month-labels" style="grid-template-columns: repeat({weeks.length}, {WEEK_COL_WIDTH}px);">
         {#each weeks as _, wi}
           {@const label = monthLabels.find((m) => m.weekIndex === wi)}
-          <div class="month-label">{label?.label ?? ""}</div>
+          <div class="month-label">
+            {#if label}
+              <span class="month-label-month">{label.month}</span>
+              {#if label.year}
+                <span class="month-label-year">{label.year}</span>
+              {/if}
+            {/if}
+          </div>
         {/each}
       </div>
 
@@ -432,11 +446,20 @@
   }
 
   .month-label {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
     font-size: 0.6rem;
     color: var(--color-secondary);
     white-space: nowrap;
     overflow: visible;
     letter-spacing: 0.02em;
+  }
+
+  .month-label-year {
+    font-weight: 600;
+    color: color-mix(in srgb, var(--color-secondary) 70%, var(--color-primary));
+    letter-spacing: 0.03em;
   }
 
   .heatmap-grid {

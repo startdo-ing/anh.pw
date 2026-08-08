@@ -6,6 +6,7 @@ import {
   SESSION_MAX_AGE,
   type SessionState,
 } from "./constants"
+import { createHmac, timingSafeEqual as cryptoTimingSafeEqual } from "node:crypto"
 
 const SESSION_SECRET = process.env.SESSION_SECRET ?? "dev-secret-at-least-32-chars-long!!"
 
@@ -98,15 +99,11 @@ export function popSlugConflict(state: SessionState): SessionState[typeof FLASH_
   return value
 }
 
-// ── Crypto helpers (Node-native, no external deps) ─────────────────────────
-
 function simpleHmac(data: string, secret: string): string {
-  const { createHmac } = require("node:crypto") as typeof import("node:crypto")
   return createHmac("sha256", secret).update(data).digest("base64url")
 }
 
 function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false
-  const { timingSafeEqual: tse } = require("node:crypto") as typeof import("node:crypto")
-  return tse(Buffer.from(a), Buffer.from(b))
+  return cryptoTimingSafeEqual(Buffer.from(a), Buffer.from(b))
 }

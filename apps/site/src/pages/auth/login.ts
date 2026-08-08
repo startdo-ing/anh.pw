@@ -8,6 +8,7 @@ import {
   RETURN_TO_PARAM,
 } from "../../lib/auth/constants"
 import { generateCodeChallenge, generateCodeVerifier, generateState } from "../../lib/auth/pkce"
+import { sanitizeReturnTo } from "../../lib/auth/returnTo"
 import { flash, readSession, redirectWithSession } from "../../lib/auth/session"
 
 export const GET: APIRoute = async ({ request, url }) => {
@@ -21,11 +22,11 @@ export const GET: APIRoute = async ({ request, url }) => {
 
   // If already authenticated, skip login
   if (session.auth) {
-    const returnTo = url.searchParams.get(RETURN_TO_PARAM) ?? "/dash"
+    const returnTo = sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM), "/dash")
     return redirectWithSession(returnTo, session)
   }
 
-  const returnTo = url.searchParams.get(RETURN_TO_PARAM) ?? "/dash"
+  const returnTo = sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM), "/dash")
 
   // Generate PKCE + state
   const codeVerifier = generateCodeVerifier()
