@@ -81,9 +81,13 @@ export function withSessionCookie(response: Response, state: SessionState): Resp
 }
 
 /** Redirect response that also writes the session cookie. */
-export function redirectWithSession(location: string, state: SessionState): Response {
+export function redirectWithSession(
+  location: string,
+  state: SessionState,
+  status: 302 | 303 = 302,
+): Response {
   return new Response(null, {
-    status: 302,
+    status,
     headers: {
       Location: location,
       "Set-Cookie": buildSetCookie(state),

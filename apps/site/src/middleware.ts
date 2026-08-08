@@ -60,6 +60,10 @@ function isAdminProtectedPath(pathname: string): boolean {
   return pathname.startsWith("/dash") || pathname.startsWith("/api/dash")
 }
 
+function isSessionMutationAuthPath(pathname: string): boolean {
+  return pathname === "/auth/logout" || pathname === "/auth/reader-logout"
+}
+
 /** Rate-limit login entry points only — never block OAuth callbacks or returns. */
 function shouldRateLimitAuth(pathname: string, searchParams: URLSearchParams): boolean {
   if (pathname === "/setup/first-admin") return true
@@ -121,10 +125,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  // Resolve admin viewer on any route (e.g. commenting on public posts)
+  // Resolve admin viewer on routes that need it (skip logout — no dash access required)
   const authState = session[SESSION_AUTH_KEY]
   let viewer = null as Awaited<ReturnType<typeof findViewerById>> | null
-  if (authState) {
+  if (authState && !isSessionMutationAuthPath(pathname)) {
     const candidate = await findViewerById(authState.userId)
     if (candidate?.isActive && hasPermission(candidate, "dash:view")) {
       viewer = candidate

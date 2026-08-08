@@ -13,5 +13,5 @@ export const POST: APIRoute = async ({ request }) => {
   const cleared: SessionState = readerAuth ? { [READER_AUTH_KEY]: readerAuth } : {}
   const logoutUrl = getKeycloakLogoutUrl(idToken)
 
-  return redirectWithSession(logoutUrl, cleared)
+  return redirectWithSession(logoutUrl, cleared, 303)
 }
