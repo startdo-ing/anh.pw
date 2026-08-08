@@ -10,7 +10,13 @@ import {
 } from "./lib/auth/constants"
 import { hasPermission } from "./lib/auth/permissions"
 import { adminLoginUrl } from "./lib/auth/returnTo"
-import { flash, readSession, redirectWithSession, withSessionCookie } from "./lib/auth/session"
+import {
+  flash,
+  readSession,
+  redirectWithSession,
+  responseSetsSessionCookie,
+  withSessionCookie,
+} from "./lib/auth/session"
 import {
   buildLocaleCookie,
   isLocale,
@@ -132,7 +138,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // Public routes — pass through
   if (!isAdminProtectedPath(pathname)) {
-    return withLocaleCookie(withSessionCookie(await next(), session), langParam, locale)
+    const response = await next()
+    const withCookie = responseSetsSessionCookie(response)
+      ? response
+      : withSessionCookie(response, session)
+    return withLocaleCookie(withCookie, langParam, locale)
   }
 
   // Guard: /dash and /api/dash require admin
@@ -151,7 +161,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   context.locals.viewer = viewer
-  return withLocaleCookie(withSessionCookie(await next(), session), langParam, locale)
+  const response = await next()
+  const withCookie = responseSetsSessionCookie(response)
+    ? response
+    : withSessionCookie(response, session)
+  return withLocaleCookie(withCookie, langParam, locale)
 })
 
 async function handleFirstAdminClaim(session: SessionState) {

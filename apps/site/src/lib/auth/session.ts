@@ -62,6 +62,13 @@ export function buildSetCookie(state: SessionState): string {
   return parts.join("; ")
 }
 
+/** True when a handler already wrote the session cookie (e.g. logout, OAuth callback). */
+export function responseSetsSessionCookie(response: Response): boolean {
+  return response.headers
+    .getSetCookie()
+    .some((header) => header.startsWith(`${SESSION_COOKIE_NAME}=`))
+}
+
 /** Append session cookie to a rendered response (persists flash clears, etc.). */
 export function withSessionCookie(response: Response, state: SessionState): Response {
   const headers = new Headers(response.headers)
