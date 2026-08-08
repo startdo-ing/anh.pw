@@ -114,6 +114,6 @@ const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
       <slot />
     </main>
 
-    <SiteFooter messages={i18n.messages} {isAdmin} />
+    <SiteFooter messages={i18n.messages} {isAdmin} path={path} />
   </body>
 </html>
