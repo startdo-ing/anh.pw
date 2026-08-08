@@ -7,13 +7,18 @@ export const SESSION_AUTH_KEY = "auth"
 export const KEYCLOAK_SESSION_KEY = "kcSession"
 export const READER_AUTH_KEY = "readerAuth"
 
-// OIDC flow keys (temporary — cleared after callback)
-export const OIDC_STATE_KEY = "oidc.state"
-export const OIDC_CODE_VERIFIER_KEY = "oidc.codeVerifier"
-export const OIDC_RETURN_TO_KEY = "oidc.returnTo"
+// OIDC flow keys (temporary — cleared after callback; separate per flow)
+export const ADMIN_OIDC_STATE_KEY = "adminOidc.state"
+export const ADMIN_OIDC_CODE_VERIFIER_KEY = "adminOidc.codeVerifier"
+export const ADMIN_OIDC_RETURN_TO_KEY = "adminOidc.returnTo"
+
+export const READER_OIDC_STATE_KEY = "readerOidc.state"
+export const READER_OIDC_CODE_VERIFIER_KEY = "readerOidc.codeVerifier"
+export const READER_OIDC_RETURN_TO_KEY = "readerOidc.returnTo"
 
 // Misc
 export const RETURN_TO_PARAM = "returnTo"
+export const IDP_PARAM = "idp"
 export const FLASH_ERROR_KEY = "flashError"
 export const FLASH_NOTICE_KEY = "flashNotice"
 export const FLASH_SLUG_CONFLICT_KEY = "flashSlugConflict"
@@ -25,9 +30,12 @@ export interface SessionState {
   [SESSION_AUTH_KEY]?: { userId: string }
   [KEYCLOAK_SESSION_KEY]?: { idToken?: string; accessToken?: string }
   [READER_AUTH_KEY]?: { sub: string; displayName: string; avatarUrl?: string }
-  [OIDC_STATE_KEY]?: string
-  [OIDC_CODE_VERIFIER_KEY]?: string
-  [OIDC_RETURN_TO_KEY]?: string
+  [ADMIN_OIDC_STATE_KEY]?: string
+  [ADMIN_OIDC_CODE_VERIFIER_KEY]?: string
+  [ADMIN_OIDC_RETURN_TO_KEY]?: string
+  [READER_OIDC_STATE_KEY]?: string
+  [READER_OIDC_CODE_VERIFIER_KEY]?: string
+  [READER_OIDC_RETURN_TO_KEY]?: string
   [FLASH_ERROR_KEY]?: string
   [FLASH_NOTICE_KEY]?: string
   [FLASH_SLUG_CONFLICT_KEY]?: {

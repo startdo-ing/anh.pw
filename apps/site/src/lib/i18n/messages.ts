@@ -14,6 +14,11 @@ export interface Messages {
   "nav.closeMenu": string
   "nav.main": string
   "nav.login": string
+  "nav.signOut": string
+  "nav.signedInAs": string
+  "nav.dash": string
+
+  "footer.tagline": string
 
   "filter.all": string
   "filter.images": string
@@ -60,8 +65,9 @@ export interface Messages {
   "comments.submit": string
   "comments.submitting": string
   "comments.loginPrompt": string
-  "comments.loginButton": string
+  "comments.loginWith": string
   "comments.commentingAs": string
+  "comments.owner": string
   "comments.signOut": string
   "comments.pending": string
   "comments.published": string
@@ -71,6 +77,9 @@ export interface Messages {
   "theme.toggle": string
   "theme.light": string
   "theme.dark": string
+
+  "copy.label": string
+  "copy.copied": string
 
   "lang.switcher": string
 
@@ -122,6 +131,8 @@ export interface Messages {
   "daily.description": string
 
   "post.preview": string
+  "post.backToFeed": string
+  "post.edit": string
 }
 
 const en: Messages = {
@@ -139,6 +150,11 @@ const en: Messages = {
   "nav.closeMenu": "Close menu",
   "nav.main": "Main",
   "nav.login": "Login",
+  "nav.signOut": "Sign out",
+  "nav.signedInAs": "Signed in as",
+  "nav.dash": "Dashboard",
+
+  "footer.tagline": "Brian Cao’s Online Corner — Made with ❤️ and a bit of magic",
 
   "filter.all": "All",
   "filter.images": "Images",
@@ -185,8 +201,9 @@ const en: Messages = {
   "comments.submit": "Post comment",
   "comments.submitting": "Posting…",
   "comments.loginPrompt": "Sign in to comment:",
-  "comments.loginButton": "Sign in with Keycloak",
+  "comments.loginWith": "Continue with",
   "comments.commentingAs": "Commenting as",
+  "comments.owner": "Owner",
   "comments.signOut": "Sign out",
   "comments.pending": "Thanks! Your comment is awaiting moderation.",
   "comments.published": "Comment published!",
@@ -196,6 +213,9 @@ const en: Messages = {
   "theme.toggle": "Toggle theme",
   "theme.light": "light",
   "theme.dark": "dark",
+
+  "copy.label": "Copy link",
+  "copy.copied": "Copied",
 
   "lang.switcher": "Language",
 
@@ -250,6 +270,8 @@ const en: Messages = {
   "daily.description": "Content published on {date}",
 
   "post.preview": "Preview — this {status} is not visible to the public.",
+  "post.backToFeed": "← Back to feed",
+  "post.edit": "Edit post",
 }
 
 const zh: Messages = {
@@ -266,6 +288,11 @@ const zh: Messages = {
   "nav.closeMenu": "关闭菜单",
   "nav.main": "主导航",
   "nav.login": "登录",
+  "nav.signOut": "退出",
+  "nav.signedInAs": "登录身份",
+  "nav.dash": "管理后台",
+
+  "footer.tagline": "Brian Cao 的网络角落 — 用心和一点魔法制作 ❤️",
 
   "filter.all": "全部",
   "filter.images": "图片",
@@ -312,8 +339,9 @@ const zh: Messages = {
   "comments.submit": "发表评论",
   "comments.submitting": "发送中…",
   "comments.loginPrompt": "登录后评论：",
-  "comments.loginButton": "使用 Keycloak 登录",
+  "comments.loginWith": "使用",
   "comments.commentingAs": "评论身份",
+  "comments.owner": "作者",
   "comments.signOut": "退出",
   "comments.pending": "感谢！你的评论正在等待审核。",
   "comments.published": "评论已发布！",
@@ -323,6 +351,9 @@ const zh: Messages = {
   "theme.toggle": "切换主题",
   "theme.light": "浅色",
   "theme.dark": "深色",
+
+  "copy.label": "复制链接",
+  "copy.copied": "已复制",
 
   "lang.switcher": "语言",
 
@@ -375,6 +406,8 @@ const zh: Messages = {
   "daily.description": "{date} 发布的内容",
 
   "post.preview": "预览 — 此 {status} 内容对公众不可见。",
+  "post.backToFeed": "← 返回动态",
+  "post.edit": "编辑",
 }
 
 const vi: Messages = {
@@ -392,6 +425,11 @@ const vi: Messages = {
   "nav.closeMenu": "Đóng menu",
   "nav.main": "Chính",
   "nav.login": "Đăng nhập",
+  "nav.signOut": "Đăng xuất",
+  "nav.signedInAs": "Đăng nhập với tư cách",
+  "nav.dash": "Quản trị",
+
+  "footer.tagline": "Góc online của Brian Cao — Làm bằng ❤️ và một chút phép thuật",
 
   "filter.all": "Tất cả",
   "filter.images": "Ảnh",
@@ -438,8 +476,9 @@ const vi: Messages = {
   "comments.submit": "Gửi bình luận",
   "comments.submitting": "Đang gửi…",
   "comments.loginPrompt": "Đăng nhập để bình luận:",
-  "comments.loginButton": "Đăng nhập với Keycloak",
+  "comments.loginWith": "Tiếp tục với",
   "comments.commentingAs": "Bình luận với tư cách",
+  "comments.owner": "Chủ trang",
   "comments.signOut": "Đăng xuất",
   "comments.pending": "Cảm ơn bạn! Bình luận đang chờ anh Brian duyệt 🙏",
   "comments.published": "Bình luận đã được đăng!",
@@ -449,6 +488,9 @@ const vi: Messages = {
   "theme.toggle": "Đổi giao diện",
   "theme.light": "sáng",
   "theme.dark": "tối",
+
+  "copy.label": "Sao chép liên kết",
+  "copy.copied": "Đã sao chép",
 
   "lang.switcher": "Ngôn ngữ",
 
@@ -503,6 +545,8 @@ const vi: Messages = {
   "daily.description": "Nội dung đăng ngày {date}",
 
   "post.preview": "Xem trước — {status} này chưa công khai.",
+  "post.backToFeed": "← Về bảng tin",
+  "post.edit": "Chỉnh sửa",
 }
 
 export const MESSAGES: Record<Locale, Messages> = { en, zh, vi }

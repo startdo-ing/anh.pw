@@ -77,7 +77,7 @@ export function getReaderAuthConfig(): AuthConfig | null {
 
 export function getKeycloakLogoutUrl(idTokenHint?: string) {
   const diag = getAuthDiagnostics()
-  if (diag.issuer == null || diag.logoutRedirectUrl == null) return "/auth"
+  if (diag.issuer == null || diag.logoutRedirectUrl == null) return "/"
 
   const logoutUrl = new URL("protocol/openid-connect/logout", ensureTrailingSlash(diag.issuer))
   logoutUrl.searchParams.set("post_logout_redirect_uri", diag.logoutRedirectUrl)
@@ -103,7 +103,7 @@ function buildAuthDiagnostics(): AuthDiagnostics {
     keycloakUrl && realm
       ? new URL(`realms/${realm}`, ensureTrailingSlash(keycloakUrl.toString())).toString()
       : null
-  const logoutRedirectUrl = appUrl ? new URL("/auth", appUrl).toString() : null
+  const logoutRedirectUrl = appUrl ? new URL("/", appUrl).toString() : null
 
   return {
     appUrl,

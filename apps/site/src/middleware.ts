@@ -9,7 +9,8 @@ import {
   type SessionState,
 } from "./lib/auth/constants"
 import { hasPermission } from "./lib/auth/permissions"
-import { flash, readSession, redirectWithSession } from "./lib/auth/session"
+import { adminLoginUrl } from "./lib/auth/returnTo"
+import { flash, readSession, redirectWithSession, withSessionCookie } from "./lib/auth/session"
 import {
   buildLocaleCookie,
   isLocale,
@@ -53,6 +54,25 @@ function isAdminProtectedPath(pathname: string): boolean {
   return pathname.startsWith("/dash") || pathname.startsWith("/api/dash")
 }
 
+/** Rate-limit login entry points only — never block OAuth callbacks or returns. */
+function shouldRateLimitAuth(pathname: string, searchParams: URLSearchParams): boolean {
+  if (pathname === "/setup/first-admin") return true
+  if (!pathname.startsWith("/auth")) return false
+
+  const exempt = new Set([
+    "/auth/callback",
+    "/auth/reader-callback",
+    "/auth/logout",
+    "/auth/reader-logout",
+  ])
+  if (exempt.has(pathname)) return false
+
+  // OAuth redirect landing with code — must not be rate-limited
+  if (searchParams.has("code")) return false
+
+  return true
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, url } = context
   const session = readSession(request)
@@ -65,9 +85,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.session = session
   context.locals.readerAuth = session[READER_AUTH_KEY] ?? null
   context.locals.locale = locale
+  context.locals.isAdmin = false
 
-  // Rate limit auth endpoints
-  if (pathname.startsWith("/auth") || pathname === "/setup/first-admin") {
+  // Rate limit auth entry points (not OAuth callbacks)
+  if (shouldRateLimitAuth(pathname, url.searchParams)) {
     const ip =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
       request.headers.get("x-real-ip") ??
@@ -94,43 +115,43 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
+  // Resolve admin viewer on any route (e.g. commenting on public posts)
+  const authState = session[SESSION_AUTH_KEY]
+  let viewer = null as Awaited<ReturnType<typeof findViewerById>> | null
+  if (authState) {
+    const candidate = await findViewerById(authState.userId)
+    if (candidate?.isActive && hasPermission(candidate, "dash:view")) {
+      viewer = candidate
+      context.locals.viewer = candidate
+      context.locals.isAdmin = true
+    }
+  } else if (authState) {
+    // Session cookie present but viewer not loaded — still show Dashboard link
+    context.locals.isAdmin = true
+  }
+
   // Public routes — pass through
   if (!isAdminProtectedPath(pathname)) {
-    return withLocaleCookie(await next(), langParam, locale)
+    return withLocaleCookie(withSessionCookie(await next(), session), langParam, locale)
   }
 
   // Guard: /dash and /api/dash require admin
-  const authState = session[SESSION_AUTH_KEY]
-  if (authState == null) {
-    const destination = new URL("/auth", url)
-    destination.searchParams.set(RETURN_TO_PARAM, `${pathname}${url.search}`)
-    return withLocaleCookie(
-      redirectWithSession(`${destination.pathname}${destination.search}`, session),
-      langParam,
-      locale,
-    )
-  }
-
-  const viewer = await findViewerById(authState.userId)
-  if (viewer == null || !viewer.isActive) {
-    session[SESSION_AUTH_KEY] = undefined
-    session[KEYCLOAK_SESSION_KEY] = undefined
-    const destination = new URL("/auth", url)
-    destination.searchParams.set(RETURN_TO_PARAM, `${pathname}${url.search}`)
-    return withLocaleCookie(
-      redirectWithSession(`${destination.pathname}${destination.search}`, session),
-      langParam,
-      locale,
-    )
+  if (authState == null || viewer == null) {
+    if (authState) {
+      session[SESSION_AUTH_KEY] = undefined
+      session[KEYCLOAK_SESSION_KEY] = undefined
+    }
+    const loginPath = adminLoginUrl(`${pathname}${url.search}`)
+    return withLocaleCookie(redirectWithSession(loginPath, session), langParam, locale)
   }
 
   if (!hasPermission(viewer, "dash:view")) {
     flash(session, FLASH_ERROR_KEY, "Admin access required.")
-    return withLocaleCookie(redirectWithSession("/auth", session), langParam, locale)
+    return withLocaleCookie(redirectWithSession(adminLoginUrl(), session), langParam, locale)
   }
 
   context.locals.viewer = viewer
-  return withLocaleCookie(await next(), langParam, locale)
+  return withLocaleCookie(withSessionCookie(await next(), session), langParam, locale)
 })
 
 async function handleFirstAdminClaim(session: SessionState) {

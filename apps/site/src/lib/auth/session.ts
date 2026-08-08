@@ -62,6 +62,17 @@ export function buildSetCookie(state: SessionState): string {
   return parts.join("; ")
 }
 
+/** Append session cookie to a rendered response (persists flash clears, etc.). */
+export function withSessionCookie(response: Response, state: SessionState): Response {
+  const headers = new Headers(response.headers)
+  headers.append("Set-Cookie", buildSetCookie(state))
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
 /** Redirect response that also writes the session cookie. */
 export function redirectWithSession(location: string, state: SessionState): Response {
   return new Response(null, {

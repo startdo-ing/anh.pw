@@ -2,10 +2,11 @@
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { getAuthDiagnostics } from "../../lib/auth/config"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY, RETURN_TO_PARAM } from "../../lib/auth/constants"
+import { adminLoginUrl, sanitizeReturnTo } from "../../lib/auth/returnTo"
 import { popFlash, redirectWithSession } from "../../lib/auth/session"
 
 const session = Astro.locals.session
-const returnTo = Astro.url.searchParams.get(RETURN_TO_PARAM) ?? "/dash"
+const returnTo = sanitizeReturnTo(Astro.url.searchParams.get(RETURN_TO_PARAM), "/dash")
 
 // Already authenticated → redirect
 if (session.auth) {
@@ -18,7 +19,9 @@ const configured = diag.configured
 const flashError = popFlash(session, FLASH_ERROR_KEY)
 const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
 
-const loginUrl = `/auth/login${returnTo !== "/dash" ? `?${RETURN_TO_PARAM}=${encodeURIComponent(returnTo)}` : ""}`
+const loginUrl = adminLoginUrl(returnTo)
+
+// /auth is an error landing page only — do not bounce back to /auth/login (avoids redirect loops)
 ---
 
 <BaseLayout title="Sign In — anh.pw" description="Admin sign in">
@@ -29,7 +32,17 @@ const loginUrl = `/auth/login${returnTo !== "/dash" ? `?${RETURN_TO_PARAM}=${enc
         Authentication is handled through Keycloak SSO.
       </p>
 
-      {flashError && <div class="banner banner--error">{flashError}</div>}
+      {flashError && (
+        <div class="banner banner--error">
+          {flashError}
+          {configured && diag.appUrl && (
+            <p class="meta" style="margin-top:8px;">
+              Expected Keycloak redirect URI:{" "}
+              <code>{new URL("/auth/callback", diag.appUrl).toString()}</code>
+            </p>
+          )}
+        </div>
+      )}
       {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
 
       {!configured ? (

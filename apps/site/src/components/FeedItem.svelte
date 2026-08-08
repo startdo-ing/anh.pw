@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { localeToDateLocale, type Locale } from "../lib/i18n"
+  import CopyButton from "./CopyButton.svelte"
+  import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
 
   interface FeedItem {
     id: string
@@ -26,9 +27,10 @@
     item: FeedItem
     onTagClick?: (slug: string) => void
     locale: Locale
+    messages: Messages
   }
 
-  const { item, onTagClick, locale }: Props = $props()
+  const { item, onTagClick, locale, messages }: Props = $props()
 
   const href = $derived(
     item.type === "link" && item.externalUrl
@@ -49,19 +51,44 @@
 
 <article class="feed-item hit-area-card" data-type={item.type}>
   <div class="feed-item__title-row">
-    <h2 class="feed-item__title">
-      <a
-        class="hit-area-stretch"
-        href={href}
-        target={isExternal ? "_blank" : undefined}
-        rel={isExternal ? "noopener noreferrer" : undefined}
-      >
-        <span class="type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
-        {item.title}
-        {#if isExternal}<span class="external-icon" aria-hidden="true">↗</span>{/if}
-      </a>
-    </h2>
-    <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+    <div class="feed-item__title-group">
+      <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
+      <h2 class="feed-item__title">
+        <a
+          class="hit-area-stretch"
+          href={href}
+          target={isExternal ? "_blank" : undefined}
+          rel={isExternal ? "noopener noreferrer" : undefined}
+        >
+          <span class="card-hover-underline">
+            {item.title}
+            {#if isExternal}<span class="external-icon" aria-hidden="true">↗</span>{/if}
+          </span>
+        </a>
+      </h2>
+    </div>
+    {#if isExternal && item.externalUrl}
+      <div class="feed-item__aside">
+        <div class="feed-item__url-row">
+          <a
+            class="feed-item__url meta hit-area"
+            href={item.externalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {item.externalUrl}
+          </a>
+          <CopyButton
+            value={item.externalUrl}
+            copyLabel={messages["copy.label"]}
+            copiedLabel={messages["copy.copied"]}
+          />
+        </div>
+        <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+      </div>
+    {:else}
+      <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+    {/if}
   </div>
 
   {#if item.summary}
@@ -105,25 +132,136 @@
   }
 
   .feed-item__title-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 16px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 0.35em;
+    row-gap: 0;
   }
 
-  .feed-item__date {
-    flex-shrink: 0;
-    white-space: nowrap;
-    padding-top: 0.2em;
+  .feed-item__title-group {
+    display: contents;
   }
 
-  .type-icon {
+  .feed-item__type-icon {
+    grid-column: 1;
+    grid-row: 1;
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
     font-size: 0.85rem;
-    margin-right: 0.35em;
+    line-height: 1;
+    transform: translateY(0.07em);
   }
 
   .feed-item__title {
-    flex: 1;
+    grid-column: 2;
+    grid-row: 1;
     min-width: 0;
+  }
+
+  .feed-item__date {
+    grid-column: 3;
+    grid-row: 1;
+    white-space: nowrap;
+  }
+
+  .feed-item__url {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-decoration: none;
+    color: var(--color-secondary);
+    transition: color 0.15s ease;
+  }
+
+  .feed-item__aside {
+    display: contents;
+  }
+
+  .feed-item__url-row {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    margin-top: -3px;
+  }
+
+  @media (max-width: 640px) {
+    .feed-item__title-row:has(.feed-item__aside) .feed-item__title {
+      line-height: 1.2;
+    }
+  }
+
+  @media (min-width: 641px) {
+    .feed-item__title-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .feed-item__title-group {
+      display: flex;
+      align-items: center;
+      gap: 0.35em;
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .feed-item__type-icon {
+      grid-column: unset;
+      grid-row: unset;
+      flex-shrink: 0;
+      align-self: auto;
+    }
+
+    .feed-item__title {
+      grid-column: unset;
+      grid-row: unset;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .feed-item__aside {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 55%;
+    }
+
+    .feed-item__url-row {
+      grid-column: unset;
+      grid-row: unset;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+      flex: 1 1 auto;
+      margin-top: 0;
+    }
+
+    .feed-item__url {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .feed-item__date {
+      grid-column: unset;
+      grid-row: unset;
+      flex: 0 0 auto;
+    }
+  }
+
+  .feed-item__url:hover {
+    color: var(--color-tertiary);
+  }
+
+  .feed-item__title {
     font-size: 1.1rem;
     font-weight: 600;
     margin: 0;
@@ -152,7 +290,7 @@
     color: var(--color-secondary);
     font-size: 0.9rem;
     line-height: 1.6;
-    margin: 8px 0 0;
+    margin: 4px 0 0;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;

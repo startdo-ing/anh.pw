@@ -9,6 +9,7 @@ export async function findViewerById(id: string): Promise<Viewer | null> {
   if (!user) return null
   return {
     id: user.id,
+    keycloakSub: user.keycloakSub,
     email: user.email,
     displayName: user.displayName,
     role: user.role,
@@ -22,6 +23,7 @@ export async function findUserByKeycloakSub(sub: string): Promise<Viewer | null>
   if (!user) return null
   return {
     id: user.id,
+    keycloakSub: user.keycloakSub,
     email: user.email,
     displayName: user.displayName,
     role: user.role,
@@ -62,6 +64,7 @@ export async function upsertViewerFromKeycloak(data: {
   if (!user) throw new Error("Failed to upsert Keycloak user.")
   return {
     id: user.id,
+    keycloakSub: user.keycloakSub,
     email: user.email,
     displayName: user.displayName,
     role: user.role,
@@ -92,6 +95,7 @@ export async function createFirstAdminFromKeycloak(data: {
   if (!user) return null
   return {
     id: user.id,
+    keycloakSub: user.keycloakSub,
     email: user.email,
     displayName: user.displayName,
     role: user.role,

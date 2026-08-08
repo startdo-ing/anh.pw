@@ -1,0 +1,64 @@
+---
+import type { Messages } from "../lib/i18n"
+import { adminLoginUrl } from "../lib/auth/returnTo"
+
+interface Props {
+  messages: Messages
+  isAdmin: boolean
+}
+
+const { messages, isAdmin } = Astro.props
+---
+
+<footer class="site-footer">
+  <div class="site-footer__inner shell">
+    <p class="site-footer__copy">{messages["footer.tagline"]}</p>
+    <nav class="site-footer__nav" aria-label="Footer">
+      {isAdmin ? (
+        <a href="/dash" class="site-footer__link">{messages["nav.dash"]}</a>
+      ) : (
+        <a href={adminLoginUrl()} class="site-footer__link">{messages["nav.login"]}</a>
+      )}
+    </nav>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    border-top: 1px solid var(--color-border);
+    margin-top: var(--spacing-xl);
+  }
+
+  .site-footer__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    padding-top: var(--spacing-md);
+    padding-bottom: var(--spacing-md);
+  }
+
+  .site-footer__copy {
+    margin: 0;
+    color: var(--color-secondary);
+    font-size: 0.8rem;
+  }
+
+  .site-footer__nav {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+  }
+
+  .site-footer__link {
+    color: var(--color-secondary);
+    font-size: 0.8rem;
+    text-decoration: none;
+    transition: color 0.15s ease;
+  }
+
+  .site-footer__link:hover {
+    color: var(--color-primary);
+    text-decoration: none;
+  }
+</style>

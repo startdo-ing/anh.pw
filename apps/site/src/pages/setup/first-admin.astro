@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../lib/auth/constants"
+import { adminLoginUrl } from "../../lib/auth/returnTo"
 import { popFlash } from "../../lib/auth/session"
 
 const session = Astro.locals.session
@@ -31,9 +32,13 @@ const pending = session.pendingBootstrap
       ) : (
         <div class="banner banner--error">
           No pending bootstrap session found.
-          <a href="/auth">Sign in with Keycloak first</a>.
+          <a href={adminLoginUrl()}>Sign in with Keycloak first</a>.
         </div>
       )}
+
+      <p class="meta" style="margin-top:var(--spacing-md); text-align:center;">
+        <a href="/">← Back to site</a>
+      </p>
     </div>
   </div>
 </BaseLayout>

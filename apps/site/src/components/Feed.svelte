@@ -220,7 +220,7 @@
       </div>
     {:else}
       {#each items as item (item.id)}
-        <FeedItem {item} onTagClick={onTagClick} {locale} />
+        <FeedItem {item} onTagClick={onTagClick} {locale} {messages} />
       {/each}
 
       <!-- Infinite scroll sentinel -->

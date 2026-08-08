@@ -1,7 +1,10 @@
 import type { APIRoute } from "astro"
+import { hasPermission } from "../../../lib/auth/permissions"
 import { createComment, getApprovedComments } from "../../../lib/models/comments"
 import { getPublishedBySlug } from "../../../lib/models/content"
 import { notifyNewComment } from "../../../lib/telegram/bot"
+
+const OWNER_AVATAR = "/images/brian-avatar.jpg"
 
 export const GET: APIRoute = async ({ params }) => {
   const contentId = params.contentId ?? ""
@@ -12,8 +15,10 @@ export const GET: APIRoute = async ({ params }) => {
 export const POST: APIRoute = async ({ request, params, locals }) => {
   const contentId = params.contentId ?? ""
   const readerAuth = locals.readerAuth
+  const viewer = locals.viewer
+  const isOwner = viewer != null && hasPermission(viewer, "dash:view")
 
-  if (!readerAuth) {
+  if (!readerAuth && !isOwner) {
     return Response.json({ error: "Authentication required" }, { status: 401 })
   }
 
@@ -24,24 +29,30 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
     return Response.json({ error: "Comment must be 2–2000 characters." }, { status: 400 })
   }
 
+  const commentorSub = isOwner ? viewer.keycloakSub : readerAuth!.sub
+  const displayName = isOwner
+    ? (viewer.displayName ?? viewer.email.split("@")[0] ?? "Owner")
+    : readerAuth!.displayName
+  const avatarUrl = isOwner ? OWNER_AVATAR : readerAuth!.avatarUrl
+
   const { comment, autoApproved } = await createComment({
     contentItemId: contentId,
-    commentorSub: readerAuth.sub,
-    displayName: readerAuth.displayName,
-    avatarUrl: readerAuth.avatarUrl,
+    commentorSub,
+    displayName,
+    avatarUrl,
     body: commentBody,
+    asOwner: isOwner,
   })
 
-  // Telegram notification if pending
+  // Telegram notification if pending (readers only)
   if (!autoApproved) {
-    // Get post title for notification
     try {
       const content = await getPublishedBySlug(contentId)
       await notifyNewComment({
         commentId: comment.id,
         contentItemId: contentId,
         contentTitle: content?.title ?? "Unknown post",
-        authorName: readerAuth.displayName,
+        authorName: displayName,
         body: commentBody,
       })
     } catch (err) {

@@ -2,9 +2,10 @@ import type { APIRoute } from "astro"
 import { getReaderAuthConfig } from "../../lib/auth/config"
 import {
   FLASH_ERROR_KEY,
-  OIDC_CODE_VERIFIER_KEY,
-  OIDC_RETURN_TO_KEY,
-  OIDC_STATE_KEY,
+  IDP_PARAM,
+  READER_OIDC_CODE_VERIFIER_KEY,
+  READER_OIDC_RETURN_TO_KEY,
+  READER_OIDC_STATE_KEY,
   RETURN_TO_PARAM,
 } from "../../lib/auth/constants"
 import { generateCodeChallenge, generateCodeVerifier, generateState } from "../../lib/auth/pkce"
@@ -31,11 +32,10 @@ export const GET: APIRoute = async ({ request, url }) => {
   const codeChallenge = generateCodeChallenge(codeVerifier)
   const state = generateState()
 
-  // Store PKCE + returnTo in session (temporary)
-  // Use the same session keys as admin flow; only one OIDC flow can be in-flight at a time
-  session[OIDC_STATE_KEY] = state
-  session[OIDC_CODE_VERIFIER_KEY] = codeVerifier
-  session[OIDC_RETURN_TO_KEY] = returnTo
+  // Store PKCE + returnTo in session (temporary; separate keys from admin flow)
+  session[READER_OIDC_STATE_KEY] = state
+  session[READER_OIDC_CODE_VERIFIER_KEY] = codeVerifier
+  session[READER_OIDC_RETURN_TO_KEY] = returnTo
 
   const authUrl = new URL(readerConfig.authEndpoint)
   authUrl.searchParams.set("client_id", readerConfig.clientId)
@@ -45,6 +45,11 @@ export const GET: APIRoute = async ({ request, url }) => {
   authUrl.searchParams.set("state", state)
   authUrl.searchParams.set("code_challenge", codeChallenge)
   authUrl.searchParams.set("code_challenge_method", "S256")
+
+  const idpHint = url.searchParams.get(IDP_PARAM)?.trim()
+  if (idpHint) {
+    authUrl.searchParams.set("kc_idp_hint", idpHint)
+  }
 
   return redirectWithSession(authUrl.toString(), session)
 }

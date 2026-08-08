@@ -1,4 +1,7 @@
 <script lang="ts">
+  import SocialLoginButtons from "./SocialLoginButtons.svelte"
+  import { readerLogoutUrl } from "../lib/auth/returnTo"
+  import type { SocialProvider } from "../lib/auth/socialProviders"
   import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
 
   interface Comment {
@@ -15,11 +18,21 @@
   interface Props {
     contentId: string
     readerAuth: { sub: string; displayName: string; avatarUrl?: string } | null
+    adminAuth: { displayName: string } | null
     locale: Locale
     messages: Messages
+    returnTo: string
+    socialProviders: SocialProvider[]
   }
 
-  const { contentId, readerAuth, locale, messages }: Props = $props()
+  const { contentId, readerAuth, adminAuth, locale, messages, returnTo, socialProviders }: Props =
+    $props()
+
+  const canComment = $derived(Boolean(adminAuth ?? readerAuth))
+  const commentDisplayName = $derived(
+    adminAuth?.displayName ?? readerAuth?.displayName ?? "",
+  )
+  const showReaderSignOut = $derived(Boolean(readerAuth) && !adminAuth)
 
   const dateLocale = localeToDateLocale(locale)
 
@@ -139,13 +152,18 @@
     <div class="banner banner--error animate-fade-in">{submitMessage}</div>
   {/if}
 
-  {#if readerAuth}
+  {#if canComment}
     <form class="comment-form" onsubmit={handleSubmit}>
       <div class="comment-form__header">
-        <span class="meta"
-          >{messages["comments.commentingAs"]} <strong>{readerAuth.displayName}</strong></span
-        >
-        <a href="/auth/logout" class="meta" style="font-size:0.7rem;">{messages["comments.signOut"]}</a>
+        <span class="meta comment-form__identity">
+          {messages["comments.commentingAs"]} <strong>{commentDisplayName}</strong>
+          {#if adminAuth}
+            <span class="badge badge--approved" style="font-size:0.6rem;">{messages["comments.owner"]}</span>
+          {/if}
+        </span>
+        {#if showReaderSignOut}
+          <a href={readerLogoutUrl()} class="meta" style="font-size:0.7rem;">{messages["comments.signOut"]}</a>
+        {/if}
       </div>
       <label class="sr-only" for="comment-body">{messages["comments.placeholder"]}</label>
       <textarea
@@ -167,9 +185,11 @@
   {:else}
     <div class="login-prompt">
       <p>{messages["comments.loginPrompt"]}</p>
-      <a href="/auth/reader-login" class="btn" data-variant="secondary">
-        {messages["comments.loginButton"]}
-      </a>
+      <SocialLoginButtons
+        providers={socialProviders}
+        {returnTo}
+        loginWithLabel={messages["comments.loginWith"]}
+      />
     </div>
   {/if}
 </section>
@@ -263,6 +283,14 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 10px;
+    gap: var(--spacing-sm);
+  }
+
+  .comment-form__identity {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
 
   .comment-form textarea {
@@ -285,8 +313,8 @@
     border-radius: var(--radius-lg);
     border: 1px solid var(--color-border);
     display: flex;
-    align-items: center;
-    gap: var(--spacing-md);
+    flex-direction: column;
+    gap: var(--spacing-sm);
   }
 
   .login-prompt p {

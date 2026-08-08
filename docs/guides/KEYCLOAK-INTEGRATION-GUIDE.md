@@ -97,7 +97,8 @@ Use your app's public base URL (`APP_URL`) consistently everywhere.
 ```
 Valid redirect URIs:          http://localhost:3512/auth/callback
                               http://localhost:3512/auth/reader-callback
-Valid post logout redirect:   http://localhost:3512/auth
+Valid post logout redirect:   http://localhost:3512/
+                              http://localhost:3512/auth
 Web origins:                  http://localhost:3512
 ```
 
@@ -106,7 +107,8 @@ Web origins:                  http://localhost:3512
 ```
 Valid redirect URIs:          https://anh.pw/auth/callback
                               https://anh.pw/auth/reader-callback
-Valid post logout redirect:   https://anh.pw/auth
+Valid post logout redirect:   https://anh.pw/
+                              https://anh.pw/auth
 Web origins:                  https://anh.pw
 ```
 
@@ -132,6 +134,100 @@ Define realm or client roles for future claim-to-role mapping:
 
 ---
 
+## Social Login (Identity Providers)
+
+Reader comments use **Keycloak Identity Providers** to broker social logins. The app does not talk to Google/GitHub/Facebook directly — Keycloak handles OAuth with each provider and returns a unified OIDC profile to the app.
+
+### How it works
+
+1. User clicks "Continue with Google" (or GitHub, Facebook, …) in the comment section.
+2. App redirects to Keycloak with `kc_idp_hint=google` to skip the broker chooser.
+3. Keycloak redirects to the provider's OAuth consent screen.
+4. After consent, Keycloak creates/links a federated user and redirects back to `/auth/reader-callback`.
+5. App stores `readerAuth` in the session cookie.
+
+### Step 1 — Configure Identity Providers in Keycloak
+
+In Keycloak Admin Console → realm `anh-pw` → **Identity Providers**:
+
+#### Google
+
+1. Click **Add provider** → choose **Google**.
+2. Set **Alias** to `google` (must match the app's `kc_idp_hint` value).
+3. Copy **Client ID** and **Client Secret** from [Google Cloud Console](https://console.cloud.google.com/apis/credentials):
+   - Create an OAuth 2.0 Client ID (Web application).
+   - Authorized redirect URI: `https://auth.bizchain.vn/realms/anh-pw/broker/google/endpoint`
+4. Paste Client ID and Secret into Keycloak.
+5. Save.
+
+#### GitHub
+
+1. Add provider → **GitHub**.
+2. Set **Alias** to `github`.
+3. Create an OAuth App at [GitHub Developer Settings](https://github.com/settings/developers):
+   - Authorization callback URL: `https://auth.bizchain.vn/realms/anh-pw/broker/github/endpoint`
+4. Paste Client ID and Secret into Keycloak.
+5. Save.
+
+#### Facebook
+
+1. Add provider → **Facebook**.
+2. Set **Alias** to `facebook`.
+3. Create an app at [Meta for Developers](https://developers.facebook.com/):
+   - Valid OAuth Redirect URI: `https://auth.bizchain.vn/realms/anh-pw/broker/facebook/endpoint`
+4. Paste App ID and App Secret into Keycloak.
+5. Save.
+
+> **Important:** The **Alias** field is the value used by `kc_idp_hint`. If you change the alias in Keycloak, update `SOCIAL_LOGIN_PROVIDERS` in the app env to match.
+
+### Step 2 — Configure the reader client
+
+The reader client (`anh-pw-reader`) does **not** need separate redirect URIs per provider. All social logins flow through the same OIDC callback:
+
+```
+{APP_URL}/auth/reader-callback
+```
+
+Ensure this URI is registered on the reader client (see section 3 above).
+
+### Step 3 — Configure the app
+
+Set which providers appear in the comment login UI:
+
+```env
+# Comma-separated Keycloak IdP aliases (default: google,github,facebook)
+SOCIAL_LOGIN_PROVIDERS=google,github,facebook
+```
+
+The aliases must match the Identity Provider aliases in Keycloak exactly.
+
+### Step 4 — Test locally
+
+1. Register `http://localhost:3512/auth/reader-callback` on the reader client.
+2. For each provider, also register the Keycloak broker callback with your local Keycloak URL if testing against a local Keycloak instance.
+3. Open a post (e.g. `http://localhost:3512/ship-it`), scroll to Comments, click a provider button.
+4. After OAuth consent, you should return to the post with "Commenting as …" shown.
+
+### Troubleshooting social login
+
+| Symptom | Likely cause |
+|---------|--------------|
+| Button redirects to Keycloak login page (no provider) | IdP alias mismatch — check Keycloak alias vs `SOCIAL_LOGIN_PROVIDERS` |
+| Provider OAuth error "redirect_uri mismatch" | Broker callback URL not registered at the provider (Google/GitHub/Facebook) |
+| Login succeeds but no avatar/name | Provider may not return `picture` claim; app falls back to `preferred_username` |
+| "Reader login is not configured" | Missing `KEYCLOAK_READER_CLIENT_ID` or `KEYCLOAK_READER_CLIENT_SECRET` |
+| User lands on homepage after login | `returnTo` was missing or pointed to `/auth/*` — now fixed via `returnTo` param |
+
+### Adding more providers
+
+Keycloak supports Twitter/X, Microsoft, Apple, LinkedIn, and custom OIDC providers. To add one:
+
+1. Configure the Identity Provider in Keycloak with a unique **alias** (e.g. `microsoft`).
+2. Add the alias to `SOCIAL_LOGIN_PROVIDERS` in the app env.
+3. The app already includes icons for `google`, `github`, `facebook`, `twitter`, `microsoft`, and `apple`. Other aliases get a generic icon.
+
+---
+
 ## Environment Variables
 
 ```env
@@ -150,6 +246,9 @@ KEYCLOAK_CLIENT_SECRET=replace-with-client-secret
 # Keycloak OIDC (reader client — social login for comments)
 KEYCLOAK_READER_CLIENT_ID=anh-pw-reader
 KEYCLOAK_READER_CLIENT_SECRET=replace-with-reader-client-secret
+
+# Comma-separated Keycloak Identity Provider aliases shown in comment login UI
+SOCIAL_LOGIN_PROVIDERS=google,github,facebook
 ```
 
 Notes:
@@ -290,7 +389,7 @@ Check permissions in middleware and mutation handlers — not only in UI.
 
 1. Clear local session cookie.
 2. Redirect to Keycloak logout URL with:
-   - `post_logout_redirect_uri` = `{APP_URL}/auth`
+   - `post_logout_redirect_uri` = `{APP_URL}/` (home page)
    - `client_id` = your client ID
    - `id_token_hint` = stored id token (if available)
 

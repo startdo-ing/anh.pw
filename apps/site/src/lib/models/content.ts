@@ -1,6 +1,7 @@
 import { db } from "@anh-pw/db"
 import { contentItems, contentTags, tags } from "@anh-pw/db/schema"
 import { and, desc, eq, gt, lt, sql } from "drizzle-orm"
+import { getQuoteExcerpt } from "../contentExcerpt"
 
 export type ContentType = "post" | "article" | "image" | "link" | "code" | "video" | "quote"
 export type ContentStatus = "draft" | "published"
@@ -34,6 +35,31 @@ export interface FeedItem {
 
 const PAGE_SIZE = 20
 
+function toFeedItem(row: {
+  id: string
+  type: ContentType
+  slug: string
+  title: string
+  summary: string | null
+  body: string
+  externalUrl: string | null
+  publishedAt: Date | null
+}): FeedItem {
+  const summary =
+    row.summary ?? (row.type === "quote" ? getQuoteExcerpt(row.body) || null : null)
+
+  return {
+    id: row.id,
+    type: row.type,
+    slug: row.slug,
+    title: row.title,
+    summary,
+    externalUrl: row.externalUrl,
+    publishedAt: row.publishedAt,
+    tagNames: [],
+  }
+}
+
 /** Public feed — cursor-paginated, published only */
 export async function getFeedPage(opts: {
   type?: ContentType
@@ -63,6 +89,7 @@ export async function getFeedPage(opts: {
       slug: contentItems.slug,
       title: contentItems.title,
       summary: contentItems.summary,
+      body: contentItems.body,
       externalUrl: contentItems.externalUrl,
       publishedAt: contentItems.publishedAt,
     })
@@ -90,7 +117,7 @@ export async function getFeedPage(opts: {
     const page = filtered.slice(0, PAGE_SIZE)
     const hasMore = filtered.length > PAGE_SIZE
     return {
-      items: await enrichWithTags(page as FeedItem[]),
+      items: await enrichWithTags(page.map(toFeedItem)),
       nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
     }
   }
@@ -100,7 +127,7 @@ export async function getFeedPage(opts: {
   const page = rows.slice(0, PAGE_SIZE)
 
   return {
-    items: await enrichWithTags(page as FeedItem[]),
+    items: await enrichWithTags(page.map(toFeedItem)),
     nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
   }
 }

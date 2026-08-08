@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css"
+import DashMobileNav from "../components/DashMobileNav.svelte"
 
 interface Props {
   title?: string
@@ -13,7 +14,12 @@ const viewer = Astro.locals.viewer
 <html lang="vi" data-theme="light">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>{title}</title>
     <meta name="robots" content="noindex, nofollow" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -127,9 +133,14 @@ const viewer = Astro.locals.viewer
         padding: var(--spacing-lg);
         flex: 1;
       }
+      .dash-topbar-title {
+        font-weight: 600;
+        font-size: 0.95rem;
+      }
       @media (max-width: 768px) {
         .dash-sidebar { display: none; }
         .dash-content { padding: var(--spacing-md); }
+        .dash-topbar-title { display: none; }
       }
     </style>
   </head>
@@ -173,7 +184,8 @@ const viewer = Astro.locals.viewer
 
       <div class="dash-main">
         <div class="dash-topbar">
-          <div style="font-weight:600; font-size:0.95rem;">{title.replace(" — anh.pw", "")}</div>
+          <DashMobileNav client:load path={path} title={title} />
+          <div class="dash-topbar-title">{title.replace(" — anh.pw", "")}</div>
           <form method="post" action="/auth/logout">
             <button type="submit" data-variant="secondary" data-size="sm">Sign out</button>
           </form>

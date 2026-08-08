@@ -79,11 +79,14 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  overscroll-behavior: none;
 }
 
 html {
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
+  overscroll-behavior: none;
+  touch-action: manipulation;
 }
 
 html,
@@ -98,6 +101,8 @@ body {
   min-height: 100dvh;
   max-width: 100%;
   overflow-x: clip;
+  overscroll-behavior: none;
+  touch-action: manipulation;
   transition:
     background-color 0.2s ease,
     color 0.2s ease;
@@ -145,6 +150,39 @@ a {
   }
 }
 
+/* Underline draws when the parent card is hovered, not the link alone */
+.card-hover-underline {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  text-decoration: none;
+}
+
+.card-hover-underline::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  border-bottom: 1px solid currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.25s ease;
+  pointer-events: none;
+}
+
+.hit-area-card:hover .card-hover-underline::after,
+.hit-area-card:focus-within .card-hover-underline::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-hover-underline::after {
+    transition: none;
+  }
+}
+
 /* ── Headings ── */
 h1 {
   font-size: var(--font-size-h1);
@@ -162,6 +200,17 @@ h3 {
   font-size: 1rem;
   font-weight: 600;
   margin: 0 0 var(--spacing-sm);
+}
+
+/* ── Site layout ── */
+.site-body {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.site-body > #main-content {
+  flex: 1;
 }
 
 /* ── Layout Shells ── */
@@ -204,6 +253,10 @@ h3 {
   padding-top: var(--spacing-lg);
 }
 
+.page-body.prose > :first-child {
+  margin-top: 0;
+}
+
 .page-body .plain-list {
   margin-top: 0;
 }
@@ -226,6 +279,8 @@ h3 {
   justify-content: space-between;
   padding: 0 var(--spacing-md);
   height: 56px;
+  min-height: 56px;
+  flex-shrink: 0;
   background: color-mix(in srgb, var(--color-surface) 85%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -235,17 +290,8 @@ h3 {
   max-width: 100%;
 }
 
-@media (min-width: 641px) {
-  .site-header {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-  }
-
-  .site-header > .row-actions {
-    grid-column: 3;
-    justify-self: end;
-  }
+.site-header > .row-actions {
+  align-self: center;
 }
 
 @media (max-width: 640px) {
@@ -586,6 +632,11 @@ label {
   z-index: 2;
 }
 
+.hit-area-card .copy-button.hit-area {
+  --hit-area-inset: 0;
+  z-index: 2;
+}
+
 /* ── Plain list (links, quotes, daily) ── */
 .plain-list {
   list-style: none;
@@ -606,16 +657,43 @@ label {
 }
 
 .plain-list__title {
-  display: block;
+  display: inline-block;
+  max-width: 100%;
   font-weight: 600;
   font-size: 1.05rem;
   color: var(--color-tertiary);
   text-decoration: none;
   transition: color 0.15s ease;
+  position: relative;
+}
+
+.plain-list__title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  border-bottom: 1px solid currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.25s ease;
+  pointer-events: none;
 }
 
 .plain-list__item:hover .plain-list__title {
   color: var(--color-primary);
+}
+
+.plain-list__item:hover .plain-list__title::after,
+.plain-list__item:focus-within .plain-list__title::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plain-list__title::after {
+    transition: none;
+  }
 }
 
 .plain-list__summary {

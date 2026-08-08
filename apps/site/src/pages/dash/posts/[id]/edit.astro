@@ -18,7 +18,7 @@ const slugConflict = popSlugConflict(session)
 
 const allContent = await listAllContent()
 const item = allContent.find((c) => c.id === id)
-if (!item) return new Response("Not found", { status: 404 })
+if (!item) return Astro.redirect("/dash/posts")
 
 const aliases = await getAliasesForContent(item.id)
 

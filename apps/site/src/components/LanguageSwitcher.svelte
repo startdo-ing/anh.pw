@@ -19,6 +19,35 @@
 
   let open = $state(false)
   let rootEl = $state<HTMLDivElement | null>(null)
+  let menuEl = $state<HTMLUListElement | null>(null)
+  let hoveredIndex = $state<number | null>(null)
+  let menuIndicator = $state({ top: 0, height: 0, visible: false })
+
+  const activeIndex = $derived(LOCALES.indexOf(locale))
+
+  function syncMenuIndicator(index: number) {
+    if (!menuEl || index < 0) {
+      menuIndicator = { top: 0, height: 0, visible: false }
+      return
+    }
+
+    const itemEl = menuEl.querySelectorAll<HTMLElement>(".lang-switcher__item")[index]
+    if (!itemEl) return
+
+    menuIndicator = {
+      top: itemEl.offsetTop,
+      height: itemEl.offsetHeight,
+      visible: true,
+    }
+  }
+
+  function onMenuHover(index: number) {
+    hoveredIndex = index
+  }
+
+  function onMenuLeave() {
+    hoveredIndex = null
+  }
 
   function hrefFor(target: Locale) {
     return withLangParam(path, search, target)
@@ -30,7 +59,25 @@
 
   function close() {
     open = false
+    hoveredIndex = null
   }
+
+  $effect(() => {
+    if (!open) return
+
+    const index = hoveredIndex ?? activeIndex
+    syncMenuIndicator(index)
+
+    if (!menuEl) return
+
+    const onResize = () => syncMenuIndicator(hoveredIndex ?? activeIndex)
+    const resizeObserver = new ResizeObserver(onResize)
+    resizeObserver.observe(menuEl)
+
+    return () => {
+      resizeObserver.disconnect()
+    }
+  })
 
   $effect(() => {
     if (!open) return
@@ -66,13 +113,27 @@
   </button>
 
   {#if open}
-    <ul class="lang-switcher__menu" role="listbox" aria-label={messages["lang.switcher"]}>
-      {#each LOCALES as code (code)}
-        <li role="option" aria-selected={code === locale}>
+    <ul
+      class="lang-switcher__menu"
+      role="listbox"
+      aria-label={messages["lang.switcher"]}
+      bind:this={menuEl}
+      onmouseleave={onMenuLeave}
+    >
+      <span
+        class="lang-switcher__indicator"
+        class:lang-switcher__indicator--hidden={!menuIndicator.visible}
+        style:height="{menuIndicator.height}px"
+        style:transform="translateY({menuIndicator.top}px)"
+        aria-hidden="true"
+      ></span>
+      {#each LOCALES as code, index (code)}
+        <li class="lang-switcher__item" role="option" aria-selected={code === locale}>
           <a
             class="lang-switcher__option"
             data-active={code === locale ? "true" : undefined}
             href={hrefFor(code)}
+            onmouseenter={() => onMenuHover(index)}
             onclick={close}
           >
             <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(code)}</span>
@@ -123,6 +184,30 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-modal);
+    overflow: hidden;
+  }
+
+  .lang-switcher__indicator {
+    position: absolute;
+    top: 0;
+    left: 4px;
+    right: 4px;
+    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
+    border-radius: calc(var(--radius-md) - 2px);
+    pointer-events: none;
+    transition:
+      transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+      height 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.15s ease;
+  }
+
+  .lang-switcher__indicator--hidden {
+    opacity: 0;
+  }
+
+  .lang-switcher__item {
+    position: relative;
+    z-index: 1;
   }
 
   .lang-switcher__option {
@@ -137,19 +222,18 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     text-decoration: none;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease;
+    transition: color 0.15s ease;
   }
 
-  .lang-switcher__option:hover {
+  .lang-switcher__option:hover,
+  .lang-switcher__option[data-active="true"] {
     color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
     text-decoration: none;
   }
 
-  .lang-switcher__option[data-active="true"] {
-    color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
+  @media (prefers-reduced-motion: reduce) {
+    .lang-switcher__indicator {
+      transition: none;
+    }
   }
 </style>

@@ -2,10 +2,10 @@
 import { getReaderAuthConfig } from "../../lib/auth/config"
 import {
   FLASH_ERROR_KEY,
-  OIDC_CODE_VERIFIER_KEY,
-  OIDC_RETURN_TO_KEY,
-  OIDC_STATE_KEY,
   READER_AUTH_KEY,
+  READER_OIDC_CODE_VERIFIER_KEY,
+  READER_OIDC_RETURN_TO_KEY,
+  READER_OIDC_STATE_KEY,
 } from "../../lib/auth/constants"
 import { flash, readSession, redirectWithSession } from "../../lib/auth/session"
 
@@ -21,22 +21,22 @@ if (!readerConfig || !code) {
 }
 
 // Validate state
-const storedState = session[OIDC_STATE_KEY]
-const codeVerifier = session[OIDC_CODE_VERIFIER_KEY]
-const returnTo = session[OIDC_RETURN_TO_KEY] ?? "/"
+const storedState = session[READER_OIDC_STATE_KEY]
+const codeVerifier = session[READER_OIDC_CODE_VERIFIER_KEY]
+const returnTo = session[READER_OIDC_RETURN_TO_KEY] ?? "/"
 
 if (!storedState || storedState !== stateParam || !codeVerifier) {
   flash(session, FLASH_ERROR_KEY, "Login failed: invalid state. Please try again.")
-  session[OIDC_STATE_KEY] = undefined
-  session[OIDC_CODE_VERIFIER_KEY] = undefined
-  session[OIDC_RETURN_TO_KEY] = undefined
+  session[READER_OIDC_STATE_KEY] = undefined
+  session[READER_OIDC_CODE_VERIFIER_KEY] = undefined
+  session[READER_OIDC_RETURN_TO_KEY] = undefined
   return redirectWithSession(returnTo, session)
 }
 
 // Clear temporary OIDC keys
-session[OIDC_STATE_KEY] = undefined
-session[OIDC_CODE_VERIFIER_KEY] = undefined
-session[OIDC_RETURN_TO_KEY] = undefined
+session[READER_OIDC_STATE_KEY] = undefined
+session[READER_OIDC_CODE_VERIFIER_KEY] = undefined
+session[READER_OIDC_RETURN_TO_KEY] = undefined
 
 // Exchange code for tokens (with PKCE verifier)
 const tokenRes = await fetch(readerConfig.tokenEndpoint, {

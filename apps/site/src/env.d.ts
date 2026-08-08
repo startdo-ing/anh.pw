@@ -15,6 +15,7 @@ declare global {
         avatarUrl?: string
       } | null
       locale: Locale
+      isAdmin: boolean
     }
   }
 }

@@ -1,7 +1,6 @@
 <script lang="ts">
   import Avatar from "./Avatar.svelte"
   import type { Messages } from "../lib/i18n"
-  import { readerLoginUrl } from "../lib/auth/returnTo"
 
   interface NavLink {
     href: string
@@ -16,20 +15,95 @@
 
   const { path, messages }: Props = $props()
 
+  function isNavLinkActive(href: string, currentPath: string): boolean {
+    if (href === "/") return currentPath === "/"
+    return currentPath.startsWith(href)
+  }
+
   const avatarSrc = "/images/brian-avatar.jpg"
   const avatarAlt = "Brian Cao"
 
+  let pendingNavHref = $state<string | null>(null)
+  const effectivePath = $derived(pendingNavHref ?? path)
+
   const links = $derived<NavLink[]>([
-    { href: "/", label: messages["nav.feed"], isActive: path === "/" },
-    { href: "/links", label: messages["nav.links"], isActive: path.startsWith("/links") },
-    { href: "/quotes", label: messages["nav.quotes"], isActive: path.startsWith("/quotes") },
-    { href: "/tags", label: messages["nav.tags"], isActive: path.startsWith("/tags") },
-    { href: "/about", label: messages["nav.about"], isActive: path.startsWith("/about") },
+    { href: "/", label: messages["nav.feed"], isActive: isNavLinkActive("/", effectivePath) },
+    { href: "/links", label: messages["nav.links"], isActive: isNavLinkActive("/links", effectivePath) },
+    { href: "/quotes", label: messages["nav.quotes"], isActive: isNavLinkActive("/quotes", effectivePath) },
+    { href: "/tags", label: messages["nav.tags"], isActive: isNavLinkActive("/tags", effectivePath) },
+    { href: "/about", label: messages["nav.about"], isActive: isNavLinkActive("/about", effectivePath) },
   ])
 
-  const loginHref = $derived(readerLoginUrl(path))
-
   let menuOpen = $state(false)
+  let navDesktopEl: HTMLDivElement | undefined = $state()
+  let hoveredNavIndex = $state<number | null>(null)
+  let navIndicator = $state({ left: 0, width: 0, visible: false })
+
+  const activeNavIndex = $derived(links.findIndex((link) => link.isActive))
+
+  function syncNavIndicator(index: number) {
+    if (!navDesktopEl || index < 0) {
+      navIndicator = { left: 0, width: 0, visible: false }
+      return
+    }
+
+    const linkEl = navDesktopEl.querySelectorAll<HTMLElement>(".site-nav__link")[index]
+    if (!linkEl) return
+
+    navIndicator = {
+      left: linkEl.offsetLeft,
+      width: linkEl.offsetWidth,
+      visible: true,
+    }
+  }
+
+  function onNavHover(index: number) {
+    hoveredNavIndex = index
+  }
+
+  function onNavLeave() {
+    hoveredNavIndex = null
+  }
+
+  function onNavClick(href: string, index: number) {
+    pendingNavHref = href
+    hoveredNavIndex = null
+    syncNavIndicator(index)
+  }
+
+  $effect(() => {
+    if (pendingNavHref !== null && isNavLinkActive(pendingNavHref, path)) {
+      pendingNavHref = null
+    }
+  })
+
+  let previousPath = path
+  $effect(() => {
+    if (path === previousPath) return
+
+    if (pendingNavHref !== null && !isNavLinkActive(pendingNavHref, path)) {
+      pendingNavHref = null
+    }
+
+    previousPath = path
+  })
+
+  $effect(() => {
+    const index = hoveredNavIndex ?? activeNavIndex
+    syncNavIndicator(index)
+
+    if (!navDesktopEl) return
+
+    const onResize = () => syncNavIndicator(hoveredNavIndex ?? activeNavIndex)
+    const resizeObserver = new ResizeObserver(onResize)
+    resizeObserver.observe(navDesktopEl)
+    window.addEventListener("resize", onResize)
+
+    return () => {
+      resizeObserver.disconnect()
+      window.removeEventListener("resize", onResize)
+    }
+  })
 
   function toggleMenu() {
     menuOpen = !menuOpen
@@ -60,28 +134,21 @@
     nav.className = "site-nav-panel__nav"
     nav.setAttribute("aria-label", messages["nav.main"])
 
-    for (const link of links) {
+    for (let index = 0; index < links.length; index++) {
+      const link = links[index]
       const a = document.createElement("a")
       a.href = link.href
-      a.className = "site-nav-panel__link hover-underline"
+      a.className = "site-nav-panel__link"
       a.textContent = link.label
       if (link.isActive) a.setAttribute("data-active", "true")
-      a.addEventListener("click", () => closeMenu())
+      a.addEventListener("click", () => {
+        onNavClick(link.href, index)
+        closeMenu()
+      })
       nav.appendChild(a)
     }
 
-    const footer = document.createElement("div")
-    footer.className = "site-nav-panel__footer"
-
-    const loginLink = document.createElement("a")
-    loginLink.href = loginHref
-    loginLink.className = "site-nav-panel__link site-nav-panel__link--footer hover-underline"
-    loginLink.textContent = messages["nav.login"]
-    loginLink.addEventListener("click", () => closeMenu())
-    footer.appendChild(loginLink)
-
     panel.appendChild(nav)
-    panel.appendChild(footer)
 
     document.body.appendChild(backdrop)
     document.body.appendChild(panel)
@@ -118,19 +185,28 @@
     >
       <Avatar src={avatarSrc} alt={avatarAlt} size={28} />
     </button>
-    <a href={loginHref} class="brand__avatar" aria-label={messages["nav.login"]}>
+    <a href="/" class="brand__avatar" aria-label={avatarAlt}>
       <Avatar src={avatarSrc} alt={avatarAlt} size={28} />
     </a>
-    <a href="/" class="brand__name hover-underline">Brian Cao</a>
+    <a href="/" class="brand__name">Brian Cao</a>
   </div>
 
-  <nav class="site-nav" aria-label={messages["nav.main"]}>
-    <div class="site-nav__desktop">
-      {#each links as link}
+  <nav class="site-nav" aria-label={messages["nav.main"]} onmouseleave={onNavLeave}>
+    <div class="site-nav__desktop" bind:this={navDesktopEl}>
+      <span
+        class="site-nav__indicator"
+        class:site-nav__indicator--hidden={!navIndicator.visible}
+        style:width="{navIndicator.width}px"
+        style:transform="translateX({navIndicator.left}px)"
+        aria-hidden="true"
+      ></span>
+      {#each links as link, index (link.href)}
         <a
           href={link.href}
-          class="hover-underline"
-          data-active={link.isActive ? "true" : undefined}>{link.label}</a
+          class="site-nav__link"
+          data-active={link.isActive ? "true" : undefined}
+          onmouseenter={() => onNavHover(index)}
+          onclick={() => onNavClick(link.href, index)}>{link.label}</a
         >
       {/each}
     </div>
@@ -141,8 +217,10 @@
   .site-header-start {
     display: flex;
     align-items: center;
+    align-self: stretch;
     min-width: 0;
     flex: 1;
+    position: relative;
   }
 
   .brand {
@@ -160,13 +238,10 @@
   .brand__name {
     line-height: 1;
     white-space: nowrap;
-    text-decoration: none;
-    color: inherit;
     letter-spacing: -0.02em;
-  }
-
-  .brand__name:hover {
-    color: var(--color-tertiary);
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
   }
 
   .brand__menu {
@@ -215,12 +290,45 @@
     min-width: 0;
   }
 
+  @media (min-width: 641px) {
+    .site-nav {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      height: 100%;
+      transform: translateX(-50%);
+    }
+
+    .site-nav__desktop {
+      height: 100%;
+    }
+  }
+
   .site-nav__desktop {
+    position: relative;
     display: flex;
     align-items: stretch;
   }
 
-  .site-nav__desktop a {
+  .site-nav__indicator {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background: var(--color-tertiary);
+    pointer-events: none;
+    transition:
+      transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.15s ease;
+  }
+
+  .site-nav__indicator--hidden {
+    opacity: 0;
+  }
+
+  .site-nav__link {
     display: flex;
     align-items: center;
     flex-shrink: 0;
@@ -234,13 +342,19 @@
     transition: color 0.15s ease, font-weight 0.15s ease;
   }
 
-  .site-nav__desktop a:hover {
+  .site-nav__link:hover {
     color: var(--color-primary);
   }
 
-  .site-nav__desktop a[data-active="true"] {
+  .site-nav__link[data-active="true"] {
     color: var(--color-primary);
     font-weight: 700;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-nav__indicator {
+      transition: none;
+    }
   }
 
   @media (max-width: 640px) {
@@ -258,22 +372,6 @@
 
     .site-nav {
       display: none;
-    }
-  }
-
-  @media (min-width: 641px) {
-    .site-header-start {
-      display: contents;
-    }
-
-    .brand {
-      grid-column: 1;
-      justify-self: start;
-    }
-
-    .site-nav {
-      grid-column: 2;
-      justify-self: center;
     }
   }
 
@@ -346,6 +444,13 @@
     color: var(--color-primary);
     font-weight: 700;
     background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
+  }
+
+  :global(.site-nav-panel__signed-in) {
+    margin: 0;
+    padding: 8px var(--spacing-md) 4px;
+    color: var(--color-secondary);
+    font-size: 0.8rem;
   }
 
   @keyframes site-nav-fade-in {

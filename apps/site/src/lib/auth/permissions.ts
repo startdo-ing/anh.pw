@@ -1,5 +1,6 @@
 export type Viewer = {
   id: string
+  keycloakSub: string
   email: string
   displayName: string | null
   role: "admin"

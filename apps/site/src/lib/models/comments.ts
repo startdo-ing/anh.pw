@@ -91,13 +91,14 @@ export async function getAllComments(status?: "pending" | "approved" | "spam"): 
   }))
 }
 
-/** Create a new comment. Auto-approves if commentor is trusted. */
+/** Create a new comment. Auto-approves if commentor is trusted or posting as site owner. */
 export async function createComment(data: {
   contentItemId: string
   commentorSub: string
   displayName: string
   avatarUrl?: string
   body: string
+  asOwner?: boolean
 }): Promise<{ comment: Comment; autoApproved: boolean }> {
   // Upsert commentor
   await db
@@ -106,10 +107,15 @@ export async function createComment(data: {
       keycloakSub: data.commentorSub,
       displayName: data.displayName,
       avatarUrl: data.avatarUrl ?? null,
+      isTrusted: data.asOwner ? true : undefined,
     })
     .onConflictDoUpdate({
       target: commentors.keycloakSub,
-      set: { displayName: data.displayName, avatarUrl: data.avatarUrl ?? null },
+      set: {
+        displayName: data.displayName,
+        avatarUrl: data.avatarUrl ?? null,
+        ...(data.asOwner ? { isTrusted: true } : {}),
+      },
     })
 
   const commentorRow = await db
@@ -120,7 +126,7 @@ export async function createComment(data: {
 
   const commentor = commentorRow[0]
   if (!commentor) throw new Error("Commentor not found after upsert")
-  const autoApproved = commentor.isTrusted
+  const autoApproved = data.asOwner || commentor.isTrusted
 
   const rows = await db
     .insert(comments)
