@@ -21,6 +21,8 @@ export interface Messages {
   "nav.dash": string
 
   "footer.tagline": string
+  "footer.release": string
+  "footer.releaseTitle": string
 
   "filter.all": string
   "filter.images": string
@@ -193,6 +195,8 @@ const en: Messages = {
   "nav.dash": "Dashboard",
 
   "footer.tagline": "Brian Cao’s Online Corner",
+  "footer.release": "Release",
+  "footer.releaseTitle": "Deployed release",
 
   "filter.all": "All",
   "filter.images": "Images",
@@ -379,6 +383,8 @@ const zh: Messages = {
   "nav.dash": "管理后台",
 
   "footer.tagline": "Brian Cao 的网络角落",
+  "footer.release": "版本",
+  "footer.releaseTitle": "已部署版本",
 
   "filter.all": "全部",
   "filter.images": "图片",
@@ -563,6 +569,8 @@ const vi: Messages = {
   "nav.dash": "Quản trị",
 
   "footer.tagline": "Góc online của Brian Cao",
+  "footer.release": "Phiên bản",
+  "footer.releaseTitle": "Phiên bản đã triển khai",
 
   "filter.all": "Tất cả",
   "filter.images": "Ảnh",

@@ -9,6 +9,7 @@ on:
       - "packages/db/**"
       - "deploy/**"
       - "scripts/deploy.mjs"
+      - "scripts/resolve-release-version.mjs"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/deploy-site.yml"
@@ -92,7 +93,24 @@ jobs:
             }
           '
 
+      - name: Resolve Release Version
+        id: release
+        env:
+          PUBLIC_APP_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Writes apps/site/public/version.json and prints MAJOR.MINOR.<commit-count>.
+          VERSION="$(bun scripts/resolve-release-version.mjs)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Release version: v${VERSION} (${GITHUB_SHA:0:7})"
+          echo "Public version file:"
+          cat apps/site/public/version.json
+
       - name: Build SSR App
+        env:
+          # Baked into the client/SSR bundle at build time.
+          PUBLIC_APP_VERSION: ${{ steps.release.outputs.version }}
+          PUBLIC_APP_SHA: ${{ github.sha }}
         run: bun run build
 
       - name: Deploy to Production Path
@@ -106,6 +124,7 @@ jobs:
             --source apps/site/dist \
             --target-path "${DEPLOY_TARGET_PATH}" \
             --sha "${GITHUB_SHA}" \
+            --version "${{ steps.release.outputs.version }}" \
             --env "${DEPLOY_ENV}" \
             --keep 3
 
@@ -133,4 +152,4 @@ jobs:
       - name: Print Deployment Status
         run: |
           echo "anh.pw ${DEPLOY_ENV} Astro SSR deployment succeeded."
-          echo "SHA: ${GITHUB_SHA:0:7}"
+          echo "Release: v${{ steps.release.outputs.version }} · ${GITHUB_SHA:0:7}"

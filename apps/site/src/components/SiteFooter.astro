@@ -1,6 +1,7 @@
 ---
 import type { Messages } from "../lib/i18n"
 import { adminLoginUrl } from "../lib/auth/returnTo"
+import { getReleaseInfo } from "../lib/release"
 
 interface Props {
   messages: Messages
@@ -9,6 +10,7 @@ interface Props {
 }
 
 const { messages, isAdmin, path = "/" } = Astro.props
+const release = getReleaseInfo()
 
 const footerLinks = [
   {
@@ -35,7 +37,25 @@ function isActive(href: string): boolean {
 
 <footer class="site-footer">
   <div class="site-footer__inner shell">
-    <p class="site-footer__copy">{messages["footer.tagline"]}</p>
+    <div class="site-footer__brand">
+      <p class="site-footer__copy">{messages["footer.tagline"]}</p>
+      <p
+        class="site-footer__release"
+        title={`${messages["footer.releaseTitle"]}: ${release.label}`}
+      >
+        <span class="site-footer__release-label">{messages["footer.release"]}</span>
+        <span aria-hidden="true">/</span>
+        <span class="site-footer__release-version">
+          <span>v{release.version}</span>
+          {release.shortSha !== "dev" && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{release.shortSha}</span>
+            </>
+          )}
+        </span>
+      </p>
+    </div>
     <nav class="site-footer__nav" aria-label="Footer">
       {footerLinks.map((link) => (
         <a
@@ -105,10 +125,39 @@ function isActive(href: string): boolean {
     padding-bottom: var(--spacing-md);
   }
 
+  .site-footer__brand {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
   .site-footer__copy {
     margin: 0;
     color: var(--color-secondary);
     font-size: 0.8rem;
+  }
+
+  .site-footer__release {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-tertiary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+      "Courier New", monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .site-footer__release-version {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--color-secondary);
+    text-transform: none;
+    letter-spacing: normal;
   }
 
   .site-footer__nav {
@@ -166,6 +215,11 @@ function isActive(href: string): boolean {
       gap: var(--spacing-lg);
       padding-top: var(--spacing-lg);
       padding-bottom: var(--spacing-lg);
+    }
+
+    .site-footer__brand {
+      align-items: center;
+      text-align: center;
     }
 
     .site-footer__copy {

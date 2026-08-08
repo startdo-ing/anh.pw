@@ -7,3 +7,6 @@ data/uploads/*
 !data/uploads/.gitkeep
 *.log
 .DS_Store
+
+# Generated at build/deploy time; served as /version.json
+apps/site/public/version.json
