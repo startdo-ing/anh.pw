@@ -9,6 +9,8 @@ export interface Messages {
   "nav.quotes": string
   "nav.tags": string
   "nav.about": string
+  "nav.affiliate": string
+  "nav.legal": string
   "nav.mainMenu": string
   "nav.openMenu": string
   "nav.closeMenu": string
@@ -97,6 +99,40 @@ export interface Messages {
   "about.wipBody": string
   "about.back": string
 
+  "affiliate.eyebrow": string
+  "affiliate.title": string
+  "affiliate.lede": string
+  "affiliate.what": string
+  "affiliate.whatBody": string
+  "affiliate.cost": string
+  "affiliate.costBody": string
+  "affiliate.independence": string
+  "affiliate.independenceBody": string
+  "affiliate.back": string
+
+  "legal.eyebrow": string
+  "legal.title": string
+  "legal.lede": string
+  "legal.site": string
+  "legal.siteBody": string
+  "legal.ownership": string
+  "legal.ownershipBody": string
+  "legal.comments": string
+  "legal.commentsBody": string
+  "legal.warranties": string
+  "legal.warrantiesBody": string
+  "legal.liability": string
+  "legal.liabilityBody": string
+  "legal.links": string
+  "legal.linksBody1": string
+  "legal.linksBody2": string
+  "legal.changes": string
+  "legal.changesBody": string
+  "legal.contact": string
+  "legal.contactBody1": string
+  "legal.contactBody2": string
+  "legal.back": string
+
   "links.title": string
   "links.lede": string
   "links.empty": string
@@ -145,6 +181,8 @@ const en: Messages = {
   "nav.quotes": "Quotes",
   "nav.tags": "Tags",
   "nav.about": "About",
+  "nav.affiliate": "Affiliate",
+  "nav.legal": "Legal",
   "nav.mainMenu": "Main menu",
   "nav.openMenu": "Open menu",
   "nav.closeMenu": "Close menu",
@@ -154,7 +192,7 @@ const en: Messages = {
   "nav.signedInAs": "Signed in as",
   "nav.dash": "Dashboard",
 
-  "footer.tagline": "Brian Cao’s Online Corner — Made with ❤️ and a bit of magic",
+  "footer.tagline": "Brian Cao’s Online Corner",
 
   "filter.all": "All",
   "filter.images": "Images",
@@ -236,6 +274,52 @@ const en: Messages = {
     "anh.pw is self-hosted and deliberately small. The site changes as the ideas, tools, and experiments behind it change too.",
   "about.back": "← Back to the feed",
 
+  "affiliate.eyebrow": "Disclosure",
+  "affiliate.title": "Affiliate links",
+  "affiliate.lede":
+    "Some links on this site are affiliate links. This page explains what that means, and what it does not.",
+  "affiliate.what": "What affiliate links are",
+  "affiliate.whatBody":
+    "An affiliate link is a normal link with a tracking code. If you click one and later buy something, the company may pay me a small commission. I only share things I would recommend anyway.",
+  "affiliate.cost": "What it costs you",
+  "affiliate.costBody":
+    "Using an affiliate link does not cost you extra. The price you see is the same whether you use my link or go directly. The commission comes from the company, not from an added fee on your purchase.",
+  "affiliate.independence": "Independence",
+  "affiliate.independenceBody":
+    "Affiliate income helps keep anh.pw running, but it does not buy my opinion. I will not recommend something solely because it pays a commission. If you prefer not to use affiliate links, you can always search for the product or page yourself.",
+  "affiliate.back": "← Back to the feed",
+
+  "legal.eyebrow": "Terms",
+  "legal.title": "Terms of Service",
+  "legal.lede":
+    "Simple terms for using anh.pw — Brian Cao's personal site and notebook.",
+  "legal.site": "What this site is",
+  "legal.siteBody":
+    "anh.pw is the personal website and notebook of Brian Cao (Cao Hồng Anh). It shares notes, essays, images, links, code, and other things worth keeping. It is not a company product or commercial service.",
+  "legal.ownership": "Content ownership",
+  "legal.ownershipBody":
+    "Unless otherwise noted, content on this site belongs to Brian Cao. You may link to it and quote short excerpts with credit. Please do not republish substantial parts without permission.",
+  "legal.comments": "Comments and user content",
+  "legal.commentsBody":
+    "If you leave a comment or other content, you are responsible for what you post. Do not submit anything unlawful, harmful, or that infringes others' rights. I may moderate, edit, or remove comments at my discretion.",
+  "legal.warranties": "No warranties",
+  "legal.warrantiesBody":
+    "This site is provided as-is, for personal sharing. I do not promise that it will always be available, complete, accurate, or free of errors. Use it at your own judgment.",
+  "legal.liability": "Limitation of liability",
+  "legal.liabilityBody":
+    "To the extent allowed by law, Brian Cao is not liable for any loss or damage arising from your use of this site, its content, or links to other sites. This is a personal blog, not professional advice.",
+  "legal.links": "External and affiliate links",
+  "legal.linksBody1":
+    "Links to other websites are provided for convenience. I am not responsible for their content or policies. Some links may be affiliate links — see the ",
+  "legal.linksBody2": " page for details.",
+  "legal.changes": "Changes to these terms",
+  "legal.changesBody":
+    "I may update these terms from time to time. The version on this page is the current one. Continued use of the site after changes means you accept the updated terms.",
+  "legal.contact": "Questions",
+  "legal.contactBody1": "If you have questions about these terms, see the ",
+  "legal.contactBody2": " page or reach out through the site.",
+  "legal.back": "← Back to the feed",
+
   "links.title": "Links",
   "links.lede": "Bookmarks and pages worth keeping, collected from across the web.",
   "links.empty": "No links yet.",
@@ -283,6 +367,8 @@ const zh: Messages = {
   "nav.quotes": "摘录",
   "nav.tags": "标签",
   "nav.about": "关于",
+  "nav.affiliate": "联盟链接",
+  "nav.legal": "法律条款",
   "nav.mainMenu": "主菜单",
   "nav.openMenu": "打开菜单",
   "nav.closeMenu": "关闭菜单",
@@ -292,7 +378,7 @@ const zh: Messages = {
   "nav.signedInAs": "登录身份",
   "nav.dash": "管理后台",
 
-  "footer.tagline": "Brian Cao 的网络角落 — 用心和一点魔法制作 ❤️",
+  "footer.tagline": "Brian Cao 的网络角落",
 
   "filter.all": "全部",
   "filter.images": "图片",
@@ -372,6 +458,51 @@ const zh: Messages = {
   "about.wipBody": "anh.pw 自托管且刻意保持精简，会随背后的想法、工具与实验一同演变。",
   "about.back": "← 返回动态",
 
+  "affiliate.eyebrow": "说明",
+  "affiliate.title": "联盟链接",
+  "affiliate.lede":
+    "本站部分链接为联盟链接。本页说明这意味着什么，以及不意味着什么。",
+  "affiliate.what": "什么是联盟链接",
+  "affiliate.whatBody":
+    "联盟链接是带有追踪参数的普通链接。如果你点击后购买了相关产品或服务，公司可能会向我支付一小笔佣金。我只会分享自己本来就会推荐的东西。",
+  "affiliate.cost": "对你意味着什么",
+  "affiliate.costBody":
+    "使用联盟链接不会让你多付钱。无论你用我的链接还是直接访问，价格都一样。佣金由公司支付，而不是从你的订单里额外收取。",
+  "affiliate.independence": "独立性",
+  "affiliate.independenceBody":
+    "联盟收入有助于维持 anh.pw 的运转，但不会收买我的判断。我不会只因为有佣金就推荐某样东西。如果你不想使用联盟链接，也可以自行搜索对应的产品或页面。",
+  "affiliate.back": "← 返回动态",
+
+  "legal.eyebrow": "条款",
+  "legal.title": "服务条款",
+  "legal.lede": "使用 anh.pw（Brian Cao 的个人网站与笔记本）的简明条款。",
+  "legal.site": "本站是什么",
+  "legal.siteBody":
+    "anh.pw 是 Brian Cao（曹红英）的个人网站与笔记本，分享短文、长文、图片、链接、代码以及其他值得留存的内容。它不是公司产品，也不是商业服务。",
+  "legal.ownership": "内容归属",
+  "legal.ownershipBody":
+    "除非另有说明，本站内容归 Brian Cao 所有。你可以链接并在注明出处的情况下引用简短片段。未经许可，请勿大量转载。",
+  "legal.comments": "评论与用户内容",
+  "legal.commentsBody":
+    "如果你发表评论或其他内容，须对所发内容负责。请勿提交违法、有害或侵犯他人权利的内容。我可以酌情审核、编辑或删除评论。",
+  "legal.warranties": "免责声明",
+  "legal.warrantiesBody":
+    "本站按「现状」提供，用于个人分享。我不保证网站始终可用、完整、准确或无错误。请自行判断如何使用。",
+  "legal.liability": "责任限制",
+  "legal.liabilityBody":
+    "在法律允许的范围内，Brian Cao 不对因使用本站、其内容或站外链接而产生的任何损失或损害承担责任。这是个人博客，不构成专业建议。",
+  "legal.links": "外部与联盟链接",
+  "legal.linksBody1":
+    "指向其他网站的链接仅为方便提供，我对其内容或政策不承担责任。部分链接可能是联盟链接——详见",
+  "legal.linksBody2": "页面。",
+  "legal.changes": "条款变更",
+  "legal.changesBody":
+    "我可能不时更新这些条款。本页所载为现行版本。条款变更后继续使用本站，即表示你接受更新后的条款。",
+  "legal.contact": "疑问",
+  "legal.contactBody1": "如对本条款有疑问，请查看",
+  "legal.contactBody2": "页面，或通过本站联系。",
+  "legal.back": "← 返回动态",
+
   "links.title": "链接",
   "links.lede": "来自网络、值得收藏的书签与页面。",
   "links.empty": "暂无链接。",
@@ -420,6 +551,8 @@ const vi: Messages = {
   "nav.quotes": "Trích dẫn",
   "nav.tags": "Thẻ",
   "nav.about": "Giới thiệu",
+  "nav.affiliate": "Affiliate",
+  "nav.legal": "Pháp lý",
   "nav.mainMenu": "Menu chính",
   "nav.openMenu": "Mở menu",
   "nav.closeMenu": "Đóng menu",
@@ -429,7 +562,7 @@ const vi: Messages = {
   "nav.signedInAs": "Đăng nhập với tư cách",
   "nav.dash": "Quản trị",
 
-  "footer.tagline": "Góc online của Brian Cao — Làm bằng ❤️ và một chút phép thuật",
+  "footer.tagline": "Góc online của Brian Cao",
 
   "filter.all": "Tất cả",
   "filter.images": "Ảnh",
@@ -510,6 +643,52 @@ const vi: Messages = {
   "about.wipBody":
     "anh.pw tự host và cố ý giữ gọn. Trang web thay đổi cùng ý tưởng, công cụ và thử nghiệm phía sau.",
   "about.back": "← Về bảng tin",
+
+  "affiliate.eyebrow": "Minh bạch",
+  "affiliate.title": "Liên kết affiliate",
+  "affiliate.lede":
+    "Một số liên kết trên site này là liên kết affiliate. Trang này giải thích điều đó nghĩa là gì — và không nghĩa là gì.",
+  "affiliate.what": "Liên kết affiliate là gì",
+  "affiliate.whatBody":
+    "Liên kết affiliate là liên kết bình thường kèm mã theo dõi. Nếu bạn nhấp rồi mua hàng sau đó, công ty có thể trả cho tôi một khoản hoa hồng nhỏ. Tôi chỉ chia sẻ những thứ mình vốn đã muốn giới thiệu.",
+  "affiliate.cost": "Chi phí với bạn",
+  "affiliate.costBody":
+    "Dùng liên kết affiliate không làm bạn phải trả thêm. Giá bạn thấy giống nhau dù dùng link của tôi hay vào trực tiếp. Hoa hồng đến từ công ty, không phải phí phụ trên đơn hàng của bạn.",
+  "affiliate.independence": "Tính độc lập",
+  "affiliate.independenceBody":
+    "Thu nhập affiliate giúp duy trì anh.pw, nhưng không mua được ý kiến của tôi. Tôi sẽ không giới thiệu thứ gì chỉ vì có hoa hồng. Nếu bạn không muốn dùng liên kết affiliate, bạn luôn có thể tự tìm sản phẩm hoặc trang đó.",
+  "affiliate.back": "← Về bảng tin",
+
+  "legal.eyebrow": "Điều khoản",
+  "legal.title": "Điều khoản sử dụng",
+  "legal.lede":
+    "Điều khoản ngắn gọn khi dùng anh.pw — trang cá nhân và nhật ký của Brian Cao.",
+  "legal.site": "Trang này là gì",
+  "legal.siteBody":
+    "anh.pw là trang web và nhật ký cá nhân của Brian Cao (Cao Hồng Anh). Nơi chia sẻ ghi chú, bài viết, hình ảnh, liên kết, code và những thứ đáng giữ. Đây không phải sản phẩm công ty hay dịch vụ thương mại.",
+  "legal.ownership": "Quyền sở hữu nội dung",
+  "legal.ownershipBody":
+    "Trừ khi có ghi chú khác, nội dung trên site thuộc về Brian Cao. Bạn có thể liên kết và trích dẫn ngắn có ghi nguồn. Xin đừng đăng lại phần lớn nội dung khi chưa được phép.",
+  "legal.comments": "Bình luận và nội dung người dùng",
+  "legal.commentsBody":
+    "Nếu bạn để lại bình luận hoặc nội dung khác, bạn chịu trách nhiệm về những gì mình đăng. Không gửi nội dung bất hợp pháp, gây hại, hoặc xâm phạm quyền của người khác. Tôi có thể kiểm duyệt, chỉnh sửa hoặc gỡ bình luận theo quyết định của mình.",
+  "legal.warranties": "Không bảo đảm",
+  "legal.warrantiesBody":
+    "Site được cung cấp nguyên trạng, để chia sẻ cá nhân. Tôi không hứa site luôn sẵn sàng, đầy đủ, chính xác hay không lỗi. Hãy tự cân nhắc khi sử dụng.",
+  "legal.liability": "Giới hạn trách nhiệm",
+  "legal.liabilityBody":
+    "Trong phạm vi pháp luật cho phép, Brian Cao không chịu trách nhiệm về thiệt hại phát sinh từ việc bạn dùng site này, nội dung của nó, hoặc liên kết tới site khác. Đây là blog cá nhân, không phải tư vấn chuyên môn.",
+  "legal.links": "Liên kết ngoài và affiliate",
+  "legal.linksBody1":
+    "Liên kết tới website khác chỉ để tiện tham khảo. Tôi không chịu trách nhiệm về nội dung hay chính sách của họ. Một số liên kết có thể là affiliate — xem trang ",
+  "legal.linksBody2": " để biết thêm.",
+  "legal.changes": "Thay đổi điều khoản",
+  "legal.changesBody":
+    "Tôi có thể cập nhật các điều khoản này theo thời gian. Phiên bản trên trang này là phiên bản hiện hành. Tiếp tục dùng site sau khi có thay đổi nghĩa là bạn chấp nhận điều khoản đã cập nhật.",
+  "legal.contact": "Câu hỏi",
+  "legal.contactBody1": "Nếu bạn có câu hỏi về các điều khoản này, xem trang ",
+  "legal.contactBody2": " hoặc liên hệ qua site.",
+  "legal.back": "← Về bảng tin",
 
   "links.title": "Liên kết",
   "links.lede": "Dấu trang và trang đáng giữ, thu thập từ khắp web.",
