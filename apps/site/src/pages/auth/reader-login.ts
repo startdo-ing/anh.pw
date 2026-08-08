@@ -10,29 +10,26 @@ import {
 } from "../../lib/auth/constants"
 import { generateCodeChallenge, generateCodeVerifier, generateState } from "../../lib/auth/pkce"
 import { sanitizeReturnTo } from "../../lib/auth/returnTo"
-import { flash, readSession, redirectWithSession } from "../../lib/auth/session"
+import { flash, redirectTo } from "../../lib/auth/session"
 
-export const GET: APIRoute = async ({ request, url }) => {
-  const session = readSession(request)
+export const GET: APIRoute = async ({ locals, url }) => {
+  const session = locals.session
   const readerConfig = getReaderAuthConfig()
 
   if (!readerConfig) {
     flash(session, FLASH_ERROR_KEY, "Reader login is not configured.")
-    return redirectWithSession(sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM)), session)
+    return redirectTo(sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM)))
   }
 
-  // Already has reader auth — just redirect back
   if (session.readerAuth) {
-    return redirectWithSession(sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM)), session)
+    return redirectTo(sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM)))
   }
 
   const returnTo = sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM))
-
   const codeVerifier = generateCodeVerifier()
   const codeChallenge = generateCodeChallenge(codeVerifier)
   const state = generateState()
 
-  // Store PKCE + returnTo in session (temporary; separate keys from admin flow)
   session[READER_OIDC_STATE_KEY] = state
   session[READER_OIDC_CODE_VERIFIER_KEY] = codeVerifier
   session[READER_OIDC_RETURN_TO_KEY] = returnTo
@@ -51,5 +48,5 @@ export const GET: APIRoute = async ({ request, url }) => {
     authUrl.searchParams.set("kc_idp_hint", idpHint)
   }
 
-  return redirectWithSession(authUrl.toString(), session)
+  return redirectTo(authUrl.toString())
 }

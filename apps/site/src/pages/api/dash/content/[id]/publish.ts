@@ -1,10 +1,10 @@
 import type { APIRoute } from "astro"
 import { FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
-import { flash, readSession, redirectWithSession } from "../../../../../lib/auth/session"
+import { flash, redirectTo } from "../../../../../lib/auth/session"
 import { setPublished } from "../../../../../lib/models/content"
 
-export const POST: APIRoute = async ({ request, params }) => {
-  const session = readSession(request)
+export const POST: APIRoute = async ({ locals, request, params }) => {
+  const session = locals.session
   const id = params.id ?? ""
 
   // Check current status and toggle
@@ -20,5 +20,5 @@ export const POST: APIRoute = async ({ request, params }) => {
 
   const referer = request.headers.get("referer") ?? "/dash/posts"
   flash(session, FLASH_NOTICE_KEY, nowPublished ? "Published." : "Unpublished.")
-  return redirectWithSession(referer, session)
+  return redirectTo(referer)
 }

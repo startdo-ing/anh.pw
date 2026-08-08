@@ -4,15 +4,15 @@ import {
   FLASH_NOTICE_KEY,
   FLASH_SLUG_CONFLICT_KEY,
 } from "../../../../lib/auth/constants"
-import { flash, readSession, redirectWithSession } from "../../../../lib/auth/session"
+import { flash, redirectTo } from "../../../../lib/auth/session"
 import type { ContentType } from "../../../../lib/models/content"
 import { createContent, setPublished } from "../../../../lib/models/content"
 import { checkSlugAvailability } from "../../../../lib/models/slug"
 import { crossPost } from "../../../../lib/posse/index"
 import { slugify } from "../../../../lib/slug"
 
-export const POST: APIRoute = async ({ request }) => {
-  const session = readSession(request)
+export const POST: APIRoute = async ({ locals, request }) => {
+  const session = locals.session
   const form = await request.formData()
 
   const title = form.get("title")?.toString().trim()
@@ -31,7 +31,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   if (!title) {
     flash(session, FLASH_ERROR_KEY, "Title is required.")
-    return redirectWithSession("/dash/posts/new", session)
+    return redirectTo("/dash/posts/new")
   }
 
   const rawSlug = slugInput || slugify(title)
@@ -40,7 +40,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!slugCheck.ok) {
     session[FLASH_SLUG_CONFLICT_KEY] = slugCheck.conflict
     flash(session, FLASH_ERROR_KEY, "Please fix the slug before saving.")
-    return redirectWithSession("/dash/posts/new", session)
+    return redirectTo("/dash/posts/new")
   }
 
   const item = await createContent({
@@ -70,5 +70,5 @@ export const POST: APIRoute = async ({ request }) => {
     FLASH_NOTICE_KEY,
     `"${title}" ${action === "publish" ? "published" : "saved as draft"}.`,
   )
-  return redirectWithSession(`/dash/posts/${item.id}/edit`, session)
+  return redirectTo(`/dash/posts/${item.id}/edit`)
 }
