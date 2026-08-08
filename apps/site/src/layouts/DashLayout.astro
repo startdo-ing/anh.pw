@@ -186,9 +186,7 @@ const viewer = Astro.locals.viewer
         <div class="dash-topbar">
           <DashMobileNav client:load path={path} title={title} />
           <div class="dash-topbar-title">{title.replace(" — anh.pw", "")}</div>
-          <form method="post" action="/auth/logout">
-            <button type="submit" data-variant="secondary" data-size="sm">Sign out</button>
-          </form>
+          <a href="/auth/logout" class="btn" data-variant="secondary" data-size="sm">Sign out</a>
         </div>
         <div class="dash-content">
           <slot />
