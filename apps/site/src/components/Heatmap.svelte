@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte"
+  import { onMount, tick } from "svelte"
   import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
 
   interface HeatmapDay {
@@ -22,6 +22,7 @@
   let hoveredDay = $state<HeatmapDay | null>(null)
   let tooltipX = $state(0)
   let tooltipY = $state(0)
+  let tooltipEl = $state<HTMLDivElement | null>(null)
   let scrollEl = $state<HTMLDivElement | null>(null)
   let wrapperEl = $state<HTMLDivElement | null>(null)
 
@@ -124,11 +125,49 @@
     onDateSelect?.(cell.date)
   }
 
-  function onCellMouseEnter(e: MouseEvent, cell: { date: string; count: number } | null) {
+  const TOOLTIP_OFFSET = 12
+  const VIEWPORT_PADDING = 8
+
+  function positionTooltip(clientX: number, clientY: number) {
+    const el = tooltipEl
+    if (!el) {
+      tooltipX = clientX + TOOLTIP_OFFSET
+      tooltipY = clientY - TOOLTIP_OFFSET
+      return
+    }
+
+    const { width, height } = el.getBoundingClientRect()
+    const maxX = window.innerWidth - VIEWPORT_PADDING
+    const maxY = window.innerHeight - VIEWPORT_PADDING
+
+    let x = clientX + TOOLTIP_OFFSET
+    let y = clientY - height - TOOLTIP_OFFSET
+
+    if (x + width > maxX) {
+      x = clientX - width - TOOLTIP_OFFSET
+    }
+    if (x < VIEWPORT_PADDING) {
+      x = VIEWPORT_PADDING
+    }
+
+    if (y < VIEWPORT_PADDING) {
+      y = clientY + TOOLTIP_OFFSET
+    }
+    if (y + height > maxY) {
+      y = maxY - height
+    }
+
+    tooltipX = x
+    tooltipY = y
+  }
+
+  async function onCellMouseEnter(e: MouseEvent, cell: { date: string; count: number } | null) {
     if (!cell || isScrolling) return
     hoveredDay = cell
-    tooltipX = e.clientX
-    tooltipY = e.clientY
+    tooltipX = e.clientX + TOOLTIP_OFFSET
+    tooltipY = e.clientY - TOOLTIP_OFFSET
+    await tick()
+    positionTooltip(e.clientX, e.clientY)
   }
 
   function onCellMouseLeave() {
@@ -342,7 +381,8 @@
   {#if hoveredDay && !isScrolling}
     <div
       class="heatmap-tooltip"
-      style="left:{tooltipX + 12}px; top:{tooltipY - 40}px;"
+      bind:this={tooltipEl}
+      style="left:{tooltipX}px; top:{tooltipY}px;"
     >
       <strong
         >{hoveredDay.count}
