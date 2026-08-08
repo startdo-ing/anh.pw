@@ -64,6 +64,30 @@ function isSessionMutationAuthPath(pathname: string): boolean {
   return pathname === "/auth/logout" || pathname === "/auth/reader-logout"
 }
 
+/** Routes whose handlers write the session cookie — middleware must not overwrite them. */
+function isAuthSessionHandlerPath(pathname: string): boolean {
+  return (
+    isSessionMutationAuthPath(pathname) ||
+    pathname === "/auth/callback" ||
+    pathname === "/auth/login" ||
+    pathname === "/auth/reader-login" ||
+    pathname === "/auth/reader-callback"
+  )
+}
+
+function finalizePublicResponse(
+  response: Response,
+  session: SessionState,
+  pathname: string,
+  langParam: string | null,
+  locale: Locale,
+): Response {
+  const preserveHandlerSession =
+    isAuthSessionHandlerPath(pathname) || responseSetsSessionCookie(response)
+  const withCookie = preserveHandlerSession ? response : withSessionCookie(response, session)
+  return withLocaleCookie(withCookie, langParam, locale)
+}
+
 /** Rate-limit login entry points only — never block OAuth callbacks or returns. */
 function shouldRateLimitAuth(pathname: string, searchParams: URLSearchParams): boolean {
   if (pathname === "/setup/first-admin") return true
@@ -143,10 +167,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Public routes — pass through
   if (!isAdminProtectedPath(pathname)) {
     const response = await next()
-    const withCookie = responseSetsSessionCookie(response)
-      ? response
-      : withSessionCookie(response, session)
-    return withLocaleCookie(withCookie, langParam, locale)
+    return finalizePublicResponse(response, session, pathname, langParam, locale)
   }
 
   // Guard: /dash and /api/dash require admin
@@ -166,9 +187,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   context.locals.viewer = viewer
   const response = await next()
-  const withCookie = responseSetsSessionCookie(response)
-    ? response
-    : withSessionCookie(response, session)
+  const withCookie = responseSetsSessionCookie(response) ? response : withSessionCookie(response, session)
   return withLocaleCookie(withCookie, langParam, locale)
 })
 

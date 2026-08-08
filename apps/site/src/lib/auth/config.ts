@@ -103,7 +103,7 @@ function buildAuthDiagnostics(): AuthDiagnostics {
     keycloakUrl && realm
       ? new URL(`realms/${realm}`, ensureTrailingSlash(keycloakUrl.toString())).toString()
       : null
-  const logoutRedirectUrl = appUrl ? new URL("/", appUrl).toString() : null
+  const logoutRedirectUrl = appUrl ? new URL("/auth", appUrl).toString() : null
 
   return {
     appUrl,

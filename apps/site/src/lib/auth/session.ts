@@ -64,9 +64,17 @@ export function buildSetCookie(state: SessionState): string {
 
 /** True when a handler already wrote the session cookie (e.g. logout, OAuth callback). */
 export function responseSetsSessionCookie(response: Response): boolean {
-  return response.headers
-    .getSetCookie()
-    .some((header) => header.startsWith(`${SESSION_COOKIE_NAME}=`))
+  if (
+    response.headers
+      .getSetCookie()
+      .some((header) => header.startsWith(`${SESSION_COOKIE_NAME}=`))
+  ) {
+    return true
+  }
+
+  // Some adapters expose only a folded Set-Cookie header.
+  const raw = response.headers.get("set-cookie") ?? ""
+  return raw.includes(`${SESSION_COOKIE_NAME}=`)
 }
 
 /** Append session cookie to a rendered response (persists flash clears, etc.). */

@@ -11,7 +11,8 @@ export const POST: APIRoute = async ({ request }) => {
 
   // Clear admin session; preserve reader identity for public-site commenting
   const cleared: SessionState = readerAuth ? { [READER_AUTH_KEY]: readerAuth } : {}
-  const logoutUrl = getKeycloakLogoutUrl(idToken)
+  const keycloakLogoutUrl = getKeycloakLogoutUrl(idToken)
+  const logoutUrl = keycloakLogoutUrl === "/" ? "/auth" : keycloakLogoutUrl
 
   return redirectWithSession(logoutUrl, cleared, 303)
 }
