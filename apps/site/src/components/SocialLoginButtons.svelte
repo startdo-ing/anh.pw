@@ -84,7 +84,6 @@
 
 <style>
   .social-login-container {
-    container-type: inline-size;
     flex: 1;
     min-width: 0;
   }
@@ -93,12 +92,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-
-  @container (min-width: 768px) {
-    .social-login {
-      flex-direction: row;
-    }
   }
 
   .social-login__btn {
@@ -133,7 +126,11 @@
     transform: translateY(0);
   }
 
-  @container (min-width: 768px) {
+  @media (min-width: 640px) {
+    .social-login {
+      flex-direction: row;
+    }
+
     .social-login__btn {
       flex: 1;
       justify-content: center;
