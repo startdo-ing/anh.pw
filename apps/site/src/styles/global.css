@@ -249,12 +249,17 @@ h3 {
 }
 
 .page-body {
-  border-top: 1px solid var(--color-border);
   padding-top: var(--spacing-lg);
 }
 
-.page-body.prose > :first-child {
+.page-body.prose > :first-child,
+.page-body.prose > :first-child > :first-child {
   margin-top: 0;
+}
+
+/* Markdown --- before headings; spacing comes from heading margins */
+.page-body.prose hr {
+  display: none;
 }
 
 .page-body .plain-list {
