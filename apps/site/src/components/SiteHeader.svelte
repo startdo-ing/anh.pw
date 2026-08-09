@@ -1,6 +1,7 @@
 <script lang="ts">
   import Avatar from "./Avatar.svelte"
   import type { Messages } from "../lib/i18n"
+  import { adminLoginUrl } from "../lib/auth/returnTo"
 
   interface NavLink {
     href: string
@@ -11,9 +12,10 @@
   interface Props {
     path: string
     messages: Messages
+    isAdmin?: boolean
   }
 
-  const { path, messages }: Props = $props()
+  const { path, messages, isAdmin = false }: Props = $props()
 
   function isNavLinkActive(href: string, currentPath: string): boolean {
     if (href === "/") return currentPath === "/"
@@ -32,6 +34,30 @@
     { href: "/quotes", label: messages["nav.quotes"], isActive: isNavLinkActive("/quotes", effectivePath) },
     { href: "/tags", label: messages["nav.tags"], isActive: isNavLinkActive("/tags", effectivePath) },
     { href: "/about", label: messages["nav.about"], isActive: isNavLinkActive("/about", effectivePath) },
+  ])
+
+  const panelFooterLinks = $derived<NavLink[]>([
+    {
+      href: "/affiliate",
+      label: messages["nav.affiliate"],
+      isActive: isNavLinkActive("/affiliate", effectivePath),
+    },
+    {
+      href: "/legal",
+      label: messages["nav.legal"],
+      isActive: isNavLinkActive("/legal", effectivePath),
+    },
+    isAdmin
+      ? {
+          href: "/dash",
+          label: messages["nav.dash"],
+          isActive: isNavLinkActive("/dash", effectivePath),
+        }
+      : {
+          href: adminLoginUrl(),
+          label: messages["nav.login"],
+          isActive: isNavLinkActive("/auth/login", effectivePath),
+        },
   ])
 
   let menuOpen = $state(false)
@@ -149,6 +175,23 @@
     }
 
     panel.appendChild(nav)
+
+    const footer = document.createElement("div")
+    footer.className = "site-nav-panel__footer"
+
+    for (const link of panelFooterLinks) {
+      const a = document.createElement("a")
+      a.href = link.href
+      a.className = "site-nav-panel__link"
+      a.textContent = link.label
+      if (link.isActive) a.setAttribute("data-active", "true")
+      a.addEventListener("click", () => {
+        closeMenu()
+      })
+      footer.appendChild(a)
+    }
+
+    panel.appendChild(footer)
 
     document.body.appendChild(backdrop)
     document.body.appendChild(panel)
@@ -376,6 +419,7 @@
   }
 
   :global(body.site-nav-open .site-header) {
+    z-index: 51;
     background: var(--color-surface);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -383,7 +427,10 @@
 
   :global(.site-nav-backdrop) {
     position: fixed;
-    inset: 0;
+    top: 56px;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 48;
     background: var(--color-surface);
     animation: site-nav-fade-in 0.2s ease both;
@@ -400,6 +447,7 @@
     flex-direction: column;
     padding: var(--spacing-sm);
     background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
     animation: site-nav-slide-in 0.22s ease both;
   }
 
@@ -412,6 +460,9 @@
   }
 
   :global(.site-nav-panel__footer) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     flex-shrink: 0;
     margin-top: auto;
     padding-top: var(--spacing-sm);

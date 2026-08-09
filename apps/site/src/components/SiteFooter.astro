@@ -227,13 +227,15 @@ function isActive(href: string): boolean {
     }
 
     .site-footer__nav {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 2px;
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: var(--spacing-sm);
     }
 
     .site-footer__link {
-      padding: 12px var(--spacing-md);
+      padding: 10px 12px;
       border-radius: var(--radius-md);
       font-size: var(--font-size-label);
       letter-spacing: var(--letter-spacing-label);

@@ -24,7 +24,7 @@ const bodyHtml = page.body ? marked.parse(page.body) : ""
 
     <article class="prose page-body">
       <div set:html={bodyHtml} />
-      <p><a href="/">{t("about.back")}</a></p>
+      <p class="page-footer-link"><a href="/">{t("about.back")}</a></p>
     </article>
   </div>
 </BaseLayout>
