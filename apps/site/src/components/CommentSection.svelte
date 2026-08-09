@@ -61,6 +61,15 @@
     }
   })
 
+  $effect(() => {
+    if (loading || comments.length === 0) return
+    const hash = typeof window !== "undefined" ? window.location.hash : ""
+    if (!hash.startsWith("#comment-")) return
+    requestAnimationFrame(() => {
+      document.querySelector(hash)?.scrollIntoView({ behavior: "smooth", block: "center" })
+    })
+  })
+
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault()
     if (submitting || !body.trim()) return
@@ -113,7 +122,11 @@
   {:else if comments.length > 0}
     <div class="comment-list">
       {#each comments as comment (comment.id)}
-        <div class="comment" data-trusted={comment.commentor.isTrusted ? "true" : undefined}>
+        <div
+          class="comment"
+          id={`comment-${comment.id}`}
+          data-trusted={comment.commentor.isTrusted ? "true" : undefined}
+        >
           <div class="comment__header">
             <div class="comment__author">
               {#if comment.commentor.avatarUrl}
@@ -216,6 +229,12 @@
     border-radius: var(--radius-lg);
     padding: 16px;
     border: 1px solid var(--color-border);
+  }
+
+  .comment:target {
+    border-color: var(--color-tertiary);
+    outline: 2px solid color-mix(in srgb, var(--color-tertiary) 35%, transparent);
+    outline-offset: 2px;
   }
 
   .comment[data-trusted="true"] {

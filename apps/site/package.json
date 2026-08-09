@@ -17,6 +17,7 @@
     "@tailwindcss/vite": "^4.1.0",
     "astro": "^7.1.6",
     "aws4fetch": "^1.0.20",
+    "bits-ui": "^2.18.1",
     "drizzle-orm": "^0.45.2",
     "marked": "^15.0.12",
     "postgres": "^3.4.9",

@@ -21,7 +21,12 @@ const contentTypes = [
   { value: "code", label: "💻 Code" },
   { value: "video", label: "🎥 Video" },
   { value: "quote", label: "🗨️ Quote" },
-]
+] as const
+
+const typeParam = Astro.url.searchParams.get("type")
+const selectedType = contentTypes.some((ct) => ct.value === typeParam)
+  ? (typeParam as (typeof contentTypes)[number]["value"])
+  : "post"
 ---
 
 <DashLayout title="New Post — anh.pw">
@@ -63,7 +68,7 @@ const contentTypes = [
           <label for="type">Content Type</label>
           <select id="type" name="type">
             {contentTypes.map((ct) => (
-              <option value={ct.value}>{ct.label}</option>
+              <option value={ct.value} selected={ct.value === selectedType}>{ct.label}</option>
             ))}
           </select>
         </div>

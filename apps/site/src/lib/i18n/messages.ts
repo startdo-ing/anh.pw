@@ -59,6 +59,28 @@ export interface Messages {
   "search.placeholder": string
   "search.label": string
   "search.noResults": string
+  "search.pages": string
+  "search.content": string
+  "search.tags": string
+  "search.dash": string
+  "search.actions": string
+  "search.myComments": string
+  "search.myPosts": string
+  "search.loading": string
+
+  "me.eyebrow": string
+  "me.title": string
+  "me.lede": string
+  "me.postsHeading": string
+  "me.postsEmpty": string
+  "me.commentsHeading": string
+  "me.commentsEmpty": string
+  "me.commentCount": string
+  "me.statusApproved": string
+  "me.statusPending": string
+  "me.statusSpam": string
+  "me.viewActivity": string
+  "me.latestComment": string
 
   "tag.cloudAria": string
 
@@ -233,6 +255,28 @@ const en: Messages = {
   "search.placeholder": "Search title, body, tags…",
   "search.label": "Search",
   "search.noResults": "No results",
+  "search.pages": "Pages",
+  "search.content": "Content",
+  "search.tags": "Tags",
+  "search.dash": "Dashboard",
+  "search.actions": "Actions",
+  "search.myComments": "My comments",
+  "search.myPosts": "Posts I commented on",
+  "search.loading": "Searching…",
+
+  "me.eyebrow": "You",
+  "me.title": "My activity",
+  "me.lede": "Comments and posts you’ve joined as {name}.",
+  "me.postsHeading": "Posts you’ve commented on",
+  "me.postsEmpty": "You haven’t commented on any posts yet.",
+  "me.commentsHeading": "Your comments",
+  "me.commentsEmpty": "No comments yet.",
+  "me.commentCount": "{count} comments",
+  "me.statusApproved": "Published",
+  "me.statusPending": "Pending",
+  "me.statusSpam": "Removed",
+  "me.viewActivity": "View my activity",
+  "me.latestComment": "Latest comment",
 
   "tag.cloudAria": "Tag cloud",
 
@@ -295,8 +339,7 @@ const en: Messages = {
 
   "legal.eyebrow": "Terms",
   "legal.title": "Terms of Service",
-  "legal.lede":
-    "Simple terms for using anh.pw — Brian Cao's personal site and notebook.",
+  "legal.lede": "Simple terms for using anh.pw — Brian Cao's personal site and notebook.",
   "legal.site": "What this site is",
   "legal.siteBody":
     "anh.pw is the personal website and notebook of Brian Cao (Cao Hồng Anh). It shares notes, essays, images, links, code, and other things worth keeping. It is not a company product or commercial service.",
@@ -421,6 +464,28 @@ const zh: Messages = {
   "search.placeholder": "搜索标题、正文、标签…",
   "search.label": "搜索",
   "search.noResults": "无结果",
+  "search.pages": "页面",
+  "search.content": "内容",
+  "search.tags": "标签",
+  "search.dash": "管理后台",
+  "search.actions": "操作",
+  "search.myComments": "我的评论",
+  "search.myPosts": "我评论过的文章",
+  "search.loading": "搜索中…",
+
+  "me.eyebrow": "你",
+  "me.title": "我的动态",
+  "me.lede": "{name} 参与过的评论与文章。",
+  "me.postsHeading": "你评论过的文章",
+  "me.postsEmpty": "你还没有评论过任何文章。",
+  "me.commentsHeading": "你的评论",
+  "me.commentsEmpty": "暂无评论。",
+  "me.commentCount": "{count} 条评论",
+  "me.statusApproved": "已发布",
+  "me.statusPending": "待审核",
+  "me.statusSpam": "已移除",
+  "me.viewActivity": "查看我的动态",
+  "me.latestComment": "最新评论",
 
   "tag.cloudAria": "标签云",
 
@@ -466,8 +531,7 @@ const zh: Messages = {
 
   "affiliate.eyebrow": "说明",
   "affiliate.title": "联盟链接",
-  "affiliate.lede":
-    "本站部分链接为联盟链接。本页说明这意味着什么，以及不意味着什么。",
+  "affiliate.lede": "本站部分链接为联盟链接。本页说明这意味着什么，以及不意味着什么。",
   "affiliate.what": "什么是联盟链接",
   "affiliate.whatBody":
     "联盟链接是带有追踪参数的普通链接。如果你点击后购买了相关产品或服务，公司可能会向我支付一小笔佣金。我只会分享自己本来就会推荐的东西。",
@@ -607,6 +671,28 @@ const vi: Messages = {
   "search.placeholder": "Tìm tiêu đề, nội dung, thẻ…",
   "search.label": "Tìm kiếm",
   "search.noResults": "Không có kết quả",
+  "search.pages": "Trang",
+  "search.content": "Nội dung",
+  "search.tags": "Thẻ",
+  "search.dash": "Quản trị",
+  "search.actions": "Thao tác",
+  "search.myComments": "Bình luận của tôi",
+  "search.myPosts": "Bài tôi đã bình luận",
+  "search.loading": "Đang tìm…",
+
+  "me.eyebrow": "Bạn",
+  "me.title": "Hoạt động của tôi",
+  "me.lede": "Bình luận và bài bạn đã tham gia với tư cách {name}.",
+  "me.postsHeading": "Bài bạn đã bình luận",
+  "me.postsEmpty": "Bạn chưa bình luận bài nào.",
+  "me.commentsHeading": "Bình luận của bạn",
+  "me.commentsEmpty": "Chưa có bình luận.",
+  "me.commentCount": "{count} bình luận",
+  "me.statusApproved": "Đã đăng",
+  "me.statusPending": "Chờ duyệt",
+  "me.statusSpam": "Đã gỡ",
+  "me.viewActivity": "Xem hoạt động của tôi",
+  "me.latestComment": "Bình luận mới nhất",
 
   "tag.cloudAria": "Đám mây thẻ",
 
@@ -669,8 +755,7 @@ const vi: Messages = {
 
   "legal.eyebrow": "Điều khoản",
   "legal.title": "Điều khoản sử dụng",
-  "legal.lede":
-    "Điều khoản ngắn gọn khi dùng anh.pw — trang cá nhân và nhật ký của Brian Cao.",
+  "legal.lede": "Điều khoản ngắn gọn khi dùng anh.pw — trang cá nhân và nhật ký của Brian Cao.",
   "legal.site": "Trang này là gì",
   "legal.siteBody":
     "anh.pw là trang web và nhật ký cá nhân của Brian Cao (Cao Hồng Anh). Nơi chia sẻ ghi chú, bài viết, hình ảnh, liên kết, code và những thứ đáng giữ. Đây không phải sản phẩm công ty hay dịch vụ thương mại.",

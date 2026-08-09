@@ -1,5 +1,5 @@
 import { db } from "@anh-pw/db"
-import { commentors, comments } from "@anh-pw/db/schema"
+import { commentors, comments, contentItems } from "@anh-pw/db/schema"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { TRUST_THRESHOLD } from "../auth/constants"
 
@@ -186,4 +186,97 @@ export async function rejectComment(id: string, spam = false): Promise<void> {
 /** Delete a comment */
 export async function deleteComment(id: string): Promise<void> {
   await db.delete(comments).where(eq(comments.id, id))
+}
+
+export interface ReaderCommentActivity {
+  id: string
+  body: string
+  status: "pending" | "approved" | "spam"
+  createdAt: Date
+  content: {
+    id: string
+    type: string
+    slug: string
+    title: string
+    url: string
+  }
+}
+
+export interface ReaderCommentedPost {
+  id: string
+  type: string
+  slug: string
+  title: string
+  url: string
+  commentCount: number
+  latestCommentedAt: Date
+}
+
+/** Comments left by a reader (any status), newest first. */
+export async function getCommentsByCommentor(
+  commentorSub: string,
+  limit = 40,
+): Promise<ReaderCommentActivity[]> {
+  const rows = await db
+    .select({
+      id: comments.id,
+      body: comments.body,
+      status: comments.status,
+      createdAt: comments.createdAt,
+      contentId: contentItems.id,
+      contentType: contentItems.type,
+      contentSlug: contentItems.slug,
+      contentTitle: contentItems.title,
+    })
+    .from(comments)
+    .innerJoin(contentItems, eq(comments.contentItemId, contentItems.id))
+    .where(eq(comments.commentorSub, commentorSub))
+    .orderBy(desc(comments.createdAt))
+    .limit(limit)
+
+  return rows.map((row) => ({
+    id: row.id,
+    body: row.body,
+    status: row.status,
+    createdAt: row.createdAt,
+    content: {
+      id: row.contentId,
+      type: row.contentType,
+      slug: row.contentSlug,
+      title: row.contentTitle,
+      url: `/${row.contentSlug}`,
+    },
+  }))
+}
+
+/** Distinct published posts a reader has commented on. */
+export async function getCommentedPostsByCommentor(
+  commentorSub: string,
+  limit = 40,
+): Promise<ReaderCommentedPost[]> {
+  const rows = await db
+    .select({
+      id: contentItems.id,
+      type: contentItems.type,
+      slug: contentItems.slug,
+      title: contentItems.title,
+      commentCount: sql<number>`COUNT(${comments.id})::int`,
+      latestCommentedAt: sql<Date>`MAX(${comments.createdAt})`,
+    })
+    .from(comments)
+    .innerJoin(contentItems, eq(comments.contentItemId, contentItems.id))
+    .where(and(eq(comments.commentorSub, commentorSub), eq(contentItems.status, "published")))
+    .groupBy(contentItems.id, contentItems.type, contentItems.slug, contentItems.title)
+    .orderBy(desc(sql`MAX(${comments.createdAt})`))
+    .limit(limit)
+
+  return rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    slug: row.slug,
+    title: row.title,
+    url: `/${row.slug}`,
+    commentCount: Number(row.commentCount),
+    latestCommentedAt: new Date(row.latestCommentedAt),
+  }))
 }

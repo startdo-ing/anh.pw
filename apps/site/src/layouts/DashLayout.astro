@@ -1,6 +1,8 @@
 ---
 import "../styles/global.css"
 import DashMobileNav from "../components/DashMobileNav.svelte"
+import CommandPanel from "../components/CommandPanel.svelte"
+import { createTranslator } from "../lib/i18n"
 
 interface Props {
   title?: string
@@ -8,6 +10,7 @@ interface Props {
 const { title = "Dash — anh.pw" } = Astro.props
 const path = Astro.url.pathname
 const viewer = Astro.locals.viewer
+const i18n = createTranslator(Astro.locals.locale)
 ---
 
 <!doctype html>
@@ -198,5 +201,6 @@ const viewer = Astro.locals.viewer
         </div>
       </div>
     </div>
+    <CommandPanel client:load messages={i18n.messages} isAdmin={true} />
   </body>
 </html>

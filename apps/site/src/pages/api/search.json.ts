@@ -1,37 +1,57 @@
 import { db } from "@anh-pw/db"
-import { contentItems } from "@anh-pw/db/schema"
+import { contentItems, tags } from "@anh-pw/db/schema"
 import type { APIRoute } from "astro"
 import { and, eq, ilike, or } from "drizzle-orm"
 
 export const GET: APIRoute = async ({ url }) => {
   const q = url.searchParams.get("q")?.trim()
   if (!q || q.length < 2) {
-    return Response.json({ results: [] })
+    return Response.json({ results: [], tags: [] })
   }
 
   const pattern = `%${q}%`
 
-  const rows = await db
-    .select({
-      id: contentItems.id,
-      type: contentItems.type,
-      slug: contentItems.slug,
-      title: contentItems.title,
-      summary: contentItems.summary,
-      publishedAt: contentItems.publishedAt,
-    })
-    .from(contentItems)
-    .where(
-      and(
-        eq(contentItems.status, "published"),
-        or(
-          ilike(contentItems.title, pattern),
-          ilike(contentItems.body, pattern),
-          ilike(contentItems.summary, pattern),
+  const [rows, tagRows] = await Promise.all([
+    db
+      .select({
+        id: contentItems.id,
+        type: contentItems.type,
+        slug: contentItems.slug,
+        title: contentItems.title,
+        summary: contentItems.summary,
+        publishedAt: contentItems.publishedAt,
+      })
+      .from(contentItems)
+      .where(
+        and(
+          eq(contentItems.status, "published"),
+          or(
+            ilike(contentItems.title, pattern),
+            ilike(contentItems.body, pattern),
+            ilike(contentItems.summary, pattern),
+          ),
         ),
-      ),
-    )
-    .limit(10)
+      )
+      .limit(12),
+    db
+      .select({
+        id: tags.id,
+        name: tags.name,
+        slug: tags.slug,
+      })
+      .from(tags)
+      .where(or(ilike(tags.name, pattern), ilike(tags.slug, pattern)))
+      .limit(8),
+  ])
 
-  return Response.json({ results: rows })
+  return Response.json({
+    results: rows.map((row) => ({
+      ...row,
+      url: `/${row.slug}`,
+    })),
+    tags: tagRows.map((tag) => ({
+      ...tag,
+      url: `/?tag=${encodeURIComponent(tag.slug)}`,
+    })),
+  })
 }

@@ -4,6 +4,7 @@ import SiteHeader from "../components/SiteHeader.svelte"
 import SiteFooter from "../components/SiteFooter.astro"
 import ThemeToggle from "../components/ThemeToggle.svelte"
 import LanguageSwitcher from "../components/LanguageSwitcher.svelte"
+import CommandPanel from "../components/CommandPanel.svelte"
 import { createTranslator, LOCALES, localeToHtmlLang, withLangParam } from "../lib/i18n"
 
 interface Props {
@@ -24,6 +25,7 @@ const i18n = createTranslator(Astro.locals.locale)
 const path = Astro.url.pathname
 const search = Astro.url.search
 const isAdmin = Astro.locals.isAdmin
+const isReader = Boolean(Astro.locals.readerAuth)
 const pageTitle = title ?? i18n.t("site.title")
 const pageDescription = description ?? i18n.t("site.description")
 const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
@@ -115,5 +117,6 @@ const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
     </main>
 
     <SiteFooter messages={i18n.messages} {isAdmin} path={path} />
+    <CommandPanel client:load messages={i18n.messages} {isAdmin} {isReader} />
   </body>
 </html>
