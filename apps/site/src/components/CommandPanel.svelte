@@ -535,10 +535,11 @@
   :global(.command-content) {
     position: fixed;
     top: 15vh;
-    left: 50%;
+    left: 0;
+    right: 0;
     z-index: 201;
     width: min(560px, calc(100vw - 24px));
-    transform: translateX(-50%);
+    margin-inline: auto;
     outline: none;
     animation: command-pop-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
@@ -642,11 +643,11 @@
   @keyframes command-pop-in {
     from {
       opacity: 0;
-      transform: translateX(-50%) translateY(-8px) scale(0.98);
+      transform: translateY(-8px) scale(0.98);
     }
     to {
       opacity: 1;
-      transform: translateX(-50%) translateY(0) scale(1);
+      transform: translateY(0) scale(1);
     }
   }
 
