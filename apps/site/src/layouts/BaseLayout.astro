@@ -117,6 +117,14 @@ const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
     </main>
 
     <SiteFooter messages={i18n.messages} {isAdmin} path={path} />
-    <CommandPanel client:load messages={i18n.messages} {isAdmin} {isReader} />
+    <CommandPanel
+      client:load
+      messages={i18n.messages}
+      locale={i18n.locale}
+      path={path}
+      search={search}
+      {isAdmin}
+      {isReader}
+    />
   </body>
 </html>

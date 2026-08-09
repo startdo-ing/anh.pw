@@ -1,7 +1,21 @@
 <script lang="ts">
   import { Command, Dialog } from "bits-ui"
-  import { readerLogoutUrl } from "../lib/auth/returnTo"
-  import type { Messages } from "../lib/i18n"
+  import { onMount } from "svelte"
+  import {
+    adminLoginUrl,
+    currentReturnTo,
+    readerLoginUrl,
+    readerLogoutUrl,
+  } from "../lib/auth/returnTo"
+  import {
+    LOCALES,
+    localeFlag,
+    localeLabel,
+    withLangParam,
+    type Locale,
+    type Messages,
+  } from "../lib/i18n"
+  import { readTheme, THEME_CHANGE_EVENT, toggleTheme, type Theme } from "../lib/theme"
 
   interface ContentHit {
     id: string
@@ -44,19 +58,39 @@
     keywords: string[]
   }
 
+  interface PanelAction {
+    id: string
+    label: string
+    keywords: string[]
+    meta?: string
+    href?: string
+    run?: () => void
+  }
+
   interface Props {
     messages: Messages
+    locale: Locale
+    path: string
+    search?: string
     isAdmin?: boolean
     isReader?: boolean
   }
 
-  const { messages, isAdmin = false, isReader = false }: Props = $props()
+  const {
+    messages,
+    locale,
+    path,
+    search: pageSearch = "",
+    isAdmin = false,
+    isReader = false,
+  }: Props = $props()
 
   const DEBOUNCE_MS = 200
   const MY_COMMENTS_PREVIEW = 8
 
   let open = $state(false)
   let search = $state("")
+  let theme = $state<Theme>("light")
   let contentResults = $state<ContentHit[]>([])
   let tagResults = $state<TagHit[]>([])
   let myComments = $state<MyCommentHit[]>([])
@@ -86,66 +120,153 @@
       label: "Reserved paths",
       keywords: ["reserved", "paths", "slugs"],
     },
+    {
+      href: "/",
+      label: messages["search.viewSite"],
+      keywords: ["view", "site", "home", "public", "front"],
+    },
   ])
 
-  const adminActions = $derived<NavItem[]>(
-    isAdmin
-      ? [
-          {
-            href: "/dash/posts/new?type=quote",
-            label: "New quote",
-            keywords: ["create", "quote", "new", "write", "add"],
-          },
-          {
-            href: "/dash/posts/new?type=post",
-            label: "New post",
-            keywords: ["create", "post", "new", "write", "add"],
-          },
-          {
-            href: "/dash/posts/new?type=article",
-            label: "New article",
-            keywords: ["create", "article", "new", "write", "add"],
-          },
-          {
-            href: "/dash/posts/new?type=link",
-            label: "New link",
-            keywords: ["create", "link", "new", "bookmark", "add"],
-          },
-          {
-            href: "/dash/posts/new?type=image",
-            label: "New image",
-            keywords: ["create", "image", "photo", "new", "add"],
-          },
-          {
-            href: "/dash/posts/new?type=code",
-            label: "New code snippet",
-            keywords: ["create", "code", "snippet", "new", "add"],
-          },
-          {
-            href: "/dash/posts/new?type=video",
-            label: "New video",
-            keywords: ["create", "video", "new", "add"],
-          },
-        ]
-      : [],
-  )
+  function adminSignOut() {
+    const form = document.createElement("form")
+    form.method = "POST"
+    form.action = "/auth/logout"
+    document.body.appendChild(form)
+    form.submit()
+  }
 
-  const readerActions = $derived<NavItem[]>(
-    isReader
-      ? [
-          {
-            href: "/me",
-            label: messages["me.viewActivity"],
-            keywords: ["my", "activity", "comments", "me", "profile"],
-          },
-          {
-            href: readerLogoutUrl(),
-            label: messages["nav.signOut"],
-            keywords: ["sign", "out", "logout", "exit"],
-          },
-        ]
-      : [],
-  )
+  const preferenceActions = $derived.by((): PanelAction[] => {
+    const themeAction: PanelAction = {
+      id: "theme-toggle",
+      label:
+        theme === "light" ? messages["search.themeToDark"] : messages["search.themeToLight"],
+      keywords: ["theme", "dark", "light", "mode", "appearance"],
+      run: () => {
+        theme = toggleTheme()
+      },
+    }
+
+    const languageActions: PanelAction[] = LOCALES.filter((code) => code !== locale).map(
+      (code) => ({
+        id: `lang-${code}`,
+        label: messages["search.switchLanguage"].replace("{lang}", localeLabel(code)),
+        meta: localeFlag(code),
+        href: withLangParam(path, pageSearch, code),
+        keywords: [
+          "language",
+          "lang",
+          "locale",
+          "en",
+          "zh",
+          "vi",
+          "english",
+          "chinese",
+          "vietnamese",
+          code,
+        ],
+      }),
+    )
+
+    return [themeAction, ...languageActions]
+  })
+
+  const roleActions = $derived.by((): PanelAction[] => {
+    const actions: PanelAction[] = []
+
+    if (isAdmin) {
+      actions.push(
+        {
+          id: "new-quote",
+          href: "/dash/posts/new?type=quote",
+          label: "New quote",
+          keywords: ["create", "quote", "new", "write", "add"],
+        },
+        {
+          id: "new-post",
+          href: "/dash/posts/new?type=post",
+          label: "New post",
+          keywords: ["create", "post", "new", "write", "add"],
+        },
+        {
+          id: "new-article",
+          href: "/dash/posts/new?type=article",
+          label: "New article",
+          keywords: ["create", "article", "new", "write", "add"],
+        },
+        {
+          id: "new-link",
+          href: "/dash/posts/new?type=link",
+          label: "New link",
+          keywords: ["create", "link", "new", "bookmark", "add"],
+        },
+        {
+          id: "new-image",
+          href: "/dash/posts/new?type=image",
+          label: "New image",
+          keywords: ["create", "image", "photo", "new", "add"],
+        },
+        {
+          id: "new-code",
+          href: "/dash/posts/new?type=code",
+          label: "New code snippet",
+          keywords: ["create", "code", "snippet", "new", "add"],
+        },
+        {
+          id: "new-video",
+          href: "/dash/posts/new?type=video",
+          label: "New video",
+          keywords: ["create", "video", "new", "add"],
+        },
+      )
+    }
+
+    if (isReader) {
+      actions.push({
+        id: "view-activity",
+        href: "/me",
+        label: messages["me.viewActivity"],
+        keywords: ["my", "activity", "comments", "me", "profile"],
+      })
+    } else if (!isAdmin) {
+      actions.push({
+        id: "sign-in",
+        href: readerLoginUrl(currentReturnTo(path, pageSearch)),
+        label: messages["search.signIn"],
+        keywords: ["sign", "in", "login", "comment", "auth"],
+      })
+    }
+
+    if (!isAdmin) {
+      actions.push({
+        id: "admin-login",
+        href: adminLoginUrl(),
+        label: messages["search.adminLogin"],
+        keywords: ["admin", "login", "dash", "dashboard"],
+      })
+    }
+
+    if (isAdmin) {
+      actions.push({
+        id: "admin-sign-out",
+        label: messages["nav.signOut"],
+        meta: "Admin",
+        keywords: ["sign", "out", "logout", "exit", "admin"],
+        run: adminSignOut,
+      })
+    }
+
+    if (isReader) {
+      actions.push({
+        id: "reader-sign-out",
+        href: readerLogoutUrl(),
+        label: messages["nav.signOut"],
+        meta: isAdmin ? "Reader" : undefined,
+        keywords: ["sign", "out", "logout", "exit"],
+      })
+    }
+
+    return actions
+  })
 
   function matchesQuery(item: NavItem, q: string): boolean {
     if (!q) return true
@@ -153,6 +274,17 @@
     return (
       item.label.toLowerCase().includes(needle) ||
       item.href.toLowerCase().includes(needle) ||
+      item.keywords.some((keyword) => keyword.includes(needle))
+    )
+  }
+
+  function matchesAction(item: PanelAction, q: string): boolean {
+    if (!q) return true
+    const needle = q.toLowerCase()
+    return (
+      item.label.toLowerCase().includes(needle) ||
+      (item.href != null && item.href.toLowerCase().includes(needle)) ||
+      (item.meta != null && item.meta.toLowerCase().includes(needle)) ||
       item.keywords.some((keyword) => keyword.includes(needle))
     )
   }
@@ -178,7 +310,7 @@
   const query = $derived(search.trim())
   const visiblePages = $derived(pages.filter((item) => matchesQuery(item, query)))
   const visibleActions = $derived(
-    [...readerActions, ...adminActions].filter((item) => matchesQuery(item, query)),
+    [...preferenceActions, ...roleActions].filter((item) => matchesAction(item, query)),
   )
   const visibleDash = $derived(
     isAdmin ? dashItems.filter((item) => matchesQuery(item, query)) : [],
@@ -214,7 +346,8 @@
     event.preventDefault()
     event.stopPropagation()
     open = !open
-    if (!open) resetPanel()
+    if (open) theme = readTheme()
+    else resetPanel()
   }
 
   function close() {
@@ -240,8 +373,26 @@
   }
 
   function onOpenChange(next: boolean) {
-    if (!next) resetPanel()
+    if (next) theme = readTheme()
+    else resetPanel()
   }
+
+  function runAction(action: PanelAction) {
+    action.run?.()
+    close()
+  }
+
+  onMount(() => {
+    theme = readTheme()
+
+    const onThemeChange = (event: Event) => {
+      const next = (event as CustomEvent<Theme>).detail
+      if (next === "light" || next === "dark") theme = next
+    }
+
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange)
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
+  })
 
   $effect(() => {
     window.addEventListener("keydown", handleKeydown, true)
@@ -359,6 +510,46 @@
               <Command.Empty class="command-status">{messages["search.noResults"]}</Command.Empty>
             {/if}
 
+            {#if visibleActions.length > 0}
+              <Command.Group value="actions">
+                <Command.GroupHeading class="command-heading"
+                  >{messages["search.actions"]}</Command.GroupHeading
+                >
+                <Command.GroupItems>
+                  {#each visibleActions as action (action.id)}
+                    {#if action.href}
+                      <Command.LinkItem
+                        value={`action:${action.id}`}
+                        href={action.href}
+                        keywords={action.keywords}
+                        class="command-item"
+                        onSelect={close}
+                      >
+                        <span class="command-item__label">{action.label}</span>
+                        {#if action.meta}
+                          <span class="command-item__meta">{action.meta}</span>
+                        {:else}
+                          <span class="command-item__meta">{action.href}</span>
+                        {/if}
+                      </Command.LinkItem>
+                    {:else}
+                      <Command.Item
+                        value={`action:${action.id}`}
+                        keywords={action.keywords}
+                        class="command-item"
+                        onSelect={() => runAction(action)}
+                      >
+                        <span class="command-item__label">{action.label}</span>
+                        {#if action.meta}
+                          <span class="command-item__meta">{action.meta}</span>
+                        {/if}
+                      </Command.Item>
+                    {/if}
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+
             {#if visiblePages.length > 0}
               <Command.Group value="pages">
                 <Command.GroupHeading class="command-heading"
@@ -375,28 +566,6 @@
                     >
                       <span class="command-item__label">{page.label}</span>
                       <span class="command-item__meta">{page.href}</span>
-                    </Command.LinkItem>
-                  {/each}
-                </Command.GroupItems>
-              </Command.Group>
-            {/if}
-
-            {#if visibleActions.length > 0}
-              <Command.Group value="actions">
-                <Command.GroupHeading class="command-heading"
-                  >{messages["search.actions"]}</Command.GroupHeading
-                >
-                <Command.GroupItems>
-                  {#each visibleActions as action (action.href)}
-                    <Command.LinkItem
-                      value={`action:${action.href}`}
-                      href={action.href}
-                      keywords={action.keywords}
-                      class="command-item"
-                      onSelect={close}
-                    >
-                      <span class="command-item__label">{action.label}</span>
-                      <span class="command-item__meta">{action.href}</span>
                     </Command.LinkItem>
                   {/each}
                 </Command.GroupItems>

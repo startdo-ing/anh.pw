@@ -9,6 +9,7 @@ interface Props {
 }
 const { title = "Dash — anh.pw" } = Astro.props
 const path = Astro.url.pathname
+const search = Astro.url.search
 const viewer = Astro.locals.viewer
 const i18n = createTranslator(Astro.locals.locale)
 ---
@@ -201,6 +202,13 @@ const i18n = createTranslator(Astro.locals.locale)
         </div>
       </div>
     </div>
-    <CommandPanel client:load messages={i18n.messages} isAdmin={true} />
+    <CommandPanel
+      client:load
+      messages={i18n.messages}
+      locale={i18n.locale}
+      path={path}
+      search={search}
+      isAdmin={true}
+    />
   </body>
 </html>

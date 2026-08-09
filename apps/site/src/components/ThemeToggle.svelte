@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte"
   import type { Messages } from "../lib/i18n"
+  import {
+    applyTheme,
+    readTheme,
+    THEME_CHANGE_EVENT,
+    toggleTheme,
+    type Theme,
+  } from "../lib/theme"
 
   interface Props {
     messages: Messages
@@ -8,24 +15,23 @@
 
   const { messages }: Props = $props()
 
-  let theme = $state<"light" | "dark">("light")
+  let theme = $state<Theme>("light")
 
   onMount(() => {
-    const saved = localStorage.getItem("theme")
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
-    theme =
-      saved === "light" || saved === "dark"
-        ? saved
-        : prefersDark
-          ? "dark"
-          : "light"
-    document.documentElement.setAttribute("data-theme", theme)
+    theme = readTheme()
+    applyTheme(theme)
+
+    const onThemeChange = (event: Event) => {
+      const next = (event as CustomEvent<Theme>).detail
+      if (next === "light" || next === "dark") theme = next
+    }
+
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange)
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
   })
 
   function toggle() {
-    theme = theme === "light" ? "dark" : "light"
-    document.documentElement.setAttribute("data-theme", theme)
-    localStorage.setItem("theme", theme)
+    theme = toggleTheme()
   }
 
   const ariaLabel = $derived(

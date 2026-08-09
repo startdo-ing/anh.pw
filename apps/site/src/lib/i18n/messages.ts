@@ -67,6 +67,12 @@ export interface Messages {
   "search.myComments": string
   "search.myPosts": string
   "search.loading": string
+  "search.signIn": string
+  "search.adminLogin": string
+  "search.switchLanguage": string
+  "search.viewSite": string
+  "search.themeToLight": string
+  "search.themeToDark": string
 
   "me.eyebrow": string
   "me.title": string
@@ -263,6 +269,12 @@ const en: Messages = {
   "search.myComments": "My comments",
   "search.myPosts": "Posts I commented on",
   "search.loading": "Searching…",
+  "search.signIn": "Sign in",
+  "search.adminLogin": "Admin login",
+  "search.switchLanguage": "Switch language to {lang}",
+  "search.viewSite": "View site",
+  "search.themeToLight": "Switch to light theme",
+  "search.themeToDark": "Switch to dark theme",
 
   "me.eyebrow": "You",
   "me.title": "My activity",
@@ -472,6 +484,12 @@ const zh: Messages = {
   "search.myComments": "我的评论",
   "search.myPosts": "我评论过的文章",
   "search.loading": "搜索中…",
+  "search.signIn": "登录",
+  "search.adminLogin": "管理员登录",
+  "search.switchLanguage": "切换语言为 {lang}",
+  "search.viewSite": "查看网站",
+  "search.themeToLight": "切换到浅色主题",
+  "search.themeToDark": "切换到深色主题",
 
   "me.eyebrow": "你",
   "me.title": "我的动态",
@@ -679,6 +697,12 @@ const vi: Messages = {
   "search.myComments": "Bình luận của tôi",
   "search.myPosts": "Bài tôi đã bình luận",
   "search.loading": "Đang tìm…",
+  "search.signIn": "Đăng nhập",
+  "search.adminLogin": "Đăng nhập quản trị",
+  "search.switchLanguage": "Đổi ngôn ngữ sang {lang}",
+  "search.viewSite": "Xem trang",
+  "search.themeToLight": "Chuyển sang giao diện sáng",
+  "search.themeToDark": "Chuyển sang giao diện tối",
 
   "me.eyebrow": "Bạn",
   "me.title": "Hoạt động của tôi",
