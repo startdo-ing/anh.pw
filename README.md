@@ -70,3 +70,7 @@ Uses shared home-server secrets (`HOME_SERVER_HOST`, `HOME_SERVER_USER`, `HOME_S
 Server prerequisites: Bun, `/etc/startdoing/anh.pw.env`, systemd unit installed, Caddy configured.
 
 Backups: [docs/guides/BACKUP.md](docs/guides/BACKUP.md)
+
+## AI assistants
+
+Machine agents managing this site: read [`AGENT.md`](./AGENT.md) → [`docs/guides/AGENT-HANDOFF.md`](./docs/guides/AGENT-HANDOFF.md).

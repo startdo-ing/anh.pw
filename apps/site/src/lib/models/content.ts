@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
 import { contentItems, contentTags, tags } from "@anh-pw/db/schema"
-import { and, desc, eq, gt, lt, sql } from "drizzle-orm"
+import { and, desc, eq, gt, ilike, lt, or, sql } from "drizzle-orm"
 import { getQuoteExcerpt } from "../contentExcerpt"
 
 export type ContentType = "post" | "article" | "image" | "link" | "code" | "video" | "quote"
@@ -45,8 +45,7 @@ function toFeedItem(row: {
   externalUrl: string | null
   publishedAt: Date | null
 }): FeedItem {
-  const summary =
-    row.summary ?? (row.type === "quote" ? getQuoteExcerpt(row.body) || null : null)
+  const summary = row.summary ?? (row.type === "quote" ? getQuoteExcerpt(row.body) || null : null)
 
   return {
     id: row.id,
@@ -190,6 +189,16 @@ export async function getBySlugAnyStatus(slug: string): Promise<ContentItem | nu
   return { ...item, tagNames: withTags?.tagNames ?? [] }
 }
 
+/** Get a single item by id regardless of status (dash / agent) */
+export async function getContentById(id: string): Promise<ContentItem | null> {
+  const rows = await db.select().from(contentItems).where(eq(contentItems.id, id)).limit(1)
+
+  const item = rows[0]
+  if (!item) return null
+  const [withTags] = await enrichWithTags([item])
+  return { ...item, tagNames: withTags?.tagNames ?? [] }
+}
+
 /** List all content for dash — with filters */
 export async function listAllContent(opts?: {
   type?: ContentType
@@ -204,6 +213,47 @@ export async function listAllContent(opts?: {
     .from(contentItems)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(contentItems.updatedAt))
+
+  return enrichWithTags(rows)
+}
+
+/**
+ * Agent/admin search — full content rows + tags (drafts and published).
+ * Not the public UI card search; callers should serialize actionable payloads.
+ */
+export async function searchContentForAgent(opts: {
+  q: string
+  type?: ContentType
+  status?: ContentStatus | "all"
+  limit?: number
+}): Promise<ContentItem[]> {
+  const q = opts.q.trim()
+  if (q.length < 2) return []
+
+  const pattern = `%${q}%`
+  const status = opts.status ?? "all"
+  const limit = opts.limit ?? 25
+
+  const conditions = [
+    or(
+      ilike(contentItems.title, pattern),
+      ilike(contentItems.body, pattern),
+      ilike(contentItems.summary, pattern),
+    ),
+  ]
+  if (status !== "all") {
+    conditions.push(eq(contentItems.status, status))
+  }
+  if (opts.type) {
+    conditions.push(eq(contentItems.type, opts.type))
+  }
+
+  const rows = await db
+    .select()
+    .from(contentItems)
+    .where(and(...conditions))
+    .orderBy(desc(contentItems.updatedAt))
+    .limit(limit)
 
   return enrichWithTags(rows)
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@anh-pw/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "anh-pw-mcp": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "bun ./src/index.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.5",
+    "bun-types": "^1.3.14",
+    "typescript": "^7.0.2"
+  }
+}
