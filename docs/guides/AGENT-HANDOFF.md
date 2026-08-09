@@ -2,6 +2,8 @@
 
 **Start here** if you are an AI assistant (CLI, coding agent, or MCP host) tasked with managing [anh.pw](https://anh.pw).
 
+**First call:** `GET /api/agent/help` (or MCP `get_help`) for the live capability map and workflows. Keep this handoff for env/setup detail.
+
 Humans use `/dash` (Keycloak). You use the **Agent Management API** over HTTPS (`/api/agent/*`), or the optional MCP package that wraps the same routes. Do **not** use the public site search (`/api/search.json`) — that returns lightweight UI cards, not admin payloads.
 
 Full endpoint table and MCP tool names: [AGENT-API.md](./AGENT-API.md).
@@ -10,13 +12,15 @@ Full endpoint table and MCP tool names: [AGENT-API.md](./AGENT-API.md).
 
 ## What anh.pw is / what you can manage
 
-anh.pw is a personal publishing site (posts, articles, quotes, media, tags, comments).
+anh.pw is a personal publishing site (posts, articles, quotes, media, tags, comments) plus configurable static pages.
 
 You can:
 
 | Area | Capabilities |
 |---|---|
+| **Help** | `GET /help` — operating guide (start here) |
 | **Content** | List, **search** (drafts + published), get by id, create, update, publish/unpublish, delete |
+| **Pages** | List/get/update `about`, `legal`, `affiliate` (per locale `en`/`zh`/`vi`; Markdown body). Humans: `/dash/pages` |
 | **Media** | List, upload (multipart), delete; embed returned `cdnUrl` in Markdown |
 | **Tags** | List, create, delete |
 | **Comments** | List by status, moderate (`approve` / `reject` / `spam`) |
@@ -62,6 +66,7 @@ export TOKEN="$MANAGEMENT_API_TOKEN"
 
 ## Recommended workflow
 
+0. **Help first when unsure** — `GET /api/agent/help` (or MCP `get_help`).
 1. **Search first** — `GET /api/agent/content/search?q=…` (or MCP `search_content`). Returns admin-rich hits: `id`, `type`, `slug`, `title`, `status`, `summary`, `body` (may truncate with `bodyTruncated`), `tagNames`, dates, public `url`. Default status scope is drafts **and** published.
 2. **Get if needed** — `GET /api/agent/content/:id` when you need the full body or before a careful edit.
 3. **Mutate with guardrails**
@@ -69,6 +74,7 @@ export TOKEN="$MANAGEMENT_API_TOKEN"
    - Prefer draft → review → `POST …/publish` with `{ "published": true }`.
    - Deletes require JSON `{ "confirm": true }` (also accepted as `?confirm=true` on some routes).
 4. **Never invent IDs** — resolve them via search/list. Confirm destructive actions with the operator when unclear.
+5. **Site pages** — `GET/PATCH /api/agent/pages/:key` for `about` | `legal` | `affiliate` (include `locale`). Body is Markdown.
 
 Do **not** treat public `/api/search.json` as your discovery tool.
 

@@ -423,6 +423,82 @@ function registerTools(server: McpServer, api: AgentClient): void {
       }
     },
   )
+
+  registerTool(
+    server,
+    "get_help",
+    "Fetch the anh.pw agent operating guide (capabilities, workflows, pages, guardrails). Call this first when unsure.",
+    {},
+    async () => {
+      try {
+        return textResult(await api.getHelp())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "list_pages",
+    "List configurable site pages (about, legal, affiliate) and locale status.",
+    {},
+    async () => {
+      try {
+        return textResult(await api.listPages())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "get_page",
+    "Get a site page (about|legal|affiliate). Omit locale to get all locales; pass locale for one.",
+    {
+      key: z.enum(["about", "legal", "affiliate"]),
+      locale: z.enum(["en", "zh", "vi"]).optional(),
+    },
+    async (args) => {
+      try {
+        const key = str(args, "key")
+        if (!key) return errorResult(new Error("key is required"))
+        return textResult(await api.getPage(key, str(args, "locale")))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "update_page",
+    "Update a site page locale. Requires locale plus at least one of eyebrow, title, lede, body (Markdown).",
+    {
+      key: z.enum(["about", "legal", "affiliate"]),
+      locale: z.enum(["en", "zh", "vi"]),
+      eyebrow: z.string().nullable().optional(),
+      title: z.string().optional(),
+      lede: z.string().nullable().optional(),
+      body: z.string().optional(),
+    },
+    async (args) => {
+      try {
+        const key = str(args, "key")
+        const locale = str(args, "locale")
+        if (!key || !locale) return errorResult(new Error("key and locale are required"))
+        const json: Record<string, unknown> = { locale }
+        if ("eyebrow" in args) json.eyebrow = args.eyebrow
+        if ("title" in args) json.title = args.title
+        if ("lede" in args) json.lede = args.lede
+        if ("body" in args) json.body = args.body
+        return textResult(await api.updatePage(key, json))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
 }
 
 async function main() {

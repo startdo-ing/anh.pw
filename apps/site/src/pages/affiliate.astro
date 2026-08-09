@@ -2,32 +2,28 @@
 import PageIntro from "../components/PageIntro.astro"
 import BaseLayout from "../layouts/BaseLayout.astro"
 import { createTranslator } from "../lib/i18n"
+import { resolveSitePage } from "../lib/models/sitePages"
+import { marked } from "marked"
 
 const i18n = createTranslator(Astro.locals.locale)
-const { t } = i18n
+const { t, locale } = i18n
+const page = await resolveSitePage("affiliate", locale)
+const bodyHtml = page.body ? marked.parse(page.body) : ""
 ---
 
 <BaseLayout
-  title={`${t("affiliate.title")} — anh.pw`}
-  description={t("affiliate.lede")}
+  title={`${page.title} — anh.pw`}
+  description={page.lede ?? t("affiliate.lede")}
 >
   <div class="shell content-page">
     <PageIntro
-      eyebrow={t("affiliate.eyebrow")}
-      title={t("affiliate.title")}
-      lede={t("affiliate.lede")}
+      eyebrow={page.eyebrow ?? t("affiliate.eyebrow")}
+      title={page.title}
+      lede={page.lede ?? t("affiliate.lede")}
     />
 
     <article class="prose page-body">
-      <h2>{t("affiliate.what")}</h2>
-      <p>{t("affiliate.whatBody")}</p>
-
-      <h2>{t("affiliate.cost")}</h2>
-      <p>{t("affiliate.costBody")}</p>
-
-      <h2>{t("affiliate.independence")}</h2>
-      <p>{t("affiliate.independenceBody")}</p>
-
+      <div set:html={bodyHtml} />
       <p><a href="/">{t("affiliate.back")}</a></p>
     </article>
   </div>

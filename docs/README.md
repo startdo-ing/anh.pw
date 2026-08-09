@@ -259,7 +259,7 @@ Internet → Caddy (anh.pw) → Astro SSR (port 3512)
 
 ## Related docs
 
-- [Agent handoff (CLI / machine agents)](./guides/AGENT-HANDOFF.md) — start here for external agents
+- [Agent handoff (CLI / machine agents)](./guides/AGENT-HANDOFF.md) — start here for external agents; prefer live `GET /api/agent/help`
 - [Agent Management API + MCP](./guides/AGENT-API.md)
 - [Keycloak integration](./guides/KEYCLOAK-INTEGRATION-GUIDE.md)
 - [Design tokens](./guides/DESIGN-TOKENS.md)

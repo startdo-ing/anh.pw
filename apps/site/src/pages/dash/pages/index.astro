@@ -1,0 +1,74 @@
+---
+import DashLayout from "../../layouts/DashLayout.astro"
+import { LOCALES, localeLabel } from "../../lib/i18n/locale"
+import { listSitePageSummaries, SITE_PAGE_KEYS } from "../../lib/models/sitePages"
+import { defaultSitePageFields } from "../../lib/sitePages/defaults"
+
+const summaries = await listSitePageSummaries()
+
+const rows = SITE_PAGE_KEYS.map((pageKey) => {
+  const summary = summaries.find((s) => s.pageKey === pageKey)
+  const title =
+    summary?.titleByLocale.en ??
+    summary?.titleByLocale.vi ??
+    summary?.titleByLocale.zh ??
+    defaultSitePageFields(pageKey, "en").title
+  return {
+    pageKey,
+    title,
+    locales: LOCALES.map((locale) => ({
+      locale,
+      present: summary?.locales.includes(locale) ?? false,
+    })),
+    updatedAt: summary?.updatedAt,
+  }
+})
+---
+
+<DashLayout title="Pages — anh.pw">
+  <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
+    <p class="meta" style="margin:0;">
+      Editable static pages (about, legal, affiliate). Each locale has its own Markdown body.
+    </p>
+  </div>
+
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Page</th>
+        <th>Title</th>
+        <th>Locales</th>
+        <th>Updated</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => (
+        <tr>
+          <td><code>/{row.pageKey}</code></td>
+          <td>{row.title}</td>
+          <td>
+            {row.locales.map((l) => (
+              <span
+                class:list={["badge", l.present ? "badge--published" : "badge--draft"]}
+                style="margin-right:0.25rem;"
+              >
+                {localeLabel(l.locale)}
+              </span>
+            ))}
+          </td>
+          <td class="meta">
+            {row.updatedAt && row.updatedAt.getTime() > 0
+              ? row.updatedAt.toLocaleDateString("vi-VN")
+              : "—"}
+          </td>
+          <td>
+            <a href={`/dash/pages/${row.pageKey}/edit`} class="btn" data-variant="ghost" data-size="sm">
+              Edit
+            </a>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</DashLayout>

@@ -30,6 +30,12 @@
       section: "Community",
       isActive: path.startsWith("/dash/comments"),
     },
+    {
+      href: "/dash/pages",
+      label: "Pages",
+      section: "Site",
+      isActive: path.startsWith("/dash/pages"),
+    },
     { href: "/", label: "View Site", section: "Site", external: true, isActive: false },
   ])
 

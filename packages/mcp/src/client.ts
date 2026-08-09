@@ -95,6 +95,12 @@ export function createAgentClient() {
     listComments: (status?: string) => request("GET", "/api/agent/comments", { query: { status } }),
     moderateComment: (id: string, action: "approve" | "reject" | "spam") =>
       request("POST", `/api/agent/comments/${id}/moderate`, { json: { action } }),
+    getHelp: () => request("GET", "/api/agent/help"),
+    listPages: () => request("GET", "/api/agent/pages"),
+    getPage: (key: string, locale?: string) =>
+      request("GET", `/api/agent/pages/${key}`, { query: { locale } }),
+    updatePage: (key: string, json: Record<string, unknown>) =>
+      request("PATCH", `/api/agent/pages/${key}`, { json }),
   }
 }
 

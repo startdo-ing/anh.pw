@@ -103,6 +103,25 @@ export const reservedPaths = pgTable("reserved_paths", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 })
 
+// ─── Site Pages (about / legal / affiliate — per-locale Markdown) ─────────────
+
+export const sitePages = pgTable(
+  "site_pages",
+  {
+    pageKey: text("page_key").notNull(),
+    locale: text("locale").notNull(),
+    eyebrow: text("eyebrow"),
+    title: text("title").notNull(),
+    lede: text("lede"),
+    body: text("body").notNull().default(""),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.pageKey, t.locale] }),
+    index("site_pages_page_key_idx").on(t.pageKey),
+  ],
+)
+
 // ─── Tags ──────────────────────────────────────────────────────────────────────
 
 export const tags = pgTable("tags", {

@@ -175,6 +175,9 @@ const viewer = Astro.locals.viewer
           </a>
 
           <div class="dash-nav-section">Site</div>
+          <a href="/dash/pages" data-active={path.startsWith("/dash/pages") ? "true" : undefined}>
+            📄 Pages
+          </a>
           <a href="/" target="_blank" rel="noopener">↗ View Site</a>
         </nav>
         <div class="dash-footer">

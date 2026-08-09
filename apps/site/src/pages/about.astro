@@ -2,33 +2,28 @@
 import PageIntro from "../components/PageIntro.astro"
 import BaseLayout from "../layouts/BaseLayout.astro"
 import { createTranslator } from "../lib/i18n"
+import { resolveSitePage } from "../lib/models/sitePages"
+import { marked } from "marked"
 
 const i18n = createTranslator(Astro.locals.locale)
-const { t } = i18n
+const { t, locale } = i18n
+const page = await resolveSitePage("about", locale)
+const bodyHtml = page.body ? marked.parse(page.body) : ""
 ---
 
 <BaseLayout
-  title={`${t("about.title")} — anh.pw`}
-  description={t("about.lede")}
+  title={`${page.title} — anh.pw`}
+  description={page.lede ?? t("about.lede")}
 >
   <div class="shell content-page">
     <PageIntro
-      eyebrow={t("about.eyebrow")}
-      title={t("about.title")}
-      lede={t("about.lede")}
+      eyebrow={page.eyebrow ?? t("about.eyebrow")}
+      title={page.title}
+      lede={page.lede ?? t("about.lede")}
     />
 
     <article class="prose page-body">
-      <h2>{t("about.whatLivesHere")}</h2>
-      <p>
-        {t("about.whatLivesHereBody1")}
-        <a href="/tags">{t("nav.tags")}</a>
-        {t("about.whatLivesHereBody2")}
-      </p>
-
-      <h2>{t("about.wip")}</h2>
-      <p>{t("about.wipBody")}</p>
-
+      <div set:html={bodyHtml} />
       <p><a href="/">{t("about.back")}</a></p>
     </article>
   </div>

@@ -27,6 +27,10 @@ Auth header: `Authorization: Bearer $MANAGEMENT_API_TOKEN`
 
 | Method | Path | Notes |
 |---|---|---|
+| GET | `/help` | Agent operating guide (start here) |
+| GET | `/pages` | List configurable pages (about/legal/affiliate) |
+| GET | `/pages/:key?locale=` | Get page (one locale or all) |
+| PATCH | `/pages/:key` | Update page fields for a locale |
 | GET | `/content?type=&status=` | List |
 | GET | `/content/search?q=&type=&status=&limit=` | **Agent** search (drafts+published). Full payloads: id, body, tags, dates, url — not public UI cards |
 | GET | `/content/:id` | Get |
@@ -97,7 +101,7 @@ For local dev, set `AGENT_API_BASE_URL` to `http://localhost:3512`.
 
 ### Tools
 
-`list_content`, `search_content`, `get_content`, `create_content`, `update_content`, `publish_content`, `delete_content`, `check_slug`, `list_media`, `upload_media`, `delete_media`, `list_tags`, `create_tag`, `delete_tag`, `list_comments`, `moderate_comment`
+`get_help`, `list_pages`, `get_page`, `update_page`, `list_content`, `search_content`, `get_content`, `create_content`, `update_content`, `publish_content`, `delete_content`, `check_slug`, `list_media`, `upload_media`, `delete_media`, `list_tags`, `create_tag`, `delete_tag`, `list_comments`, `moderate_comment`
 
 Guardrails: creates default to draft; deletes require `confirm: true`.
 

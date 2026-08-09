@@ -2,55 +2,28 @@
 import PageIntro from "../components/PageIntro.astro"
 import BaseLayout from "../layouts/BaseLayout.astro"
 import { createTranslator } from "../lib/i18n"
+import { resolveSitePage } from "../lib/models/sitePages"
+import { marked } from "marked"
 
 const i18n = createTranslator(Astro.locals.locale)
-const { t } = i18n
+const { t, locale } = i18n
+const page = await resolveSitePage("legal", locale)
+const bodyHtml = page.body ? marked.parse(page.body) : ""
 ---
 
 <BaseLayout
-  title={`${t("legal.title")} — anh.pw`}
-  description={t("legal.lede")}
+  title={`${page.title} — anh.pw`}
+  description={page.lede ?? t("legal.lede")}
 >
   <div class="shell content-page">
     <PageIntro
-      eyebrow={t("legal.eyebrow")}
-      title={t("legal.title")}
-      lede={t("legal.lede")}
+      eyebrow={page.eyebrow ?? t("legal.eyebrow")}
+      title={page.title}
+      lede={page.lede ?? t("legal.lede")}
     />
 
     <article class="prose page-body">
-      <h2>{t("legal.site")}</h2>
-      <p>{t("legal.siteBody")}</p>
-
-      <h2>{t("legal.ownership")}</h2>
-      <p>{t("legal.ownershipBody")}</p>
-
-      <h2>{t("legal.comments")}</h2>
-      <p>{t("legal.commentsBody")}</p>
-
-      <h2>{t("legal.warranties")}</h2>
-      <p>{t("legal.warrantiesBody")}</p>
-
-      <h2>{t("legal.liability")}</h2>
-      <p>{t("legal.liabilityBody")}</p>
-
-      <h2>{t("legal.links")}</h2>
-      <p>
-        {t("legal.linksBody1")}
-        <a href="/affiliate">{t("nav.affiliate")}</a>
-        {t("legal.linksBody2")}
-      </p>
-
-      <h2>{t("legal.changes")}</h2>
-      <p>{t("legal.changesBody")}</p>
-
-      <h2>{t("legal.contact")}</h2>
-      <p>
-        {t("legal.contactBody1")}
-        <a href="/about">{t("nav.about")}</a>
-        {t("legal.contactBody2")}
-      </p>
-
+      <div set:html={bodyHtml} />
       <p><a href="/">{t("legal.back")}</a></p>
     </article>
   </div>
