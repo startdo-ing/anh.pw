@@ -207,10 +207,14 @@
   )
 
   function handleKeydown(event: KeyboardEvent) {
-    if (event.key.toLowerCase() !== "k") return
+    const isK = event.code === "KeyK" || event.key.toLowerCase() === "k"
+    if (!isK) return
     if (!(event.metaKey || event.ctrlKey)) return
+    if (event.altKey) return
     event.preventDefault()
+    event.stopPropagation()
     open = !open
+    if (!open) resetPanel()
   }
 
   function close() {
@@ -238,6 +242,11 @@
   function onOpenChange(next: boolean) {
     if (!next) resetPanel()
   }
+
+  $effect(() => {
+    window.addEventListener("keydown", handleKeydown, true)
+    return () => window.removeEventListener("keydown", handleKeydown, true)
+  })
 
   // Load reader activity when the panel opens
   $effect(() => {
@@ -310,8 +319,6 @@
     }
   })
 </script>
-
-<svelte:document onkeydown={handleKeydown} />
 
 <Dialog.Root bind:open {onOpenChange}>
   <Dialog.Portal>
