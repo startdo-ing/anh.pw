@@ -27,7 +27,7 @@ Auth header: `Authorization: Bearer $MANAGEMENT_API_TOKEN`
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/help` | Agent operating guide (start here) |
+| GET | `/help` | **Entrypoint** — live operating guide with endpoint schemas, examples, shapes (start here) |
 | GET | `/pages` | List configurable pages (about/legal/affiliate) |
 | GET | `/pages/:key?locale=` | Get page (one locale or all) |
 | PATCH | `/pages/:key` | Update page fields for a locale |

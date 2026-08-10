@@ -1,109 +1,442 @@
 /** Code-owned agent operating guide served by GET /api/agent/help */
 
-export const AGENT_HELP_VERSION = 1
+export const AGENT_HELP_VERSION = 2
+
+const CONTENT_TYPES = ["post", "article", "image", "link", "code", "video", "quote"] as const
+const PAGE_KEYS = ["about", "legal", "affiliate"] as const
+const LOCALES = ["en", "zh", "vi"] as const
+
+type EndpointGuide = {
+  method: string
+  path: string
+  mcpTool?: string
+  summary: string
+  query?: Record<string, string>
+  body?: Record<string, string>
+  contentType?: string
+  required?: string[]
+  defaults?: Record<string, string | number | boolean>
+  response?: string
+  notes?: string[]
+}
 
 export function buildAgentHelp(baseUrl?: string) {
   const origin = (baseUrl ?? "https://anh.pw").replace(/\/$/, "")
   const apiBase = `${origin}/api/agent`
 
-  const markdown = `# anh.pw agent help
+  const endpoints: EndpointGuide[] = [
+    {
+      method: "GET",
+      path: "/help",
+      mcpTool: "get_help",
+      summary: "This operating guide. Call first before any mutation.",
+      response: "{ version, site, apiBase, bootstrap, auth, workflow, endpoints, shapes, examples, guardrails, markdown }",
+    },
+    {
+      method: "GET",
+      path: "/content",
+      mcpTool: "list_content",
+      summary: "List content items",
+      query: {
+        type: `optional: ${CONTENT_TYPES.join("|")}`,
+        status: "optional: draft|published",
+      },
+      response: "{ items: Content[] }",
+    },
+    {
+      method: "GET",
+      path: "/content/search",
+      mcpTool: "search_content",
+      summary: "Agent search (drafts + published). Prefer before update/delete/publish.",
+      query: {
+        q: "required, min 2 chars",
+        type: `optional: ${CONTENT_TYPES.join("|")}`,
+        status: "optional: all|draft|published (default all)",
+        limit: "optional: 1–100 (default 25)",
+      },
+      required: ["q"],
+      defaults: { status: "all", limit: 25 },
+      response: "{ results: SearchHit[] }",
+      notes: [
+        "Do not use public /api/search.json — that returns UI cards, not admin payloads",
+        "SearchHit.body may truncate at 12000 chars; bodyTruncated/bodyLength tell you",
+      ],
+    },
+    {
+      method: "GET",
+      path: "/content/:id",
+      mcpTool: "get_content",
+      summary: "Get one content item by UUID",
+      response: "Content",
+      notes: ["IDs are UUIDs — resolve via search/list, never invent"],
+    },
+    {
+      method: "POST",
+      path: "/content",
+      mcpTool: "create_content",
+      summary: "Create content (draft by default)",
+      body: {
+        title: "required string",
+        type: `optional: ${CONTENT_TYPES.join("|")} (default post)`,
+        slug: "optional; auto-derived from title if omitted",
+        summary: "optional string",
+        body: "optional Markdown (default empty)",
+        externalUrl: "optional URL (link/video/image types)",
+        tagNames: "optional string[]",
+        publish: "optional boolean — if true, publish immediately after create",
+      },
+      required: ["title"],
+      defaults: { type: "post", body: "", publish: false },
+      response: "201 Content",
+      notes: ["409 on slug conflict: { error, conflict, slug }"],
+    },
+    {
+      method: "PATCH",
+      path: "/content/:id",
+      mcpTool: "update_content",
+      summary: "Update content fields (does not publish)",
+      body: {
+        title: "optional non-empty string",
+        summary: "optional string|null",
+        body: "optional Markdown",
+        externalUrl: "optional string|null",
+        slug: "optional string",
+        type: `optional: ${CONTENT_TYPES.join("|")}`,
+        tagNames: "optional string[]",
+      },
+      response: "Content",
+      notes: ["No publish via PATCH — use POST /content/:id/publish"],
+    },
+    {
+      method: "POST",
+      path: "/content/:id/publish",
+      mcpTool: "publish_content",
+      summary: "Publish or unpublish",
+      body: { published: "required boolean" },
+      required: ["published"],
+      response: "Content",
+    },
+    {
+      method: "DELETE",
+      path: "/content/:id",
+      mcpTool: "delete_content",
+      summary: "Delete content",
+      body: { confirm: "required true (also accepted as ?confirm=true)" },
+      required: ["confirm"],
+      response: "{ deleted: true, id }",
+    },
+    {
+      method: "GET",
+      path: "/content/check-slug",
+      mcpTool: "check_slug",
+      summary: "Check slug availability",
+      query: {
+        slug: "required",
+        excludeId: "optional UUID when renaming an existing item",
+      },
+      required: ["slug"],
+      response: "{ ok: true, slug } | { ok: false, conflict: { reason, slug, ... } }",
+      notes: ["conflict.reason: invalid|reserved|duplicate"],
+    },
+    {
+      method: "GET",
+      path: "/pages",
+      mcpTool: "list_pages",
+      summary: "List configurable site pages",
+      response: "{ pages: [{ key, path, title, locales, updatedAt }] }",
+    },
+    {
+      method: "GET",
+      path: "/pages/:key",
+      mcpTool: "get_page",
+      summary: "Get page by key (one locale or all)",
+      query: { locale: `optional: ${LOCALES.join("|")} — omit for all locales` },
+      response: "with locale: { page }; without: { pages: [...] }",
+      notes: [`key ∈ ${PAGE_KEYS.join("|")}`],
+    },
+    {
+      method: "PATCH",
+      path: "/pages/:key",
+      mcpTool: "update_page",
+      summary: "Update one locale of a site page",
+      body: {
+        locale: `required: ${LOCALES.join("|")}`,
+        eyebrow: "optional string",
+        title: "optional non-empty string",
+        lede: "optional string",
+        body: "optional Markdown",
+      },
+      required: ["locale"],
+      response: "{ page }",
+      notes: ["At least one of eyebrow|title|lede|body required besides locale"],
+    },
+    {
+      method: "GET",
+      path: "/media",
+      mcpTool: "list_media",
+      summary: "List uploaded media",
+      response: "{ items: Media[] }",
+    },
+    {
+      method: "POST",
+      path: "/media",
+      mcpTool: "upload_media",
+      summary: "Upload a file",
+      contentType: "multipart/form-data",
+      body: { file: "required File field named file" },
+      required: ["file"],
+      response: "201 Media (includes cdnUrl)",
+      notes: [
+        "Max 10 MB",
+        "Embed in Markdown: ![alt](cdnUrl) or [name](cdnUrl)",
+        "Then PATCH content body to include that Markdown",
+      ],
+    },
+    {
+      method: "DELETE",
+      path: "/media/:id",
+      mcpTool: "delete_media",
+      summary: "Delete media",
+      body: { confirm: "required true (or ?confirm=true)" },
+      required: ["confirm"],
+      response: "{ deleted: true, id }",
+    },
+    {
+      method: "GET",
+      path: "/tags",
+      mcpTool: "list_tags",
+      summary: "List tags",
+      response: "{ items: [{ id, name, createdAt }] }",
+    },
+    {
+      method: "POST",
+      path: "/tags",
+      mcpTool: "create_tag",
+      summary: "Create a tag",
+      body: { name: "required string" },
+      required: ["name"],
+      response: "201 { id, name, createdAt }",
+    },
+    {
+      method: "DELETE",
+      path: "/tags/:id",
+      mcpTool: "delete_tag",
+      summary: "Delete a tag",
+      body: { confirm: "required true (or ?confirm=true)" },
+      required: ["confirm"],
+      response: "{ deleted: true, id }",
+    },
+    {
+      method: "GET",
+      path: "/comments",
+      mcpTool: "list_comments",
+      summary: "List comments for moderation",
+      query: { status: "optional: pending|approved|spam" },
+      response: "{ items: Comment[] }",
+    },
+    {
+      method: "POST",
+      path: "/comments/:id/moderate",
+      mcpTool: "moderate_comment",
+      summary: "Moderate a comment",
+      body: { action: "required: approve|reject|spam" },
+      required: ["action"],
+      response: "{ id, action }",
+    },
+  ]
 
-Start here before mutating content or pages.
+  const shapes = {
+    Content: {
+      id: "uuid",
+      type: CONTENT_TYPES.join("|"),
+      slug: "string",
+      title: "string",
+      summary: "string|null",
+      body: "markdown string",
+      externalUrl: "string|null",
+      status: "draft|published",
+      publishedAt: "ISO string|null",
+      posseChannels: "string[] (read-only)",
+      createdAt: "ISO string",
+      updatedAt: "ISO string",
+      tagNames: "string[]",
+      url: "public URL",
+    },
+    SearchHit: {
+      "...": "Content fields (no posseChannels)",
+      bodyTruncated: "boolean",
+      bodyLength: "number (full body length)",
+    },
+    Media: {
+      id: "uuid",
+      filename: "string",
+      mime: "string",
+      size: "number",
+      cdnUrl: "string — embed this in Markdown",
+      createdAt: "ISO string",
+    },
+    Page: {
+      key: PAGE_KEYS.join("|"),
+      path: "string",
+      locale: LOCALES.join("|"),
+      eyebrow: "string",
+      title: "string",
+      lede: "string",
+      body: "markdown string",
+      updatedAt: "ISO string",
+    },
+    Comment: {
+      id: "uuid",
+      contentItemId: "uuid",
+      body: "string",
+      status: "pending|approved|spam",
+      autoApproved: "boolean",
+      createdAt: "ISO string",
+      commentor: "object",
+    },
+  }
 
-## Auth
+  const examples = {
+    searchThenUpdate: {
+      step1: `GET ${apiBase}/content/search?q=beginnings&type=quote`,
+      step2: `PATCH ${apiBase}/content/<id>  {"body":"> revised quote"}`,
+      step3: `POST ${apiBase}/content/<id>/publish  {"published":true}`,
+    },
+    createDraftArticle: {
+      request: `POST ${apiBase}/content`,
+      body: {
+        type: "article",
+        title: "Working notes",
+        summary: "Draft for review",
+        body: "# Working notes\n\nOutline goes here.",
+        tagNames: ["notes"],
+      },
+    },
+    updateSitePage: {
+      request: `PATCH ${apiBase}/pages/about`,
+      body: {
+        locale: "en",
+        title: "About",
+        body: "Markdown body…",
+      },
+    },
+    uploadAndEmbed: {
+      step1: `POST ${apiBase}/media  multipart field "file"`,
+      step2: "Read cdnUrl from response",
+      step3: `PATCH ${apiBase}/content/<id>  {"body":"…\\n\\n![alt](<cdnUrl>)\\n"}`,
+    },
+    delete: {
+      request: `DELETE ${apiBase}/content/<id>`,
+      body: { confirm: true },
+    },
+  }
 
-Send \`Authorization: Bearer $MANAGEMENT_API_TOKEN\` on every \`/api/agent/*\` request.
-If the token is unset on the server, routes return 503. Wrong/missing bearer → 401.
+  const markdown = `# anh.pw agent help (v${AGENT_HELP_VERSION})
 
-## Recommended workflow (feed content)
+**You are looking at the entrypoint.** Use this document + the JSON fields on this response before any mutation.
 
-1. Search first: \`GET ${apiBase}/content/search?q=…\`
-2. Get by id if needed: \`GET ${apiBase}/content/:id\`
-3. Prefer draft create/update, then publish
-4. Deletes require \`{ "confirm": true }\`
-5. Never invent IDs — resolve via search/list
+## Bootstrap
+
+1. Base URL: \`${apiBase}\`
+2. Auth on every request: \`Authorization: Bearer $MANAGEMENT_API_TOKEN\`
+3. Client env: \`AGENT_API_BASE_URL\` (origin) + \`MANAGEMENT_API_TOKEN\`
+4. Wrong/missing bearer → 401. Token unset on server → 503.
+
+## Immediate workflow
+
+1. **Search first:** \`GET ${apiBase}/content/search?q=…\` (q min 2 chars; drafts+published by default)
+2. **Get by id** if you need the full body: \`GET ${apiBase}/content/:id\`
+3. **Create/update as draft**, then publish: \`POST …/publish\` with \`{"published":true}\`
+4. **Deletes** need \`{"confirm":true}\` (or \`?confirm=true\`)
+5. **Never invent UUIDs** — resolve via search/list
+6. **Site pages** (about/legal/affiliate): \`GET/PATCH ${apiBase}/pages/:key\` with \`locale\`
 
 Do **not** use public \`/api/search.json\` for admin discovery.
 
-## Content types
+## Content
 
-\`post\`, \`article\`, \`image\`, \`link\`, \`code\`, \`video\`, \`quote\`. Bodies are Markdown.
+Types: \`${CONTENT_TYPES.join("`, `")}\`. Bodies are Markdown.
 
-## Site pages (about / legal / affiliate)
+Create requires \`title\`. Optional: \`type\` (default post), \`slug\`, \`summary\`, \`body\`, \`externalUrl\`, \`tagNames\`, \`publish\`.
+PATCH accepts the same fields (no \`publish\` — use the publish endpoint).
+Publish body: \`{"published": true|false}\`.
 
-Configurable static pages live in the database (per locale: \`en\`, \`zh\`, \`vi\`).
+## Pages
 
-- List: \`GET ${apiBase}/pages\`
-- Get one locale: \`GET ${apiBase}/pages/:key?locale=en\` (\`key\` = \`about\` | \`legal\` | \`affiliate\`)
-- Get all locales: \`GET ${apiBase}/pages/:key\`
-- Update: \`PATCH ${apiBase}/pages/:key\` with JSON:
-  \`{ "locale": "en", "eyebrow"?, "title"?, "lede"?, "body"? }\`
-  \`body\` is Markdown. At least one field besides \`locale\` is required.
-- Humans can also edit at \`/dash/pages\`.
-
-Public URLs: \`/about\`, \`/legal\`, \`/affiliate\` (e.g. ${origin}/about).
+Keys: \`${PAGE_KEYS.join("`, `")}\`. Locales: \`${LOCALES.join("`, `")}\`.
+PATCH body: \`locale\` + at least one of \`eyebrow\`, \`title\`, \`lede\`, \`body\` (Markdown).
+Public URLs: ${origin}/about, ${origin}/legal, ${origin}/affiliate. Humans: \`/dash/pages\`.
 
 ## Media / tags / comments
 
-- Media: list/upload/delete; embed returned \`cdnUrl\` in Markdown
-- Tags: list/create/delete
-- Comments: list by status; moderate with approve|reject|spam
+- Media: multipart field \`file\` (max 10 MB); embed returned \`cdnUrl\` in Markdown
+- Tags: \`POST {"name"}\`; delete needs confirm
+- Comments: list \`?status=pending|approved|spam\`; moderate \`{"action":"approve|reject|spam"}\`
 
 ## Guardrails
 
-- Creates default to draft unless \`"publish": true\`
 - Prefer draft → review → publish
 - Confirm destructive actions
 - Do not invent IDs or rewrite this help guide via the API
+- Full machine schemas: see \`endpoints\`, \`shapes\`, and \`examples\` on this JSON response
 `
 
   return {
     version: AGENT_HELP_VERSION,
     site: origin,
     apiBase,
+    bootstrap: {
+      firstCall: "GET /api/agent/help",
+      requiresAuth: true,
+      clientEnv: ["AGENT_API_BASE_URL", "MANAGEMENT_API_TOKEN"],
+      authHeader: "Authorization: Bearer <MANAGEMENT_API_TOKEN>",
+      startHere: true,
+    },
     auth: {
       header: "Authorization: Bearer <MANAGEMENT_API_TOKEN>",
       failClosed: "503 when MANAGEMENT_API_TOKEN unset",
       unauthorized: "401 on wrong/missing bearer",
     },
     workflow: [
-      "Call GET /api/agent/help first when unsure",
+      "ALWAYS call GET /api/agent/help (or MCP get_help) first",
       "Search content before update/delete/publish",
       "Prefer draft → review → publish",
       "Use pages endpoints for about/legal/affiliate",
       "Require confirm:true for deletes",
+      "Never invent UUIDs",
     ],
+    contentTypes: [...CONTENT_TYPES],
+    pageKeys: [...PAGE_KEYS],
+    locales: [...LOCALES],
+    endpoints,
+    shapes,
+    examples,
     capabilities: {
       content: {
-        types: ["post", "article", "image", "link", "code", "video", "quote"],
+        types: [...CONTENT_TYPES],
         bodyFormat: "markdown",
-        endpoints: [
-          "GET /content",
-          "GET /content/search",
-          "GET /content/:id",
-          "POST /content",
-          "PATCH /content/:id",
-          "POST /content/:id/publish",
-          "DELETE /content/:id",
-          "GET /content/check-slug",
-        ],
+        endpoints: endpoints.filter((e) => e.path.startsWith("/content")).map((e) => `${e.method} ${e.path}`),
       },
       pages: {
-        keys: ["about", "legal", "affiliate"],
-        locales: ["en", "zh", "vi"],
+        keys: [...PAGE_KEYS],
+        locales: [...LOCALES],
         fields: ["eyebrow", "title", "lede", "body"],
         bodyFormat: "markdown",
-        endpoints: ["GET /pages", "GET /pages/:key", "PATCH /pages/:key"],
+        endpoints: endpoints.filter((e) => e.path.startsWith("/pages")).map((e) => `${e.method} ${e.path}`),
         dash: "/dash/pages",
       },
       media: {
-        endpoints: ["GET /media", "POST /media", "DELETE /media/:id"],
+        endpoints: endpoints.filter((e) => e.path.startsWith("/media")).map((e) => `${e.method} ${e.path}`),
+        maxBytes: 10_485_760,
+        formField: "file",
       },
       tags: {
-        endpoints: ["GET /tags", "POST /tags", "DELETE /tags/:id"],
+        endpoints: endpoints.filter((e) => e.path.startsWith("/tags")).map((e) => `${e.method} ${e.path}`),
       },
       comments: {
-        endpoints: ["GET /comments", "POST /comments/:id/moderate"],
+        endpoints: endpoints
+          .filter((e) => e.path.startsWith("/comments"))
+          .map((e) => `${e.method} ${e.path}`),
         actions: ["approve", "reject", "spam"],
       },
       help: {
@@ -112,10 +445,11 @@ Public URLs: \`/about\`, \`/legal\`, \`/affiliate\` (e.g. ${origin}/about).
     },
     guardrails: [
       "Creates default to draft unless publish:true",
-      "Deletes require confirm:true",
-      "Never invent content IDs",
+      "Deletes require confirm:true (body or ?confirm=true)",
+      "Never invent content/media/tag/comment IDs (UUIDs)",
       "Do not use public /api/search.json for admin work",
       "This help document is read-only",
+      "Ask the operator before deleting published content or media",
     ],
     markdown,
   }

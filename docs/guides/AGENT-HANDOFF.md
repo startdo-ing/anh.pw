@@ -2,7 +2,7 @@
 
 **Start here** if you are an AI assistant (CLI, coding agent, or MCP host) tasked with managing [anh.pw](https://anh.pw).
 
-**First call:** `GET /api/agent/help` (or MCP `get_help`) for the live capability map and workflows. Keep this handoff for env/setup detail.
+**First call (always):** `GET /api/agent/help` (or MCP `get_help`) — live entrypoint with request/response schemas, examples, and workflows. Keep this handoff for env/setup detail.
 
 Humans use `/dash` (Keycloak). You use the **Agent Management API** over HTTPS (`/api/agent/*`), or the optional MCP package that wraps the same routes. Do **not** use the public site search (`/api/search.json`) — that returns lightweight UI cards, not admin payloads.
 
@@ -66,7 +66,7 @@ export TOKEN="$MANAGEMENT_API_TOKEN"
 
 ## Recommended workflow
 
-0. **Help first when unsure** — `GET /api/agent/help` (or MCP `get_help`).
+0. **Help first (always)** — `GET /api/agent/help` (or MCP `get_help`) before mutations.
 1. **Search first** — `GET /api/agent/content/search?q=…` (or MCP `search_content`). Returns admin-rich hits: `id`, `type`, `slug`, `title`, `status`, `summary`, `body` (may truncate with `bodyTruncated`), `tagNames`, dates, public `url`. Default status scope is drafts **and** published.
 2. **Get if needed** — `GET /api/agent/content/:id` when you need the full body or before a careful edit.
 3. **Mutate with guardrails**

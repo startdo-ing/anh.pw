@@ -427,7 +427,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "get_help",
-    "Fetch the anh.pw agent operating guide (capabilities, workflows, pages, guardrails). Call this first when unsure.",
+    "ENTRYPOINT: Fetch the live anh.pw agent operating guide (endpoints with request/response schemas, workflows, examples, guardrails). Always call this first before any other anh.pw tool.",
     {},
     async () => {
       try {
@@ -505,7 +505,7 @@ async function main() {
   const api = createAgentClient()
   const server = new McpServer({
     name: "anh-pw",
-    version: "0.1.0",
+    version: "0.2.0",
   })
 
   registerTools(server, api)
