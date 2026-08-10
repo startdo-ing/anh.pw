@@ -12,7 +12,11 @@ export class AgentApiError extends Error {
 }
 
 export function createAgentClient() {
-  const baseUrl = (process.env.AGENT_API_BASE_URL ?? "http://localhost:3512").replace(/\/$/, "")
+  const baseUrl = (
+    process.env.APP_URL ??
+    process.env.AGENT_API_BASE_URL ?? // legacy alias
+    "http://localhost:3512"
+  ).replace(/\/$/, "")
   const token = process.env.MANAGEMENT_API_TOKEN?.trim()
   if (!token) {
     throw new Error("MANAGEMENT_API_TOKEN is required for the anh.pw MCP server")

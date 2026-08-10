@@ -14,7 +14,7 @@ MANAGEMENT_API_TOKEN=…long-random-string…
 
 2. Restart the site process so it picks up the env var.
 
-3. Give the **same token** to the agent as `MANAGEMENT_API_TOKEN`, plus `AGENT_API_BASE_URL` (site origin).
+3. Give the **same token** to the agent as `MANAGEMENT_API_TOKEN`, plus `APP_URL` (site origin — same var as the server).
 
 If `MANAGEMENT_API_TOKEN` is unset, `/api/agent/*` returns `503` (fail closed). Wrong/missing bearer → `401`.
 
@@ -89,7 +89,7 @@ Cursor MCP config (user or project):
       "command": "bun",
       "args": ["run", "--cwd", "/absolute/path/to/anh.pw/packages/mcp", "start"],
       "env": {
-        "AGENT_API_BASE_URL": "https://anh.pw",
+        "APP_URL": "https://anh.pw",
         "MANAGEMENT_API_TOKEN": "…same-token-as-server…"
       }
     }
@@ -97,7 +97,7 @@ Cursor MCP config (user or project):
 }
 ```
 
-For local dev, set `AGENT_API_BASE_URL` to `http://localhost:3512`.
+For local dev, set `APP_URL` to `http://localhost:3512`. (`AGENT_API_BASE_URL` still works as a legacy alias.)
 
 ### Tools
 

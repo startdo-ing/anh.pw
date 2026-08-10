@@ -48,17 +48,17 @@ You never use Keycloak cookies for this API. Rotate access by changing the serve
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `AGENT_API_BASE_URL` | Yes (for clients) | Site origin, e.g. `https://anh.pw` or `http://localhost:3512`. No trailing slash. |
+| `APP_URL` | Yes (for clients) | Site origin, e.g. `https://anh.pw` or `http://localhost:3512`. Same as the server. No trailing slash. |
 | `MANAGEMENT_API_TOKEN` | Yes | Same secret as the server’s `MANAGEMENT_API_TOKEN`. |
 
-API base path is always `${AGENT_API_BASE_URL}/api/agent`.
+API base path is always `${APP_URL}/api/agent`. (`AGENT_API_BASE_URL` is a legacy alias for `APP_URL`.)
 
 Example shell setup:
 
 ```bash
-export AGENT_API_BASE_URL=https://anh.pw
+export APP_URL=https://anh.pw
 export MANAGEMENT_API_TOKEN='…same-as-server…'
-export BASE="$AGENT_API_BASE_URL"
+export BASE="$APP_URL"
 export TOKEN="$MANAGEMENT_API_TOKEN"
 ```
 
@@ -110,7 +110,7 @@ Do **not** treat public `/api/search.json` as your discovery tool.
 Assume:
 
 ```bash
-export BASE="${AGENT_API_BASE_URL:-https://anh.pw}"
+export BASE="${APP_URL:-https://anh.pw}"
 export TOKEN="$MANAGEMENT_API_TOKEN"
 auth=(-H "Authorization: Bearer $TOKEN")
 json=(-H "Content-Type: application/json")
@@ -180,7 +180,7 @@ curl -s -X DELETE "${auth[@]}" "${json[@]}" \
 
 ## Optional: MCP package
 
-If your host speaks MCP, run `@anh-pw/mcp` from this monorepo (`bun run mcp` at repo root). It needs the same `AGENT_API_BASE_URL` and `MANAGEMENT_API_TOKEN`. Prefer `search_content` before mutations. Tool list and host config notes: [AGENT-API.md](./AGENT-API.md).
+If your host speaks MCP, run `@anh-pw/mcp` from this monorepo (`bun run mcp` at repo root). It needs the same `APP_URL` and `MANAGEMENT_API_TOKEN`. Prefer `search_content` before mutations. Tool list and host config notes: [AGENT-API.md](./AGENT-API.md).
 
 ---
 

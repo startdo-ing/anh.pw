@@ -339,7 +339,7 @@ export function buildAgentHelp(baseUrl?: string) {
 
 1. Base URL: \`${apiBase}\`
 2. Auth on every request: \`Authorization: Bearer $MANAGEMENT_API_TOKEN\`
-3. Client env: \`AGENT_API_BASE_URL\` (origin) + \`MANAGEMENT_API_TOKEN\`
+3. Client env: \`APP_URL\` (site origin, same as the server) + \`MANAGEMENT_API_TOKEN\`
 4. Wrong/missing bearer → 401. Token unset on server → 503.
 
 ## Immediate workflow
@@ -388,7 +388,7 @@ Public URLs: ${origin}/about, ${origin}/legal, ${origin}/affiliate. Humans: \`/d
     bootstrap: {
       firstCall: "GET /api/agent/help",
       requiresAuth: true,
-      clientEnv: ["AGENT_API_BASE_URL", "MANAGEMENT_API_TOKEN"],
+      clientEnv: ["APP_URL", "MANAGEMENT_API_TOKEN"],
       authHeader: "Authorization: Bearer <MANAGEMENT_API_TOKEN>",
       startHere: true,
     },
