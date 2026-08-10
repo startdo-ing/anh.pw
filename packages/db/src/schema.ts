@@ -155,6 +155,8 @@ export const mediaAssets = pgTable("media_assets", {
   storagePath: text("storage_path").notNull(),
   /** Full public CDN URL */
   cdnUrl: text("cdn_url").notNull(),
+  /** Thumbnail CDN URL when original is larger than ~300px on the long edge */
+  thumbnailUrl: text("thumbnail_url"),
   width: integer("width"),
   height: integer("height"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

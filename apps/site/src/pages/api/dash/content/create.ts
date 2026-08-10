@@ -5,8 +5,9 @@ import {
   FLASH_SLUG_CONFLICT_KEY,
 } from "../../../../lib/auth/constants"
 import { flash, redirectTo } from "../../../../lib/auth/session"
-import type { ContentType } from "../../../../lib/models/content"
+import { normalizeDashContentInput } from "../../../../lib/dash/normalizeContentInput"
 import { createContent, setPublished } from "../../../../lib/models/content"
+import { setContentMedia } from "../../../../lib/models/contentMedia"
 import { checkSlugAvailability } from "../../../../lib/models/slug"
 import { crossPost } from "../../../../lib/posse/index"
 import { slugify } from "../../../../lib/slug"
@@ -15,24 +16,14 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const session = locals.session
   const form = await request.formData()
 
-  const title = form.get("title")?.toString().trim()
-  const body = form.get("body")?.toString() ?? ""
-  const summary = form.get("summary")?.toString().trim() || undefined
-  const type = (form.get("type")?.toString() ?? "post") as ContentType
-  const externalUrl = form.get("external_url")?.toString().trim() || undefined
-  const tagsRaw = form.get("tags")?.toString() ?? ""
-  const action = form.get("action")?.toString() ?? "draft"
-  const slugInput = form.get("slug")?.toString().trim()
-
-  const tagNames = tagsRaw
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean)
-
-  if (!title) {
-    flash(session, FLASH_ERROR_KEY, "Title is required.")
+  const normalized = normalizeDashContentInput(form)
+  if (!normalized.ok) {
+    flash(session, FLASH_ERROR_KEY, normalized.error.message)
     return redirectTo("/dash/posts/new")
   }
+
+  const { type, title, body, summary, externalUrl, mediaIds, tagNames, slugInput, action } =
+    normalized.data
 
   const rawSlug = slugInput || slugify(title)
   const slugCheck = await checkSlugAvailability(rawSlug)
@@ -49,9 +40,13 @@ export const POST: APIRoute = async ({ locals, request }) => {
     title,
     summary,
     body,
-    externalUrl,
+    externalUrl: externalUrl ?? undefined,
     tagNames,
   })
+
+  if (mediaIds.length > 0) {
+    await setContentMedia(item.id, mediaIds)
+  }
 
   if (action === "publish") {
     await setPublished(item.id, true)

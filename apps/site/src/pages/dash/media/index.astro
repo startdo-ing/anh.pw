@@ -70,9 +70,11 @@ function formatBytes(bytes: number): string {
                 <button
                   type="button"
                   class="js-media-insert"
+                  data-id={asset.id}
                   data-url={asset.cdnUrl}
                   data-filename={asset.filename}
                   data-mime={asset.mime}
+                  data-thumbnail-url={asset.thumbnailUrl ?? ""}
                   data-variant="secondary"
                   data-size="sm"
                 >
@@ -98,10 +100,19 @@ function formatBytes(bytes: number): string {
   <script define:vars={{ MEDIA_PICK_MESSAGE }}>
     document.querySelectorAll(".js-media-insert").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-id") || ""
         const url = btn.getAttribute("data-url") || ""
         const filename = btn.getAttribute("data-filename") || ""
         const mime = btn.getAttribute("data-mime") || ""
-        const payload = { type: MEDIA_PICK_MESSAGE, url, filename, mime }
+        const thumbnailUrl = btn.getAttribute("data-thumbnail-url") || null
+        const payload = {
+          type: MEDIA_PICK_MESSAGE,
+          id: id || undefined,
+          url,
+          filename,
+          mime,
+          thumbnailUrl: thumbnailUrl || null,
+        }
         if (window.opener && !window.opener.closed) {
           window.opener.postMessage(payload, window.location.origin)
           window.close()

@@ -5,8 +5,9 @@ import {
   FLASH_SLUG_CONFLICT_KEY,
 } from "../../../../../lib/auth/constants"
 import { flash, redirectTo } from "../../../../../lib/auth/session"
-import type { ContentType } from "../../../../../lib/models/content"
+import { normalizeDashContentInput } from "../../../../../lib/dash/normalizeContentInput"
 import { listAllContent, setPublished, updateContent } from "../../../../../lib/models/content"
+import { setContentMedia } from "../../../../../lib/models/contentMedia"
 import { checkSlugAvailability, createSlugAlias } from "../../../../../lib/models/slug"
 import { crossPost } from "../../../../../lib/posse/index"
 
@@ -15,25 +16,14 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
   const id = params.id ?? ""
   const form = await request.formData()
 
-  const title = form.get("title")?.toString().trim()
-  const body = form.get("body")?.toString() ?? ""
-  const summary = form.get("summary")?.toString().trim() || undefined
-  const type = (form.get("type")?.toString() ?? "post") as ContentType
-  const externalUrl = form.get("external_url")?.toString().trim() || undefined
-  const slugInput = form.get("slug")?.toString().trim()
-  const keepPreviousSlug = form.get("keep_previous_slug") === "1"
-  const tagsRaw = form.get("tags")?.toString() ?? ""
-  const action = form.get("action")?.toString() ?? "save"
-
-  const tagNames = tagsRaw
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean)
-
-  if (!title) {
-    flash(session, FLASH_ERROR_KEY, "Title is required.")
+  const normalized = normalizeDashContentInput(form)
+  if (!normalized.ok) {
+    flash(session, FLASH_ERROR_KEY, normalized.error.message)
     return redirectTo(`/dash/posts/${id}/edit`)
   }
+
+  const { type, title, body, summary, externalUrl, mediaIds, tagNames, slugInput, action } =
+    normalized.data
 
   const allItems = await listAllContent()
   const itemBefore = allItems.find((c) => c.id === id)
@@ -46,6 +36,7 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
   const previousSlug = itemBefore.slug
   const newSlugRaw = slugInput ?? previousSlug
   const slugChanged = newSlugRaw !== previousSlug
+  const keepPreviousSlug = form.get("keep_previous_slug") === "1"
 
   const slugCheck = await checkSlugAvailability(newSlugRaw, id)
 
@@ -63,7 +54,7 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     title,
     body,
     summary: summary ?? null,
-    externalUrl: externalUrl ?? null,
+    externalUrl,
     type,
     slug: slugCheck.slug,
     posseChannels: {
@@ -79,6 +70,8 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     flash(session, FLASH_ERROR_KEY, "Post not found.")
     return redirectTo("/dash/posts")
   }
+
+  await setContentMedia(id, type === "image" ? mediaIds : [])
 
   if (action === "publish" && updated.status !== "published") {
     await setPublished(id, true)

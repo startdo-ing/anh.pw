@@ -2,6 +2,7 @@ import { db } from "@anh-pw/db"
 import { mediaAssets } from "@anh-pw/db/schema"
 import { AwsClient } from "aws4fetch"
 import { desc, eq } from "drizzle-orm"
+import { previewUrl, processImageUpload } from "./thumbnails"
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
@@ -63,14 +64,19 @@ function isR2ObjectKey(storagePath: string) {
   return Boolean(storagePath) && !storagePath.startsWith("/") && !storagePath.includes("\\")
 }
 
-async function putObject(config: R2Config, key: string, body: ArrayBuffer, contentType: string) {
+async function putObject(
+  config: R2Config,
+  key: string,
+  body: ArrayBuffer | Uint8Array,
+  contentType: string,
+) {
   const client = r2Client(config)
   const response = await client.fetch(r2ObjectUrl(config, key), {
     method: "PUT",
     headers: {
       "Content-Type": contentType,
     },
-    body,
+    body: body as BodyInit,
   })
   if (!response.ok) {
     const detail = await response.text().catch(() => "")
@@ -102,9 +108,30 @@ export async function saveUpload(file: File) {
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_")
   const storagePath = `media/${id}-${safeName}`
   const mime = file.type || "application/octet-stream"
-  const buffer = await file.arrayBuffer()
+  const arrayBuffer = await file.arrayBuffer()
+  const buffer = Buffer.from(arrayBuffer)
 
-  await putObject(config, storagePath, buffer, mime)
+  await putObject(config, storagePath, arrayBuffer, mime)
+
+  let width: number | null = null
+  let height: number | null = null
+  let thumbnailUrl: string | null = null
+
+  const processed = await processImageUpload(buffer, mime)
+  if (processed) {
+    width = processed.width || null
+    height = processed.height || null
+    if (processed.thumbnail) {
+      const thumbPath = `media/${id}-thumb.${processed.thumbnail.ext}`
+      await putObject(
+        config,
+        thumbPath,
+        new Uint8Array(processed.thumbnail.buffer),
+        processed.thumbnail.mime,
+      )
+      thumbnailUrl = publicCdnUrl(config, thumbPath)
+    }
+  }
 
   const [asset] = await db
     .insert(mediaAssets)
@@ -115,6 +142,9 @@ export async function saveUpload(file: File) {
       size: file.size,
       storagePath,
       cdnUrl: publicCdnUrl(config, storagePath),
+      thumbnailUrl,
+      width,
+      height,
     })
     .returning()
 
@@ -134,9 +164,16 @@ export async function deleteMediaAsset(id: string) {
   if (!asset) return false
 
   if (isR2ObjectKey(asset.storagePath)) {
-    await deleteObject(getR2Config(), asset.storagePath)
+    const config = getR2Config()
+    await deleteObject(config, asset.storagePath)
+    if (asset.thumbnailUrl) {
+      const thumbKey = `media/${asset.id}-thumb.webp`
+      await deleteObject(config, thumbKey).catch(() => {})
+    }
   }
 
   await db.delete(mediaAssets).where(eq(mediaAssets.id, id))
   return true
 }
+
+export { previewUrl }

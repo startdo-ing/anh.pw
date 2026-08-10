@@ -14,17 +14,24 @@
     "@anh-pw/db": "workspace:*",
     "@astrojs/node": "^11.0.0",
     "@astrojs/svelte": "^9.0.0",
+    "@cartamd/plugin-attachment": "^4.2.0",
+    "@cartamd/plugin-code": "^4.2.0",
     "@tailwindcss/vite": "^4.1.0",
     "astro": "^7.1.6",
     "aws4fetch": "^1.0.20",
     "bits-ui": "^2.18.1",
+    "carta-md": "^4.11.2",
     "drizzle-orm": "^0.45.2",
+    "isomorphic-dompurify": "^3.22.0",
     "marked": "^15.0.12",
+    "photoswipe": "^5.4.4",
     "postgres": "^3.4.9",
+    "sharp": "^0.35.3",
     "svelte": "^5.56.2",
     "tailwindcss": "^4.1.0"
   },
   "devDependencies": {
-    "@types/node": "^25.9.5"
+    "@types/node": "^25.9.5",
+    "@types/sharp": "^0.32.0"
   }
 }
