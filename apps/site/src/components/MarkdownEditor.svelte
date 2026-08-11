@@ -248,6 +248,40 @@
     border-bottom: 1px solid var(--carta-border);
   }
 
+  /*
+   * Global `button` styles (padding/bg/hover) also hit Carta’s tab + icon
+   * buttons. With padding 10px 18px on a 2rem icon, the SVG collapses to
+   * nothing — toolbar looks empty. Reset them inside the editor chrome.
+   */
+  .markdown-editor :global(.carta-theme__github .carta-toolbar button),
+  .markdown-editor :global(.carta-theme__github .carta-icons-menu button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    border: none;
+    border-radius: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: 1;
+    white-space: nowrap;
+    transform: none;
+    opacity: 1;
+    box-shadow: none;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-toolbar button:hover),
+  .markdown-editor :global(.carta-theme__github .carta-toolbar button:active),
+  .markdown-editor :global(.carta-theme__github .carta-icons-menu button:hover),
+  .markdown-editor :global(.carta-theme__github .carta-icons-menu button:active) {
+    transform: none;
+    opacity: 1;
+  }
+
   /* ── Write / Preview tabs ── */
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left) {
     display: flex;
@@ -261,18 +295,16 @@
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left > *) {
-    padding-left: 1rem;
-    padding-right: 1rem;
     font-size: 0.95rem;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button) {
+    /* Sit labels on the bottom edge (GitHub-style), not vertically centered */
+    align-items: flex-end;
+    justify-content: center;
     height: 100%;
-    margin-right: 0;
-    padding-bottom: 0;
-    border: none;
+    padding: 0 1rem 0.55rem;
     border-bottom: 1px solid var(--carta-border);
-    border-radius: 0;
     background: transparent;
     color: var(--carta-muted);
     font-weight: 500;
@@ -298,22 +330,34 @@
 
   /* ── Icon toolbar ── */
   .markdown-editor :global(.carta-theme__github .carta-toolbar-right) {
+    display: flex;
+    align-items: center;
     padding-right: 12px;
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-icon) {
+  .markdown-editor :global(.carta-theme__github button.carta-icon) {
+    align-items: center;
+    justify-content: center;
     width: 2rem;
     height: 2rem;
+    min-width: 2rem;
     margin-left: 2px;
-    border: 0;
+    padding: 0;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--carta-muted);
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-icon:hover) {
+  .markdown-editor :global(.carta-theme__github button.carta-icon:hover) {
     color: var(--carta-text);
     background: var(--hover-color);
+  }
+
+  .markdown-editor :global(.carta-theme__github button.carta-icon svg) {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    display: block;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-icons-menu) {
@@ -324,24 +368,26 @@
     background: var(--carta-bg);
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-icon-full) {
-    padding-left: 6px;
-    padding-right: 6px;
+  .markdown-editor :global(.carta-theme__github button.carta-icon-full) {
+    width: 100%;
+    justify-content: flex-start;
+    align-items: center;
+    padding: 6px;
     margin-top: 2px;
-    border: 0;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--carta-text);
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-icon-full:first-child) {
+  .markdown-editor :global(.carta-theme__github button.carta-icon-full:first-child) {
     margin-top: 0;
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-icon-full:hover) {
+  .markdown-editor :global(.carta-theme__github button.carta-icon-full:hover) {
     background: var(--hover-color);
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-icon-full span) {
+  .markdown-editor :global(.carta-theme__github button.carta-icon-full span) {
     margin-left: 6px;
     color: var(--carta-text);
     font-size: 0.85rem;
