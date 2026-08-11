@@ -544,93 +544,94 @@
       oninput={onSearchInput}
       aria-label="Search media by filename"
     />
-    <div class="tabs" role="tablist" aria-label="Media type">
-      <button type="button" role="tab" data-active={kind === "all" ? "true" : undefined} onclick={() => setKind("all")}>
-        All
-      </button>
-      <button
-        type="button"
-        role="tab"
-        data-active={kind === "image" ? "true" : undefined}
-        onclick={() => setKind("image")}
-      >
-        Images
-      </button>
-      <button
-        type="button"
-        role="tab"
-        data-active={kind === "video" ? "true" : undefined}
-        onclick={() => setKind("video")}
-      >
-        Videos
-      </button>
-      <button type="button" role="tab" data-active={kind === "pdf" ? "true" : undefined} onclick={() => setKind("pdf")}>
-        PDFs
-      </button>
-    </div>
-    <div class="tabs" role="tablist" aria-label="Usage">
-      <button
-        type="button"
-        role="tab"
-        data-active={usageFilter === "all" ? "true" : undefined}
-        onclick={() => setUsageFilter("all")}
-      >
-        All
-      </button>
-      <button
-        type="button"
-        role="tab"
-        data-active={usageFilter === "used" ? "true" : undefined}
-        onclick={() => setUsageFilter("used")}
-      >
-        In use
-      </button>
-      <button
-        type="button"
-        role="tab"
-        data-active={usageFilter === "unused" ? "true" : undefined}
-        onclick={() => setUsageFilter("unused")}
-      >
-        Unused
-      </button>
-    </div>
-    <div class="tabs media-library__tag-tabs" role="tablist" aria-label="Tags">
-      <button
-        type="button"
-        role="tab"
-        data-active={tagFilter === "" ? "true" : undefined}
-        onclick={() => setTagFilter("")}
-      >
-        All tags
-      </button>
-      {#each allTags as tag (tag.id)}
+    <div class="media-library__filters">
+      <div class="button-group" role="tablist" aria-label="Media type">
+        <button type="button" role="tab" data-active={kind === "all" ? "true" : undefined} onclick={() => setKind("all")}>
+          All
+        </button>
         <button
           type="button"
           role="tab"
-          class="tag"
-          data-active={tagFilter === tag.slug ? "true" : undefined}
-          onclick={() => setTagFilter(tag.slug)}
+          data-active={kind === "image" ? "true" : undefined}
+          onclick={() => setKind("image")}
         >
-          {tag.name}
+          Images
         </button>
-      {/each}
-    </div>
-    {#if loading}
-      <span class="meta" aria-live="polite">Loading…</span>
-    {/if}
-    {#if !pickMode}
-      <div class="row-actions media-library__select-toggle">
         <button
           type="button"
-          data-variant="secondary"
-          data-size="sm"
-          data-active={selectMode ? "true" : undefined}
-          onclick={() => setSelectMode(!selectMode)}
+          role="tab"
+          data-active={kind === "video" ? "true" : undefined}
+          onclick={() => setKind("video")}
         >
-          {selectMode ? "Cancel" : "Select"}
+          Videos
+        </button>
+        <button type="button" role="tab" data-active={kind === "pdf" ? "true" : undefined} onclick={() => setKind("pdf")}>
+          PDFs
         </button>
       </div>
-    {/if}
+      <div class="button-group" role="tablist" aria-label="Usage">
+        <button
+          type="button"
+          role="tab"
+          data-active={usageFilter === "all" ? "true" : undefined}
+          onclick={() => setUsageFilter("all")}
+        >
+          All
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-active={usageFilter === "used" ? "true" : undefined}
+          onclick={() => setUsageFilter("used")}
+        >
+          In use
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-active={usageFilter === "unused" ? "true" : undefined}
+          onclick={() => setUsageFilter("unused")}
+        >
+          Unused
+        </button>
+      </div>
+      <div class="button-group media-library__tag-group" role="tablist" aria-label="Tags">
+        <button
+          type="button"
+          role="tab"
+          data-active={tagFilter === "" ? "true" : undefined}
+          onclick={() => setTagFilter("")}
+        >
+          All tags
+        </button>
+        {#each allTags as tag (tag.id)}
+          <button
+            type="button"
+            role="tab"
+            data-active={tagFilter === tag.slug ? "true" : undefined}
+            onclick={() => setTagFilter(tag.slug)}
+          >
+            {tag.name}
+          </button>
+        {/each}
+      </div>
+      {#if loading}
+        <span class="meta" aria-live="polite">Loading…</span>
+      {/if}
+      {#if !pickMode}
+        <div class="row-actions media-library__select-toggle">
+          <button
+            type="button"
+            data-variant="secondary"
+            data-size="sm"
+            data-active={selectMode ? "true" : undefined}
+            onclick={() => setSelectMode(!selectMode)}
+          >
+            {selectMode ? "Cancel" : "Select"}
+          </button>
+        </div>
+      {/if}
+    </div>
   </div>
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -842,13 +843,21 @@
     gap: var(--spacing-sm);
   }
 
-  .media-library__toolbar :global(.tabs) {
+  .media-library__filters {
+    display: flex;
     flex-wrap: wrap;
-    margin-bottom: 0;
+    align-items: center;
+    gap: var(--spacing-sm);
   }
 
-  .media-library__tag-tabs :global(button.tag) {
-    margin-bottom: -1px;
+  .media-library__tag-group {
+    flex: 1 1 12rem;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
   }
 
   .media-library__search {
@@ -857,7 +866,7 @@
   }
 
   .media-library__select-toggle {
-    margin-top: 2px;
+    margin-left: auto;
   }
 
   .media-library__bulk {

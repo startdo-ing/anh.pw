@@ -533,6 +533,71 @@ label {
   border-bottom-color: var(--color-tertiary);
 }
 
+/* ── Button groups (segmented controls) ── */
+.button-group {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 1px;
+  padding: 1px;
+  background: var(--color-border);
+  border-radius: var(--radius-md);
+  max-width: 100%;
+}
+.button-group a,
+.button-group button {
+  padding: 6px 12px;
+  color: var(--color-secondary);
+  text-decoration: none;
+  border: none;
+  border-radius: 0;
+  background: var(--color-surface);
+  font-size: var(--font-size-label);
+  letter-spacing: var(--letter-spacing-label);
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  opacity: 1;
+  transform: none;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+.button-group > :first-child {
+  border-radius: calc(var(--radius-md) - 1px) 0 0 calc(var(--radius-md) - 1px);
+}
+.button-group > :last-child {
+  border-radius: 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0;
+}
+.button-group > :only-child {
+  border-radius: calc(var(--radius-md) - 1px);
+}
+.button-group a:hover,
+.button-group button:hover {
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-secondary) 6%, var(--color-surface));
+  opacity: 1;
+  transform: none;
+  text-decoration: none;
+}
+.button-group a:active,
+.button-group button:active {
+  opacity: 1;
+  transform: none;
+}
+.button-group a[data-active="true"],
+.button-group button[data-active="true"] {
+  background: color-mix(in srgb, var(--color-tertiary) 14%, var(--color-surface));
+  color: var(--color-tertiary);
+}
+.button-group a[data-active="true"]:hover,
+.button-group button[data-active="true"]:hover {
+  background: color-mix(in srgb, var(--color-tertiary) 18%, var(--color-surface));
+  color: var(--color-tertiary);
+}
+
 /* ── Meta / Caption text ── */
 .meta {
   color: var(--color-secondary);
