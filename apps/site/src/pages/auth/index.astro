@@ -29,7 +29,7 @@ const loginUrl = adminLoginUrl(returnTo)
     <div class="card" style="padding:var(--spacing-lg);">
       <h1 style="font-size:1.5rem; margin-bottom:var(--spacing-sm);">Admin Sign In</h1>
       <p class="meta" style="margin-bottom:var(--spacing-lg);">
-        Authentication is handled through Keycloak SSO.
+        Sign in to manage your site.
       </p>
 
       {flashError && (
@@ -37,7 +37,7 @@ const loginUrl = adminLoginUrl(returnTo)
           {flashError}
           {configured && diag.appUrl && (
             <p class="meta" style="margin-top:8px;">
-              Expected Keycloak redirect URI:{" "}
+              Expected redirect URI:{" "}
               <code>{new URL("/auth/callback", diag.appUrl).toString()}</code>
             </p>
           )}
@@ -47,14 +47,14 @@ const loginUrl = adminLoginUrl(returnTo)
 
       {!configured ? (
         <div class="banner banner--error">
-          <strong>Keycloak is not configured.</strong>
+          <strong>Sign-in is not configured.</strong>
           <ul style="margin:8px 0 0; padding-left:20px;">
             {diag.errors.map((e) => <li>{e}</li>)}
           </ul>
         </div>
       ) : (
         <a href={loginUrl} class="btn" style="width:100%; justify-content:center;">
-          Sign in with Keycloak
+          Sign in
         </a>
       )}
 

@@ -40,7 +40,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   try {
     const { idToken, profile } = await exchangeCodeForProfile(code, codeVerifier)
     if (profile.email == null) {
-      flash(session, FLASH_ERROR_KEY, "Keycloak did not provide an email address for this account.")
+      flash(session, FLASH_ERROR_KEY, "Your account did not provide an email address.")
       session[ADMIN_OIDC_STATE_KEY] = undefined
       session[ADMIN_OIDC_CODE_VERIFIER_KEY] = undefined
       session[ADMIN_OIDC_RETURN_TO_KEY] = undefined

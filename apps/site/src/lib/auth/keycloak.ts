@@ -61,7 +61,7 @@ export async function exchangeCodeForProfile(
 }> {
   const authConfig = getAuthConfig()
   if (authConfig == null) {
-    throw new Error("Keycloak is not configured.")
+    throw new Error("Sign-in is not configured.")
   }
 
   const form = new URLSearchParams({
@@ -80,12 +80,12 @@ export async function exchangeCodeForProfile(
   })
 
   if (!tokenResponse.ok) {
-    throw new Error("Failed to exchange authorization code with Keycloak.")
+    throw new Error("Sign-in failed. Please try again.")
   }
 
   const tokenPayload = (await tokenResponse.json()) as TokenResponse
   if (!tokenPayload.access_token) {
-    throw new Error("Keycloak token response did not include an access token.")
+    throw new Error("Sign-in failed. Please try again.")
   }
 
   const userinfoResponse = await fetch(authConfig.userinfoEndpoint, {
@@ -93,12 +93,12 @@ export async function exchangeCodeForProfile(
   })
 
   if (!userinfoResponse.ok) {
-    throw new Error("Failed to read Keycloak user profile.")
+    throw new Error("Failed to load your profile. Please try again.")
   }
 
   const profile = (await userinfoResponse.json()) as KeycloakProfile
   if (typeof profile.sub !== "string" || profile.sub.length === 0) {
-    throw new Error("Keycloak profile is missing a valid subject.")
+    throw new Error("Sign-in failed. Your account is missing required details.")
   }
 
   return {

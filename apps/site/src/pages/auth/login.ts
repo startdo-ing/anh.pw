@@ -23,7 +23,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   }
 
   if (!authConfig) {
-    flash(session, FLASH_ERROR_KEY, "Keycloak is not configured.")
+    flash(session, FLASH_ERROR_KEY, "Sign-in is not configured.")
     return redirectTo("/auth")
   }
 

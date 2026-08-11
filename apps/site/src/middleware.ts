@@ -118,7 +118,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
         return finish(redirectTo("/dash"), session, langParam, locale)
       }
       if (session.pendingBootstrap == null) {
-        flash(session, FLASH_ERROR_KEY, "Sign in with Keycloak before claiming admin.")
+        flash(session, FLASH_ERROR_KEY, "Sign in before claiming admin.")
         return finish(redirectTo("/auth"), session, langParam, locale)
       }
     }
@@ -166,7 +166,7 @@ async function handleFirstAdminClaim(session: SessionState) {
 
   const pending = session.pendingBootstrap
   if (pending == null) {
-    flash(session, FLASH_ERROR_KEY, "Sign in with Keycloak before claiming admin.")
+    flash(session, FLASH_ERROR_KEY, "Sign in before claiming admin.")
     return redirectTo("/auth")
   }
 
