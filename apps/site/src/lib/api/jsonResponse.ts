@@ -1,0 +1,20 @@
+/** True when the client asked for a JSON body (e.g. toast.promise fetch). */
+export function wantsJson(request: Request): boolean {
+  const accept = request.headers.get("Accept") ?? ""
+  return accept.includes("application/json")
+}
+
+export function jsonOk(
+  data: { message: string; redirectTo?: string; id?: string },
+  status = 200,
+): Response {
+  return Response.json({ ok: true, ...data }, { status })
+}
+
+export function jsonError(
+  message: string,
+  options?: { status?: number; slugConflict?: unknown; redirectTo?: string },
+): Response {
+  const { status = 400, ...extra } = options ?? {}
+  return Response.json({ ok: false, message, ...extra }, { status })
+}
