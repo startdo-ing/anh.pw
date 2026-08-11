@@ -1,10 +1,32 @@
 import { db } from "@anh-pw/db"
-import { mediaAssets } from "@anh-pw/db/schema"
+import { contentItems, contentMedia, mediaAssets, mediaTagAssignments, mediaTags } from "@anh-pw/db/schema"
 import { AwsClient } from "aws4fetch"
-import { desc, eq } from "drizzle-orm"
+import { and, desc, eq, exists, ilike, lt, or, sql, type SQL } from "drizzle-orm"
 import { previewUrl, processImageUpload } from "./thumbnails"
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+export const MEDIA_PAGE_SIZE = 48
+
+export type MediaKindFilter = "all" | "image" | "video" | "pdf"
+export type MediaUsageFilter = "all" | "used" | "unused"
+
+export type ListMediaAssetsPageInput = {
+  q?: string
+  kind?: MediaKindFilter
+  usage?: MediaUsageFilter
+  /** Filter by media tag slug */
+  tag?: string
+  limit?: number
+  /** Cursor: ISO createdAt + id from the last item of the previous page */
+  cursor?: string | null
+}
+
+export type MediaAssetRow = typeof mediaAssets.$inferSelect
+
+export type ListMediaAssetsPageResult = {
+  assets: MediaAssetRow[]
+  nextCursor: string | null
+}
 
 type R2Config = {
   accountId: string
@@ -180,6 +202,112 @@ export async function findMediaAsset(id: string) {
 
 export async function listMediaAssets() {
   return db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt))
+}
+
+function encodeMediaCursor(createdAt: Date, id: string): string {
+  return `${createdAt.toISOString()}_${id}`
+}
+
+export function parseMediaCursor(cursor: string | null | undefined): { createdAt: Date; id: string } | null {
+  if (!cursor) return null
+  const sep = cursor.lastIndexOf("_")
+  if (sep <= 0) return null
+  const iso = cursor.slice(0, sep)
+  const id = cursor.slice(sep + 1)
+  const createdAt = new Date(iso)
+  if (!id || Number.isNaN(createdAt.getTime())) return null
+  return { createdAt, id }
+}
+
+function mimeKindCondition(kind: MediaKindFilter | undefined): SQL | undefined {
+  if (!kind || kind === "all") return undefined
+  if (kind === "image") return sql`${mediaAssets.mime} LIKE 'image/%'`
+  if (kind === "video") return sql`${mediaAssets.mime} LIKE 'video/%'`
+  if (kind === "pdf") return eq(mediaAssets.mime, "application/pdf")
+  return undefined
+}
+
+function usageExistsCondition() {
+  const asCover = exists(
+    db
+      .select({ one: sql`1` })
+      .from(contentItems)
+      .where(eq(contentItems.coverMediaAssetId, mediaAssets.id)),
+  )
+  const asGallery = exists(
+    db
+      .select({ one: sql`1` })
+      .from(contentMedia)
+      .where(eq(contentMedia.mediaAssetId, mediaAssets.id)),
+  )
+  const asEmbedded = exists(
+    db
+      .select({ one: sql`1` })
+      .from(contentItems)
+      .where(
+        or(
+          sql`position(${mediaAssets.cdnUrl} in ${contentItems.body}) > 0`,
+          sql`${contentItems.body} LIKE ('%/media/' || ${mediaAssets.id}::text || '%')`,
+        )!,
+      ),
+  )
+  return or(asCover, asGallery, asEmbedded)!
+}
+
+export async function listMediaAssetsPage(
+  input: ListMediaAssetsPageInput = {},
+): Promise<ListMediaAssetsPageResult> {
+  const limit = Math.min(Math.max(input.limit ?? MEDIA_PAGE_SIZE, 1), 100)
+  const conditions: SQL[] = []
+
+  const q = input.q?.trim()
+  if (q) conditions.push(ilike(mediaAssets.filename, `%${q}%`))
+
+  const kindCond = mimeKindCondition(input.kind)
+  if (kindCond) conditions.push(kindCond)
+
+  const usage = input.usage ?? "all"
+  if (usage === "used") conditions.push(usageExistsCondition())
+  if (usage === "unused") conditions.push(sql`NOT (${usageExistsCondition()})`)
+
+  const tagSlug = input.tag?.trim()
+  if (tagSlug) {
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(mediaTagAssignments)
+          .innerJoin(mediaTags, eq(mediaTagAssignments.tagId, mediaTags.id))
+          .where(
+            and(eq(mediaTagAssignments.mediaAssetId, mediaAssets.id), eq(mediaTags.slug, tagSlug)),
+          ),
+      ),
+    )
+  }
+
+  const cursor = parseMediaCursor(input.cursor)
+  if (cursor) {
+    conditions.push(
+      or(
+        lt(mediaAssets.createdAt, cursor.createdAt),
+        and(eq(mediaAssets.createdAt, cursor.createdAt), lt(mediaAssets.id, cursor.id)),
+      )!,
+    )
+  }
+
+  const rows = await db
+    .select()
+    .from(mediaAssets)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(mediaAssets.createdAt), desc(mediaAssets.id))
+    .limit(limit + 1)
+
+  const hasMore = rows.length > limit
+  const assets = hasMore ? rows.slice(0, limit) : rows
+  const last = assets[assets.length - 1]
+  const nextCursor = hasMore && last ? encodeMediaCursor(last.createdAt, last.id) : null
+
+  return { assets, nextCursor }
 }
 
 export async function deleteMediaAsset(id: string) {

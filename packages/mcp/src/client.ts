@@ -88,7 +88,14 @@ export function createAgentClient() {
       request("DELETE", `/api/agent/content/${id}`, { json: { confirm: true } }),
     checkSlug: (slug: string, excludeId?: string) =>
       request("GET", "/api/agent/content/check-slug", { query: { slug, excludeId } }),
-    listMedia: () => request("GET", "/api/agent/media"),
+    listMedia: (query?: {
+      q?: string
+      kind?: string
+      usage?: string
+      tag?: string
+      limit?: string
+      cursor?: string
+    }) => request("GET", "/api/agent/media", { query }),
     uploadMedia: (form: FormData) => request("POST", "/api/agent/media", { form }),
     deleteMedia: (id: string) =>
       request("DELETE", `/api/agent/media/${id}`, { json: { confirm: true } }),

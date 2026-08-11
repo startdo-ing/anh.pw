@@ -181,8 +181,20 @@ export function buildAgentHelp(baseUrl?: string) {
       method: "GET",
       path: "/media",
       mcpTool: "list_media",
-      summary: "List uploaded media",
-      response: "{ items: Media[] }",
+      summary: "List uploaded media (paginated)",
+      query: {
+        q: "optional filename search",
+        kind: "optional all|image|video|pdf",
+        usage: "optional all|used|unused (cover, gallery, or Markdown body)",
+        tag: "optional media tag slug",
+        limit: "optional page size (default 48, max 100)",
+        cursor: "optional pagination cursor",
+      },
+      response: "{ items: Media[], nextCursor: string|null }",
+      notes: [
+        "Each item includes tagNames and usage[{ contentId, title, slug, role }]",
+        "role is cover|gallery|embedded",
+      ],
     },
     {
       method: "POST",

@@ -167,6 +167,26 @@ export const mediaAssets = pgTable("media_assets", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 })
 
+export const mediaTags = pgTable("media_tags", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  slug: text("slug").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const mediaTagAssignments = pgTable(
+  "media_tag_assignments",
+  {
+    mediaAssetId: uuid("media_asset_id")
+      .notNull()
+      .references(() => mediaAssets.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => mediaTags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.mediaAssetId, t.tagId] })],
+)
+
 export const contentMedia = pgTable(
   "content_media",
   {
@@ -255,6 +275,22 @@ export const contentTagsRelations = relations(contentTags, ({ one }) => ({
 export const mediaAssetsRelations = relations(mediaAssets, ({ many }) => ({
   contentMedia: many(contentMedia),
   coverForContent: many(contentItems),
+  tagAssignments: many(mediaTagAssignments),
+}))
+
+export const mediaTagsRelations = relations(mediaTags, ({ many }) => ({
+  assignments: many(mediaTagAssignments),
+}))
+
+export const mediaTagAssignmentsRelations = relations(mediaTagAssignments, ({ one }) => ({
+  mediaAsset: one(mediaAssets, {
+    fields: [mediaTagAssignments.mediaAssetId],
+    references: [mediaAssets.id],
+  }),
+  tag: one(mediaTags, {
+    fields: [mediaTagAssignments.tagId],
+    references: [mediaTags.id],
+  }),
 }))
 
 export const contentMediaRelations = relations(contentMedia, ({ one }) => ({

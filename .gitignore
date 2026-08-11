@@ -10,3 +10,9 @@ data/uploads/*
 
 # Generated at build/deploy time; served as /version.json
 apps/site/public/version.json
+
+# Tests
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

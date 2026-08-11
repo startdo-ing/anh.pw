@@ -6,34 +6,76 @@
     size: number
     cdnUrl: string
     thumbnailUrl?: string | null
+    tagNames?: string[]
   }
 </script>
 
 <script lang="ts">
-  import { untrack } from "svelte"
+  import { onDestroy, untrack } from "svelte"
+  import { SvelteSet } from "svelte/reactivity"
   import { MEDIA_PICK_MESSAGE } from "../lib/media/picker"
+  import type { MediaTag } from "../lib/models/mediaTags"
+  import type { MediaUsageMap, MediaUsageRef, MediaUsageRole } from "../lib/models/mediaUsage"
   import { toast } from "../lib/toast"
+  import CopyButton from "./CopyButton.svelte"
+
+  type KindFilter = "all" | "image" | "video" | "pdf"
+  type UsageFilter = "all" | "used" | "unused"
 
   interface Props {
     assets?: MediaLibraryAsset[]
+    usage?: MediaUsageMap
+    tags?: MediaTag[]
+    nextCursor?: string | null
     pickMode?: boolean
   }
 
-  let { assets: initialAssets = [], pickMode = false }: Props = $props()
+  let {
+    assets: initialAssets = [],
+    usage: initialUsage = {},
+    tags: initialTags = [],
+    nextCursor: initialNextCursor = null,
+    pickMode = false,
+  }: Props = $props()
 
-  // Seed once from Astro props; uploads mutate this local list without a full reload.
+  // Seed once from Astro props; uploads / filters mutate local state without a full reload.
   let assets = $state<MediaLibraryAsset[]>(untrack(() => [...initialAssets]))
+  let usageById = $state<MediaUsageMap>(untrack(() => ({ ...initialUsage })))
+  let allTags = $state<MediaTag[]>(untrack(() => [...initialTags]))
+  let nextCursorState = $state<string | null>(untrack(() => initialNextCursor))
+  let q = $state("")
+  let kind = $state<KindFilter>("all")
+  let usageFilter = $state<UsageFilter>("all")
+  let tagFilter = $state("")
+  let loading = $state(false)
+  let loadingMore = $state(false)
   let uploading = $state(false)
   let uploadDone = $state(0)
   let uploadTotal = $state(0)
   let dragOver = $state(false)
   let dragDepth = 0
+  let selectMode = $state(false)
+  let selectedIds = new SvelteSet<string>()
+  let bulkDeleting = $state(false)
+
+  let searchTimer: ReturnType<typeof setTimeout> | null = null
+  let fetchSeq = 0
 
   const accept = "image/*,video/*,application/pdf"
+  const filtersActive = $derived(
+    q.trim() !== "" || kind !== "all" || usageFilter !== "all" || tagFilter !== "",
+  )
   const isEmpty = $derived(assets.length === 0)
+  const hasMore = $derived(nextCursorState != null)
+  const selectedCount = $derived(selectedIds.size)
+  const showBulkBar = $derived(!pickMode && selectMode && selectedCount > 0)
   const uploadLabel = $derived(
     uploading && uploadTotal > 0 ? `Uploading ${uploadDone}/${uploadTotal}…` : null,
   )
+
+  onDestroy(() => {
+    if (searchTimer) clearTimeout(searchTimer)
+  })
 
   function formatBytes(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`
@@ -47,6 +89,28 @@
     return `${value.toFixed(1)} ${units[i]}`
   }
 
+  function slugifyTag(name: string): string {
+    return name
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, "-")
+      .replace(/[^a-z0-9-]/g, "")
+  }
+
+  function roleLabel(role: MediaUsageRole): string {
+    if (role === "cover") return "Cover"
+    if (role === "gallery") return "Gallery"
+    return "In body"
+  }
+
+  function usageLabel(ref: MediaUsageRef): string {
+    return `${roleLabel(ref.role)} · ${ref.title}`
+  }
+
+  function refsFor(assetId: string): MediaUsageRef[] {
+    return usageById[assetId] ?? []
+  }
+
   function isAcceptedFile(file: File): boolean {
     const mime = file.type
     if (!mime) return true
@@ -56,6 +120,194 @@
   function filesFromList(list: FileList | File[] | null | undefined): File[] {
     if (!list) return []
     return [...list].filter((f) => f.size > 0 && isAcceptedFile(f))
+  }
+
+  function matchesCurrentFilters(asset: MediaLibraryAsset): boolean {
+    if (kind === "image" && !asset.mime.startsWith("image/")) return false
+    if (kind === "video" && !asset.mime.startsWith("video/")) return false
+    if (kind === "pdf" && asset.mime !== "application/pdf") return false
+    if (usageFilter === "used") return false
+    const needle = q.trim().toLowerCase()
+    if (needle && !asset.filename.toLowerCase().includes(needle)) return false
+    if (tagFilter) {
+      const names = asset.tagNames ?? []
+      if (!names.some((name) => slugifyTag(name) === tagFilter)) return false
+    }
+    return true
+  }
+
+  function mergeUsage(incoming: MediaUsageMap | undefined) {
+    if (!incoming) return
+    usageById = { ...usageById, ...incoming }
+  }
+
+  function applyTagsFromResponse(data: { tags?: unknown }) {
+    if (!Array.isArray(data.tags)) return
+    allTags = data.tags.filter(
+      (t): t is MediaTag =>
+        !!t &&
+        typeof t === "object" &&
+        typeof (t as MediaTag).id === "string" &&
+        typeof (t as MediaTag).name === "string" &&
+        typeof (t as MediaTag).slug === "string",
+    )
+  }
+
+  function listParams(opts: { cursor?: string } = {}): URLSearchParams {
+    const params = new URLSearchParams()
+    const query = q.trim()
+    if (query) params.set("q", query)
+    params.set("kind", kind)
+    params.set("usage", usageFilter)
+    if (tagFilter) params.set("tag", tagFilter)
+    if (opts.cursor) params.set("cursor", opts.cursor)
+    return params
+  }
+
+  async function fetchList(opts: { append?: boolean } = {}) {
+    const append = opts.append === true
+    if (append) {
+      if (loadingMore || !nextCursorState) return
+      loadingMore = true
+    } else {
+      const seq = ++fetchSeq
+      loading = true
+      try {
+        const res = await fetch(`/api/dash/media/list.json?${listParams()}`)
+        const data = await res.json()
+        if (seq !== fetchSeq) return
+        if (!data.ok) {
+          toast.error(typeof data.error === "string" ? data.error : "Failed to load media.")
+          return
+        }
+        assets = (data.assets as MediaLibraryAsset[]) ?? []
+        usageById = (data.usage as MediaUsageMap) ?? {}
+        nextCursorState = (data.nextCursor as string | null) ?? null
+        applyTagsFromResponse(data)
+        pruneSelectionToLoaded()
+      } catch {
+        if (seq === fetchSeq) toast.error("Failed to load media.")
+      } finally {
+        if (seq === fetchSeq) loading = false
+      }
+      return
+    }
+
+    try {
+      const res = await fetch(`/api/dash/media/list.json?${listParams({ cursor: nextCursorState! })}`)
+      const data = await res.json()
+      if (!data.ok) {
+        toast.error(typeof data.error === "string" ? data.error : "Failed to load media.")
+        return
+      }
+      const page = (data.assets as MediaLibraryAsset[]) ?? []
+      const seen = new Set(assets.map((a) => a.id))
+      assets = [...assets, ...page.filter((a) => !seen.has(a.id))]
+      mergeUsage(data.usage as MediaUsageMap | undefined)
+      nextCursorState = (data.nextCursor as string | null) ?? null
+      applyTagsFromResponse(data)
+    } catch {
+      toast.error("Failed to load media.")
+    } finally {
+      loadingMore = false
+    }
+  }
+
+  function setKind(next: KindFilter) {
+    if (kind === next) return
+    kind = next
+    void fetchList()
+  }
+
+  function setUsageFilter(next: UsageFilter) {
+    if (usageFilter === next) return
+    usageFilter = next
+    void fetchList()
+  }
+
+  function setTagFilter(next: string) {
+    if (tagFilter === next) return
+    tagFilter = next
+    void fetchList()
+  }
+
+  function filterByTagName(name: string) {
+    const slug = slugifyTag(name)
+    if (!slug) return
+    setTagFilter(slug)
+  }
+
+  function ensureTagInList(name: string) {
+    const slug = slugifyTag(name)
+    if (!slug) return
+    if (allTags.some((t) => t.slug === slug)) return
+    const trimmed = name.trim()
+    allTags = [...allTags, { id: `local-${slug}`, name: trimmed, slug }].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )
+  }
+
+  function patchAssetTagNames(assetId: string, tagNames: string[]) {
+    assets = assets.map((a) => (a.id === assetId ? { ...a, tagNames } : a))
+  }
+
+  async function addTagToAsset(asset: MediaLibraryAsset) {
+    const raw = prompt("Add tag")
+    if (raw == null) return
+    const tag = raw.trim()
+    if (!tag) return
+    try {
+      const res = await fetch(`/api/dash/media/${asset.id}/tags.json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add", tag }),
+      })
+      const data = await res.json()
+      if (!data.ok || !Array.isArray(data.tagNames)) {
+        toast.error(typeof data.error === "string" ? data.error : "Failed to add tag.")
+        return
+      }
+      patchAssetTagNames(asset.id, data.tagNames as string[])
+      ensureTagInList(tag)
+      for (const name of data.tagNames as string[]) ensureTagInList(name)
+    } catch {
+      toast.error("Failed to add tag.")
+    }
+  }
+
+  async function removeTagFromAsset(asset: MediaLibraryAsset, tagName: string, event: Event) {
+    event.stopPropagation()
+    event.preventDefault()
+    try {
+      const res = await fetch(`/api/dash/media/${asset.id}/tags.json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remove", tag: tagName }),
+      })
+      const data = await res.json()
+      if (!data.ok || !Array.isArray(data.tagNames)) {
+        toast.error(typeof data.error === "string" ? data.error : "Failed to remove tag.")
+        return
+      }
+      patchAssetTagNames(asset.id, data.tagNames as string[])
+      if (tagFilter && slugifyTag(tagName) === tagFilter && !(data.tagNames as string[]).some((n) => slugifyTag(n) === tagFilter)) {
+        // Asset no longer matches active tag filter — drop it from the visible list.
+        assets = assets.filter((a) => a.id !== asset.id)
+        selectedIds.delete(asset.id)
+      }
+    } catch {
+      toast.error("Failed to remove tag.")
+    }
+  }
+
+  function onSearchInput(event: Event) {
+    const value = (event.currentTarget as HTMLInputElement).value
+    q = value
+    if (searchTimer) clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => {
+      searchTimer = null
+      void fetchList()
+    }, 200)
   }
 
   async function uploadFiles(files: File[]) {
@@ -83,8 +335,11 @@
             size: typeof data.size === "number" ? data.size : file.size,
             cdnUrl: data.url as string,
             thumbnailUrl: (data.thumbnailUrl as string | null) ?? null,
+            tagNames: [],
           }
-          assets = [next, ...assets.filter((a) => a.id !== next.id)]
+          if (matchesCurrentFilters(next)) {
+            assets = [next, ...assets.filter((a) => a.id !== next.id)]
+          }
           successCount++
           lastName = next.filename
         }
@@ -157,7 +412,12 @@
   }
 
   async function deleteAsset(asset: MediaLibraryAsset) {
-    if (!confirm("Delete this file?")) return
+    const refs = refsFor(asset.id)
+    let message = `Delete "${asset.filename}"?`
+    if (refs.length > 0) {
+      message += `\n\nUsed in:\n${refs.map((r) => `- ${usageLabel(r)}`).join("\n")}`
+    }
+    if (!confirm(message)) return
     try {
       const res = await fetch(`/api/dash/media/${asset.id}/delete`, {
         method: "POST",
@@ -169,19 +429,100 @@
         return
       }
       assets = assets.filter((a) => a.id !== asset.id)
+      const nextUsage = { ...usageById }
+      delete nextUsage[asset.id]
+      usageById = nextUsage
+      if (selectedIds.has(asset.id)) {
+        selectedIds.delete(asset.id)
+      }
       toast.success("Deleted.")
     } catch {
       toast.error("Delete failed.")
     }
   }
 
-  function selectUrl(event: Event) {
-    const input = event.currentTarget as HTMLInputElement
-    input.select()
-  }
-
   function thumbIcon(mime: string): string {
     return mime.startsWith("video/") ? "🎥" : "📄"
+  }
+
+  function pruneSelectionToLoaded() {
+    if (selectedIds.size === 0) return
+    const loaded = new Set(assets.map((a) => a.id))
+    for (const id of [...selectedIds]) {
+      if (!loaded.has(id)) selectedIds.delete(id)
+    }
+  }
+
+  function setSelectMode(next: boolean) {
+    selectMode = next
+    if (!next) selectedIds.clear()
+  }
+
+  function toggleSelected(id: string) {
+    if (selectedIds.has(id)) selectedIds.delete(id)
+    else selectedIds.add(id)
+  }
+
+  function selectAllLoaded() {
+    selectedIds.clear()
+    for (const asset of assets) selectedIds.add(asset.id)
+  }
+
+  function selectUnused() {
+    selectedIds.clear()
+    for (const asset of assets) {
+      if (refsFor(asset.id).length === 0) selectedIds.add(asset.id)
+    }
+  }
+
+  function clearSelection() {
+    selectedIds.clear()
+  }
+
+  async function bulkDeleteSelected() {
+    const ids = [...selectedIds]
+    if (ids.length === 0 || bulkDeleting) return
+
+    const inUseCount = ids.filter((id) => refsFor(id).length > 0).length
+    let message = `Delete ${ids.length} file${ids.length === 1 ? "" : "s"}?`
+    if (inUseCount > 0) {
+      message += `\n\n${inUseCount} of them ${inUseCount === 1 ? "is" : "are"} currently in use.`
+    }
+    if (!confirm(message)) return
+
+    bulkDeleting = true
+    try {
+      const res = await fetch("/api/dash/media/bulk-delete.json", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      })
+      const data = await res.json()
+      const failed = new Set<string>(Array.isArray(data.failed) ? data.failed : [])
+      const removed = ids.filter((id) => !failed.has(id))
+      const removedSet = new Set(removed)
+
+      if (removed.length > 0) {
+        assets = assets.filter((a) => !removedSet.has(a.id))
+        const nextUsage = { ...usageById }
+        for (const id of removed) delete nextUsage[id]
+        usageById = nextUsage
+        for (const id of removed) selectedIds.delete(id)
+      }
+
+      const deletedCount = typeof data.deleted === "number" ? data.deleted : removed.length
+      if (deletedCount > 0 && failed.size === 0) {
+        toast.success(`Deleted ${deletedCount}.`)
+      } else if (deletedCount > 0) {
+        toast.success(`Deleted ${deletedCount}. ${failed.size} failed.`)
+      } else {
+        toast.error(typeof data.error === "string" ? data.error : "Delete failed.")
+      }
+    } catch {
+      toast.error("Delete failed.")
+    } finally {
+      bulkDeleting = false
+    }
   }
 </script>
 
@@ -194,11 +535,110 @@
     <span class="meta">Max 10 MB per file. Drop files onto the gallery below.</span>
   </div>
 
+  <div class="media-library__toolbar">
+    <input
+      type="search"
+      class="media-library__search"
+      placeholder="Search by filename…"
+      value={q}
+      oninput={onSearchInput}
+      aria-label="Search media by filename"
+    />
+    <div class="tabs" role="tablist" aria-label="Media type">
+      <button type="button" role="tab" data-active={kind === "all" ? "true" : undefined} onclick={() => setKind("all")}>
+        All
+      </button>
+      <button
+        type="button"
+        role="tab"
+        data-active={kind === "image" ? "true" : undefined}
+        onclick={() => setKind("image")}
+      >
+        Images
+      </button>
+      <button
+        type="button"
+        role="tab"
+        data-active={kind === "video" ? "true" : undefined}
+        onclick={() => setKind("video")}
+      >
+        Videos
+      </button>
+      <button type="button" role="tab" data-active={kind === "pdf" ? "true" : undefined} onclick={() => setKind("pdf")}>
+        PDFs
+      </button>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Usage">
+      <button
+        type="button"
+        role="tab"
+        data-active={usageFilter === "all" ? "true" : undefined}
+        onclick={() => setUsageFilter("all")}
+      >
+        All
+      </button>
+      <button
+        type="button"
+        role="tab"
+        data-active={usageFilter === "used" ? "true" : undefined}
+        onclick={() => setUsageFilter("used")}
+      >
+        In use
+      </button>
+      <button
+        type="button"
+        role="tab"
+        data-active={usageFilter === "unused" ? "true" : undefined}
+        onclick={() => setUsageFilter("unused")}
+      >
+        Unused
+      </button>
+    </div>
+    <div class="tabs media-library__tag-tabs" role="tablist" aria-label="Tags">
+      <button
+        type="button"
+        role="tab"
+        data-active={tagFilter === "" ? "true" : undefined}
+        onclick={() => setTagFilter("")}
+      >
+        All tags
+      </button>
+      {#each allTags as tag (tag.id)}
+        <button
+          type="button"
+          role="tab"
+          class="tag"
+          data-active={tagFilter === tag.slug ? "true" : undefined}
+          onclick={() => setTagFilter(tag.slug)}
+        >
+          {tag.name}
+        </button>
+      {/each}
+    </div>
+    {#if loading}
+      <span class="meta" aria-live="polite">Loading…</span>
+    {/if}
+    {#if !pickMode}
+      <div class="row-actions media-library__select-toggle">
+        <button
+          type="button"
+          data-variant="secondary"
+          data-size="sm"
+          data-active={selectMode ? "true" : undefined}
+          onclick={() => setSelectMode(!selectMode)}
+        >
+          {selectMode ? "Cancel" : "Select"}
+        </button>
+      </div>
+    {/if}
+  </div>
+
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="media-library__dropzone"
     class:media-library__dropzone--active={dragOver}
     class:media-library__dropzone--empty={isEmpty}
+    class:media-library__dropzone--loading={loading}
     ondragenter={onDragEnter}
     ondragleave={onDragLeave}
     ondragover={onDragOver}
@@ -206,37 +646,106 @@
   >
     {#if isEmpty}
       <div class="media-placeholder">
-        <div class="media-placeholder__icon">🖼️</div>
-        <h2>No media yet</h2>
-        <p class="meta">Drop files here or upload above.</p>
+        {#if filtersActive}
+          <h2>No matches.</h2>
+          <p class="meta">Try clearing search or filters.</p>
+        {:else}
+          <div class="media-placeholder__icon">🖼️</div>
+          <h2>No media yet</h2>
+          <p class="meta">Drop files here or upload above.</p>
+        {/if}
       </div>
     {:else}
       <div class="media-grid">
         {#each assets as asset (asset.id)}
-          <div class="media-card">
-            {#if asset.mime.startsWith("image/")}
-              <img
-                src={asset.thumbnailUrl || asset.cdnUrl}
-                alt={asset.filename}
-                class="media-card__thumb"
-                loading="lazy"
-              />
-            {:else}
-              <div class="media-card__thumb media-card__thumb--icon">{thumbIcon(asset.mime)}</div>
-            {/if}
-            <div class="media-card__body">
-              <span class="media-card__name" title={asset.filename}>{asset.filename}</span>
-              <span class="meta">{formatBytes(asset.size)}</span>
-              {#if !pickMode}
-                <input
-                  type="text"
-                  readonly
-                  value={asset.cdnUrl}
-                  class="media-card__url"
-                  onclick={selectUrl}
-                />
+          {@const refs = refsFor(asset.id)}
+          <div class="media-card" class:media-card--select={selectMode}>
+            <div class="media-card__thumb-wrap">
+              {#if selectMode}
+                <label class="media-card__check">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(asset.id)}
+                    onchange={() => toggleSelected(asset.id)}
+                    aria-label={`Select ${asset.filename}`}
+                  />
+                </label>
               {/if}
-              <div class="row-actions">
+              {#if asset.mime.startsWith("image/")}
+                <img
+                  src={asset.thumbnailUrl || asset.cdnUrl}
+                  alt={asset.filename}
+                  class="media-card__thumb"
+                  loading="lazy"
+                />
+              {:else}
+                <div class="media-card__thumb media-card__thumb--icon">{thumbIcon(asset.mime)}</div>
+              {/if}
+            </div>
+            <div class="media-card__body">
+              <div class="media-card__title-row">
+                <span class="media-card__name" title={asset.filename}>{asset.filename}</span>
+                <span class="meta media-card__size">{formatBytes(asset.size)}</span>
+              </div>
+              {#if !pickMode}
+                <div class="media-card__url-row">
+                  <span class="media-card__url" title={asset.cdnUrl}>{asset.cdnUrl}</span>
+                  <CopyButton value={asset.cdnUrl} />
+                </div>
+              {/if}
+              {#if refs.length === 0}
+                <span class="meta media-card__usage">Unused</span>
+              {:else}
+                <div class="media-card__usage-row">
+                  <a
+                    class="meta media-card__usage"
+                    href={`/dash/posts/${refs[0].contentId}/edit`}
+                    title={usageLabel(refs[0])}
+                  >
+                    {usageLabel(refs[0])}
+                  </a>
+                  {#if refs.length > 1}
+                    <span class="meta media-card__usage-more" title={refs.map(usageLabel).join("\n")}>
+                      +{refs.length - 1}
+                    </span>
+                  {/if}
+                </div>
+              {/if}
+              <div class="media-card__tags">
+                {#each asset.tagNames ?? [] as tagName (tagName)}
+                  <span class="media-card__tag">
+                    <button
+                      type="button"
+                      class="tag media-card__tag-name"
+                      data-active={tagFilter === slugifyTag(tagName) ? "true" : undefined}
+                      onclick={() => filterByTagName(tagName)}
+                    >
+                      {tagName}
+                    </button>
+                    {#if !pickMode}
+                      <button
+                        type="button"
+                        class="media-card__tag-remove"
+                        aria-label={`Remove tag ${tagName}`}
+                        onclick={(event) => removeTagFromAsset(asset, tagName, event)}
+                      >
+                        ×
+                      </button>
+                    {/if}
+                  </span>
+                {/each}
+                {#if !pickMode}
+                  <button
+                    type="button"
+                    class="tag media-card__tag-add"
+                    onclick={() => addTagToAsset(asset)}
+                    title="Add tag"
+                  >
+                    +
+                  </button>
+                {/if}
+              </div>
+              <div class="row-actions media-card__actions">
                 {#if pickMode}
                   <button
                     type="button"
@@ -271,8 +780,44 @@
           </div>
         {/each}
       </div>
+      {#if hasMore}
+        <div class="media-library__more">
+          <button
+            type="button"
+            data-variant="secondary"
+            disabled={loadingMore}
+            onclick={() => fetchList({ append: true })}
+          >
+            {loadingMore ? "Loading…" : "Load more"}
+          </button>
+        </div>
+      {/if}
     {/if}
   </div>
+
+  {#if showBulkBar}
+    <div class="media-library__bulk" role="toolbar" aria-label="Bulk selection actions">
+      <span class="meta">{selectedCount} selected</span>
+      <div class="row-actions media-library__bulk-actions">
+        <button type="button" data-variant="ghost" data-size="sm" onclick={selectAllLoaded}>
+          Select all loaded
+        </button>
+        <button type="button" data-variant="ghost" data-size="sm" onclick={selectUnused}>
+          Select unused
+        </button>
+        <button type="button" data-variant="ghost" data-size="sm" onclick={clearSelection}>Clear</button>
+        <button
+          type="button"
+          data-variant="danger"
+          data-size="sm"
+          disabled={bulkDeleting}
+          onclick={bulkDeleteSelected}
+        >
+          {bulkDeleting ? "Deleting…" : "Delete"}
+        </button>
+      </div>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -291,12 +836,60 @@
     opacity: 0.85;
   }
 
+  .media-library__toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+  }
+
+  .media-library__toolbar :global(.tabs) {
+    flex-wrap: wrap;
+    margin-bottom: 0;
+  }
+
+  .media-library__tag-tabs :global(button.tag) {
+    margin-bottom: -1px;
+  }
+
+  .media-library__search {
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .media-library__select-toggle {
+    margin-top: 2px;
+  }
+
+  .media-library__bulk {
+    position: sticky;
+    bottom: var(--spacing-md);
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .media-library__bulk-actions {
+    flex-wrap: wrap;
+  }
+
   .media-library__dropzone {
     border-radius: var(--radius-lg);
     border: 2px solid transparent;
     transition:
       border-color 0.15s ease,
-      background-color 0.15s ease;
+      background-color 0.15s ease,
+      opacity 0.15s ease;
+  }
+
+  .media-library__dropzone--loading {
+    opacity: 0.65;
   }
 
   .media-library__dropzone--active {
@@ -330,6 +923,12 @@
     padding: 2px;
   }
 
+  .media-library__more {
+    display: flex;
+    justify-content: center;
+    padding: var(--spacing-md) 0;
+  }
+
   .media-card {
     background: var(--color-surface);
     border: 1px solid var(--color-border);
@@ -337,6 +936,35 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
+  }
+
+  .media-card--select {
+    position: relative;
+  }
+
+  .media-card__thumb-wrap {
+    position: relative;
+  }
+
+  .media-card__check {
+    position: absolute;
+    top: var(--spacing-sm);
+    left: var(--spacing-sm);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border-radius: var(--radius-sm, 4px);
+    background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+    cursor: pointer;
+  }
+
+  .media-card__check input {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    cursor: pointer;
   }
 
   .media-card__thumb {
@@ -360,7 +988,16 @@
     gap: 4px;
   }
 
+  .media-card__title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
   .media-card__name {
+    flex: 1;
+    min-width: 0;
     font-weight: 600;
     font-size: 0.85rem;
     overflow: hidden;
@@ -368,9 +1005,107 @@
     white-space: nowrap;
   }
 
+  .media-card__size {
+    flex-shrink: 0;
+  }
+
+  .media-card__actions {
+    justify-content: space-between;
+  }
+
+  .media-card__url-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin: 4px 0;
+  }
+
   .media-card__url {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 0.7rem;
     color: var(--color-secondary);
-    margin: 4px 0;
+  }
+
+  .media-card__usage-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .media-card__usage {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-decoration: none;
+    color: var(--color-secondary);
+  }
+
+  .media-card__usage-row .media-card__usage {
+    flex: 1;
+  }
+
+  a.media-card__usage:hover {
+    color: var(--color-primary);
+  }
+
+  .media-card__usage-more {
+    flex-shrink: 0;
+  }
+
+  .media-card__tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .media-card__tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--color-secondary) 8%, var(--color-surface));
+  }
+
+  .media-card__tag-name {
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: transparent;
+  }
+
+  .media-card__tag-remove {
+    flex-shrink: 0;
+    border: none;
+    background: transparent;
+    color: var(--color-secondary);
+    cursor: pointer;
+    padding: 0 5px 0 0;
+    font-size: 0.85rem;
+    line-height: 1;
+    opacity: 1;
+    transform: none;
+  }
+
+  .media-card__tag-remove:hover {
+    color: var(--color-primary);
+    opacity: 1;
+    transform: none;
+  }
+
+  .media-card__tag-add {
+    min-width: 1.5rem;
+    padding-inline: 6px;
+    text-align: center;
   }
 </style>

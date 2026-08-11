@@ -1,10 +1,18 @@
 ---
 import MediaLibrary from "../../../components/MediaLibrary.svelte"
 import DashLayout from "../../../layouts/DashLayout.astro"
-import { listMediaAssets } from "../../../lib/media/storage"
+import { listMediaAssetsPage } from "../../../lib/media/storage"
+import { getMediaTagNamesMap, listMediaTags } from "../../../lib/models/mediaTags"
+import { getMediaUsageMap } from "../../../lib/models/mediaUsage"
 
 const pickMode = Astro.url.searchParams.get("pick") === "1"
-const rows = await listMediaAssets()
+const { assets: rows, nextCursor } = await listMediaAssetsPage()
+const ids = rows.map((a) => a.id)
+const [usage, tagNames, tags] = await Promise.all([
+  getMediaUsageMap(ids),
+  getMediaTagNamesMap(ids),
+  listMediaTags(),
+])
 const assets = rows.map((asset) => ({
   id: asset.id,
   filename: asset.filename,
@@ -12,6 +20,7 @@ const assets = rows.map((asset) => ({
   size: asset.size,
   cdnUrl: asset.cdnUrl,
   thumbnailUrl: asset.thumbnailUrl,
+  tagNames: tagNames[asset.id] ?? [],
 }))
 ---
 
@@ -22,5 +31,5 @@ const assets = rows.map((asset) => ({
     </div>
   )}
 
-  <MediaLibrary client:load {assets} {pickMode} />
+  <MediaLibrary client:load {assets} {usage} {tags} {nextCursor} {pickMode} />
 </DashLayout>

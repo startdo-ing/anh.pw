@@ -307,11 +307,31 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "list_media",
-    "List media assets uploaded to anh.pw (R2 / assets.anh.pw).",
-    {},
-    async () => {
+    "List media assets uploaded to anh.pw (R2 / assets.anh.pw). Supports search, type/usage/tag filters, and cursor pagination.",
+    {
+      q: z.string().optional().describe("Filename search"),
+      kind: z.enum(["all", "image", "video", "pdf"]).optional().describe("MIME kind filter"),
+      usage: z
+        .enum(["all", "used", "unused"])
+        .optional()
+        .describe("Whether the asset is referenced by content (cover, gallery, or Markdown body)"),
+      tag: z.string().optional().describe("Media tag slug filter"),
+      limit: z.number().int().min(1).max(100).optional().describe("Page size (default 48)"),
+      cursor: z.string().optional().describe("Pagination cursor from previous nextCursor"),
+    },
+    async (args) => {
       try {
-        return textResult(await api.listMedia())
+        const limit = typeof args.limit === "number" ? String(args.limit) : str(args, "limit")
+        return textResult(
+          await api.listMedia({
+            q: str(args, "q"),
+            kind: str(args, "kind"),
+            usage: str(args, "usage"),
+            tag: str(args, "tag"),
+            limit,
+            cursor: str(args, "cursor"),
+          }),
+        )
       } catch (error) {
         return errorResult(error)
       }
