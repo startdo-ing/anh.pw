@@ -31,6 +31,7 @@ export function serializeContent(item: ContentItem) {
     summary: item.summary,
     body: item.body,
     externalUrl: item.externalUrl,
+    coverMediaAssetId: item.coverMediaAssetId,
     status: item.status,
     publishedAt: item.publishedAt?.toISOString() ?? null,
     posseChannels: item.posseChannels,

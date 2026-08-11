@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro"
+import { enrichContentFromExternalUrl } from "../../../../lib/agent/enrichFromUrl"
 import { asStringArray, isContentType, serializeContent } from "../../../../lib/agent/serialize"
 import {
   jsonError,
@@ -6,6 +7,7 @@ import {
   readJsonBody,
   requireManagementToken,
 } from "../../../../lib/auth/managementToken"
+import { getContentTypeMeta } from "../../../../lib/contentTypes"
 import type { ContentStatus, ContentType } from "../../../../lib/models/content"
 import {
   createContent,
@@ -52,20 +54,64 @@ export const POST: APIRoute = async ({ request }) => {
     summary?: string
     body?: string
     externalUrl?: string
+    coverMediaAssetId?: string | null
     tagNames?: unknown
     publish?: boolean
   }>(request)
   if (!body.ok) return body.response
 
   const data = body.data
-  const title = data.title?.trim()
-  if (!title) return jsonError(400, "title is required")
-
   const type = (data.type ?? "post").trim()
   if (!isContentType(type)) {
     return jsonError(
       400,
       "Invalid type. Expected one of: post, article, image, link, code, video, quote",
+    )
+  }
+
+  const typeMeta = getContentTypeMeta(type)
+  const externalUrl = data.externalUrl?.trim() || undefined
+
+  if (typeMeta.usesExternalUrl && !externalUrl) {
+    return jsonError(
+      400,
+      type === "video" ? "externalUrl is required for video content" : "externalUrl is required for link content",
+    )
+  }
+
+  let title = data.title?.trim() || ""
+  let summary = data.summary?.trim() || undefined
+  let coverMediaAssetId =
+    typeof data.coverMediaAssetId === "string" && data.coverMediaAssetId.trim()
+      ? data.coverMediaAssetId.trim()
+      : null
+
+  const enrich = await enrichContentFromExternalUrl({
+    type,
+    externalUrl,
+    title,
+    summary,
+    coverMediaAssetId,
+  })
+  title = enrich.title
+  summary = enrich.summary
+  coverMediaAssetId = enrich.coverMediaAssetId
+
+  if (!title) {
+    return jsonError(
+      400,
+      typeMeta.usesExternalUrl
+        ? "title is required (or provide externalUrl so it can be fetched)"
+        : "title is required",
+    )
+  }
+
+  if (typeMeta.requiresSummary && !summary) {
+    return jsonError(
+      400,
+      enrich.fetched
+        ? "summary is required for link content (page had no description)"
+        : "summary is required for link content (provide summary or a fetchable externalUrl)",
     )
   }
 
@@ -80,9 +126,10 @@ export const POST: APIRoute = async ({ request }) => {
     type,
     slug: slugCheck.slug,
     title,
-    summary: data.summary?.trim() || undefined,
+    summary,
     body: data.body ?? "",
-    externalUrl: data.externalUrl?.trim() || undefined,
+    externalUrl,
+    coverMediaAssetId,
     tagNames,
   })
 
@@ -91,5 +138,11 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const saved = (await getContentById(item.id)) ?? item
-  return jsonOk(serializeContent(saved), 201)
+  return jsonOk(
+    {
+      ...serializeContent(saved),
+      ...(enrich.warnings.length > 0 ? { unfurlWarnings: enrich.warnings } : {}),
+    },
+    201,
+  )
 }

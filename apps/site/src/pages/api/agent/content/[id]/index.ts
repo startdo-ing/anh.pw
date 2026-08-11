@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro"
+import { enrichContentFromExternalUrl } from "../../../../../lib/agent/enrichFromUrl"
 import { asStringArray, isContentType, serializeContent } from "../../../../../lib/agent/serialize"
 import {
   jsonError,
@@ -7,6 +8,7 @@ import {
   requireConfirm,
   requireManagementToken,
 } from "../../../../../lib/auth/managementToken"
+import { getContentTypeMeta } from "../../../../../lib/contentTypes"
 import { deleteContent, getContentById, updateContent } from "../../../../../lib/models/content"
 import { checkSlugAvailability } from "../../../../../lib/models/slug"
 
@@ -37,9 +39,12 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     summary?: string | null
     body?: string
     externalUrl?: string | null
+    coverMediaAssetId?: string | null
     slug?: string
     type?: string
     tagNames?: unknown
+    /** When true, re-fetch the page even if title/summary/cover are already set (still only fills empty fields unless forceReplace). */
+    unfurl?: boolean
   }>(request)
   if (!body.ok) return body.response
 
@@ -57,6 +62,10 @@ export const PATCH: APIRoute = async ({ params, request }) => {
   if (data.body !== undefined) patch.body = String(data.body)
   if (data.externalUrl !== undefined) {
     patch.externalUrl = data.externalUrl === null ? null : String(data.externalUrl).trim() || null
+  }
+  if (data.coverMediaAssetId !== undefined) {
+    patch.coverMediaAssetId =
+      data.coverMediaAssetId === null ? null : String(data.coverMediaAssetId).trim() || null
   }
   if (data.type !== undefined) {
     if (!isContentType(data.type)) {
@@ -84,9 +93,68 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     patch.slug = slugCheck.slug
   }
 
+  const nextType = patch.type ?? existing.type
+  const nextExternalUrl =
+    patch.externalUrl !== undefined ? patch.externalUrl : existing.externalUrl
+  const typeMeta = getContentTypeMeta(nextType)
+
+  if (typeMeta.usesExternalUrl && !nextExternalUrl) {
+    return jsonError(
+      400,
+      nextType === "video"
+        ? "externalUrl is required for video content"
+        : "externalUrl is required for link content",
+    )
+  }
+
+  const urlChanged =
+    patch.externalUrl !== undefined && patch.externalUrl !== existing.externalUrl
+  const becameExternalType =
+    typeMeta.usesExternalUrl && !getContentTypeMeta(existing.type).usesExternalUrl
+  const shouldUnfurl =
+    typeMeta.usesExternalUrl &&
+    !!nextExternalUrl &&
+    (data.unfurl === true ||
+      urlChanged ||
+      becameExternalType ||
+      // Client sent externalUrl on this request (including first set).
+      data.externalUrl !== undefined)
+
+  let unfurlWarnings: string[] = []
+  if (shouldUnfurl && nextExternalUrl) {
+    const enrich = await enrichContentFromExternalUrl({
+      type: nextType,
+      externalUrl: nextExternalUrl,
+      title: patch.title ?? existing.title,
+      summary:
+        patch.summary !== undefined ? patch.summary : existing.summary,
+      coverMediaAssetId:
+        patch.coverMediaAssetId !== undefined
+          ? patch.coverMediaAssetId
+          : existing.coverMediaAssetId,
+    })
+    unfurlWarnings = enrich.warnings
+
+    // Only write fields the client did not explicitly send.
+    if (data.title === undefined && enrich.title) patch.title = enrich.title
+    if (data.summary === undefined && enrich.summary) patch.summary = enrich.summary
+    if (data.coverMediaAssetId === undefined && enrich.coverMediaAssetId) {
+      patch.coverMediaAssetId = enrich.coverMediaAssetId
+    }
+  }
+
+  const nextSummary =
+    patch.summary !== undefined ? patch.summary : existing.summary
+  if (typeMeta.requiresSummary && !nextSummary?.trim()) {
+    return jsonError(400, "summary is required for link content")
+  }
+
   const updated = await updateContent(id, patch)
   if (!updated) return jsonError(404, "Content not found")
-  return jsonOk(serializeContent(updated))
+  return jsonOk({
+    ...serializeContent(updated),
+    ...(unfurlWarnings.length > 0 ? { unfurlWarnings } : {}),
+  })
 }
 
 export const DELETE: APIRoute = async ({ params, request, url }) => {

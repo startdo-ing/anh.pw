@@ -153,14 +153,25 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "create_content",
-    "Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Body is Markdown.",
+    "Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Body is Markdown. For link/video, pass externalUrl — the server fetches the page and fills empty title, summary, and cover image. Minimal link: { type:\"link\", externalUrl }.",
     {
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
-      title: z.string().min(1),
+      title: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Required except for link/video when externalUrl is set (auto-fetched from the page)."),
       body: z.string().optional(),
-      summary: z.string().optional(),
+      summary: z
+        .string()
+        .optional()
+        .describe("Optional. For links, auto-fetched from the page if omitted."),
       slug: z.string().optional(),
-      externalUrl: z.string().optional(),
+      externalUrl: z
+        .string()
+        .optional()
+        .describe("Required for link/video. Server fetches OG/meta for title, summary, cover."),
+      coverMediaAssetId: z.string().uuid().optional(),
       tagNames: z.array(z.string()).optional(),
       publish: z
         .boolean()
@@ -177,6 +188,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
             summary: str(args, "summary"),
             slug: str(args, "slug"),
             externalUrl: str(args, "externalUrl"),
+            coverMediaAssetId: str(args, "coverMediaAssetId"),
             tagNames: strArray(args, "tagNames"),
             publish: bool(args, "publish") ?? false,
           }),
@@ -190,7 +202,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "update_content",
-    "Update fields on an existing anh.pw content item.",
+    "Update fields on an existing anh.pw content item. Setting externalUrl on link/video (or unfurl=true) re-fetches the page into empty title/summary/cover.",
     {
       id: z.string().uuid(),
       title: z.string().optional(),
@@ -199,7 +211,12 @@ function registerTools(server: McpServer, api: AgentClient): void {
       slug: z.string().optional(),
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
       externalUrl: z.string().nullable().optional(),
+      coverMediaAssetId: z.string().uuid().nullable().optional(),
       tagNames: z.array(z.string()).optional(),
+      unfurl: z
+        .boolean()
+        .optional()
+        .describe("Force re-fetch of externalUrl into empty title/summary/cover."),
     },
     async (args) => {
       try {
@@ -213,7 +230,9 @@ function registerTools(server: McpServer, api: AgentClient): void {
           "slug",
           "type",
           "externalUrl",
+          "coverMediaAssetId",
           "tagNames",
+          "unfurl",
         ] as const) {
           if (key in args) patch[key] = args[key]
         }
