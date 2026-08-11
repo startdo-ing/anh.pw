@@ -1,0 +1,150 @@
+import { getContentTypeMeta, parseContentType } from "../contentTypes"
+import type { ContentType } from "../models/content"
+
+export type NormalizedDashContent = {
+  type: ContentType
+  title: string
+  body: string
+  summary: string | undefined
+  externalUrl: string | null
+  mediaIds: string[]
+  tagNames: string[]
+  slugInput: string | undefined
+  action: string
+}
+
+export type NormalizeError = { field?: string; message: string }
+
+function looksLikeHttpUrl(value: string): boolean {
+  try {
+    const u = new URL(value)
+    return u.protocol === "http:" || u.protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
+function hostnameTitle(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "")
+  } catch {
+    return url
+  }
+}
+
+function parseMediaIds(form: FormData): string[] {
+  const repeated = form.getAll("media_ids").flatMap((v) =>
+    String(v)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  )
+  const csv = form.get("media_ids")?.toString()
+  if (csv && repeated.length === 0) {
+    return csv
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+  }
+  return [...new Set(repeated)]
+}
+
+/** Normalize + validate dash create/update form fields. */
+export function normalizeDashContentInput(form: FormData):
+  | {
+      ok: true
+      data: NormalizedDashContent
+    }
+  | {
+      ok: false
+      error: NormalizeError
+    } {
+  const typeRaw = form.get("type")?.toString() ?? "post"
+  const type = parseContentType(typeRaw)
+  if (!type) {
+    return { ok: false, error: { field: "type", message: "Invalid content type." } }
+  }
+
+  const meta = getContentTypeMeta(type)
+  let title = form.get("title")?.toString().trim() ?? ""
+  const body = form.get("body")?.toString() ?? ""
+  const summary = form.get("summary")?.toString().trim() || undefined
+  const slugInput = form.get("slug")?.toString().trim() || undefined
+  const action = form.get("action")?.toString() ?? "draft"
+  const tagNames = (form.get("tags")?.toString() ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean)
+
+  let externalUrl: string | null = form.get("external_url")?.toString().trim() || null
+  const mediaIds = meta.usesGallery ? parseMediaIds(form) : []
+
+  if (!meta.usesExternalUrl) {
+    externalUrl = null
+  }
+
+  if (meta.usesExternalUrl) {
+    if (!externalUrl) {
+      return {
+        ok: false,
+        error: {
+          field: "external_url",
+          message: type === "video" ? "Video URL is required." : "URL is required for links.",
+        },
+      }
+    }
+    if (!looksLikeHttpUrl(externalUrl)) {
+      return {
+        ok: false,
+        error: { field: "external_url", message: "Enter a valid http(s) URL." },
+      }
+    }
+  }
+
+  if (meta.usesGallery && mediaIds.length === 0) {
+    return {
+      ok: false,
+      error: { field: "media_ids", message: "Add at least one image to the gallery." },
+    }
+  }
+
+  if (meta.requiresBody && !body.trim()) {
+    return {
+      ok: false,
+      error: {
+        field: "body",
+        message:
+          type === "quote"
+            ? "Quote text is required."
+            : type === "code"
+              ? "Code / notes are required."
+              : "Article body is required.",
+      },
+    }
+  }
+
+  if (!title) {
+    if (type === "link" && externalUrl) {
+      title = hostnameTitle(externalUrl)
+    } else if (type === "quote") {
+      title = "Quote"
+    } else {
+      return { ok: false, error: { field: "title", message: "Title is required." } }
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      type,
+      title,
+      body,
+      summary,
+      externalUrl,
+      mediaIds,
+      tagNames,
+      slugInput,
+      action,
+    },
+  }
+}

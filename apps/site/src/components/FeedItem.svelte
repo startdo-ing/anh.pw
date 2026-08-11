@@ -1,5 +1,7 @@
 <script lang="ts">
   import CopyButton from "./CopyButton.svelte"
+  import ImageGallery from "./ImageGallery.svelte"
+  import type { LightboxImage } from "./ImageLightbox.svelte"
   import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
 
   interface FeedItem {
@@ -11,6 +13,14 @@
     externalUrl: string | null
     publishedAt: string
     tagNames: string[]
+    previewImages?: {
+      url: string
+      thumbnailUrl: string | null
+      width?: number | null
+      height?: number | null
+      alt?: string
+    }[]
+    excerpt?: string | null
   }
 
   const TYPE_ICONS: Record<FeedItem["type"], string> = {
@@ -47,52 +57,140 @@
       day: "numeric",
     }),
   )
+
+  const quoteText = $derived(item.excerpt || item.summary)
+  const bodyText = $derived(item.excerpt || item.summary)
+  const coverImage = $derived(item.previewImages?.[0] ?? null)
+
+  const galleryImages = $derived(
+    (item.previewImages ?? []).map(
+      (img): LightboxImage => ({
+        src: img.url,
+        msrc: img.thumbnailUrl || img.url,
+        width: img.width,
+        height: img.height,
+        alt: img.alt,
+      }),
+    ),
+  )
+
+  const hasGallery = $derived(item.type === "image" && galleryImages.length > 0)
 </script>
 
 <article class="feed-item hit-area-card" data-type={item.type}>
-  <div class="feed-item__title-row">
-    <div class="feed-item__title-group">
-      <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
-      <h2 class="feed-item__title">
-        <a
-          class="hit-area-stretch"
-          href={href}
-          target={isExternal ? "_blank" : undefined}
-          rel={isExternal ? "noopener noreferrer" : undefined}
-        >
-          <span class="card-hover-underline">
-            {item.title}
-            {#if isExternal}<span class="external-icon" aria-hidden="true">↗</span>{/if}
-          </span>
-        </a>
-      </h2>
-    </div>
-    {#if isExternal && item.externalUrl}
-      <div class="feed-item__aside">
-        <div class="feed-item__url-row">
-          <a
-            class="feed-item__url meta hit-area"
-            href={item.externalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+  {#if item.type === "quote"}
+    <div class="feed-item__quote-layout">
+      <div class="feed-item__quote-main">
+        {#if quoteText}
+          <blockquote class="feed-item__quote">
+            <span class="feed-item__quote-text">{quoteText}</span>
+          </blockquote>
+        {/if}
+        <p class="feed-item__quote-attr">
+          <span class="feed-item__type-icon feed-item__type-icon--quiet" aria-hidden="true"
+            >{TYPE_ICONS.quote}</span
           >
-            {item.externalUrl}
+          <a class="hit-area-stretch" href={href}>
+            <span class="card-hover-underline">— {item.title}</span>
           </a>
-          <CopyButton
-            value={item.externalUrl}
-            copyLabel={messages["copy.label"]}
-            copiedLabel={messages["copy.copied"]}
-          />
-        </div>
-        <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+        </p>
       </div>
-    {:else}
       <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+    </div>
+  {:else if item.type === "image" && hasGallery}
+    <div class="feed-item__gallery">
+      <ImageGallery images={galleryImages} variant="feed" />
+    </div>
+    <div class="feed-item__title-row">
+      <div class="feed-item__title-group">
+        <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
+        <h2 class="feed-item__title">
+          <a href={href}>
+            <span class="card-hover-underline">{item.title}</span>
+          </a>
+        </h2>
+      </div>
+      <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+    </div>
+    {#if item.summary}
+      <p class="feed-item__summary feed-item__caption">{item.summary}</p>
     {/if}
-  </div>
+  {:else if item.type === "article"}
+    <div class={["feed-item__article", coverImage && "feed-item__article--has-cover"]}>
+      {#if coverImage}
+        <a class="feed-item__cover" href={href} tabindex="-1" aria-hidden="true">
+          <img
+            src={coverImage.thumbnailUrl || coverImage.url}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            width={coverImage.width ?? undefined}
+            height={coverImage.height ?? undefined}
+          />
+        </a>
+      {/if}
+      <div class="feed-item__article-body">
+        <div class="feed-item__title-row">
+          <div class="feed-item__title-group">
+            <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
+            <h2 class="feed-item__title">
+              <a class="hit-area-stretch" href={href}>
+                <span class="card-hover-underline">{item.title}</span>
+              </a>
+            </h2>
+          </div>
+          <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+        </div>
+        {#if bodyText}
+          <p class="feed-item__excerpt">{bodyText}</p>
+        {/if}
+      </div>
+    </div>
+  {:else}
+    <div class="feed-item__title-row">
+      <div class="feed-item__title-group">
+        <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
+        <h2 class="feed-item__title">
+          <a
+            class="hit-area-stretch"
+            href={href}
+            target={isExternal ? "_blank" : undefined}
+            rel={isExternal ? "noopener noreferrer" : undefined}
+          >
+            <span class="card-hover-underline">
+              {item.title}
+              {#if isExternal}<span class="external-icon" aria-hidden="true">↗</span>{/if}
+            </span>
+          </a>
+        </h2>
+      </div>
+      {#if isExternal && item.externalUrl}
+        <div class="feed-item__aside">
+          <div class="feed-item__url-row">
+            <a
+              class="feed-item__url meta hit-area"
+              href={item.externalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {item.externalUrl}
+            </a>
+            <CopyButton
+              value={item.externalUrl}
+              copyLabel={messages["copy.label"]}
+              copiedLabel={messages["copy.copied"]}
+            />
+          </div>
+          <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+        </div>
+      {:else}
+        <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+      {/if}
+    </div>
 
-  {#if item.summary}
-    <p class="feed-item__summary">{item.summary}</p>
+    {#if item.summary}
+      <p class="feed-item__summary">{item.summary}</p>
+    {/if}
   {/if}
 
   {#if item.tagNames.length > 0}
@@ -119,7 +217,9 @@
     box-shadow:
       0 1px 2px color-mix(in srgb, #191918 8%, transparent),
       0 2px 8px color-mix(in srgb, #191918 4%, transparent);
-    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+    transition:
+      box-shadow 0.15s ease,
+      border-color 0.15s ease;
     animation: fade-in 0.3s ease both;
     cursor: pointer;
   }
@@ -152,6 +252,12 @@
     font-size: 0.85rem;
     line-height: 1;
     transform: translateY(0.07em);
+  }
+
+  .feed-item__type-icon--quiet {
+    opacity: 0.55;
+    transform: none;
+    margin-right: 0.25em;
   }
 
   .feed-item__title {
@@ -286,7 +392,9 @@
     margin-left: 3px;
   }
 
-  .feed-item__summary {
+  .feed-item__summary,
+  .feed-item__excerpt,
+  .feed-item__caption {
     color: var(--color-secondary);
     font-size: 0.9rem;
     line-height: 1.6;
@@ -295,5 +403,129 @@
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+
+  .feed-item__excerpt {
+    -webkit-line-clamp: 3;
+    margin-top: 6px;
+  }
+
+  .feed-item__caption {
+    -webkit-line-clamp: 2;
+  }
+
+  /* ── Quote ── */
+  .feed-item__quote-layout {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .feed-item__quote-main {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .feed-item__quote {
+    margin: 0;
+    padding: 2px 0 2px 14px;
+    border-left: 3px solid color-mix(in srgb, var(--color-tertiary) 55%, var(--color-secondary));
+    position: relative;
+  }
+
+  .feed-item__quote-attr a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .feed-item__quote-text {
+    display: block;
+    font-family: var(--font-family-serif, Georgia, "Times New Roman", serif);
+    font-size: 1.12rem;
+    font-style: italic;
+    line-height: 1.55;
+    color: var(--color-primary);
+    letter-spacing: -0.01em;
+  }
+
+  .feed-item__quote-attr {
+    margin: 10px 0 0;
+    font-size: 0.88rem;
+    color: var(--color-secondary);
+    display: flex;
+    align-items: center;
+    gap: 0.15em;
+  }
+
+  .feed-item[data-type="quote"]:hover .feed-item__quote-attr .card-hover-underline {
+    color: var(--color-tertiary);
+  }
+
+  /* ── Image gallery ── */
+  .feed-item__gallery {
+    position: relative;
+    z-index: 2;
+    margin: -4px 0 12px;
+  }
+
+  .feed-item[data-type="image"] {
+    cursor: default;
+  }
+
+  .feed-item[data-type="image"] .feed-item__title a {
+    cursor: pointer;
+  }
+
+  /* ── Article with cover ── */
+  .feed-item__article {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .feed-item__article-body {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .feed-item__cover {
+    display: block;
+    flex: 0 0 auto;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    max-height: 180px;
+    border-radius: var(--radius-md, 6px);
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-secondary) 12%, var(--color-neutral));
+    position: relative;
+    z-index: 0;
+  }
+
+  .feed-item__cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.25s ease;
+  }
+
+  .feed-item:hover .feed-item__cover img {
+    transform: scale(1.03);
+  }
+
+  @media (min-width: 641px) {
+    .feed-item__article--has-cover {
+      flex-direction: row;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .feed-item__cover {
+      width: 132px;
+      aspect-ratio: 4 / 3;
+      max-height: none;
+      flex-shrink: 0;
+    }
   }
 </style>

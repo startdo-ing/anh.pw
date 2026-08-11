@@ -7,6 +7,9 @@ export type MediaPickPayload = {
   url: string
   filename: string
   mime: string
+  /** Present when picking from the media library (needed for gallery media_ids). */
+  id?: string
+  thumbnailUrl?: string | null
 }
 
 export function isMediaPickPayload(data: unknown): data is MediaPickPayload {
@@ -16,8 +19,19 @@ export function isMediaPickPayload(data: unknown): data is MediaPickPayload {
     d.type === MEDIA_PICK_MESSAGE &&
     typeof d.url === "string" &&
     typeof d.filename === "string" &&
-    typeof d.mime === "string"
+    typeof d.mime === "string" &&
+    (d.id === undefined || typeof d.id === "string") &&
+    (d.thumbnailUrl === undefined ||
+      d.thumbnailUrl === null ||
+      typeof d.thumbnailUrl === "string")
   )
+}
+
+/** True when the pick includes a media asset id (required for gallery fields). */
+export function hasMediaPickId(
+  data: MediaPickPayload,
+): data is MediaPickPayload & { id: string } {
+  return typeof data.id === "string" && data.id.length > 0
 }
 
 export function markdownForMedia(filename: string, url: string, mime: string): string {

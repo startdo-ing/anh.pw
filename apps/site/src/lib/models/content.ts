@@ -1,7 +1,9 @@
 import { db } from "@anh-pw/db"
 import { contentItems, contentTags, tags } from "@anh-pw/db/schema"
 import { and, desc, eq, gt, ilike, lt, or, sql } from "drizzle-orm"
+import { firstMarkdownImage, getBodyExcerpt } from "../contentDisplay"
 import { getQuoteExcerpt } from "../contentExcerpt"
+import { listContentMediaForMany } from "./contentMedia"
 
 export type ContentType = "post" | "article" | "image" | "link" | "code" | "video" | "quote"
 export type ContentStatus = "draft" | "published"
@@ -22,6 +24,14 @@ export interface ContentItem {
   tagNames: string[]
 }
 
+export type FeedPreviewImage = {
+  url: string
+  thumbnailUrl: string | null
+  width?: number | null
+  height?: number | null
+  alt?: string
+}
+
 export interface FeedItem {
   id: string
   type: ContentType
@@ -31,6 +41,8 @@ export interface FeedItem {
   externalUrl: string | null
   publishedAt: Date | null
   tagNames: string[]
+  previewImages: FeedPreviewImage[]
+  excerpt: string | null
 }
 
 const PAGE_SIZE = 20
@@ -45,7 +57,24 @@ function toFeedItem(row: {
   externalUrl: string | null
   publishedAt: Date | null
 }): FeedItem {
-  const summary = row.summary ?? (row.type === "quote" ? getQuoteExcerpt(row.body) || null : null)
+  const quoteExcerpt = row.type === "quote" ? getQuoteExcerpt(row.body) || null : null
+  const summary =
+    row.summary ??
+    (row.type === "quote" ? quoteExcerpt : null) ??
+    (row.type === "article" || row.type === "post" ? getBodyExcerpt(row.body) || null : null)
+
+  const excerpt =
+    row.type === "quote"
+      ? quoteExcerpt
+      : row.type === "article" || row.type === "post"
+        ? row.summary || getBodyExcerpt(row.body) || null
+        : null
+
+  const previewImages: FeedPreviewImage[] = []
+  if (row.type === "article" || row.type === "post") {
+    const cover = firstMarkdownImage(row.body)
+    if (cover) previewImages.push({ url: cover, thumbnailUrl: null })
+  }
 
   return {
     id: row.id,
@@ -56,7 +85,31 @@ function toFeedItem(row: {
     externalUrl: row.externalUrl,
     publishedAt: row.publishedAt,
     tagNames: [],
+    previewImages,
+    excerpt,
   }
+}
+
+async function enrichFeedItems(items: FeedItem[]): Promise<FeedItem[]> {
+  const withTags = await enrichWithTags(items)
+  const imageIds = withTags.filter((i) => i.type === "image").map((i) => i.id)
+  const mediaMap = await listContentMediaForMany(imageIds)
+
+  return withTags.map((item) => {
+    if (item.type !== "image") return item
+    const media = mediaMap.get(item.id) ?? []
+    if (media.length === 0) return item
+    return {
+      ...item,
+      previewImages: media.map((m) => ({
+        url: m.cdnUrl,
+        thumbnailUrl: m.thumbnailUrl,
+        width: m.width,
+        height: m.height,
+        alt: m.filename,
+      })),
+    }
+  })
 }
 
 /** Public feed — cursor-paginated, published only */
@@ -116,7 +169,7 @@ export async function getFeedPage(opts: {
     const page = filtered.slice(0, PAGE_SIZE)
     const hasMore = filtered.length > PAGE_SIZE
     return {
-      items: await enrichWithTags(page.map(toFeedItem)),
+      items: await enrichFeedItems(page.map(toFeedItem)),
       nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
     }
   }
@@ -126,7 +179,7 @@ export async function getFeedPage(opts: {
   const page = rows.slice(0, PAGE_SIZE)
 
   return {
-    items: await enrichWithTags(page.map(toFeedItem)),
+    items: await enrichFeedItems(page.map(toFeedItem)),
     nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
   }
 }

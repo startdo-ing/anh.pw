@@ -17,6 +17,14 @@
     externalUrl: string | null
     publishedAt: string
     tagNames: string[]
+    previewImages?: {
+      url: string
+      thumbnailUrl: string | null
+      width?: number | null
+      height?: number | null
+      alt?: string
+    }[]
+    excerpt?: string | null
   }
 
   interface TagData {

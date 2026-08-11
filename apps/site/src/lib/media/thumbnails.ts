@@ -1,0 +1,52 @@
+import sharp from "sharp"
+
+export const THUMB_MAX_EDGE = 300
+
+export type ImageMeta = {
+  width: number
+  height: number
+  thumbnail: { buffer: Buffer; mime: string; ext: string } | null
+}
+
+/** Read dimensions; if longer edge > THUMB_MAX_EDGE, build a WebP thumb. */
+export async function processImageUpload(input: Buffer, mime: string): Promise<ImageMeta | null> {
+  if (!mime.startsWith("image/") || mime === "image/svg+xml") return null
+
+  try {
+    const image = sharp(input, { failOn: "none" })
+    const meta = await image.metadata()
+    const width = meta.width ?? 0
+    const height = meta.height ?? 0
+    if (!width || !height) return { width: 0, height: 0, thumbnail: null }
+
+    const longEdge = Math.max(width, height)
+    if (longEdge <= THUMB_MAX_EDGE) {
+      return { width, height, thumbnail: null }
+    }
+
+    const thumbBuffer = await image
+      .clone()
+      .rotate()
+      .resize({
+        width: width >= height ? THUMB_MAX_EDGE : undefined,
+        height: height > width ? THUMB_MAX_EDGE : undefined,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 80 })
+      .toBuffer()
+
+    return {
+      width,
+      height,
+      thumbnail: { buffer: thumbBuffer, mime: "image/webp", ext: "webp" },
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Prefer thumbnail for lists; fall back to full URL. */
+export function previewUrl(asset: { cdnUrl: string; thumbnailUrl?: string | null }): string {
+  return asset.thumbnailUrl || asset.cdnUrl
+}
