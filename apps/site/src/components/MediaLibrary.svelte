@@ -653,9 +653,18 @@
         {#each assets as asset (asset.id)}
           {@const refs = refsFor(asset.id)}
           <div class="media-card" class:media-card--select={selectMode}>
-            <div class="media-card__thumb-wrap">
+            <!-- Thumb click is mouse-only; checkbox handles keyboard selection. -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="media-card__thumb-wrap"
+              class:media-card__thumb-wrap--selectable={selectMode}
+              onclick={selectMode ? () => toggleSelected(asset.id) : undefined}
+            >
               {#if selectMode}
-                <label class="media-card__check">
+                <!-- stopPropagation so checkbox click doesn't double-toggle via the wrap -->
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                <label class="media-card__check" onclick={(e) => e.stopPropagation()}>
                   <input
                     type="checkbox"
                     checked={selectedIds.has(asset.id)}
@@ -947,6 +956,10 @@
     position: relative;
   }
 
+  .media-card__thumb-wrap--selectable {
+    cursor: pointer;
+  }
+
   .media-card__check {
     position: absolute;
     top: var(--spacing-sm);
@@ -986,7 +999,7 @@
     padding: var(--spacing-sm) var(--spacing-md);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
   }
 
   .media-card__title-row {
@@ -1012,6 +1025,7 @@
 
   .media-card__actions {
     justify-content: space-between;
+    margin-top: var(--spacing-sm);
   }
 
   .media-card__url-row {
@@ -1019,7 +1033,6 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
-    margin: 4px 0;
   }
 
   .media-card__url {
@@ -1066,6 +1079,7 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
+    margin-top: var(--spacing-sm);
   }
 
   .media-card__tag {
