@@ -449,6 +449,10 @@ label {
   background: color-mix(in srgb, #dc3545 12%, transparent);
   color: #dc3545;
 }
+.badge[data-type] {
+  background: color-mix(in srgb, var(--type-color) 12%, transparent);
+  color: var(--type-color);
+}
 
 /* ── Alerts / Banners ── */
 .banner {
@@ -900,6 +904,9 @@ button.tag:active {
 }
 [data-type="video"] {
   --type-color: #bf5c5c;
+}
+[data-type="quote"] {
+  --type-color: #a67c3d;
 }
 
 /* ── Loading Skeleton ── */
