@@ -11,7 +11,13 @@
 </script>
 
 <script lang="ts">
-  import { hasMediaPickId, isMediaPickPayload } from "../lib/media/picker"
+  import {
+    armMediaPicker,
+    disarmMediaPicker,
+    hasMediaPickId,
+    isMediaPickPayload,
+    isMediaPickerArmed,
+  } from "../lib/media/picker"
 
   interface Props {
     items?: GalleryItem[]
@@ -26,18 +32,28 @@
     forceEmptyHint = false,
   }: Props = $props()
 
+  const PICKER_ID = "gallery"
+
   let uploading = $state(false)
+  let uploadDone = $state(0)
+  let uploadTotal = $state(0)
   let uploadError = $state<string | null>(null)
   let showEmptyHint = $state(false)
+  let dragOver = $state(false)
+  let dragDepth = 0
 
   const isEmpty = $derived(items.length === 0)
   const hintEmpty = $derived(forceEmptyHint || showEmptyHint)
+  const uploadButtonLabel = $derived(
+    uploading && uploadTotal > 0 ? `Uploading ${uploadDone}/${uploadTotal}…` : "Upload image",
+  )
 
   function thumbSrc(item: GalleryItem): string {
     return item.previewUrl || item.thumbnailUrl || item.cdnUrl
   }
 
   function openLibraryPicker() {
+    armMediaPicker(PICKER_ID)
     const w = 880
     const h = 720
     const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2))
@@ -50,11 +66,15 @@
   }
 
   function onMediaPickMessage(event: MessageEvent) {
+    if (!isMediaPickerArmed(PICKER_ID)) return
     if (event.origin !== window.location.origin) return
     if (!isMediaPickPayload(event.data) || !hasMediaPickId(event.data)) return
     const pick = event.data
     if (!pick.mime.startsWith("image/")) return
-    if (items.some((item) => item.id === pick.id)) return
+    if (items.some((item) => item.id === pick.id)) {
+      queueMicrotask(() => disarmMediaPicker(PICKER_ID))
+      return
+    }
 
     items = [
       ...items,
@@ -68,6 +88,8 @@
     ]
     showEmptyHint = false
     uploadError = null
+    // Disarm after other window message listeners (e.g. MarkdownEditor) have run.
+    queueMicrotask(() => disarmMediaPicker(PICKER_ID))
   }
 
   function removeAt(index: number) {
@@ -84,42 +106,86 @@
     items = copy
   }
 
-  async function onFileSelected(event: Event) {
-    const input = event.currentTarget as HTMLInputElement
-    const file = input.files?.[0]
-    input.value = ""
-    if (!file) return
+  function imageFilesFromList(list: FileList | File[] | null | undefined): File[] {
+    if (!list) return []
+    return [...list].filter((f) => f.size > 0 && (f.type.startsWith("image/") || !f.type))
+  }
+
+  async function uploadFiles(files: File[]) {
+    if (files.length === 0 || uploading) return
 
     uploading = true
+    uploadDone = 0
+    uploadTotal = files.length
     uploadError = null
-    try {
-      const fd = new FormData()
-      fd.append("file", file)
-      const res = await fetch("/api/dash/media/upload.json", { method: "POST", body: fd })
-      const data = await res.json()
-      if (!data.ok || !data.id || !data.url) {
-        uploadError = typeof data.error === "string" ? data.error : "Upload failed."
-        return
+    let lastError: string | null = null
+
+    for (const file of files) {
+      try {
+        const fd = new FormData()
+        fd.append("file", file)
+        const res = await fetch("/api/dash/media/upload.json", { method: "POST", body: fd })
+        const data = await res.json()
+        if (!data.ok || !data.id || !data.url) {
+          lastError = typeof data.error === "string" ? data.error : "Upload failed."
+        } else if (!items.some((item) => item.id === data.id)) {
+          items = [
+            ...items,
+            {
+              id: data.id as string,
+              filename: (data.filename as string) || file.name,
+              cdnUrl: data.url as string,
+              thumbnailUrl: (data.thumbnailUrl as string | null) ?? null,
+              previewUrl:
+                (data.previewUrl as string) ||
+                (data.thumbnailUrl as string) ||
+                (data.url as string),
+              width: (data.width as number | null) ?? null,
+              height: (data.height as number | null) ?? null,
+            },
+          ]
+          showEmptyHint = false
+        }
+      } catch {
+        lastError = "Upload failed."
       }
-      if (items.some((item) => item.id === data.id)) return
-      items = [
-        ...items,
-        {
-          id: data.id as string,
-          filename: (data.filename as string) || file.name,
-          cdnUrl: data.url as string,
-          thumbnailUrl: (data.thumbnailUrl as string | null) ?? null,
-          previewUrl: (data.previewUrl as string) || (data.thumbnailUrl as string) || (data.url as string),
-          width: (data.width as number | null) ?? null,
-          height: (data.height as number | null) ?? null,
-        },
-      ]
-      showEmptyHint = false
-    } catch {
-      uploadError = "Upload failed."
-    } finally {
-      uploading = false
+      uploadDone++
     }
+
+    uploading = false
+    if (lastError) uploadError = lastError
+  }
+
+  function onFileSelected(event: Event) {
+    const input = event.currentTarget as HTMLInputElement
+    const files = imageFilesFromList(input.files)
+    input.value = ""
+    void uploadFiles(files)
+  }
+
+  function onDragEnter(event: DragEvent) {
+    event.preventDefault()
+    dragDepth++
+    dragOver = true
+  }
+
+  function onDragLeave(event: DragEvent) {
+    event.preventDefault()
+    dragDepth = Math.max(0, dragDepth - 1)
+    if (dragDepth === 0) dragOver = false
+  }
+
+  function onDragOver(event: DragEvent) {
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy"
+  }
+
+  function onDrop(event: DragEvent) {
+    event.preventDefault()
+    dragDepth = 0
+    dragOver = false
+    const files = imageFilesFromList(event.dataTransfer?.files)
+    void uploadFiles(files)
   }
 
   /** Called by parent form submit guards. */
@@ -135,7 +201,17 @@
 
 <svelte:window onmessage={onMediaPickMessage} />
 
-<div class="gallery-field" class:gallery-field--empty={isEmpty} class:gallery-field--hint={hintEmpty}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="gallery-field"
+  class:gallery-field--empty={isEmpty}
+  class:gallery-field--hint={hintEmpty}
+  class:gallery-field--drag={dragOver}
+  ondragenter={onDragEnter}
+  ondragleave={onDragLeave}
+  ondragover={onDragOver}
+  ondrop={onDrop}
+>
   <div class="gallery-field__header">
     <span class="gallery-field__label">Images</span>
     <div class="gallery-field__actions">
@@ -152,15 +228,25 @@
           root?.querySelector<HTMLInputElement>('input[type="file"]')?.click()
         }}
       >
-        {uploading ? "Uploading…" : "Upload image"}
+        {uploadButtonLabel}
       </button>
-      <input type="file" accept="image/*" class="gallery-field__file" onchange={onFileSelected} />
+      <input
+        type="file"
+        accept="image/*"
+        multiple
+        class="gallery-field__file"
+        onchange={onFileSelected}
+      />
     </div>
   </div>
 
   {#if isEmpty}
     <p class="gallery-field__empty meta" role={hintEmpty ? "alert" : undefined}>
-      Add at least one image — this post is a photo set.
+      {#if hintEmpty}
+        Add at least one image — this post is a photo set.
+      {:else}
+        Drop images here or upload above — this post is a photo set.
+      {/if}
     </p>
   {:else}
     <ul class="gallery-field__strip">
@@ -223,6 +309,16 @@
     display: flex;
     flex-direction: column;
     gap: var(--spacing-sm, 8px);
+    border-radius: var(--radius-md);
+    border: 2px solid transparent;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .gallery-field--drag {
+    border-color: var(--color-tertiary, #c4a574);
+    background: color-mix(in srgb, var(--color-tertiary, #c4a574) 8%, transparent);
   }
 
   .gallery-field__header {
