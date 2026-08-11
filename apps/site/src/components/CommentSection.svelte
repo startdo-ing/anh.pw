@@ -1,5 +1,6 @@
 <script lang="ts">
   import SocialLoginButtons from "./SocialLoginButtons.svelte"
+  import MarkdownEditor from "./MarkdownEditor.svelte"
   import { readerLogoutUrl } from "../lib/auth/returnTo"
   import type { SocialProvider } from "../lib/auth/socialProviders"
   import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
@@ -34,7 +35,7 @@
   )
   const showReaderSignOut = $derived(Boolean(readerAuth) && !adminAuth)
 
-  const dateLocale = localeToDateLocale(locale)
+  const dateLocale = $derived(localeToDateLocale(locale))
 
   let comments = $state<Comment[]>([])
   let loading = $state(true)
@@ -42,6 +43,7 @@
   let body = $state("")
   let submitStatus = $state<"idle" | "pending" | "success" | "error">("idle")
   let submitMessage = $state("")
+  const editorDisabled = $derived(submitting || submitStatus === "pending")
 
   $effect(() => {
     const id = contentId
@@ -178,16 +180,21 @@
           <a href={readerLogoutUrl()} class="meta" style="font-size:0.7rem;">{messages["comments.signOut"]}</a>
         {/if}
       </div>
-      <label class="sr-only" for="comment-body">{messages["comments.placeholder"]}</label>
-      <textarea
-        id="comment-body"
-        bind:value={body}
-        placeholder={messages["comments.placeholder"]}
-        rows={3}
-        maxlength={2000}
-        required
-        disabled={submitting || submitStatus === "pending"}
-      ></textarea>
+      <div
+        class="comment-form__editor"
+        aria-label={messages["comments.placeholder"]}
+        inert={editorDisabled || undefined}
+      >
+        <MarkdownEditor
+          bind:value={body}
+          name="comment-body"
+          placeholder={messages["comments.placeholder"]}
+          minHeight="140px"
+          required
+          listenForMediaPick={false}
+          enableAttachment={Boolean(adminAuth)}
+        />
+      </div>
       <div class="comment-form__footer">
         <span class="meta">{body.length}/2000</span>
         <button type="submit" disabled={submitting || !body.trim() || submitStatus === "pending"}>
@@ -312,10 +319,7 @@
     flex-wrap: wrap;
   }
 
-  .comment-form textarea {
-    width: 100%;
-    min-height: 80px;
-    resize: vertical;
+  .comment-form__editor {
     margin-bottom: 10px;
   }
 

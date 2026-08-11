@@ -16,6 +16,8 @@
     "@astrojs/svelte": "^9.0.0",
     "@cartamd/plugin-attachment": "^4.2.0",
     "@cartamd/plugin-code": "^4.2.0",
+    "@cartamd/plugin-emoji": "^4.3.0",
+    "@cartamd/plugin-slash": "^4.2.0",
     "@tailwindcss/vite": "^4.1.0",
     "astro": "^7.1.6",
     "aws4fetch": "^1.0.20",
