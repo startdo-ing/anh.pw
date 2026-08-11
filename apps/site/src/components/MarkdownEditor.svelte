@@ -179,6 +179,15 @@
     opacity: 1;
   }
 
+  .markdown-editor__fallback-input:focus,
+  .markdown-editor__fallback-input:focus-visible {
+    outline: none;
+    border-color: var(--color-border);
+    box-shadow: none;
+    --tw-ring-shadow: 0 0 #0000;
+    --tw-ring-offset-shadow: 0 0 #0000;
+  }
+
   /*
    * GitHub-example chrome (tabs + toolbar), adapted to site tokens.
    * Structure mirrors docs/src/lib/styles/github.scss from Carta.
@@ -191,7 +200,6 @@
     --carta-text: var(--color-primary);
     --carta-muted: var(--color-secondary);
     --selection-color: color-mix(in srgb, var(--color-tertiary, #b55c4d) 28%, transparent);
-    --focus-outline: var(--carta-accent);
     --hover-color: color-mix(in srgb, var(--color-secondary) 12%, transparent);
     --caret-color: var(--carta-text);
     --text-color: var(--carta-text);
@@ -206,8 +214,17 @@
   }
 
   .markdown-editor :global(.carta-theme__github.carta-editor:focus-within) {
-    outline: 2px solid var(--carta-accent);
-    outline-offset: 1px;
+    outline: none;
+  }
+
+  /* Kill global textarea:focus-visible border/ring inside Carta */
+  .markdown-editor :global(.carta-theme__github .carta-input textarea:focus-visible),
+  .markdown-editor :global(.carta-theme__github .carta-input textarea:focus) {
+    outline: none;
+    border-color: transparent;
+    box-shadow: none;
+    --tw-ring-shadow: 0 0 #0000;
+    --tw-ring-offset-shadow: 0 0 #0000;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-wrapper) {
