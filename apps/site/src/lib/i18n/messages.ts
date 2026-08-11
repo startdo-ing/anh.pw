@@ -163,16 +163,6 @@ export interface Messages {
   "legal.contactBody2": string
   "legal.back": string
 
-  "links.title": string
-  "links.lede": string
-  "links.empty": string
-  "links.viewAll": string
-
-  "quotes.title": string
-  "quotes.lede": string
-  "quotes.empty": string
-  "quotes.viewAll": string
-
   "tags.title": string
   "tags.lede": string
   "tags.empty": string
@@ -379,16 +369,6 @@ const en: Messages = {
   "legal.contactBody2": " page or reach out through the site.",
   "legal.back": "← Back to the feed",
 
-  "links.title": "Links",
-  "links.lede": "Bookmarks and pages worth keeping, collected from across the web.",
-  "links.empty": "No links yet.",
-  "links.viewAll": "View all in feed →",
-
-  "quotes.title": "Quotes",
-  "quotes.lede": "Words and passages worth remembering.",
-  "quotes.empty": "No quotes yet.",
-  "quotes.viewAll": "View all in feed →",
-
   "tags.title": "Tags",
   "tags.lede": "Browse the ideas, places, and projects that recur across the site.",
   "tags.empty": "No tags yet. They will appear here as the archive grows.",
@@ -590,16 +570,6 @@ const zh: Messages = {
   "legal.contactBody1": "如对本条款有疑问，请查看",
   "legal.contactBody2": "页面，或通过本站联系。",
   "legal.back": "← 返回动态",
-
-  "links.title": "链接",
-  "links.lede": "来自网络、值得收藏的书签与页面。",
-  "links.empty": "暂无链接。",
-  "links.viewAll": "在动态中查看全部 →",
-
-  "quotes.title": "摘录",
-  "quotes.lede": "值得记住的文字与段落。",
-  "quotes.empty": "暂无摘录。",
-  "quotes.viewAll": "在动态中查看全部 →",
 
   "tags.title": "标签",
   "tags.lede": "浏览网站上反复出现的想法、地点与项目。",
@@ -806,16 +776,6 @@ const vi: Messages = {
   "legal.contactBody1": "Nếu bạn có câu hỏi về các điều khoản này, xem trang ",
   "legal.contactBody2": " hoặc liên hệ qua site.",
   "legal.back": "← Về bảng tin",
-
-  "links.title": "Liên kết",
-  "links.lede": "Dấu trang và trang đáng giữ, thu thập từ khắp web.",
-  "links.empty": "Chưa có liên kết nào.",
-  "links.viewAll": "Xem tất cả trên bảng tin →",
-
-  "quotes.title": "Trích dẫn",
-  "quotes.lede": "Những câu chữ và đoạn trích đáng nhớ.",
-  "quotes.empty": "Chưa có trích dẫn nào.",
-  "quotes.viewAll": "Xem tất cả trên bảng tin →",
 
   "tags.title": "Thẻ",
   "tags.lede": "Duyệt các ý tưởng, địa điểm và dự án lặp lại trên site.",

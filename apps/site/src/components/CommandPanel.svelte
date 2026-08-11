@@ -100,8 +100,8 @@
 
   const pages = $derived<NavItem[]>([
     { href: "/", label: messages["nav.feed"], keywords: ["home", "feed", "index"] },
-    { href: "/links", label: messages["nav.links"], keywords: ["links"] },
-    { href: "/quotes", label: messages["nav.quotes"], keywords: ["quotes"] },
+    { href: "/?type=link", label: messages["nav.links"], keywords: ["links"] },
+    { href: "/?type=quote", label: messages["nav.quotes"], keywords: ["quotes"] },
     { href: "/tags", label: messages["nav.tags"], keywords: ["tags"] },
     { href: "/about", label: messages["nav.about"], keywords: ["about"] },
     { href: "/affiliate", label: messages["nav.affiliate"], keywords: ["affiliate"] },
