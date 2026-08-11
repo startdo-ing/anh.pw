@@ -219,9 +219,9 @@
     void fetchList()
   }
 
-  function setUsageFilter(next: UsageFilter) {
-    if (usageFilter === next) return
-    usageFilter = next
+  function toggleUsageFilter(next: "used" | "unused") {
+    // Both selected = all. Clicking the sole active option clears back to both.
+    usageFilter = usageFilter === next ? "all" : next
     void fetchList()
   }
 
@@ -569,28 +569,20 @@
           PDFs
         </button>
       </div>
-      <div class="button-group" role="tablist" aria-label="Usage">
+      <div class="button-group" role="group" aria-label="Usage">
         <button
           type="button"
-          role="tab"
-          data-active={usageFilter === "all" ? "true" : undefined}
-          onclick={() => setUsageFilter("all")}
-        >
-          All
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-active={usageFilter === "used" ? "true" : undefined}
-          onclick={() => setUsageFilter("used")}
+          aria-pressed={usageFilter === "all" || usageFilter === "used" ? "true" : "false"}
+          data-active={usageFilter === "all" || usageFilter === "used" ? "true" : undefined}
+          onclick={() => toggleUsageFilter("used")}
         >
           In use
         </button>
         <button
           type="button"
-          role="tab"
-          data-active={usageFilter === "unused" ? "true" : undefined}
-          onclick={() => setUsageFilter("unused")}
+          aria-pressed={usageFilter === "all" || usageFilter === "unused" ? "true" : "false"}
+          data-active={usageFilter === "all" || usageFilter === "unused" ? "true" : undefined}
+          onclick={() => toggleUsageFilter("unused")}
         >
           Unused
         </button>
@@ -851,9 +843,9 @@
   }
 
   .media-library__tag-group {
-    flex: 1 1 12rem;
+    flex: 0 1 auto;
     min-width: 0;
-    max-width: 100%;
+    max-width: min(100%, 28rem);
     flex-wrap: nowrap;
     overflow-x: auto;
     overflow-y: hidden;

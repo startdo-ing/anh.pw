@@ -125,7 +125,7 @@ test.describe("Media library", () => {
         res.ok(),
       { timeout: 15_000 },
     )
-    await page.getByRole("tablist", { name: "Usage" }).getByRole("tab", { name: "Unused" }).click()
+    await page.getByRole("group", { name: "Usage" }).getByRole("button", { name: "Unused" }).click()
     await unusedFilterResponse
     await expect(grid.getByText(unusedFilename, { exact: true })).toBeVisible()
     await expect(grid.getByText(coverFilename, { exact: true })).toHaveCount(0)
@@ -137,7 +137,7 @@ test.describe("Media library", () => {
         res.ok(),
       { timeout: 15_000 },
     )
-    await page.getByRole("tablist", { name: "Usage" }).getByRole("tab", { name: "In use" }).click()
+    await page.getByRole("group", { name: "Usage" }).getByRole("button", { name: "In use" }).click()
     await usedFilterResponse
     await expect(grid.getByText(coverFilename, { exact: true })).toBeVisible()
     await expect(grid.getByText(unusedFilename, { exact: true })).toHaveCount(0)
