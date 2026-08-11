@@ -25,14 +25,19 @@ const { items } = await getFeedPage({ type: "link" })
         <ul class="plain-list">
           {items.map((item) => (
             <li class="plain-list__item hit-area-card">
-              <a
-                class="plain-list__title hit-area-stretch"
-                href={item.externalUrl ?? `/${item.slug}`}
-                target={item.externalUrl ? "_blank" : undefined}
-                rel={item.externalUrl ? "noopener noreferrer" : undefined}
-              >
+              <a class="plain-list__title hit-area-stretch" href={`/${item.slug}`}>
                 {item.title}
               </a>
+              {item.externalUrl && (
+                <a
+                  class="meta plain-list__url hit-area"
+                  href={item.externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {item.externalUrl}
+                </a>
+              )}
               {item.summary && <p class="meta plain-list__summary">{item.summary}</p>}
             </li>
           ))}

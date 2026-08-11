@@ -99,3 +99,33 @@ export async function setContentMedia(
     })),
   )
 }
+
+/** Load a single media asset for use as a content cover. */
+export async function getMediaAssetForCover(
+  mediaAssetId: string | null | undefined,
+): Promise<ContentMediaItem | null> {
+  if (!mediaAssetId) return null
+
+  const rows = await db
+    .select({
+      id: mediaAssets.id,
+      filename: mediaAssets.filename,
+      mime: mediaAssets.mime,
+      cdnUrl: mediaAssets.cdnUrl,
+      thumbnailUrl: mediaAssets.thumbnailUrl,
+      width: mediaAssets.width,
+      height: mediaAssets.height,
+    })
+    .from(mediaAssets)
+    .where(eq(mediaAssets.id, mediaAssetId))
+    .limit(1)
+
+  const row = rows[0]
+  if (!row) return null
+
+  return {
+    ...row,
+    displayOrder: 0,
+    previewUrl: previewUrl(row),
+  }
+}

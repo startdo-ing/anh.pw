@@ -42,11 +42,7 @@
 
   const { item, onTagClick, locale, messages }: Props = $props()
 
-  const href = $derived(
-    item.type === "link" && item.externalUrl
-      ? item.externalUrl
-      : `/${item.slug}`,
-  )
+  const href = $derived(`/${item.slug}`)
 
   const isExternal = $derived(item.type === "link" && !!item.externalUrl)
 
@@ -75,6 +71,11 @@
   )
 
   const hasGallery = $derived(item.type === "image" && galleryImages.length > 0)
+  /** Side-cover layout for articles always; for other non-image/non-quote types when a cover exists. */
+  const useCoverLayout = $derived(
+    item.type === "article" ||
+      (Boolean(coverImage) && item.type !== "image" && item.type !== "quote"),
+  )
 </script>
 
 <article class="feed-item hit-area-card" data-type={item.type}>
@@ -115,7 +116,7 @@
     {#if item.summary}
       <p class="feed-item__summary feed-item__caption">{item.summary}</p>
     {/if}
-  {:else if item.type === "article"}
+  {:else if useCoverLayout}
     <div class={["feed-item__article", coverImage && "feed-item__article--has-cover"]}>
       {#if coverImage}
         <a class="feed-item__cover" href={href} tabindex="-1" aria-hidden="true">
@@ -139,10 +140,35 @@
               </a>
             </h2>
           </div>
-          <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+          {#if isExternal && item.externalUrl}
+            <div class="feed-item__aside">
+              <div class="feed-item__url-row">
+                <a
+                  class="feed-item__url meta hit-area"
+                  href={item.externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {item.externalUrl}
+                </a>
+                <CopyButton
+                  value={item.externalUrl}
+                  copyLabel={messages["copy.label"]}
+                  copiedLabel={messages["copy.copied"]}
+                />
+              </div>
+              <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+            </div>
+          {:else}
+            <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
+          {/if}
         </div>
-        {#if bodyText}
-          <p class="feed-item__excerpt">{bodyText}</p>
+        {#if item.type === "article"}
+          {#if bodyText}
+            <p class="feed-item__excerpt">{bodyText}</p>
+          {/if}
+        {:else if item.summary}
+          <p class="feed-item__summary">{item.summary}</p>
         {/if}
       </div>
     </div>
@@ -151,16 +177,8 @@
       <div class="feed-item__title-group">
         <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
         <h2 class="feed-item__title">
-          <a
-            class="hit-area-stretch"
-            href={href}
-            target={isExternal ? "_blank" : undefined}
-            rel={isExternal ? "noopener noreferrer" : undefined}
-          >
-            <span class="card-hover-underline">
-              {item.title}
-              {#if isExternal}<span class="external-icon" aria-hidden="true">↗</span>{/if}
-            </span>
+          <a class="hit-area-stretch" href={href}>
+            <span class="card-hover-underline">{item.title}</span>
           </a>
         </h2>
       </div>
@@ -282,6 +300,12 @@
     transition: color 0.15s ease;
   }
 
+  .feed-item__url.hit-area,
+  .feed-item__url-row {
+    position: relative;
+    z-index: 2;
+  }
+
   .feed-item__aside {
     display: contents;
   }
@@ -384,12 +408,6 @@
   .feed-item:hover .feed-item__title a {
     color: var(--color-tertiary);
     text-decoration: none;
-  }
-
-  .external-icon {
-    font-size: 0.8em;
-    color: var(--color-secondary);
-    margin-left: 3px;
   }
 
   .feed-item__summary,

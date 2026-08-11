@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
-import { contentItems, contentTags, tags } from "@anh-pw/db/schema"
-import { and, desc, eq, gt, ilike, lt, or, sql } from "drizzle-orm"
+import { contentItems, contentTags, mediaAssets, tags } from "@anh-pw/db/schema"
+import { and, desc, eq, gt, ilike, inArray, lt, or, sql } from "drizzle-orm"
 import { firstMarkdownImage, getBodyExcerpt } from "../contentDisplay"
 import { getQuoteExcerpt } from "../contentExcerpt"
 import { listContentMediaForMany } from "./contentMedia"
@@ -16,6 +16,7 @@ export interface ContentItem {
   summary: string | null
   body: string
   externalUrl: string | null
+  coverMediaAssetId: string | null
   status: ContentStatus
   publishedAt: Date | null
   posseChannels: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
@@ -55,8 +56,9 @@ function toFeedItem(row: {
   summary: string | null
   body: string
   externalUrl: string | null
+  coverMediaAssetId: string | null
   publishedAt: Date | null
-}): FeedItem {
+}): FeedItem & { coverMediaAssetId: string | null } {
   const quoteExcerpt = row.type === "quote" ? getQuoteExcerpt(row.body) || null : null
   const summary =
     row.summary ??
@@ -71,7 +73,8 @@ function toFeedItem(row: {
         : null
 
   const previewImages: FeedPreviewImage[] = []
-  if (row.type === "article" || row.type === "post") {
+  // Explicit cover is applied in enrichFeedItems; markdown fallback for article/post.
+  if (!row.coverMediaAssetId && (row.type === "article" || row.type === "post")) {
     const cover = firstMarkdownImage(row.body)
     if (cover) previewImages.push({ url: cover, thumbnailUrl: null })
   }
@@ -83,6 +86,7 @@ function toFeedItem(row: {
     title: row.title,
     summary,
     externalUrl: row.externalUrl,
+    coverMediaAssetId: row.coverMediaAssetId,
     publishedAt: row.publishedAt,
     tagNames: [],
     previewImages,
@@ -90,25 +94,67 @@ function toFeedItem(row: {
   }
 }
 
-async function enrichFeedItems(items: FeedItem[]): Promise<FeedItem[]> {
+async function enrichFeedItems(
+  items: (FeedItem & { coverMediaAssetId?: string | null })[],
+): Promise<FeedItem[]> {
   const withTags = await enrichWithTags(items)
   const imageIds = withTags.filter((i) => i.type === "image").map((i) => i.id)
   const mediaMap = await listContentMediaForMany(imageIds)
 
-  return withTags.map((item) => {
-    if (item.type !== "image") return item
-    const media = mediaMap.get(item.id) ?? []
-    if (media.length === 0) return item
-    return {
-      ...item,
-      previewImages: media.map((m) => ({
-        url: m.cdnUrl,
-        thumbnailUrl: m.thumbnailUrl,
-        width: m.width,
-        height: m.height,
-        alt: m.filename,
-      })),
+  const coverIds = [
+    ...new Set(
+      withTags
+        .map((i) => i.coverMediaAssetId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  ]
+  const coverMap = new Map<string, FeedPreviewImage>()
+  if (coverIds.length > 0) {
+    const rows = await db
+      .select({
+        id: mediaAssets.id,
+        cdnUrl: mediaAssets.cdnUrl,
+        thumbnailUrl: mediaAssets.thumbnailUrl,
+        width: mediaAssets.width,
+        height: mediaAssets.height,
+        filename: mediaAssets.filename,
+      })
+      .from(mediaAssets)
+      .where(inArray(mediaAssets.id, coverIds))
+    for (const row of rows) {
+      coverMap.set(row.id, {
+        url: row.cdnUrl,
+        thumbnailUrl: row.thumbnailUrl,
+        width: row.width,
+        height: row.height,
+        alt: row.filename,
+      })
     }
+  }
+
+  return withTags.map((item) => {
+    const { coverMediaAssetId, ...rest } = item
+    const cover = coverMediaAssetId ? coverMap.get(coverMediaAssetId) : undefined
+
+    if (item.type === "image") {
+      const media = mediaMap.get(item.id) ?? []
+      return {
+        ...rest,
+        previewImages: media.map((m) => ({
+          url: m.cdnUrl,
+          thumbnailUrl: m.thumbnailUrl,
+          width: m.width,
+          height: m.height,
+          alt: m.filename,
+        })),
+      }
+    }
+
+    if (cover) {
+      return { ...rest, previewImages: [cover] }
+    }
+
+    return rest
   })
 }
 
@@ -143,6 +189,7 @@ export async function getFeedPage(opts: {
       summary: contentItems.summary,
       body: contentItems.body,
       externalUrl: contentItems.externalUrl,
+      coverMediaAssetId: contentItems.coverMediaAssetId,
       publishedAt: contentItems.publishedAt,
     })
     .from(contentItems)
@@ -319,6 +366,7 @@ export async function createContent(data: {
   summary?: string
   body?: string
   externalUrl?: string
+  coverMediaAssetId?: string | null
   tagNames?: string[]
 }): Promise<ContentItem> {
   const rows = await db
@@ -330,6 +378,7 @@ export async function createContent(data: {
       summary: data.summary ?? null,
       body: data.body ?? "",
       externalUrl: data.externalUrl ?? null,
+      coverMediaAssetId: data.coverMediaAssetId ?? null,
       status: "draft",
     })
     .returning()
@@ -350,6 +399,7 @@ export async function updateContent(
     summary: string | null
     body: string
     externalUrl: string | null
+    coverMediaAssetId: string | null
     slug: string
     type: ContentType
     posseChannels: ContentItem["posseChannels"]

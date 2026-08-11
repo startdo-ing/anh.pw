@@ -10,6 +10,7 @@ export type ContentTypeMeta = {
   usesExternalUrl: boolean
   usesGallery: boolean
   requiresBody: boolean
+  requiresSummary: boolean
   bodyLabel: string
   bodyPlaceholder: string
 }
@@ -24,6 +25,7 @@ export const CONTENT_TYPE_META: ContentTypeMeta[] = [
     usesExternalUrl: false,
     usesGallery: false,
     requiresBody: false,
+    requiresSummary: false,
     bodyLabel: "Body",
     bodyPlaceholder: "Write a short note…",
   },
@@ -36,6 +38,7 @@ export const CONTENT_TYPE_META: ContentTypeMeta[] = [
     usesExternalUrl: false,
     usesGallery: false,
     requiresBody: true,
+    requiresSummary: false,
     bodyLabel: "Article body",
     bodyPlaceholder: "Write your article in Markdown…",
   },
@@ -43,11 +46,12 @@ export const CONTENT_TYPE_META: ContentTypeMeta[] = [
     value: "link",
     label: "Link",
     icon: "🔗",
-    blurb: "Bookmark — readers leave to the URL",
-    outcome: "Feed and page point to the external URL. Add an optional note.",
+    blurb: "Bookmark — card opens your note, URL opens the link",
+    outcome: "Feed and list open the article; only the URL opens externally. Summary is required.",
     usesExternalUrl: true,
     usesGallery: false,
     requiresBody: false,
+    requiresSummary: true,
     bodyLabel: "Your note (optional)",
     bodyPlaceholder: "Why this link matters…",
   },
@@ -60,6 +64,7 @@ export const CONTENT_TYPE_META: ContentTypeMeta[] = [
     usesExternalUrl: false,
     usesGallery: true,
     requiresBody: false,
+    requiresSummary: false,
     bodyLabel: "Caption (optional)",
     bodyPlaceholder: "Caption for the gallery…",
   },
@@ -72,6 +77,7 @@ export const CONTENT_TYPE_META: ContentTypeMeta[] = [
     usesExternalUrl: true,
     usesGallery: false,
     requiresBody: false,
+    requiresSummary: false,
     bodyLabel: "Notes (optional)",
     bodyPlaceholder: "Notes about the video…",
   },
@@ -84,6 +90,7 @@ export const CONTENT_TYPE_META: ContentTypeMeta[] = [
     usesExternalUrl: false,
     usesGallery: false,
     requiresBody: true,
+    requiresSummary: false,
     bodyLabel: "Code / notes",
     bodyPlaceholder: "```js\n// your snippet\n```",
   },
@@ -96,6 +103,7 @@ export const CONTENT_TYPE_META: ContentTypeMeta[] = [
     usesExternalUrl: false,
     usesGallery: false,
     requiresBody: true,
+    requiresSummary: false,
     bodyLabel: "Quote",
     bodyPlaceholder: "The quoted text…",
   },

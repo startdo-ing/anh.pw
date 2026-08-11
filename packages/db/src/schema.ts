@@ -60,6 +60,10 @@ export const contentItems = pgTable(
     summary: text("summary"),
     body: text("body").notNull().default(""),
     externalUrl: text("external_url"),
+    /** Optional cover image (all content types). Separate from gallery content_media. */
+    coverMediaAssetId: uuid("cover_media_asset_id").references(() => mediaAssets.id, {
+      onDelete: "set null",
+    }),
     status: contentStatus("status").notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     /** JSONB: { x: boolean, facebook: boolean, zalo: boolean, linkedin: boolean } */
@@ -76,6 +80,7 @@ export const contentItems = pgTable(
     index("content_items_type_status_published_idx").on(t.type, t.status, t.publishedAt),
     index("content_items_slug_idx").on(t.slug),
     index("content_items_published_at_idx").on(t.publishedAt),
+    index("content_items_cover_media_asset_idx").on(t.coverMediaAssetId),
   ],
 )
 
@@ -214,11 +219,15 @@ export const comments = pgTable(
 
 export const usersRelations = relations(users, () => ({}))
 
-export const contentItemsRelations = relations(contentItems, ({ many }) => ({
+export const contentItemsRelations = relations(contentItems, ({ many, one }) => ({
   contentTags: many(contentTags),
   contentMedia: many(contentMedia),
   comments: many(comments),
   slugAliases: many(slugAliases),
+  coverMediaAsset: one(mediaAssets, {
+    fields: [contentItems.coverMediaAssetId],
+    references: [mediaAssets.id],
+  }),
 }))
 
 export const slugAliasesRelations = relations(slugAliases, ({ one }) => ({
@@ -245,6 +254,7 @@ export const contentTagsRelations = relations(contentTags, ({ one }) => ({
 
 export const mediaAssetsRelations = relations(mediaAssets, ({ many }) => ({
   contentMedia: many(contentMedia),
+  coverForContent: many(contentItems),
 }))
 
 export const contentMediaRelations = relations(contentMedia, ({ one }) => ({
