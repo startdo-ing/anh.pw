@@ -4,6 +4,7 @@ import {
   FLASH_NOTICE_KEY,
   FLASH_SLUG_CONFLICT_KEY,
 } from "../../../../lib/auth/constants"
+import { jsonError, jsonOk, wantsJson } from "../../../../lib/api/jsonResponse"
 import { flash, redirectTo } from "../../../../lib/auth/session"
 import { normalizeDashContentInput } from "../../../../lib/dash/normalizeContentInput"
 import { createContent, setPublished } from "../../../../lib/models/content"
@@ -15,20 +16,25 @@ import { slugify } from "../../../../lib/slug"
 export const POST: APIRoute = async ({ locals, request }) => {
   const session = locals.session
   const form = await request.formData()
+  const asJson = wantsJson(request)
 
   const normalized = normalizeDashContentInput(form)
   if (!normalized.ok) {
+    if (asJson) return jsonError(normalized.error.message)
     flash(session, FLASH_ERROR_KEY, normalized.error.message)
     return redirectTo("/dash/posts/new")
   }
 
-  const { type, title, body, summary, externalUrl, mediaIds, tagNames, slugInput, action } =
+  const { type, title, body, summary, externalUrl, mediaIds, coverMediaId, tagNames, slugInput, action } =
     normalized.data
 
   const rawSlug = slugInput || slugify(title)
   const slugCheck = await checkSlugAvailability(rawSlug)
 
   if (!slugCheck.ok) {
+    if (asJson) {
+      return jsonError("Please fix the slug before saving.", { slugConflict: slugCheck.conflict })
+    }
     session[FLASH_SLUG_CONFLICT_KEY] = slugCheck.conflict
     flash(session, FLASH_ERROR_KEY, "Please fix the slug before saving.")
     return redirectTo("/dash/posts/new")
@@ -41,6 +47,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     summary,
     body,
     externalUrl: externalUrl ?? undefined,
+    coverMediaAssetId: coverMediaId,
     tagNames,
   })
 
@@ -60,10 +67,11 @@ export const POST: APIRoute = async ({ locals, request }) => {
     await crossPost(item, channels)
   }
 
-  flash(
-    session,
-    FLASH_NOTICE_KEY,
-    `"${title}" ${action === "publish" ? "published" : "saved as draft"}.`,
-  )
-  return redirectTo(`/dash/posts/${item.id}/edit`)
+  const message = `"${title}" ${action === "publish" ? "published" : "saved as draft"}.`
+  const redirectToEdit = `/dash/posts/${item.id}/edit`
+
+  if (asJson) return jsonOk({ message, id: item.id, redirectTo: redirectToEdit })
+
+  flash(session, FLASH_NOTICE_KEY, message)
+  return redirectTo(redirectToEdit)
 }

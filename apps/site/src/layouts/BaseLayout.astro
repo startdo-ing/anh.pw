@@ -98,7 +98,7 @@ const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
       {i18n.t("a11y.skipToContent")}
     </a>
     <header class="site-header">
-      <SiteHeader client:load path={path} messages={i18n.messages} {isAdmin} />
+      <SiteHeader client:load path={path} search={search} messages={i18n.messages} {isAdmin} />
       <div class="row-actions" style="flex-shrink:0;">
         <LanguageSwitcher
           client:load

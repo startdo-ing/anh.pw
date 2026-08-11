@@ -5,9 +5,9 @@ export function formatAuthError(error: unknown) {
     return error.message
   }
 
-  return "Keycloak sign-in failed. Please try again."
+  return "Sign-in failed. Please try again."
 }
 
 export function missingConfigurationMessage() {
-  return `Keycloak is not configured: ${getAuthDiagnostics().errors.join("; ")}`
+  return `Sign-in is not configured: ${getAuthDiagnostics().errors.join("; ")}`
 }

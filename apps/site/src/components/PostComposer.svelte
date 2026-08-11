@@ -2,6 +2,8 @@
   import { onMount, untrack } from "svelte"
   import type { ContentType } from "../lib/models/content"
   import { CONTENT_TYPE_META, getContentTypeMeta } from "../lib/contentTypes"
+  import { toast, toastAction } from "../lib/toast"
+  import CoverImageField from "./CoverImageField.svelte"
   import ImageGalleryField, { type GalleryItem } from "./ImageGalleryField.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
   import SlugField from "./SlugField.svelte"
@@ -34,6 +36,7 @@
     tagSuggestions?: string[]
     initialPosse?: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean }
     initialMedia?: GalleryItem[]
+    initialCover?: GalleryItem | null
     slugConflict?: SlugConflict | null
     aliases?: SlugAlias[]
     /** Edit mode: show Publish when the post is still a draft. */
@@ -55,6 +58,7 @@
     tagSuggestions = [],
     initialPosse = {},
     initialMedia = [],
+    initialCover = null,
     slugConflict = null,
     aliases = [],
     showPublish = true,
@@ -68,15 +72,34 @@
   let externalUrl = $state(untrack(() => initialExternalUrl))
   let tags = $state(untrack(() => initialTags))
   let mediaItems = $state<GalleryItem[]>(untrack(() => [...initialMedia]))
-  let clientError = $state<string | null>(null)
+  let cover = $state<GalleryItem | null>(untrack(() => initialCover ?? null))
+  let liveSlugConflict = $state<SlugConflict | null>(untrack(() => slugConflict))
   let galleryEmptyHint = $state(false)
+  let saving = $state(false)
+  let loadingUrl = $state(false)
+
+  const canLoadUrl = $derived(looksLikeHttpUrl(externalUrl.trim()))
 
   const meta = $derived(getContentTypeMeta(type))
   const usesExternalUrl = $derived(meta.usesExternalUrl)
   const usesGallery = $derived(meta.usesGallery)
   const showSummary = $derived(type !== "quote")
+  const summaryRequired = $derived(meta.requiresSummary)
   const titleLabel = $derived(type === "quote" ? "Attribution" : "Title")
   const urlLabel = $derived(type === "video" ? "Video URL" : "Link URL")
+  const bodyMinHeight = $derived(
+    usesGallery
+      ? "160px"
+      : type === "quote"
+        ? "200px"
+        : usesExternalUrl
+          ? "180px"
+          : type === "article" || type === "code"
+            ? "360px"
+            : "280px",
+  )
+  const bodyRequired = $derived(type === "quote" || (!usesGallery && !usesExternalUrl && meta.requiresBody))
+  const bodyListenForMediaPick = $derived(!usesGallery)
 
   onMount(() => {
     if (mode !== "create") return
@@ -86,13 +109,7 @@
 
   function setType(next: ContentType) {
     if (next === type) return
-    const prevMeta = getContentTypeMeta(type)
-    const nextMeta = getContentTypeMeta(next)
     type = next
-    if (prevMeta.usesExternalUrl && !nextMeta.usesExternalUrl) {
-      externalUrl = ""
-    }
-    clientError = null
   }
 
   function hostnameTitle(url: string): string {
@@ -127,6 +144,81 @@
     }
   }
 
+  async function onLoadUrl() {
+    const url = externalUrl.trim()
+    if (!looksLikeHttpUrl(url) || saving || loadingUrl) return
+
+    loadingUrl = true
+    try {
+      const res = await fetch("/api/dash/unfurl", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ url }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        message?: string
+        title?: string
+        description?: string
+        imageAsset?: {
+          id: string
+          url: string
+          thumbnailUrl?: string | null
+          previewUrl?: string
+          filename?: string
+          width?: number | null
+          height?: number | null
+        }
+      }
+
+      if (!res.ok || data.ok === false) {
+        toast.error(
+          typeof data.error === "string"
+            ? data.error
+            : typeof data.message === "string"
+              ? data.message
+              : "Could not load URL metadata.",
+        )
+        return
+      }
+
+      let filled = false
+
+      if (!title.trim() && data.title?.trim()) {
+        title = data.title.trim()
+        onTitleInput()
+        filled = true
+      }
+
+      if (!summary.trim() && data.description?.trim()) {
+        summary = data.description.trim()
+        filled = true
+      }
+
+      if (!cover && data.imageAsset?.id && data.imageAsset.url) {
+        const asset = data.imageAsset
+        cover = {
+          id: asset.id,
+          filename: asset.filename || "cover",
+          cdnUrl: asset.url,
+          thumbnailUrl: asset.thumbnailUrl ?? null,
+          previewUrl: asset.previewUrl || asset.thumbnailUrl || asset.url,
+          width: asset.width ?? null,
+          height: asset.height ?? null,
+        }
+        filled = true
+      }
+
+      toast.success(filled ? "Loaded metadata from URL." : "Nothing new to fill from URL.")
+    } catch {
+      toast.error("Could not load URL metadata.")
+    } finally {
+      loadingUrl = false
+    }
+  }
+
   function validateBeforeSubmit(): string | null {
     if (usesExternalUrl) {
       const url = externalUrl.trim()
@@ -136,6 +228,10 @@
       if (!looksLikeHttpUrl(url)) {
         return "Enter a valid http(s) URL."
       }
+    }
+
+    if (summaryRequired && !summary.trim()) {
+      return "Summary is required."
     }
 
     if (usesGallery && mediaItems.length === 0) {
@@ -162,19 +258,92 @@
     return null
   }
 
-  function onSubmit(event: SubmitEvent) {
+  function loadingMessage(actionValue: string): string {
+    if (actionValue === "publish") return "Publishing…"
+    if (actionValue === "draft") return "Saving draft…"
+    return "Saving…"
+  }
+
+  async function onSubmit(event: SubmitEvent) {
+    event.preventDefault()
+
     const error = validateBeforeSubmit()
     if (error) {
-      event.preventDefault()
-      clientError = error
+      toast.error(error)
       return
     }
-    clientError = null
+
+    const form = event.currentTarget
+    if (!(form instanceof HTMLFormElement)) return
+
+    const formData = new FormData(form)
+    const submitter = event.submitter
+    if (submitter instanceof HTMLButtonElement && submitter.name) {
+      formData.set(submitter.name, submitter.value)
+    }
+
+    const actionValue =
+      submitter instanceof HTMLButtonElement && submitter.name === "action"
+        ? submitter.value
+        : "save"
+
+    saving = true
+    try {
+      const data = await toastAction(
+        (async () => {
+          const res = await fetch(action, {
+            method: "POST",
+            body: formData,
+            headers: { Accept: "application/json" },
+            credentials: "same-origin",
+          })
+          const payload = (await res.json().catch(() => ({}))) as {
+            ok?: boolean
+            message?: string
+            redirectTo?: string
+            id?: string
+            slugConflict?: SlugConflict
+          }
+          if (payload.slugConflict) {
+            liveSlugConflict = payload.slugConflict
+          }
+          if (!res.ok || payload.ok === false) {
+            throw new Error(payload.message || "Something went wrong.")
+          }
+          return payload as { ok: true; message: string; redirectTo?: string; id?: string }
+        })(),
+        { loading: loadingMessage(actionValue) },
+      )
+
+      if (data.redirectTo) {
+        // Let the success toast paint before full navigation.
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        window.location.assign(data.redirectTo)
+      }
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      saving = false
+    }
   }
 </script>
 
 <form method="post" {action} class="composer" onsubmit={onSubmit}>
   <input type="hidden" name="type" value={type} />
+
+  {#snippet summaryField()}
+    <div class="form-row">
+      <label for="summary">{summaryRequired ? "Summary *" : "Summary (optional)"}</label>
+      <input
+        type="text"
+        id="summary"
+        name="summary"
+        bind:value={summary}
+        placeholder="Short description…"
+        required={summaryRequired}
+      />
+    </div>
+  {/snippet}
 
   <div class="composer__type">
     <div class="composer__type-chips" role="group" aria-label="Content type">
@@ -184,6 +353,7 @@
           class={["composer__type-chip", type === ct.value && "composer__type-chip--active"]}
           aria-pressed={type === ct.value}
           title={ct.blurb}
+          disabled={saving}
           onclick={() => setType(ct.value)}
         >
           <span aria-hidden="true">{ct.icon}</span>
@@ -194,24 +364,30 @@
     <p class="composer__type-hint meta">{meta.outcome}</p>
   </div>
 
-  {#if clientError}
-    <div class="banner banner--error" role="alert">{clientError}</div>
-  {/if}
-
   <div class="composer__grid">
     <div class="composer__main">
       {#if usesExternalUrl}
         <div class="form-row">
           <label for="external_url">{urlLabel} *</label>
-          <input
-            type="url"
-            id="external_url"
-            name="external_url"
-            bind:value={externalUrl}
-            placeholder="https://..."
-            required
-            onblur={onUrlBlur}
-          />
+          <div class="composer__url-row">
+            <input
+              type="url"
+              id="external_url"
+              name="external_url"
+              bind:value={externalUrl}
+              placeholder="https://..."
+              required
+              onblur={onUrlBlur}
+            />
+            <button
+              type="button"
+              data-variant="secondary"
+              disabled={saving || loadingUrl || !canLoadUrl}
+              onclick={onLoadUrl}
+            >
+              {loadingUrl ? "Loading…" : "Load"}
+            </button>
+          </div>
         </div>
       {/if}
 
@@ -228,6 +404,10 @@
         />
       </div>
 
+      {#if showSummary && summaryRequired}
+        {@render summaryField()}
+      {/if}
+
       {#if usesGallery}
         <div class="form-row">
           <ImageGalleryField
@@ -235,72 +415,37 @@
             forceEmptyHint={galleryEmptyHint && mediaItems.length === 0}
           />
         </div>
-        <div class="form-row">
-          <MarkdownEditor
-            bind:value={body}
-            name="body"
-            label={meta.bodyLabel}
-            placeholder={meta.bodyPlaceholder}
-            minHeight="160px"
-            listenForMediaPick={false}
-          />
-        </div>
-      {:else if type === "quote"}
-        <div class="form-row">
-          <MarkdownEditor
-            bind:value={body}
-            name="body"
-            label={meta.bodyLabel}
-            placeholder={meta.bodyPlaceholder}
-            minHeight="200px"
-            required
-          />
-        </div>
-      {:else if usesExternalUrl}
-        <div class="form-row">
-          <MarkdownEditor
-            bind:value={body}
-            name="body"
-            label={meta.bodyLabel}
-            placeholder={meta.bodyPlaceholder}
-            minHeight="180px"
-          />
-        </div>
-      {:else}
-        <div class="form-row">
-          <MarkdownEditor
-            bind:value={body}
-            name="body"
-            label={meta.bodyLabel}
-            placeholder={meta.bodyPlaceholder}
-            minHeight={type === "article" || type === "code" ? "360px" : "280px"}
-            required={meta.requiresBody}
-          />
-        </div>
       {/if}
 
-      {#if showSummary}
-        <div class="form-row">
-          <label for="summary">Summary (optional)</label>
-          <input
-            type="text"
-            id="summary"
-            name="summary"
-            bind:value={summary}
-            placeholder="Short description…"
-          />
-        </div>
+      <div class="form-row">
+        <MarkdownEditor
+          bind:value={body}
+          name="body"
+          label={meta.bodyLabel}
+          placeholder={meta.bodyPlaceholder}
+          minHeight={bodyMinHeight}
+          required={bodyRequired}
+          listenForMediaPick={bodyListenForMediaPick}
+        />
+      </div>
+
+      {#if showSummary && !summaryRequired}
+        {@render summaryField()}
       {/if}
     </div>
 
     <aside class="composer__meta">
+      <div class="form-row">
+        <CoverImageField bind:item={cover} />
+      </div>
+
       <div class="form-row">
         <SlugField
           initialSlug={initialSlug}
           {originalSlug}
           {excludeId}
           title={mode === "create" ? title : undefined}
-          initialConflict={slugConflict}
+          initialConflict={liveSlugConflict}
           {aliases}
           autoFromTitle={mode === "create"}
         />
@@ -347,14 +492,26 @@
 
       <div class="composer__submit row-actions">
         {#if mode === "create"}
-          <button type="submit" name="action" value="draft">Save Draft</button>
-          <button type="submit" name="action" value="publish" data-variant="secondary">
+          <button type="submit" name="action" value="draft" disabled={saving}>Save Draft</button>
+          <button
+            type="submit"
+            name="action"
+            value="publish"
+            data-variant="secondary"
+            disabled={saving}
+          >
             Save & Publish
           </button>
         {:else}
-          <button type="submit" name="action" value="save">💾 Save Changes</button>
+          <button type="submit" name="action" value="save" disabled={saving}>💾 Save Changes</button>
           {#if showPublish}
-            <button type="submit" name="action" value="publish" data-variant="secondary">
+            <button
+              type="submit"
+              name="action"
+              value="publish"
+              data-variant="secondary"
+              disabled={saving}
+            >
               🚀 Publish
             </button>
           {/if}
@@ -408,6 +565,22 @@
 
   .composer__type-hint {
     margin: 0;
+  }
+
+  .composer__url-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .composer__url-row input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .composer__url-row button {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .composer__grid {

@@ -130,6 +130,14 @@ label { display: block; margin-bottom: var(--spacing-sm); color: var(--color-sec
 
 .badge--published { background: color-mix(in srgb, var(--color-tertiary) 15%, transparent); color: var(--color-tertiary); }
 .badge--draft { background: color-mix(in srgb, var(--color-secondary) 15%, transparent); }
+.badge[data-type] { background: color-mix(in srgb, var(--type-color) 12%, transparent); color: var(--type-color); }
+[data-type="post"] { --type-color: var(--color-secondary); }
+[data-type="article"] { --type-color: #4a7c59; }
+[data-type="image"] { --type-color: #5b6bbf; }
+[data-type="link"] { --type-color: var(--color-tertiary); }
+[data-type="code"] { --type-color: #7c5cbf; }
+[data-type="video"] { --type-color: #bf5c5c; }
+[data-type="quote"] { --type-color: #a67c3d; }
 
 .table { width: 100%; border-collapse: collapse; }
 .table th, .table td { text-align: left; padding: var(--spacing-sm); border-bottom: 1px solid color-mix(in srgb, var(--color-secondary) 15%, transparent); }

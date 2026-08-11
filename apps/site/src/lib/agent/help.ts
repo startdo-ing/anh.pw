@@ -76,19 +76,24 @@ export function buildAgentHelp(baseUrl?: string) {
       mcpTool: "create_content",
       summary: "Create content (draft by default)",
       body: {
-        title: "required string",
+        title: "string — required except link/video when externalUrl is set (auto-fetched)",
         type: `optional: ${CONTENT_TYPES.join("|")} (default post)`,
         slug: "optional; auto-derived from title if omitted",
-        summary: "optional string",
+        summary: "optional string — for link, auto-fetched from the page if omitted",
         body: "optional Markdown (default empty)",
-        externalUrl: "optional URL (link/video/image types)",
+        externalUrl: "required for link/video; page is fetched for title/summary/cover",
+        coverMediaAssetId: "optional media asset UUID (auto-set from og:image for link/video)",
         tagNames: "optional string[]",
         publish: "optional boolean — if true, publish immediately after create",
       },
-      required: ["title"],
+      required: [],
       defaults: { type: "post", body: "", publish: false },
-      response: "201 Content",
-      notes: ["409 on slug conflict: { error, conflict, slug }"],
+      response: "201 Content (+ optional unfurlWarnings[])",
+      notes: [
+        "409 on slug conflict: { error, conflict, slug }",
+        "link/video: server fetches externalUrl (OG/meta) to fill empty title, summary, and cover",
+        "Minimal link create: { type:\"link\", externalUrl:\"https://…\" }",
+      ],
     },
     {
       method: "PATCH",
@@ -99,12 +104,14 @@ export function buildAgentHelp(baseUrl?: string) {
         title: "optional non-empty string",
         summary: "optional string|null",
         body: "optional Markdown",
-        externalUrl: "optional string|null",
+        externalUrl: "optional string|null — when set on link/video, page is re-fetched for empty fields",
+        coverMediaAssetId: "optional string|null",
         slug: "optional string",
         type: `optional: ${CONTENT_TYPES.join("|")}`,
         tagNames: "optional string[]",
+        unfurl: "optional boolean — force re-fetch of externalUrl into empty title/summary/cover",
       },
-      response: "Content",
+      response: "Content (+ optional unfurlWarnings[])",
       notes: ["No publish via PATCH — use POST /content/:id/publish"],
     },
     {
@@ -254,6 +261,7 @@ export function buildAgentHelp(baseUrl?: string) {
       summary: "string|null",
       body: "markdown string",
       externalUrl: "string|null",
+      coverMediaAssetId: "uuid|null",
       status: "draft|published",
       publishedAt: "ISO string|null",
       posseChannels: "string[] (read-only)",
@@ -357,9 +365,9 @@ Do **not** use public \`/api/search.json\` for admin discovery.
 
 Types: \`${CONTENT_TYPES.join("`, `")}\`. Bodies are Markdown.
 
-Create requires \`title\`. Optional: \`type\` (default post), \`slug\`, \`summary\`, \`body\`, \`externalUrl\`, \`tagNames\`, \`publish\`.
-PATCH accepts the same fields (no \`publish\` — use the publish endpoint).
-Publish body: \`{"published": true|false}\`.
+Create: for most types \`title\` is required. Optional: \`type\` (default post), \`slug\`, \`summary\`, \`body\`, \`externalUrl\`, \`coverMediaAssetId\`, \`tagNames\`, \`publish\`.
+For \`type=link\` or \`video\`, \`externalUrl\` is required. The server **fetches the page** and fills empty title, summary, and cover (og:image). Minimal link: \`{ "type":"link", "externalUrl":"https://…" }\`.
+PATCH: sending \`externalUrl\` (or \`unfurl:true\`) re-fetches into empty fields only. No \`publish\` on PATCH — use the publish endpoint.
 
 ## Pages
 

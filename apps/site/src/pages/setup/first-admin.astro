@@ -24,7 +24,7 @@ const pending = session.pendingBootstrap
       {pending ? (
         <form method="post" action="/setup/first-admin">
           <p style="margin-bottom:var(--spacing-md);">
-            This will create the first local admin account linked to your Keycloak identity.
+            This will create the first local admin account for your signed-in identity.
             This action can only be performed once.
           </p>
           <button type="submit">Claim Admin Account</button>
@@ -32,7 +32,7 @@ const pending = session.pendingBootstrap
       ) : (
         <div class="banner banner--error">
           No pending bootstrap session found.
-          <a href={adminLoginUrl()}>Sign in with Keycloak first</a>.
+          <a href={adminLoginUrl()}>Sign in first</a>.
         </div>
       )}
 

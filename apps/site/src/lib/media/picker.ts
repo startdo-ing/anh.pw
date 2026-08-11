@@ -12,6 +12,26 @@ export type MediaPickPayload = {
   thumbnailUrl?: string | null
 }
 
+/** Which field last opened the media library picker (avoids dual listeners). */
+let armedPickerId: string | null = null
+
+export function armMediaPicker(pickerId: string) {
+  armedPickerId = pickerId
+}
+
+export function isMediaPickerArmed(pickerId: string): boolean {
+  return armedPickerId === pickerId
+}
+
+export function disarmMediaPicker(pickerId: string) {
+  if (armedPickerId === pickerId) armedPickerId = null
+}
+
+/** True when a field-specific picker (cover/gallery) has claimed the next pick. */
+export function hasArmedMediaPicker(): boolean {
+  return armedPickerId != null
+}
+
 export function isMediaPickPayload(data: unknown): data is MediaPickPayload {
   if (!data || typeof data !== "object") return false
   const d = data as Record<string, unknown>

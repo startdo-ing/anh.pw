@@ -10,9 +10,10 @@
   interface Props {
     path: string
     title: string
+    email?: string
   }
 
-  const { path, title }: Props = $props()
+  const { path, title, email = "" }: Props = $props()
 
   const navItems = $derived<NavItem[]>([
     { href: "/dash", label: "Overview", isActive: path === "/dash" },
@@ -94,6 +95,28 @@
     }
 
     panel.appendChild(nav)
+
+    const footer = document.createElement("div")
+    footer.className = "dash-nav-panel__footer"
+    if (email) {
+      const emailEl = document.createElement("span")
+      emailEl.className = "dash-nav-panel__email"
+      emailEl.textContent = email
+      footer.appendChild(emailEl)
+    }
+    const form = document.createElement("form")
+    form.method = "post"
+    form.action = "/auth/logout"
+    const button = document.createElement("button")
+    button.type = "submit"
+    button.className = "btn"
+    button.setAttribute("data-variant", "secondary")
+    button.setAttribute("data-size", "sm")
+    button.textContent = "Sign out"
+    form.appendChild(button)
+    footer.appendChild(form)
+    panel.appendChild(footer)
+
     document.body.appendChild(backdrop)
     document.body.appendChild(panel)
 
@@ -233,6 +256,31 @@
     color: var(--color-tertiary);
     font-weight: 500;
     background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
+  }
+
+  :global(.dash-nav-panel__footer) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    margin-top: auto;
+    padding: var(--spacing-sm) 12px;
+    border-top: 1px solid var(--color-border);
+    font-size: 0.875rem;
+    color: var(--color-secondary);
+  }
+
+  :global(.dash-nav-panel__email) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(.dash-nav-panel__footer form) {
+    display: inline-flex;
+    margin: 0;
+    flex-shrink: 0;
   }
 
   @keyframes dash-nav-fade-in {

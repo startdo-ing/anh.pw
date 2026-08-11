@@ -61,7 +61,7 @@ const userInfoRes = await fetch(readerConfig.userinfoEndpoint, {
 })
 
 if (!userInfoRes.ok) {
-  flash(session, FLASH_ERROR_KEY, "Failed to fetch reader profile from Keycloak.")
+  flash(session, FLASH_ERROR_KEY, "Failed to load your profile. Please try signing in again.")
   return redirectTo(returnTo)
 }
 

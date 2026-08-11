@@ -8,6 +8,8 @@ export type NormalizedDashContent = {
   summary: string | undefined
   externalUrl: string | null
   mediaIds: string[]
+  /** Optional cover media asset id (all types). Empty string clears on update. */
+  coverMediaId: string | null
   tagNames: string[]
   slugInput: string | undefined
   action: string
@@ -78,6 +80,8 @@ export function normalizeDashContentInput(form: FormData):
 
   let externalUrl: string | null = form.get("external_url")?.toString().trim() || null
   const mediaIds = meta.usesGallery ? parseMediaIds(form) : []
+  const coverRaw = form.get("cover_media_id")?.toString().trim() || ""
+  const coverMediaId = coverRaw || null
 
   if (!meta.usesExternalUrl) {
     externalUrl = null
@@ -123,6 +127,13 @@ export function normalizeDashContentInput(form: FormData):
     }
   }
 
+  if (meta.requiresSummary && !summary) {
+    return {
+      ok: false,
+      error: { field: "summary", message: "Summary is required." },
+    }
+  }
+
   if (!title) {
     if (type === "link" && externalUrl) {
       title = hostnameTitle(externalUrl)
@@ -142,6 +153,7 @@ export function normalizeDashContentInput(form: FormData):
       summary,
       externalUrl,
       mediaIds,
+      coverMediaId,
       tagNames,
       slugInput,
       action,

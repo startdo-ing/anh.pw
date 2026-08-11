@@ -1,11 +1,10 @@
 ---
 import DashLayout from "../../../../layouts/DashLayout.astro"
 import PostComposer from "../../../../components/PostComposer.svelte"
-import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
 import { createPreviewToken } from "../../../../lib/auth/preview"
-import { popFlash, popSlugConflict } from "../../../../lib/auth/session"
+import { popSlugConflict } from "../../../../lib/auth/session"
 import { listAllContent } from "../../../../lib/models/content"
-import { listContentMedia } from "../../../../lib/models/contentMedia"
+import { getMediaAssetForCover, listContentMedia } from "../../../../lib/models/contentMedia"
 import { getAliasesForContent } from "../../../../lib/models/slug"
 import { getTagsWithCounts } from "../../../../lib/models/tags"
 
@@ -13,8 +12,6 @@ const { id } = Astro.params
 if (!id) return Astro.redirect("/dash/posts")
 
 const session = Astro.locals.session
-const flashError = popFlash(session, FLASH_ERROR_KEY)
-const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
 const slugConflict = popSlugConflict(session)
 
 const allContent = await listAllContent()
@@ -23,6 +20,18 @@ if (!item) return Astro.redirect("/dash/posts")
 
 const aliases = await getAliasesForContent(item.id)
 const media = await listContentMedia(item.id)
+const coverAsset = await getMediaAssetForCover(item.coverMediaAssetId)
+const initialCover = coverAsset
+  ? {
+      id: coverAsset.id,
+      filename: coverAsset.filename,
+      cdnUrl: coverAsset.cdnUrl,
+      thumbnailUrl: coverAsset.thumbnailUrl,
+      previewUrl: coverAsset.previewUrl,
+      width: coverAsset.width,
+      height: coverAsset.height,
+    }
+  : null
 
 const tags = await getTagsWithCounts()
 const tagNames = tags.map((t) => t.name)
@@ -35,9 +44,6 @@ const previewUrl =
 ---
 
 <DashLayout title={`Edit: ${item.title} — anh.pw`}>
-  {flashError && <div class="banner banner--error">{flashError}</div>}
-  {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
-
   <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
     <div class="row-actions">
       <a href="/dash/posts" class="btn" data-variant="ghost" data-size="sm">← Posts</a>
@@ -80,6 +86,7 @@ const previewUrl =
     tagSuggestions={tagNames}
     initialPosse={posseChannels}
     initialMedia={media}
+    initialCover={initialCover}
     slugConflict={slugConflict}
     aliases={aliases}
     showPublish={item.status === "draft"}

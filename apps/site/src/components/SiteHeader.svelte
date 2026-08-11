@@ -11,52 +11,96 @@
 
   interface Props {
     path: string
+    search?: string
     messages: Messages
     isAdmin?: boolean
   }
 
-  const { path, messages, isAdmin = false }: Props = $props()
+  const { path, search = "", messages, isAdmin = false }: Props = $props()
 
-  function isNavLinkActive(href: string, currentPath: string): boolean {
-    if (href === "/") return currentPath === "/"
-    return currentPath.startsWith(href)
+  function parseHref(href: string): { pathname: string; search: string } {
+    const q = href.indexOf("?")
+    if (q === -1) return { pathname: href, search: "" }
+    return { pathname: href.slice(0, q) || "/", search: href.slice(q) }
+  }
+
+  function getTypeParam(searchStr: string): string {
+    const raw = searchStr.startsWith("?") ? searchStr.slice(1) : searchStr
+    return (new URLSearchParams(raw).get("type") ?? "").trim().toLowerCase()
+  }
+
+  function isNavLinkActive(href: string, currentPath: string, currentSearch: string): boolean {
+    const { pathname: hrefPath, search: hrefSearch } = parseHref(href)
+    const hrefType = getTypeParam(hrefSearch)
+    const currentType = getTypeParam(currentSearch)
+
+    if (hrefPath === "/") {
+      if (currentPath !== "/") return false
+      if (!hrefType) return !currentType || currentType === "all"
+      return currentType === hrefType
+    }
+
+    return currentPath.startsWith(hrefPath)
   }
 
   const avatarSrc = "/images/brian-avatar.jpg"
   const avatarAlt = "Brian Cao"
 
   let pendingNavHref = $state<string | null>(null)
-  const effectivePath = $derived(pendingNavHref ?? path)
+  const effectiveLocation = $derived.by(() => {
+    if (pendingNavHref !== null) return parseHref(pendingNavHref)
+    return { pathname: path, search }
+  })
 
   const links = $derived<NavLink[]>([
-    { href: "/", label: messages["nav.feed"], isActive: isNavLinkActive("/", effectivePath) },
-    { href: "/links", label: messages["nav.links"], isActive: isNavLinkActive("/links", effectivePath) },
-    { href: "/quotes", label: messages["nav.quotes"], isActive: isNavLinkActive("/quotes", effectivePath) },
-    { href: "/tags", label: messages["nav.tags"], isActive: isNavLinkActive("/tags", effectivePath) },
-    { href: "/about", label: messages["nav.about"], isActive: isNavLinkActive("/about", effectivePath) },
+    {
+      href: "/",
+      label: messages["nav.feed"],
+      isActive: isNavLinkActive("/", effectiveLocation.pathname, effectiveLocation.search),
+    },
+    {
+      href: "/?type=link",
+      label: messages["nav.links"],
+      isActive: isNavLinkActive("/?type=link", effectiveLocation.pathname, effectiveLocation.search),
+    },
+    {
+      href: "/?type=quote",
+      label: messages["nav.quotes"],
+      isActive: isNavLinkActive("/?type=quote", effectiveLocation.pathname, effectiveLocation.search),
+    },
+    {
+      href: "/tags",
+      label: messages["nav.tags"],
+      isActive: isNavLinkActive("/tags", effectiveLocation.pathname, effectiveLocation.search),
+    },
+    {
+      href: "/about",
+      label: messages["nav.about"],
+      isActive: isNavLinkActive("/about", effectiveLocation.pathname, effectiveLocation.search),
+    },
   ])
 
   const panelFooterLinks = $derived<NavLink[]>([
     {
       href: "/affiliate",
       label: messages["nav.affiliate"],
-      isActive: isNavLinkActive("/affiliate", effectivePath),
+      isActive: isNavLinkActive("/affiliate", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
       href: "/legal",
       label: messages["nav.legal"],
-      isActive: isNavLinkActive("/legal", effectivePath),
+      isActive: isNavLinkActive("/legal", effectiveLocation.pathname, effectiveLocation.search),
     },
     isAdmin
       ? {
           href: "/dash",
           label: messages["nav.dash"],
-          isActive: isNavLinkActive("/dash", effectivePath),
+          isActive: isNavLinkActive("/dash", effectiveLocation.pathname, effectiveLocation.search),
         }
       : {
           href: adminLoginUrl(),
           label: messages["nav.login"],
-          isActive: isNavLinkActive("/auth/login", effectivePath),
+          isActive: isNavLinkActive("/auth/login", effectiveLocation.pathname, effectiveLocation.search),
         },
   ])
 
@@ -97,21 +141,22 @@
     syncNavIndicator(index)
   }
 
+  let previousLocationKey: string | null = null
   $effect(() => {
-    if (pendingNavHref !== null && isNavLinkActive(pendingNavHref, path)) {
+    const locationKey = `${path}\0${search}`
+
+    if (pendingNavHref !== null && isNavLinkActive(pendingNavHref, path, search)) {
+      pendingNavHref = null
+    } else if (
+      previousLocationKey !== null &&
+      previousLocationKey !== locationKey &&
+      pendingNavHref !== null &&
+      !isNavLinkActive(pendingNavHref, path, search)
+    ) {
       pendingNavHref = null
     }
-  })
 
-  let previousPath = path
-  $effect(() => {
-    if (path === previousPath) return
-
-    if (pendingNavHref !== null && !isNavLinkActive(pendingNavHref, path)) {
-      pendingNavHref = null
-    }
-
-    previousPath = path
+    previousLocationKey = locationKey
   })
 
   $effect(() => {

@@ -8,9 +8,9 @@ import { currentReturnTo } from "../lib/auth/returnTo"
 import { parseVideoEmbed } from "../lib/contentDisplay"
 import { createTranslator, localeToDateLocale } from "../lib/i18n"
 import { getBySlugAnyStatus, getPublishedBySlug } from "../lib/models/content"
-import { listContentMedia } from "../lib/models/contentMedia"
+import { getMediaAssetForCover, listContentMedia } from "../lib/models/contentMedia"
 import { resolveSlug } from "../lib/models/slug"
-import { marked } from "marked"
+import { renderMarkdown } from "../lib/renderMarkdown"
 
 const i18n = createTranslator(Astro.locals.locale)
 const { t, locale, messages } = i18n
@@ -52,7 +52,7 @@ if (!item && previewToken) {
 if (!item) return new Response("Not found", { status: 404 })
 
 const canonicalSlug = item.slug
-const bodyHtml = item.body ? marked.parse(item.body) : ""
+const bodyHtml = item.body ? await renderMarkdown(item.body) : ""
 const gallery = item.type === "image" ? await listContentMedia(item.id) : []
 const galleryImages = gallery.map((m) => ({
   src: m.cdnUrl,
@@ -61,7 +61,10 @@ const galleryImages = gallery.map((m) => ({
   height: m.height,
   alt: m.filename,
 }))
+const showCover = item.type !== "image" && item.type !== "quote"
+const coverAsset = showCover ? await getMediaAssetForCover(item.coverMediaAssetId) : null
 const videoEmbed = item.type === "video" && item.externalUrl ? parseVideoEmbed(item.externalUrl) : null
+const ogImage = coverAsset?.cdnUrl ?? `/og/${canonicalSlug}`
 
 const readerAuth = Astro.locals.readerAuth
 const viewer = Astro.locals.viewer
@@ -95,7 +98,7 @@ const TYPE_ICONS: Record<string, string> = {
 <BaseLayout
   title={`${item.title} — anh.pw`}
   description={item.summary ?? undefined}
-  ogImage={`/og/${canonicalSlug}`}
+  ogImage={ogImage}
 >
   {isPreview && <meta slot="head" name="robots" content="noindex, nofollow" />}
 
@@ -138,6 +141,18 @@ const TYPE_ICONS: Record<string, string> = {
         </figure>
       ) : (
         <>
+          {coverAsset && (
+            <div class="post-cover">
+              <img
+                src={coverAsset.cdnUrl}
+                alt=""
+                width={coverAsset.width ?? undefined}
+                height={coverAsset.height ?? undefined}
+                loading="eager"
+                decoding="async"
+              />
+            </div>
+          )}
           <h1>{item.title}</h1>
           {item.summary && item.type !== "image" && <p class="post-summary">{item.summary}</p>}
         </>
@@ -251,6 +266,23 @@ const TYPE_ICONS: Record<string, string> = {
   .post-edit:focus-visible {
     outline: 2px solid var(--color-tertiary);
     outline-offset: 2px;
+  }
+
+  .post-cover {
+    width: 100%;
+    margin: 0 0 var(--spacing-md);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-secondary) 12%, var(--color-neutral));
+    aspect-ratio: 16 / 9;
+    max-height: 420px;
+  }
+
+  .post-cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
 
   .post-summary {

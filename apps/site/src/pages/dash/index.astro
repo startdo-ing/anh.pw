@@ -63,7 +63,7 @@ const drafts = allContent.filter((c) => c.status === "draft").length
           <td>
             <a href={`/dash/posts/${item.id}/edit`}>{item.title}</a>
           </td>
-          <td><span class="badge">{item.type}</span></td>
+          <td><span class="badge" data-type={item.type}>{item.type}</span></td>
           <td>
             <span class:list={["badge", item.status === "published" ? "badge--published" : "badge--draft"]}>
               {item.status}

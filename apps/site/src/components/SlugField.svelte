@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { onMount, untrack } from "svelte"
+  import type { Attachment } from "svelte/attachments"
+
   interface SlugConflict {
     slug: string
     reason: "invalid" | "reserved" | "duplicate"
@@ -32,14 +35,12 @@
     autoFromTitle = false,
   }: Props = $props()
 
-  let slug = $state(initialSlug)
-  let slugManuallyEdited = $state(!!initialSlug && !autoFromTitle)
-  let conflict = $state<SlugConflict | null>(initialConflict)
+  let slugManuallyEdited = $state(untrack(() => !!initialSlug && !autoFromTitle))
+  let manualSlug = $state(untrack(() => initialSlug))
   let checking = $state(false)
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
-
-  const slugChanged = $derived(originalSlug && slug !== originalSlug)
-  const hasError = $derived(conflict !== null)
+  /** Availability result for a specific slug value; ignored when slug no longer matches. */
+  let checkResult = $state<{ forSlug: string; conflict: SlugConflict | null } | null>(null)
 
   function slugify(input: string): string {
     return input
@@ -51,9 +52,22 @@
       .replace(/-{2,}/g, "-")
   }
 
+  const slug = $derived(
+    autoFromTitle && !slugManuallyEdited && title ? slugify(title) : manualSlug,
+  )
+
+  const conflict = $derived.by(() => {
+    if (checkResult && checkResult.forSlug === slug) return checkResult.conflict
+    if (initialConflict && initialConflict.slug === slug) return initialConflict
+    return null
+  })
+
+  const slugChanged = $derived(!!originalSlug && slug !== originalSlug)
+  const hasError = $derived(conflict !== null)
+
   async function checkSlug(value: string) {
     if (!value) {
-      conflict = { slug: value, reason: "invalid" }
+      checkResult = { forSlug: value, conflict: { slug: value, reason: "invalid" } }
       return
     }
 
@@ -63,9 +77,9 @@
       if (excludeId) params.set("excludeId", excludeId)
       const res = await fetch(`/api/dash/content/check-slug.json?${params}`)
       const data = await res.json()
-      conflict = data.ok ? null : data.conflict
+      checkResult = { forSlug: value, conflict: data.ok ? null : data.conflict }
     } catch {
-      conflict = null
+      checkResult = { forSlug: value, conflict: null }
     } finally {
       checking = false
     }
@@ -76,38 +90,29 @@
     debounceTimer = setTimeout(() => checkSlug(value), 300)
   }
 
-  // Auto-generate slug from title on new posts (via title prop or document event)
-  $effect(() => {
-    if (!autoFromTitle || slugManuallyEdited) return
-    if (title) {
-      const generated = slugify(title)
-      if (generated && generated !== slug) {
-        slug = generated
-        scheduleCheck(generated)
-      }
-    }
-  })
+  function setSlugFromInput(value: string) {
+    slugManuallyEdited = true
+    manualSlug = value
+    scheduleCheck(value)
+  }
 
-  $effect(() => {
-    if (!autoFromTitle) return
+  const blockConflictSubmit: Attachment<HTMLInputElement> = (input) => {
+    const form = input.closest("form")
+    if (!form) return
 
-    function onTitleChange(e: Event) {
-      if (slugManuallyEdited) return
-      const detail = (e as CustomEvent<string>).detail
-      const generated = slugify(detail)
-      if (generated && generated !== slug) {
-        slug = generated
-        scheduleCheck(generated)
+    function onSubmit(e: Event) {
+      if (conflict) {
+        e.preventDefault()
+        input.focus()
       }
     }
 
-    document.addEventListener("slug-title-change", onTitleChange)
-    return () => document.removeEventListener("slug-title-change", onTitleChange)
-  })
+    form.addEventListener("submit", onSubmit)
+    return () => form.removeEventListener("submit", onSubmit)
+  }
 
-  // Initial check if we have a slug on load
-  $effect(() => {
-    if (slug && !initialConflict) scheduleCheck(slug)
+  onMount(() => {
+    if (slug && !untrack(() => initialConflict)) scheduleCheck(slug)
   })
 
   function errorMessage(c: SlugConflict): string {
@@ -115,22 +120,6 @@
     if (c.reason === "reserved") return `"${c.slug}" is a reserved path and cannot be used as a slug.`
     return `"${c.slug}" is already used by another article.`
   }
-  // Block form submit when slug has a conflict
-  $effect(() => {
-    const input = document.getElementById("slug-input")
-    const form = input?.closest("form")
-    if (!form) return
-
-    function onSubmit(e: Event) {
-      if (conflict) {
-        e.preventDefault()
-        input?.focus()
-      }
-    }
-
-    form.addEventListener("submit", onSubmit)
-    return () => form.removeEventListener("submit", onSubmit)
-  })
 </script>
 
 <div class="slug-field" class:slug-field--error={hasError}>
@@ -141,11 +130,14 @@
       type="text"
       id="slug-input"
       name="slug"
-      bind:value={slug}
-      oninput={() => {
-        slugManuallyEdited = true
-        scheduleCheck(slug)
+      bind:value={
+        () => slug,
+        (v) => setSlugFromInput(v)
+      }
+      onblur={() => {
+        if (slug) scheduleCheck(slug)
       }}
+      {@attach blockConflictSubmit}
       placeholder="hello-world"
       class:slug-field__input--error={hasError}
       aria-invalid={hasError}
@@ -197,16 +189,20 @@
 
   .slug-field__input-wrap {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 
   .slug-field__prefix {
-    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    font-size: var(--font-size-body);
+    line-height: 1.4;
     color: var(--color-secondary);
-    padding: 8px 10px;
-    background: var(--color-surface);
+    padding: 10px 12px;
+    background: color-mix(in srgb, var(--color-secondary) 14%, var(--color-surface));
     border: 1px solid var(--color-border);
     border-right: none;
     border-radius: var(--radius-md) 0 0 var(--radius-md);
@@ -214,8 +210,10 @@
   }
 
   .slug-field__input-wrap input {
-    flex: 1;
-    min-width: 160px;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    box-sizing: border-box;
     border-radius: 0 var(--radius-md) var(--radius-md) 0;
   }
 
@@ -225,6 +223,8 @@
   }
 
   .slug-field__status {
+    flex: 0 0 auto;
+    align-self: center;
     font-size: 0.75rem;
     margin-left: 8px;
   }

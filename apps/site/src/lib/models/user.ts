@@ -61,7 +61,7 @@ export async function upsertViewerFromKeycloak(data: {
     .returning()
 
   const user = rows[0]
-  if (!user) throw new Error("Failed to upsert Keycloak user.")
+  if (!user) throw new Error("Failed to save your account. Please try again.")
   return {
     id: user.id,
     keycloakSub: user.keycloakSub,
