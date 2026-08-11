@@ -16,9 +16,9 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     ssr: {
-      // Deploy ships dist/ only (no node_modules). Bundle DB runtime deps so
-      // drizzle-orm/postgres-js does not try to resolve `postgres` at runtime.
-      noExternal: ["postgres", "drizzle-orm", "@anh-pw/db"],
+      // Deploy ships dist/ only (no node_modules). Bundle runtime deps that
+      // SSR pages import so they resolve without a node_modules tree.
+      noExternal: ["postgres", "drizzle-orm", "@anh-pw/db", "marked", /^shiki/, /^@shikijs\//],
     },
   },
 })

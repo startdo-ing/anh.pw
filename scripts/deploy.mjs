@@ -5,7 +5,7 @@
  * Directory layout on the VPS:
  *   /srv/startdoing/anh.pw/
  *     releases/<sha>/
- *       dist/              ← Astro SSR build (self-contained; postgres/drizzle bundled)
+ *       dist/              ← Astro SSR build (self-contained; postgres/drizzle/marked/shiki bundled)
  *       deploy-meta.json   ← audit trail
  *     current -> releases/<sha>   ← atomic symlink, what systemd points to
  *
@@ -20,7 +20,7 @@
  *
  * Requires:
  *   - 'bun run build' already run (apps/site/dist must exist)
- *   - postgres + drizzle-orm bundled via vite.ssr.noExternal (no node_modules shipped)
+ *   - postgres/drizzle/marked/shiki bundled via vite.ssr.noExternal (no node_modules shipped)
  */
 
 import { execFileSync } from "node:child_process"
