@@ -128,6 +128,38 @@ jobs:
             --env "${DEPLOY_ENV}" \
             --keep 3
 
+      - name: Sync Caddy Site Config
+        run: |
+          set -euo pipefail
+          CADDY_SITE="${CADDY_SITE_CONFIG:-/etc/caddy/sites-available/startdoing.anh.pw.caddy}"
+          CADDY_MAIN="${CADDY_MAIN_CONFIG:-/etc/caddy/Caddyfile}"
+          SRC="deploy/caddy/Caddyfile"
+          if [ ! -f "${SRC}" ]; then
+            echo "Missing ${SRC}"
+            exit 1
+          fi
+          if ! sudo -n test -f "${CADDY_SITE}"; then
+            echo "Caddy site config not found at ${CADDY_SITE}"
+            exit 1
+          fi
+          if sudo -n cmp -s "${SRC}" "${CADDY_SITE}"; then
+            echo "Caddy site config unchanged: ${CADDY_SITE}"
+          else
+            echo "Updating Caddy site config: ${CADDY_SITE}"
+            sudo -n cp "${SRC}" "${CADDY_SITE}"
+            if sudo -n test -f "${CADDY_MAIN}"; then
+              sudo -n caddy validate --config "${CADDY_MAIN}"
+            fi
+            sudo -n systemctl reload caddy
+            echo "Caddy reloaded"
+          fi
+          # Confirm the on-disk site config includes the WASM CSP keyword.
+          if ! sudo -n grep -q "wasm-unsafe-eval" "${CADDY_SITE}"; then
+            echo "Expected wasm-unsafe-eval in ${CADDY_SITE}"
+            exit 1
+          fi
+          echo "Caddy CSP keyword check OK"
+
       - name: Restart Production Service
         run: |
           sudo -n systemctl restart "${SYSTEMD_SERVICE}"

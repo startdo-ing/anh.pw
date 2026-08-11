@@ -299,15 +299,15 @@
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button) {
-    /* Sit labels on the bottom edge (GitHub-style), not vertically centered */
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
     height: 100%;
-    padding: 0 1rem 0.55rem;
+    padding: 0 1rem;
     border-bottom: 1px solid var(--carta-border);
     background: transparent;
     color: var(--carta-muted);
     font-weight: 500;
+    line-height: 1;
     cursor: pointer;
   }
 
