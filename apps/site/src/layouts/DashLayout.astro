@@ -1,7 +1,13 @@
 ---
 import "../styles/global.css"
-import DashMobileNav from "../components/DashMobileNav.svelte"
+import Avatar from "../components/Avatar.svelte"
 import CommandPanel from "../components/CommandPanel.svelte"
+import DashMobileNav from "../components/DashMobileNav.svelte"
+import LanguageSwitcher from "../components/LanguageSwitcher.svelte"
+import ThemeToggle from "../components/ThemeToggle.svelte"
+import Toaster from "../components/Toaster.svelte"
+import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../lib/auth/constants"
+import { popFlash } from "../lib/auth/session"
 import { createTranslator } from "../lib/i18n"
 
 interface Props {
@@ -12,10 +18,12 @@ const path = Astro.url.pathname
 const search = Astro.url.search
 const viewer = Astro.locals.viewer
 const i18n = createTranslator(Astro.locals.locale)
+const flashError = popFlash(Astro.locals.session, FLASH_ERROR_KEY) ?? null
+const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
 ---
 
 <!doctype html>
-<html lang="vi" data-theme="light">
+<html lang={i18n.htmlLang} data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -56,10 +64,11 @@ const i18n = createTranslator(Astro.locals.locale)
         top: 0;
         height: 100dvh;
         overflow-y: auto;
-        padding: var(--spacing-md) 0;
+        padding: 0;
       }
       .dash-sidebar-brand {
-        padding: 0 var(--spacing-md) var(--spacing-md);
+        padding: var(--spacing-sm) var(--spacing-md);
+        min-height: 52px;
         font-weight: 700;
         font-size: 0.95rem;
         color: var(--color-primary);
@@ -68,11 +77,12 @@ const i18n = createTranslator(Astro.locals.locale)
         display: flex;
         align-items: center;
         gap: 8px;
+        box-sizing: border-box;
+        text-decoration: none;
       }
-      .dash-sidebar-brand span {
-        font-size: var(--font-size-label);
-        color: var(--color-secondary);
-        font-weight: 400;
+      .dash-sidebar-brand:hover {
+        color: var(--color-primary);
+        text-decoration: none;
       }
       .dash-nav {
         display: flex;
@@ -111,10 +121,25 @@ const i18n = createTranslator(Astro.locals.locale)
         font-weight: 600;
       }
       .dash-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--spacing-sm);
         padding: var(--spacing-sm) var(--spacing-md);
         border-top: 1px solid var(--color-border);
         font-size: var(--font-size-label);
         color: var(--color-secondary);
+      }
+      .dash-footer-email {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .dash-footer form {
+        display: inline-flex;
+        margin: 0;
+        flex-shrink: 0;
       }
       .dash-main {
         flex: 1;
@@ -140,6 +165,13 @@ const i18n = createTranslator(Astro.locals.locale)
       .dash-topbar-title {
         font-weight: 600;
         font-size: 0.95rem;
+        min-width: 0;
+        flex: 1;
+      }
+      .dash-topbar > .row-actions {
+        flex-shrink: 0;
+        flex-wrap: nowrap;
+        gap: var(--spacing-sm);
       }
       @media (max-width: 768px) {
         .dash-sidebar { display: none; }
@@ -151,9 +183,10 @@ const i18n = createTranslator(Astro.locals.locale)
   <body>
     <div class="dash-shell">
       <aside class="dash-sidebar">
-        <div class="dash-sidebar-brand">
-          anh.pw <span>Dash</span>
-        </div>
+        <a href="/" class="dash-sidebar-brand">
+          <Avatar src="/images/brian-avatar.jpg" alt="Brian Cao" size={28} />
+          anh.pw
+        </a>
         <nav class="dash-nav">
           <a href="/dash" data-active={path === "/dash" ? "true" : undefined}>
             📊 Overview
@@ -185,17 +218,27 @@ const i18n = createTranslator(Astro.locals.locale)
           <a href="/" target="_blank" rel="noopener">↗ View Site</a>
         </nav>
         <div class="dash-footer">
-          {viewer?.email}
+          <span class="dash-footer-email">{viewer?.email}</span>
+          <form method="post" action="/auth/logout">
+            <button type="submit" class="btn" data-variant="secondary" data-size="sm">Sign out</button>
+          </form>
         </div>
       </aside>
 
       <div class="dash-main">
         <div class="dash-topbar">
-          <DashMobileNav client:load path={path} title={title} />
+          <DashMobileNav client:load path={path} title={title} email={viewer?.email ?? ""} />
           <div class="dash-topbar-title">{title.replace(" — anh.pw", "")}</div>
-          <form method="post" action="/auth/logout">
-            <button type="submit" class="btn" data-variant="secondary" data-size="sm">Sign out</button>
-          </form>
+          <div class="row-actions">
+            <LanguageSwitcher
+              client:load
+              locale={i18n.locale}
+              path={path}
+              search={search}
+              messages={i18n.messages}
+            />
+            <ThemeToggle client:load messages={i18n.messages} />
+          </div>
         </div>
         <div class="dash-content">
           <slot />
@@ -210,5 +253,6 @@ const i18n = createTranslator(Astro.locals.locale)
       search={search}
       isAdmin={true}
     />
+    <Toaster client:load flashNotice={flashNotice} flashError={flashError} />
   </body>
 </html>

@@ -1,20 +1,11 @@
 ---
 import DashLayout from "../../../layouts/DashLayout.astro"
 import { getTagsWithCounts } from "../../../lib/models/tags"
-import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../lib/auth/constants"
-import { popFlash } from "../../../lib/auth/session"
-
-const session = Astro.locals.session
-const flashError = popFlash(session, FLASH_ERROR_KEY)
-const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
 
 const tags = await getTagsWithCounts()
 ---
 
 <DashLayout title="Tags — anh.pw">
-  {flashError && <div class="banner banner--error">{flashError}</div>}
-  {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
-
   <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
     <span class="meta">{tags.length} tag{tags.length !== 1 ? "s" : ""} total</span>
     <form method="post" action="/api/dash/tags/create" class="row-actions">

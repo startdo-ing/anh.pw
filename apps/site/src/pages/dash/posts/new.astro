@@ -1,14 +1,11 @@
 ---
 import DashLayout from "../../../layouts/DashLayout.astro"
 import PostComposer from "../../../components/PostComposer.svelte"
-import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../lib/auth/constants"
-import { popFlash, popSlugConflict } from "../../../lib/auth/session"
+import { popSlugConflict } from "../../../lib/auth/session"
 import { parseContentType } from "../../../lib/contentTypes"
 import { getTagsWithCounts } from "../../../lib/models/tags"
 
 const session = Astro.locals.session
-const flashError = popFlash(session, FLASH_ERROR_KEY)
-const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
 const slugConflict = popSlugConflict(session)
 
 const tags = await getTagsWithCounts()
@@ -18,9 +15,6 @@ const selectedType = parseContentType(Astro.url.searchParams.get("type") ?? unde
 ---
 
 <DashLayout title="New Post — anh.pw">
-  {flashError && <div class="banner banner--error">{flashError}</div>}
-  {flashNotice && <div class="banner banner--notice">{flashNotice}</div>}
-
   <PostComposer
     client:load
     mode="create"
