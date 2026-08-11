@@ -127,7 +127,13 @@ const TYPE_ICONS: Record<string, string> = {
 
       {item.type === "quote" ? (
         <figure class="quote-figure">
-          <blockquote class="quote-block" set:html={bodyHtml || `<p>${item.title}</p>`} />
+          {bodyHtml ? (
+            <blockquote class="quote-block" set:html={bodyHtml} />
+          ) : (
+            <blockquote class="quote-block">
+              <p>{item.title}</p>
+            </blockquote>
+          )}
           <figcaption class="quote-attr">— {item.title}</figcaption>
         </figure>
       ) : (

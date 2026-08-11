@@ -64,6 +64,28 @@ function isR2ObjectKey(storagePath: string) {
   return Boolean(storagePath) && !storagePath.startsWith("/") && !storagePath.includes("\\")
 }
 
+/** Map a public CDN URL back to the R2 object key (URL-decoded path). */
+function r2KeyFromCdnUrl(config: R2Config, cdnUrl: string): string | null {
+  const base = `${config.cdnBase}/`
+  if (!cdnUrl.startsWith(base)) return null
+  const encodedPath = cdnUrl.slice(base.length)
+  try {
+    return encodedPath
+      .split("/")
+      .map((part) => decodeURIComponent(part))
+      .join("/")
+  } catch {
+    return null
+  }
+}
+
+/** Thumbnail objects in R2 always use this extension (see processImageUpload). */
+const THUMB_EXT = "webp"
+
+function thumbObjectKey(assetId: string) {
+  return `media/${assetId}-thumb.${THUMB_EXT}`
+}
+
 async function putObject(
   config: R2Config,
   key: string,
@@ -122,7 +144,8 @@ export async function saveUpload(file: File) {
     width = processed.width || null
     height = processed.height || null
     if (processed.thumbnail) {
-      const thumbPath = `media/${id}-thumb.${processed.thumbnail.ext}`
+      // Always WebP in R2 — keep key in sync with deleteMediaAsset.
+      const thumbPath = thumbObjectKey(id)
       await putObject(
         config,
         thumbPath,
@@ -166,8 +189,11 @@ export async function deleteMediaAsset(id: string) {
   if (isR2ObjectKey(asset.storagePath)) {
     const config = getR2Config()
     await deleteObject(config, asset.storagePath)
+
+    // Delete the companion thumbnail object from R2 (not local disk).
     if (asset.thumbnailUrl) {
-      const thumbKey = `media/${asset.id}-thumb.webp`
+      const thumbKey =
+        r2KeyFromCdnUrl(config, asset.thumbnailUrl) ?? thumbObjectKey(asset.id)
       await deleteObject(config, thumbKey).catch(() => {})
     }
   }
