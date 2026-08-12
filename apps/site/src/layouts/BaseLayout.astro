@@ -100,6 +100,15 @@ const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
     <header class="site-header">
       <SiteHeader client:load path={path} search={search} messages={i18n.messages} {isAdmin} />
       <div class="row-actions" style="flex-shrink:0;">
+        {isAdmin && (
+          <a
+            href="/dash"
+            class="site-header__dash"
+            data-active={path.startsWith("/dash") ? "true" : undefined}
+          >
+            {i18n.messages["nav.dash"]}
+          </a>
+        )}
         <LanguageSwitcher
           client:load
           locale={i18n.locale}

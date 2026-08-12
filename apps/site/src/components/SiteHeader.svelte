@@ -80,6 +80,16 @@
     },
   ])
 
+  const dashLink = $derived<NavLink | null>(
+    isAdmin
+      ? {
+          href: "/dash",
+          label: messages["nav.dash"],
+          isActive: isNavLinkActive("/dash", effectiveLocation.pathname, effectiveLocation.search),
+        }
+      : null,
+  )
+
   const panelFooterLinks = $derived<NavLink[]>([
     {
       href: "/affiliate",
@@ -91,17 +101,11 @@
       label: messages["nav.legal"],
       isActive: isNavLinkActive("/legal", effectiveLocation.pathname, effectiveLocation.search),
     },
-    isAdmin
-      ? {
-          href: "/dash",
-          label: messages["nav.dash"],
-          isActive: isNavLinkActive("/dash", effectiveLocation.pathname, effectiveLocation.search),
-        }
-      : {
-          href: adminLoginUrl(),
-          label: messages["nav.login"],
-          isActive: isNavLinkActive("/auth/login", effectiveLocation.pathname, effectiveLocation.search),
-        },
+    dashLink ?? {
+      href: adminLoginUrl(),
+      label: messages["nav.login"],
+      isActive: isNavLinkActive("/auth/login", effectiveLocation.pathname, effectiveLocation.search),
+    },
   ])
 
   let menuOpen = $state(false)
