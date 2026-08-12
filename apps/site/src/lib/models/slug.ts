@@ -189,6 +189,41 @@ export async function createReservedPath(
   return rows[0] ?? null
 }
 
+export type UpdateReservedPathResult =
+  | { ok: true; path: ReservedPath }
+  | { ok: false; reason: "not_found" | "invalid" | "conflict" }
+
+export async function updateReservedPath(
+  id: string,
+  path: string,
+  note?: string | null,
+): Promise<UpdateReservedPathResult> {
+  const normalized = normalizeSlug(path)
+  if (!isValidSlugFormat(normalized)) return { ok: false, reason: "invalid" }
+
+  const current = await db.select().from(reservedPaths).where(eq(reservedPaths.id, id)).limit(1)
+  if (!current[0]) return { ok: false, reason: "not_found" }
+
+  const conflict = await db
+    .select({ id: reservedPaths.id })
+    .from(reservedPaths)
+    .where(and(ne(reservedPaths.id, id), eq(reservedPaths.path, normalized)))
+    .limit(1)
+  if (conflict[0]) return { ok: false, reason: "conflict" }
+
+  const noteValue = note === undefined ? current[0].note : note?.trim() || null
+
+  const rows = await db
+    .update(reservedPaths)
+    .set({ path: normalized, note: noteValue })
+    .where(eq(reservedPaths.id, id))
+    .returning()
+
+  const updated = rows[0]
+  if (!updated) return { ok: false, reason: "not_found" }
+  return { ok: true, path: updated }
+}
+
 export async function deleteReservedPath(id: string): Promise<void> {
   await db.delete(reservedPaths).where(eq(reservedPaths.id, id))
 }

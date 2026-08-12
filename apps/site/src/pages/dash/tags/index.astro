@@ -1,4 +1,5 @@
 ---
+import InlineEdit from "../../../components/InlineEdit.svelte"
 import DashLayout from "../../../layouts/DashLayout.astro"
 import { getTagsWithCounts } from "../../../lib/models/tags"
 
@@ -29,13 +30,27 @@ const tags = await getTagsWithCounts()
       )}
       {tags.map((tag) => (
         <tr>
-          <td><strong>#{tag.name}</strong></td>
+          <td>
+            <InlineEdit
+              client:load
+              class="tags-name"
+              value={tag.name}
+              display={`#${tag.name}`}
+              prefix="#"
+              name="name"
+              action={`/api/dash/tags/${tag.id}/update`}
+              required
+              ariaLabel={`Rename tag ${tag.name}`}
+            />
+          </td>
           <td class="meta">{tag.slug}</td>
           <td>{tag.count}</td>
-          <td>
-            <form method="post" action={`/api/dash/tags/${tag.id}/delete`} onsubmit="return confirm('Delete this tag? It will be removed from all posts.')">
-              <button type="submit" data-variant="ghost" data-size="sm">🗑 Delete</button>
-            </form>
+          <td class="table-actions">
+            <div class="table-actions__inner">
+              <form method="post" action={`/api/dash/tags/${tag.id}/delete`} onsubmit="return confirm('Delete this tag? It will be removed from all posts.')">
+                <button type="submit" class="hit-area" data-variant="ghost" data-size="sm">🗑 Delete</button>
+              </form>
+            </div>
           </td>
         </tr>
       ))}
@@ -50,5 +65,9 @@ const tags = await getTagsWithCounts()
 
   .tags-add-form__input {
     width: 180px;
+  }
+
+  :global(.tags-name .inline-edit__label) {
+    font-weight: 600;
   }
 </style>

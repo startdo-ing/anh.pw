@@ -1,4 +1,5 @@
 ---
+import InlineEdit from "../../../components/InlineEdit.svelte"
 import DashLayout from "../../../layouts/DashLayout.astro"
 import { listReservedPaths } from "../../../lib/models/slug"
 
@@ -33,12 +34,38 @@ const paths = await listReservedPaths()
       )}
       {paths.map((path) => (
         <tr>
-          <td><code>/{path.path}</code></td>
-          <td class="meta">{path.note ?? "—"}</td>
           <td>
-            <form method="post" action={`/api/dash/reserved-paths/${path.id}/delete`} onsubmit="return confirm('Remove this reserved path?')">
-              <button type="submit" data-variant="ghost" data-size="sm">🗑 Remove</button>
-            </form>
+            <InlineEdit
+              client:load
+              value={path.path}
+              display={`/${path.path}`}
+              prefix="/"
+              name="path"
+              action={`/api/dash/reserved-paths/${path.id}/update`}
+              fields={{ note: path.note ?? "" }}
+              required
+              mono
+              ariaLabel={`Edit path ${path.path}`}
+            />
+          </td>
+          <td>
+            <InlineEdit
+              client:load
+              class="meta"
+              value={path.note ?? ""}
+              name="note"
+              action={`/api/dash/reserved-paths/${path.id}/update`}
+              fields={{ path: path.path }}
+              placeholder="Note (optional)"
+              ariaLabel={`Edit note for /${path.path}`}
+            />
+          </td>
+          <td class="table-actions">
+            <div class="table-actions__inner">
+              <form method="post" action={`/api/dash/reserved-paths/${path.id}/delete`} onsubmit="return confirm('Remove this reserved path?')">
+                <button type="submit" class="hit-area" data-variant="ghost" data-size="sm">🗑 Remove</button>
+              </form>
+            </div>
           </td>
         </tr>
       ))}
