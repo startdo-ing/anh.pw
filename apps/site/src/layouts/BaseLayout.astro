@@ -126,5 +126,10 @@ const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
       {isAdmin}
       {isReader}
     />
+
+    <script>
+      import { initPressable } from "../scripts/pressable"
+      initPressable()
+    </script>
   </body>
 </html>

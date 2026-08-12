@@ -254,5 +254,10 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
       isAdmin={true}
     />
     <Toaster client:load flashNotice={flashNotice} flashError={flashError} />
+
+    <script>
+      import { initPressable } from "../scripts/pressable"
+      initPressable()
+    </script>
   </body>
 </html>
