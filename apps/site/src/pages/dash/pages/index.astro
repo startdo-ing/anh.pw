@@ -45,7 +45,11 @@ const rows = SITE_PAGE_KEYS.map((pageKey) => {
     <tbody>
       {rows.map((row) => (
         <tr>
-          <td><code>/{row.pageKey}</code></td>
+          <td>
+            <a class="hit-area-stretch" href={`/dash/pages/${row.pageKey}/edit`}>
+              <code>/{row.pageKey}</code>
+            </a>
+          </td>
           <td>{row.title}</td>
           <td>
             {row.locales.map((l) => (
@@ -62,10 +66,12 @@ const rows = SITE_PAGE_KEYS.map((pageKey) => {
               ? row.updatedAt.toLocaleDateString("vi-VN")
               : "—"}
           </td>
-          <td>
-            <a href={`/dash/pages/${row.pageKey}/edit`} class="btn" data-variant="ghost" data-size="sm">
-              Edit
-            </a>
+          <td class="table-actions">
+            <div class="table-actions__inner">
+              <a href={`/dash/pages/${row.pageKey}/edit`} class="btn hit-area" data-variant="ghost" data-size="sm">
+                Edit
+              </a>
+            </div>
           </td>
         </tr>
       ))}

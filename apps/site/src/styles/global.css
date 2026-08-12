@@ -535,6 +535,48 @@ label {
   background: color-mix(in srgb, var(--color-secondary) 4%, transparent);
 }
 
+/* Whole-row click via existing .hit-area-stretch; actions sit above it */
+.table tbody tr:has(> td .hit-area-stretch) {
+  position: relative;
+  cursor: pointer;
+}
+.table .hit-area-stretch:focus {
+  outline: none;
+}
+.table .hit-area-stretch:focus-visible::before {
+  outline: 2px solid var(--color-tertiary);
+  outline-offset: -2px;
+}
+.table .hit-area-stretch code {
+  color: inherit;
+}
+
+/* Action column above the row stretch link; hit-area expands tap target only.
+ * Keep the <td> as display:table-cell — never set display:flex on it. */
+.table td.table-actions {
+  position: relative;
+  z-index: 2;
+  width: 1%;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.table-actions__inner {
+  display: flex;
+  gap: var(--spacing-sm);
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.table-actions__inner > form {
+  display: flex;
+  margin: 0;
+}
+/* Cancel cell padding so the tap target reaches the row edges (not past the border) */
+.table-actions__inner > .hit-area,
+.table-actions__inner form > .hit-area {
+  --hit-area-inset: calc(-1 * var(--spacing-sm) + 1px) calc(-0.5 * var(--spacing-sm));
+  z-index: 2;
+}
+
 /* ── Tabs ── */
 .tabs {
   display: flex;

@@ -59,7 +59,7 @@ const typeLabel: Record<string, string> = {
       {items.map((item) => (
         <tr>
           <td>
-            <a href={`/dash/posts/${item.id}/edit`}>{item.title}</a>
+            <a class="hit-area-stretch" href={`/dash/posts/${item.id}/edit`}>{item.title}</a>
           </td>
           <td><span class="badge" data-type={item.type}>{typeLabel[item.type] ?? item.type}</span></td>
           <td>
@@ -71,13 +71,15 @@ const typeLabel: Record<string, string> = {
             {item.tagNames.slice(0, 3).join(", ")}{item.tagNames.length > 3 ? `+${item.tagNames.length - 3}` : ""}
           </td>
           <td class="meta">{item.updatedAt.toLocaleDateString("vi-VN")}</td>
-          <td class="row-actions">
-            <a href={`/dash/posts/${item.id}/edit`} class="btn" data-variant="ghost" data-size="sm">Edit</a>
-            <form method="post" action={`/api/dash/content/${item.id}/publish`} style="display:inline;">
-              <button type="submit" data-variant="secondary" data-size="sm">
-                {item.status === "published" ? "Unpublish" : "Publish"}
-              </button>
-            </form>
+          <td class="table-actions">
+            <div class="table-actions__inner">
+              <a href={`/dash/posts/${item.id}/edit`} class="btn hit-area" data-variant="ghost" data-size="sm">Edit</a>
+              <form method="post" action={`/api/dash/content/${item.id}/publish`}>
+                <button type="submit" class="hit-area" data-variant="secondary" data-size="sm">
+                  {item.status === "published" ? "Unpublish" : "Publish"}
+                </button>
+              </form>
+            </div>
           </td>
         </tr>
       ))}

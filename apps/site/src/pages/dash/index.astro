@@ -61,7 +61,7 @@ const drafts = allContent.filter((c) => c.status === "draft").length
       {allContent.slice(0, 10).map((item) => (
         <tr>
           <td>
-            <a href={`/dash/posts/${item.id}/edit`}>{item.title}</a>
+            <a class="hit-area-stretch" href={`/dash/posts/${item.id}/edit`}>{item.title}</a>
           </td>
           <td><span class="badge" data-type={item.type}>{item.type}</span></td>
           <td>
@@ -70,8 +70,10 @@ const drafts = allContent.filter((c) => c.status === "draft").length
             </span>
           </td>
           <td class="meta">{item.updatedAt.toLocaleDateString("vi-VN")}</td>
-          <td>
-            <a href={`/dash/posts/${item.id}/edit`} class="btn" data-variant="ghost" data-size="sm">Edit</a>
+          <td class="table-actions">
+            <div class="table-actions__inner">
+              <a href={`/dash/posts/${item.id}/edit`} class="btn hit-area" data-variant="ghost" data-size="sm">Edit</a>
+            </div>
           </td>
         </tr>
       ))}
