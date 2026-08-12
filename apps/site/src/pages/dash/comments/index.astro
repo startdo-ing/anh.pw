@@ -51,7 +51,21 @@ const comments = await getAllComments(statusFilter)
               </form>
             )}
             <form method="post" action={`/api/dash/comments/${c.id}/spam`} style="display:inline;">
-              <button type="submit" data-variant="danger" data-size="sm">🚫 Block</button>
+              <button type="submit" data-variant="danger" data-size="sm">
+                <svg
+                  class="comment-card__block-icon"
+                  viewBox="0 0 16 16"
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.75"></circle>
+                  <path d="M4.4 4.4l7.2 7.2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                  ></path>
+                </svg>
+                Block
+              </button>
             </form>
             <a href={`/${c.contentItemId}`} class="btn" data-variant="ghost" data-size="sm" target="_blank">
               View post ↗
@@ -113,5 +127,10 @@ const comments = await getAllComments(statusFilter)
   .comment-card__actions {
     border-top: 1px solid var(--color-border);
     padding-top: 10px;
+  }
+
+  .comment-card__block-icon {
+    display: block;
+    flex-shrink: 0;
   }
 </style>

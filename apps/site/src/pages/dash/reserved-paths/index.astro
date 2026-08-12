@@ -12,10 +12,10 @@ const paths = await listReservedPaths()
 
   <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
     <span class="meta">{paths.length} reserved path{paths.length !== 1 ? "s" : ""}</span>
-    <form method="post" action="/api/dash/reserved-paths/create" class="row-actions">
-      <input type="text" name="path" placeholder="path-name..." style="width:140px;" required />
-      <input type="text" name="note" placeholder="Note (optional)" style="width:160px;" />
-      <button type="submit" data-size="sm">+ Add</button>
+    <form method="post" action="/api/dash/reserved-paths/create" class="row-actions reserved-paths-add-form">
+      <input type="text" name="path" placeholder="path-name..." class="reserved-paths-add-form__path" required />
+      <input type="text" name="note" placeholder="Note (optional)" class="reserved-paths-add-form__note" />
+      <button type="submit">+ Add</button>
     </form>
   </div>
 
@@ -45,3 +45,17 @@ const paths = await listReservedPaths()
     </tbody>
   </table>
 </DashLayout>
+
+<style>
+  .reserved-paths-add-form {
+    align-items: stretch;
+  }
+
+  .reserved-paths-add-form__path {
+    width: 140px;
+  }
+
+  .reserved-paths-add-form__note {
+    width: 160px;
+  }
+</style>

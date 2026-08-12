@@ -72,10 +72,24 @@
   const uploadLabel = $derived(
     uploading && uploadTotal > 0 ? `Uploading ${uploadDone}/${uploadTotal}…` : null,
   )
+  const uploadButtonLabel = $derived(uploading ? "Uploading…" : "Upload")
 
   onDestroy(() => {
     if (searchTimer) clearTimeout(searchTimer)
   })
+
+  function openFilePicker(event: Event) {
+    const root = (event.currentTarget as HTMLElement).closest(".media-library")
+    root?.querySelector<HTMLInputElement>(".media-library__file-input")?.click()
+  }
+
+  function setAssets(next: MediaLibraryAsset[]) {
+    assets = next
+    if (next.length === 0) {
+      selectMode = false
+      selectedIds.clear()
+    }
+  }
 
   function formatBytes(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`
@@ -180,7 +194,7 @@
           toast.error(typeof data.error === "string" ? data.error : "Failed to load media.")
           return
         }
-        assets = (data.assets as MediaLibraryAsset[]) ?? []
+        setAssets((data.assets as MediaLibraryAsset[]) ?? [])
         usageById = (data.usage as MediaUsageMap) ?? {}
         nextCursorState = (data.nextCursor as string | null) ?? null
         applyTagsFromResponse(data)
@@ -292,7 +306,7 @@
       patchAssetTagNames(asset.id, data.tagNames as string[])
       if (tagFilter && slugifyTag(tagName) === tagFilter && !(data.tagNames as string[]).some((n) => slugifyTag(n) === tagFilter)) {
         // Asset no longer matches active tag filter — drop it from the visible list.
-        assets = assets.filter((a) => a.id !== asset.id)
+        setAssets(assets.filter((a) => a.id !== asset.id))
         selectedIds.delete(asset.id)
       }
     } catch {
@@ -428,7 +442,7 @@
         toast.error("Delete failed.")
         return
       }
-      assets = assets.filter((a) => a.id !== asset.id)
+      setAssets(assets.filter((a) => a.id !== asset.id))
       const nextUsage = { ...usageById }
       delete nextUsage[asset.id]
       usageById = nextUsage
@@ -503,7 +517,7 @@
       const removedSet = new Set(removed)
 
       if (removed.length > 0) {
-        assets = assets.filter((a) => !removedSet.has(a.id))
+        setAssets(assets.filter((a) => !removedSet.has(a.id)))
         const nextUsage = { ...usageById }
         for (const id of removed) delete nextUsage[id]
         usageById = nextUsage
@@ -527,13 +541,16 @@
 </script>
 
 <div class="media-library">
-  <div class="card row-actions media-library__upload" class:media-library__upload--busy={uploading}>
-    <input type="file" {accept} multiple disabled={uploading} onchange={onFileSelected} />
-    {#if uploadLabel}
-      <span class="meta" aria-live="polite">{uploadLabel}</span>
-    {/if}
-    <span class="meta">Max 10 MB per file. Drop files onto the gallery below.</span>
-  </div>
+  <input
+    type="file"
+    class="media-library__file-input"
+    {accept}
+    multiple
+    disabled={uploading}
+    onchange={onFileSelected}
+    tabindex="-1"
+    aria-hidden="true"
+  />
 
   <div class="media-library__toolbar">
     <input
@@ -555,6 +572,7 @@
           data-active={kind === "image" ? "true" : undefined}
           onclick={() => setKind("image")}
         >
+          <span aria-hidden="true">🖼️</span>
           Images
         </button>
         <button
@@ -563,9 +581,11 @@
           data-active={kind === "video" ? "true" : undefined}
           onclick={() => setKind("video")}
         >
+          <span aria-hidden="true">🎥</span>
           Videos
         </button>
         <button type="button" role="tab" data-active={kind === "pdf" ? "true" : undefined} onclick={() => setKind("pdf")}>
+          <span aria-hidden="true">📄</span>
           PDFs
         </button>
       </div>
@@ -610,17 +630,25 @@
       {#if loading}
         <span class="meta" aria-live="polite">Loading…</span>
       {/if}
-      {#if !pickMode}
-        <div class="row-actions media-library__select-toggle">
-          <button
-            type="button"
-            data-variant="secondary"
-            data-size="sm"
-            data-active={selectMode ? "true" : undefined}
-            onclick={() => setSelectMode(!selectMode)}
-          >
-            {selectMode ? "Cancel" : "Select"}
+      {#if !isEmpty}
+        <div class="row-actions media-library__toolbar-actions">
+          {#if !pickMode}
+            <button
+              type="button"
+              data-variant="secondary"
+              data-size="sm"
+              data-active={selectMode ? "true" : undefined}
+              onclick={() => setSelectMode(!selectMode)}
+            >
+              {selectMode ? "Cancel" : "Select"}
+            </button>
+          {/if}
+          <button type="button" data-size="sm" disabled={uploading} onclick={openFilePicker}>
+            {uploadButtonLabel}
           </button>
+          {#if uploadLabel}
+            <span class="meta" aria-live="polite">{uploadLabel}</span>
+          {/if}
         </div>
       {/if}
     </div>
@@ -645,8 +673,17 @@
         {:else}
           <div class="media-placeholder__icon">🖼️</div>
           <h2>No media yet</h2>
-          <p class="meta">Drop files here or upload above.</p>
+          <p class="meta">Drop files here or upload below.</p>
         {/if}
+        <div class="media-placeholder__upload" class:media-placeholder__upload--busy={uploading}>
+          <button type="button" disabled={uploading} onclick={openFilePicker}>
+            {uploadButtonLabel}
+          </button>
+          {#if uploadLabel}
+            <span class="meta" aria-live="polite">{uploadLabel}</span>
+          {/if}
+          <span class="meta">Max 10 MB per file</span>
+        </div>
       </div>
     {:else}
       <div class="media-grid">
@@ -824,24 +861,28 @@
 
 <style>
   .media-library {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--spacing-lg);
   }
 
-  .media-library__upload {
-    margin-bottom: 0;
-    align-items: center;
-  }
-
-  .media-library__upload--busy {
-    opacity: 0.85;
+  .media-library__file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .media-library__toolbar {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-sm);
+    gap: var(--spacing-md);
   }
 
   .media-library__filters {
@@ -866,7 +907,7 @@
     max-width: 320px;
   }
 
-  .media-library__select-toggle {
+  .media-library__toolbar-actions {
     margin-left: auto;
   }
 
@@ -924,6 +965,18 @@
   .media-placeholder__icon {
     font-size: 3rem;
     margin-bottom: var(--spacing-md);
+  }
+
+  .media-placeholder__upload {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-top: var(--spacing-md);
+  }
+
+  .media-placeholder__upload--busy {
+    opacity: 0.85;
   }
 
   .media-grid {
