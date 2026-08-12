@@ -13,6 +13,7 @@
    * https://github.com/BearToCode/carta/blob/master/docs/src/lib/examples/GitHubExample.svelte
    */
   import { onMount } from "svelte"
+  import type { Attachment } from "svelte/attachments"
   import { Carta, MarkdownEditor as CartaMarkdownEditor } from "carta-md"
   import { attachment } from "@cartamd/plugin-attachment"
   import { code } from "@cartamd/plugin-code"
@@ -71,6 +72,41 @@
     appendMarkdown(markdownForMedia(event.data.filename, event.data.url, event.data.mime))
   }
 
+  /**
+   * Carta’s textarea uses overflow:hidden (grows with content) and often traps
+   * wheel events. Scroll the visible input/preview pane first; at the edges
+   * (or when it can’t scroll), continue scrolling the page.
+   */
+  const wheelScrollChain: Attachment<HTMLDivElement> = (node) => {
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return
+      const delta = event.deltaY
+      if (delta === 0) return
+
+      const pane = [...node.querySelectorAll<HTMLElement>(".carta-input, .carta-renderer")].find(
+        (el) => getComputedStyle(el).display !== "none",
+      )
+      if (!pane || !pane.contains(event.target as Node)) return
+
+      const maxScroll = pane.scrollHeight - pane.clientHeight
+      if (maxScroll > 0) {
+        const before = pane.scrollTop
+        const next = Math.min(maxScroll, Math.max(0, before + delta))
+        if (next !== before) {
+          pane.scrollTop = next
+          event.preventDefault()
+          return
+        }
+      }
+
+      event.preventDefault()
+      window.scrollBy({ top: delta, left: 0, behavior: "instant" })
+    }
+
+    node.addEventListener("wheel", onWheel, { passive: false })
+    return () => node.removeEventListener("wheel", onWheel)
+  }
+
   onMount(() => {
     const extensions = [
       ...(enableAttachment
@@ -116,7 +152,7 @@
 
 <svelte:window onmessage={onMediaPickMessage} />
 
-<div class="markdown-editor" style:--editor-min-height={minHeight}>
+<div class="markdown-editor" {@attach wheelScrollChain} style:--editor-min-height={minHeight}>
   {#if label}
     <label class="markdown-editor__label" for={fieldId}>{label}</label>
   {/if}
@@ -414,9 +450,10 @@
   .markdown-editor :global(.carta-theme__github .carta-input),
   .markdown-editor :global(.carta-theme__github .carta-renderer) {
     min-height: calc(var(--editor-min-height, 280px) - 2.5rem);
-    max-height: none;
+    max-height: min(36rem, calc(100dvh - 14rem));
     height: auto;
     overflow: auto;
+    overscroll-behavior: auto;
     color: var(--carta-text);
   }
 

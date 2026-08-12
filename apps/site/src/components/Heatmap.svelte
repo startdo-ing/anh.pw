@@ -238,18 +238,23 @@
   }
 
   function onHeatmapWheel(e: WheelEvent) {
+    if (e.ctrlKey) return
     const el = scrollEl
     if (!el || el.scrollWidth <= el.clientWidth) return
 
     const delta = e.deltaY !== 0 ? e.deltaY : e.deltaX
     if (delta === 0) return
 
-    e.preventDefault()
-
     if (scrollAnimId === null) {
       scrollTarget = el.scrollLeft
     }
-    scrollTarget = clampScrollLeft(el, scrollTarget + delta)
+    const next = clampScrollLeft(el, scrollTarget + delta)
+
+    // At the horizontal edge — don't trap; let the page keep scrolling
+    if (next === scrollTarget) return
+
+    e.preventDefault()
+    scrollTarget = next
 
     if (scrollAnimId === null) {
       scrollAnimId = requestAnimationFrame(runScrollAnimation)
@@ -433,6 +438,7 @@
   .heatmap-scroll {
     overflow-x: auto;
     overflow-y: hidden;
+    overscroll-behavior-x: auto;
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
     scrollbar-width: thin;
