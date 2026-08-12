@@ -10,6 +10,7 @@ import {
 import { hasPermission } from "./lib/auth/permissions"
 import { adminLoginUrl } from "./lib/auth/returnTo"
 import { commitSession, flash, readSession, redirectTo } from "./lib/auth/session"
+import { isPublicCacheableApi } from "./lib/http/cacheControl"
 import {
   buildLocaleCookie,
   isLocale,
@@ -136,6 +137,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   if (!isAdminProtectedPath(pathname)) {
+    // Public cacheable APIs must not get Set-Cookie or shared caches will skip them.
+    if (isPublicCacheableApi(pathname, request.method)) {
+      return withLocaleCookie(await next(), langParam, locale)
+    }
     return finish(await next(), session, langParam, locale)
   }
 

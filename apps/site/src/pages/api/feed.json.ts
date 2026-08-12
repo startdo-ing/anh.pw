@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro"
+import { CACHE_FEED } from "../../lib/http/cacheControl"
 import type { ContentType } from "../../lib/models/content"
 import { getFeedPage } from "../../lib/models/content"
 
@@ -16,8 +17,5 @@ export const GET: APIRoute = async ({ url }) => {
     before,
   })
 
-  return Response.json(
-    { items, nextCursor },
-    { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } },
-  )
+  return Response.json({ items, nextCursor }, { headers: { "Cache-Control": CACHE_FEED } })
 }

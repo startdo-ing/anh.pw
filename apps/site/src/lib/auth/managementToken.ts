@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto"
+import { CACHE_NO_STORE } from "../http/cacheControl"
 
 /** Fail closed: agent API is off unless MANAGEMENT_API_TOKEN is set. */
 export function getManagementApiToken(): string | null {
@@ -33,7 +34,10 @@ function safeEqual(a: string, b: string): boolean {
 export function jsonOk(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": CACHE_NO_STORE,
+    },
   })
 }
 
@@ -44,7 +48,10 @@ export function jsonError(
 ): Response {
   return new Response(JSON.stringify({ error, ...extra }), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": CACHE_NO_STORE,
+    },
   })
 }
 

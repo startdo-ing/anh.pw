@@ -52,6 +52,20 @@ anh.pw {
     }
   }
 
+  # Pass through app Cache-Control (max-age / s-maxage / swr) — do not overwrite with no-store
+  @publicApi {
+    method GET HEAD
+    path /api/feed.json /api/heatmap.json /api/search.json
+    path /api/comments/* /media/*
+  }
+  handle @publicApi {
+    reverse_proxy 127.0.0.1:3512 {
+      transport http {
+        compression off
+      }
+    }
+  }
+
   handle {
     header Cache-Control "no-store"
     reverse_proxy 127.0.0.1:3512 {

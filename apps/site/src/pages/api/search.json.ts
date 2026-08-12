@@ -2,11 +2,12 @@ import { db } from "@anh-pw/db"
 import { contentItems, tags } from "@anh-pw/db/schema"
 import type { APIRoute } from "astro"
 import { and, eq, ilike, or } from "drizzle-orm"
+import { CACHE_SHORT } from "../../lib/http/cacheControl"
 
 export const GET: APIRoute = async ({ url }) => {
   const q = url.searchParams.get("q")?.trim()
   if (!q || q.length < 2) {
-    return Response.json({ results: [], tags: [] })
+    return Response.json({ results: [], tags: [] }, { headers: { "Cache-Control": CACHE_SHORT } })
   }
 
   const pattern = `%${q}%`
@@ -44,14 +45,17 @@ export const GET: APIRoute = async ({ url }) => {
       .limit(8),
   ])
 
-  return Response.json({
-    results: rows.map((row) => ({
-      ...row,
-      url: `/${row.slug}`,
-    })),
-    tags: tagRows.map((tag) => ({
-      ...tag,
-      url: `/?tag=${encodeURIComponent(tag.slug)}`,
-    })),
-  })
+  return Response.json(
+    {
+      results: rows.map((row) => ({
+        ...row,
+        url: `/${row.slug}`,
+      })),
+      tags: tagRows.map((tag) => ({
+        ...tag,
+        url: `/?tag=${encodeURIComponent(tag.slug)}`,
+      })),
+    },
+    { headers: { "Cache-Control": CACHE_SHORT } },
+  )
 }

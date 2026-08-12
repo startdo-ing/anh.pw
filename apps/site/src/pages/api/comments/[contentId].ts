@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import { hasPermission } from "../../../lib/auth/permissions"
+import { CACHE_NO_STORE, CACHE_SHORT } from "../../../lib/http/cacheControl"
 import { createComment, getApprovedComments } from "../../../lib/models/comments"
 import { getPublishedBySlug } from "../../../lib/models/content"
 import { notifyNewComment } from "../../../lib/telegram/bot"
@@ -9,7 +10,9 @@ const OWNER_AVATAR = "/images/brian-avatar.jpg"
 export const GET: APIRoute = async ({ params }) => {
   const contentId = params.contentId ?? ""
   const comments = await getApprovedComments(contentId)
-  return Response.json(comments)
+  return Response.json(comments, {
+    headers: { "Cache-Control": CACHE_SHORT },
+  })
 }
 
 export const POST: APIRoute = async ({ request, params, locals }) => {
@@ -19,14 +22,20 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
   const isOwner = viewer != null && hasPermission(viewer, "dash:view")
 
   if (!readerAuth && !isOwner) {
-    return Response.json({ error: "Authentication required" }, { status: 401 })
+    return Response.json(
+      { error: "Authentication required" },
+      { status: 401, headers: { "Cache-Control": CACHE_NO_STORE } },
+    )
   }
 
   const body = (await request.json()) as { body?: string }
   const commentBody = body.body?.trim()
 
   if (!commentBody || commentBody.length < 2 || commentBody.length > 2000) {
-    return Response.json({ error: "Comment must be 2–2000 characters." }, { status: 400 })
+    return Response.json(
+      { error: "Comment must be 2–2000 characters." },
+      { status: 400, headers: { "Cache-Control": CACHE_NO_STORE } },
+    )
   }
 
   const commentorSub = isOwner ? viewer.keycloakSub : readerAuth!.sub
@@ -60,5 +69,8 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
     }
   }
 
-  return Response.json({ comment, autoApproved, status: autoApproved ? "approved" : "pending" })
+  return Response.json(
+    { comment, autoApproved, status: autoApproved ? "approved" : "pending" },
+    { headers: { "Cache-Control": CACHE_NO_STORE } },
+  )
 }
