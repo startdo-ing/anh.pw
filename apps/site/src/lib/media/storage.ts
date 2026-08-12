@@ -7,15 +7,17 @@ import { previewUrl, processImageUpload } from "./thumbnails"
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 export const MEDIA_PAGE_SIZE = 48
 
-export type MediaKindFilter = "all" | "image" | "video" | "pdf"
+export type MediaKindOption = "image" | "video" | "pdf"
+export type MediaKindFilter = "all" | MediaKindOption
 export type MediaUsageFilter = "all" | "used" | "unused"
 
 export type ListMediaAssetsPageInput = {
   q?: string
-  kind?: MediaKindFilter
+  /** Single kind, `all`, or multiple kinds (OR). Empty / all options = no kind filter. */
+  kind?: MediaKindFilter | MediaKindOption[]
   usage?: MediaUsageFilter
-  /** Filter by media tag slug */
-  tag?: string
+  /** Filter by one or more media tag slugs (OR). */
+  tag?: string | string[]
   limit?: number
   /** Cursor: ISO createdAt + id from the last item of the previous page */
   cursor?: string | null
@@ -219,12 +221,28 @@ export function parseMediaCursor(cursor: string | null | undefined): { createdAt
   return { createdAt, id }
 }
 
-function mimeKindCondition(kind: MediaKindFilter | undefined): SQL | undefined {
-  if (!kind || kind === "all") return undefined
+function mimeConditionForKind(kind: MediaKindOption): SQL {
   if (kind === "image") return sql`${mediaAssets.mime} LIKE 'image/%'`
   if (kind === "video") return sql`${mediaAssets.mime} LIKE 'video/%'`
-  if (kind === "pdf") return eq(mediaAssets.mime, "application/pdf")
-  return undefined
+  return eq(mediaAssets.mime, "application/pdf")
+}
+
+function normalizeKinds(
+  kind: MediaKindFilter | MediaKindOption[] | undefined,
+): MediaKindOption[] {
+  if (!kind || kind === "all") return []
+  const list = Array.isArray(kind) ? kind : [kind]
+  const allowed: MediaKindOption[] = ["image", "video", "pdf"]
+  return allowed.filter((k) => list.includes(k))
+}
+
+function mimeKindCondition(
+  kind: MediaKindFilter | MediaKindOption[] | undefined,
+): SQL | undefined {
+  const kinds = normalizeKinds(kind)
+  if (kinds.length === 0 || kinds.length === 3) return undefined
+  if (kinds.length === 1) return mimeConditionForKind(kinds[0]!)
+  return or(...kinds.map(mimeConditionForKind))
 }
 
 function usageExistsCondition() {
@@ -270,8 +288,11 @@ export async function listMediaAssetsPage(
   if (usage === "used") conditions.push(usageExistsCondition())
   if (usage === "unused") conditions.push(sql`NOT (${usageExistsCondition()})`)
 
-  const tagSlug = input.tag?.trim()
-  if (tagSlug) {
+  const tagSlugs = (Array.isArray(input.tag) ? input.tag : input.tag ? [input.tag] : [])
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (tagSlugs.length === 1) {
+    const tagSlug = tagSlugs[0]!
     conditions.push(
       exists(
         db
@@ -280,6 +301,21 @@ export async function listMediaAssetsPage(
           .innerJoin(mediaTags, eq(mediaTagAssignments.tagId, mediaTags.id))
           .where(
             and(eq(mediaTagAssignments.mediaAssetId, mediaAssets.id), eq(mediaTags.slug, tagSlug)),
+          ),
+      ),
+    )
+  } else if (tagSlugs.length > 1) {
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(mediaTagAssignments)
+          .innerJoin(mediaTags, eq(mediaTagAssignments.tagId, mediaTags.id))
+          .where(
+            and(
+              eq(mediaTagAssignments.mediaAssetId, mediaAssets.id),
+              or(...tagSlugs.map((slug) => eq(mediaTags.slug, slug)))!,
+            ),
           ),
       ),
     )

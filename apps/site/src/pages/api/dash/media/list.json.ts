@@ -1,20 +1,37 @@
 import type { APIRoute } from "astro"
 import {
   listMediaAssetsPage,
-  type MediaKindFilter,
+  type MediaKindOption,
   type MediaUsageFilter,
 } from "../../../../lib/media/storage"
 import { getMediaTagNamesMap, listMediaTags } from "../../../../lib/models/mediaTags"
 import { getMediaUsageMap } from "../../../../lib/models/mediaUsage"
 
-function parseKind(value: string | null): MediaKindFilter {
-  if (value === "image" || value === "video" || value === "pdf" || value === "all") return value
-  return "all"
+const KIND_OPTIONS: MediaKindOption[] = ["image", "video", "pdf"]
+
+function parseKinds(value: string | null): "all" | MediaKindOption[] {
+  if (!value || value === "all") return "all"
+  const parts = value
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p): p is MediaKindOption => p === "image" || p === "video" || p === "pdf")
+  const unique = KIND_OPTIONS.filter((k) => parts.includes(k))
+  if (unique.length === 0 || unique.length === KIND_OPTIONS.length) return "all"
+  return unique
 }
 
 function parseUsage(value: string | null): MediaUsageFilter {
   if (value === "used" || value === "unused" || value === "all") return value
   return "all"
+}
+
+function parseTags(value: string | null): string[] | undefined {
+  if (!value?.trim()) return undefined
+  const slugs = value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return slugs.length > 0 ? slugs : undefined
 }
 
 export const GET: APIRoute = async ({ locals, url }) => {
@@ -23,9 +40,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
   }
 
   const q = url.searchParams.get("q") ?? undefined
-  const kind = parseKind(url.searchParams.get("kind"))
+  const kind = parseKinds(url.searchParams.get("kind"))
   const usage = parseUsage(url.searchParams.get("usage"))
-  const tag = url.searchParams.get("tag")?.trim() || undefined
+  const tag = parseTags(url.searchParams.get("tag"))
   const cursor = url.searchParams.get("cursor")
   const limitRaw = url.searchParams.get("limit")
   const limit = limitRaw ? Number(limitRaw) : undefined

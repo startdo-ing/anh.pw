@@ -125,10 +125,23 @@ test.describe("Media library", () => {
         res.ok(),
       { timeout: 15_000 },
     )
-    await page.getByRole("group", { name: "Usage" }).getByRole("button", { name: "Unused" }).click()
+    const usageGroup = page.getByRole("group", { name: "Usage" })
+    await expect(usageGroup.getByRole("button", { name: "All", exact: true })).toBeVisible()
+    // Multi-select: deselect "In use" so only Unused remains.
+    await usageGroup.getByRole("button", { name: "In use" }).click()
     await unusedFilterResponse
     await expect(grid.getByText(unusedFilename, { exact: true })).toBeVisible()
     await expect(grid.getByText(coverFilename, { exact: true })).toHaveCount(0)
+
+    const allUsageResponse = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/dash/media/list.json") &&
+        res.url().includes("usage=all") &&
+        res.ok(),
+      { timeout: 15_000 },
+    )
+    await usageGroup.getByRole("button", { name: "All", exact: true }).click()
+    await allUsageResponse
 
     const usedFilterResponse = page.waitForResponse(
       (res) =>
@@ -137,7 +150,8 @@ test.describe("Media library", () => {
         res.ok(),
       { timeout: 15_000 },
     )
-    await page.getByRole("group", { name: "Usage" }).getByRole("button", { name: "In use" }).click()
+    // Deselect Unused so only In use remains.
+    await usageGroup.getByRole("button", { name: "Unused" }).click()
     await usedFilterResponse
     await expect(grid.getByText(coverFilename, { exact: true })).toBeVisible()
     await expect(grid.getByText(unusedFilename, { exact: true })).toHaveCount(0)

@@ -19,8 +19,11 @@
   import { toast } from "../lib/toast"
   import CopyButton from "./CopyButton.svelte"
 
-  type KindFilter = "all" | "image" | "video" | "pdf"
-  type UsageFilter = "all" | "used" | "unused"
+  type KindOption = "image" | "video" | "pdf"
+  type UsageOption = "used" | "unused"
+
+  const KIND_OPTIONS: KindOption[] = ["image", "video", "pdf"]
+  const USAGE_OPTIONS: UsageOption[] = ["used", "unused"]
 
   interface Props {
     assets?: MediaLibraryAsset[]
@@ -44,9 +47,9 @@
   let allTags = $state<MediaTag[]>(untrack(() => [...initialTags]))
   let nextCursorState = $state<string | null>(untrack(() => initialNextCursor))
   let q = $state("")
-  let kind = $state<KindFilter>("all")
-  let usageFilter = $state<UsageFilter>("all")
-  let tagFilter = $state("")
+  let selectedKinds = new SvelteSet<KindOption>(KIND_OPTIONS)
+  let selectedUsages = new SvelteSet<UsageOption>(USAGE_OPTIONS)
+  let selectedTags = new SvelteSet<string>(untrack(() => initialTags.map((t) => t.slug)))
   let loading = $state(false)
   let loadingMore = $state(false)
   let uploading = $state(false)
@@ -62,9 +65,12 @@
   let fetchSeq = 0
 
   const accept = "image/*,video/*,application/pdf"
-  const filtersActive = $derived(
-    q.trim() !== "" || kind !== "all" || usageFilter !== "all" || tagFilter !== "",
+  const kindAll = $derived(KIND_OPTIONS.every((k) => selectedKinds.has(k)))
+  const usageAll = $derived(USAGE_OPTIONS.every((u) => selectedUsages.has(u)))
+  const tagAll = $derived(
+    allTags.length === 0 || allTags.every((t) => selectedTags.has(t.slug)),
   )
+  const filtersActive = $derived(q.trim() !== "" || !kindAll || !usageAll || !tagAll)
   const isEmpty = $derived(assets.length === 0)
   const hasMore = $derived(nextCursorState != null)
   const selectedCount = $derived(selectedIds.size)
@@ -137,15 +143,20 @@
   }
 
   function matchesCurrentFilters(asset: MediaLibraryAsset): boolean {
-    if (kind === "image" && !asset.mime.startsWith("image/")) return false
-    if (kind === "video" && !asset.mime.startsWith("video/")) return false
-    if (kind === "pdf" && asset.mime !== "application/pdf") return false
-    if (usageFilter === "used") return false
+    if (!kindAll) {
+      const ok =
+        (selectedKinds.has("image") && asset.mime.startsWith("image/")) ||
+        (selectedKinds.has("video") && asset.mime.startsWith("video/")) ||
+        (selectedKinds.has("pdf") && asset.mime === "application/pdf")
+      if (!ok) return false
+    }
+    // New uploads are unused; exclude when the unused option is off.
+    if (!usageAll && !selectedUsages.has("unused")) return false
     const needle = q.trim().toLowerCase()
     if (needle && !asset.filename.toLowerCase().includes(needle)) return false
-    if (tagFilter) {
+    if (!tagAll && selectedTags.size > 0) {
       const names = asset.tagNames ?? []
-      if (!names.some((name) => slugifyTag(name) === tagFilter)) return false
+      if (!names.some((name) => selectedTags.has(slugifyTag(name)))) return false
     }
     return true
   }
@@ -157,7 +168,8 @@
 
   function applyTagsFromResponse(data: { tags?: unknown }) {
     if (!Array.isArray(data.tags)) return
-    allTags = data.tags.filter(
+    const wasAll = allTags.length === 0 || allTags.every((t) => selectedTags.has(t.slug))
+    const nextTags = data.tags.filter(
       (t): t is MediaTag =>
         !!t &&
         typeof t === "object" &&
@@ -165,15 +177,33 @@
         typeof (t as MediaTag).name === "string" &&
         typeof (t as MediaTag).slug === "string",
     )
+    allTags = nextTags
+    if (wasAll) {
+      selectedTags.clear()
+      for (const t of nextTags) selectedTags.add(t.slug)
+    } else {
+      const valid = new Set(nextTags.map((t) => t.slug))
+      for (const slug of [...selectedTags]) {
+        if (!valid.has(slug)) selectedTags.delete(slug)
+      }
+      if (selectedTags.size === 0) {
+        for (const t of nextTags) selectedTags.add(t.slug)
+      }
+    }
   }
 
   function listParams(opts: { cursor?: string } = {}): URLSearchParams {
     const params = new URLSearchParams()
     const query = q.trim()
     if (query) params.set("q", query)
-    params.set("kind", kind)
-    params.set("usage", usageFilter)
-    if (tagFilter) params.set("tag", tagFilter)
+    params.set("kind", kindAll ? "all" : [...selectedKinds].join(","))
+    params.set(
+      "usage",
+      usageAll ? "all" : selectedUsages.has("used") ? "used" : "unused",
+    )
+    if (!tagAll && selectedTags.size > 0) {
+      params.set("tag", [...selectedTags].join(","))
+    }
     if (opts.cursor) params.set("cursor", opts.cursor)
     return params
   }
@@ -227,38 +257,79 @@
     }
   }
 
-  function setKind(next: KindFilter) {
-    if (kind === next) return
-    kind = next
+  function selectAllKinds() {
+    if (KIND_OPTIONS.every((k) => selectedKinds.has(k))) return
+    for (const k of KIND_OPTIONS) selectedKinds.add(k)
     void fetchList()
   }
 
-  function toggleUsageFilter(next: "used" | "unused") {
-    // Both selected = all. Clicking the sole active option clears back to both.
-    usageFilter = usageFilter === next ? "all" : next
+  function toggleKind(next: KindOption) {
+    if (selectedKinds.has(next)) {
+      selectedKinds.delete(next)
+      if (selectedKinds.size === 0) {
+        for (const k of KIND_OPTIONS) selectedKinds.add(k)
+      }
+    } else {
+      selectedKinds.add(next)
+    }
     void fetchList()
   }
 
-  function setTagFilter(next: string) {
-    if (tagFilter === next) return
-    tagFilter = next
+  function selectAllUsages() {
+    if (USAGE_OPTIONS.every((u) => selectedUsages.has(u))) return
+    for (const u of USAGE_OPTIONS) selectedUsages.add(u)
+    void fetchList()
+  }
+
+  function toggleUsageFilter(next: UsageOption) {
+    if (selectedUsages.has(next)) {
+      selectedUsages.delete(next)
+      if (selectedUsages.size === 0) {
+        for (const u of USAGE_OPTIONS) selectedUsages.add(u)
+      }
+    } else {
+      selectedUsages.add(next)
+    }
+    void fetchList()
+  }
+
+  function selectAllTags() {
+    if (allTags.length === 0 || allTags.every((t) => selectedTags.has(t.slug))) return
+    selectedTags.clear()
+    for (const t of allTags) selectedTags.add(t.slug)
+    void fetchList()
+  }
+
+  function toggleTagFilter(slug: string) {
+    if (selectedTags.has(slug)) {
+      selectedTags.delete(slug)
+      if (selectedTags.size === 0) {
+        for (const t of allTags) selectedTags.add(t.slug)
+      }
+    } else {
+      selectedTags.add(slug)
+    }
     void fetchList()
   }
 
   function filterByTagName(name: string) {
     const slug = slugifyTag(name)
     if (!slug) return
-    setTagFilter(slug)
+    selectedTags.clear()
+    selectedTags.add(slug)
+    void fetchList()
   }
 
   function ensureTagInList(name: string) {
     const slug = slugifyTag(name)
     if (!slug) return
     if (allTags.some((t) => t.slug === slug)) return
+    const wasAll = allTags.length === 0 || allTags.every((t) => selectedTags.has(t.slug))
     const trimmed = name.trim()
     allTags = [...allTags, { id: `local-${slug}`, name: trimmed, slug }].sort((a, b) =>
       a.name.localeCompare(b.name),
     )
+    if (wasAll) selectedTags.add(slug)
   }
 
   function patchAssetTagNames(assetId: string, tagNames: string[]) {
@@ -304,7 +375,11 @@
         return
       }
       patchAssetTagNames(asset.id, data.tagNames as string[])
-      if (tagFilter && slugifyTag(tagName) === tagFilter && !(data.tagNames as string[]).some((n) => slugifyTag(n) === tagFilter)) {
+      if (
+        !tagAll &&
+        selectedTags.has(slugifyTag(tagName)) &&
+        !(data.tagNames as string[]).some((n) => selectedTags.has(slugifyTag(n)))
+      ) {
         // Asset no longer matches active tag filter — drop it from the visible list.
         setAssets(assets.filter((a) => a.id !== asset.id))
         selectedIds.delete(asset.id)
@@ -562,29 +637,39 @@
       aria-label="Search media by filename"
     />
     <div class="media-library__filters">
-      <div class="button-group" role="tablist" aria-label="Media type">
-        <button type="button" role="tab" data-active={kind === "all" ? "true" : undefined} onclick={() => setKind("all")}>
+      <div class="button-group" role="group" aria-label="Media type">
+        <button
+          type="button"
+          aria-pressed={kindAll ? "true" : "false"}
+          data-active={kindAll ? "true" : undefined}
+          onclick={selectAllKinds}
+        >
           All
         </button>
         <button
           type="button"
-          role="tab"
-          data-active={kind === "image" ? "true" : undefined}
-          onclick={() => setKind("image")}
+          aria-pressed={selectedKinds.has("image") ? "true" : "false"}
+          data-active={selectedKinds.has("image") ? "true" : undefined}
+          onclick={() => toggleKind("image")}
         >
           <span aria-hidden="true">🖼️</span>
           Images
         </button>
         <button
           type="button"
-          role="tab"
-          data-active={kind === "video" ? "true" : undefined}
-          onclick={() => setKind("video")}
+          aria-pressed={selectedKinds.has("video") ? "true" : "false"}
+          data-active={selectedKinds.has("video") ? "true" : undefined}
+          onclick={() => toggleKind("video")}
         >
           <span aria-hidden="true">🎥</span>
           Videos
         </button>
-        <button type="button" role="tab" data-active={kind === "pdf" ? "true" : undefined} onclick={() => setKind("pdf")}>
+        <button
+          type="button"
+          aria-pressed={selectedKinds.has("pdf") ? "true" : "false"}
+          data-active={selectedKinds.has("pdf") ? "true" : undefined}
+          onclick={() => toggleKind("pdf")}
+        >
           <span aria-hidden="true">📄</span>
           PDFs
         </button>
@@ -592,36 +677,44 @@
       <div class="button-group" role="group" aria-label="Usage">
         <button
           type="button"
-          aria-pressed={usageFilter === "all" || usageFilter === "used" ? "true" : "false"}
-          data-active={usageFilter === "all" || usageFilter === "used" ? "true" : undefined}
+          aria-pressed={usageAll ? "true" : "false"}
+          data-active={usageAll ? "true" : undefined}
+          onclick={selectAllUsages}
+        >
+          All
+        </button>
+        <button
+          type="button"
+          aria-pressed={selectedUsages.has("used") ? "true" : "false"}
+          data-active={selectedUsages.has("used") ? "true" : undefined}
           onclick={() => toggleUsageFilter("used")}
         >
           In use
         </button>
         <button
           type="button"
-          aria-pressed={usageFilter === "all" || usageFilter === "unused" ? "true" : "false"}
-          data-active={usageFilter === "all" || usageFilter === "unused" ? "true" : undefined}
+          aria-pressed={selectedUsages.has("unused") ? "true" : "false"}
+          data-active={selectedUsages.has("unused") ? "true" : undefined}
           onclick={() => toggleUsageFilter("unused")}
         >
           Unused
         </button>
       </div>
-      <div class="button-group media-library__tag-group" role="tablist" aria-label="Tags">
+      <div class="button-group media-library__tag-group" role="group" aria-label="Tags">
         <button
           type="button"
-          role="tab"
-          data-active={tagFilter === "" ? "true" : undefined}
-          onclick={() => setTagFilter("")}
+          aria-pressed={tagAll ? "true" : "false"}
+          data-active={tagAll ? "true" : undefined}
+          onclick={selectAllTags}
         >
           All tags
         </button>
         {#each allTags as tag (tag.id)}
           <button
             type="button"
-            role="tab"
-            data-active={tagFilter === tag.slug ? "true" : undefined}
-            onclick={() => setTagFilter(tag.slug)}
+            aria-pressed={selectedTags.has(tag.slug) ? "true" : "false"}
+            data-active={selectedTags.has(tag.slug) ? "true" : undefined}
+            onclick={() => toggleTagFilter(tag.slug)}
           >
             {tag.name}
           </button>
@@ -756,7 +849,7 @@
                     <button
                       type="button"
                       class="tag media-card__tag-name"
-                      data-active={tagFilter === slugifyTag(tagName) ? "true" : undefined}
+                      data-active={!tagAll && selectedTags.has(slugifyTag(tagName)) ? "true" : undefined}
                       onclick={() => filterByTagName(tagName)}
                     >
                       {tagName}
