@@ -367,6 +367,7 @@ export async function createContent(data: {
   body?: string
   externalUrl?: string
   coverMediaAssetId?: string | null
+  posseChannels?: ContentItem["posseChannels"]
   tagNames?: string[]
 }): Promise<ContentItem> {
   const rows = await db
@@ -379,6 +380,7 @@ export async function createContent(data: {
       body: data.body ?? "",
       externalUrl: data.externalUrl ?? null,
       coverMediaAssetId: data.coverMediaAssetId ?? null,
+      posseChannels: data.posseChannels ?? null,
       status: "draft",
     })
     .returning()

@@ -1,57 +1,155 @@
-import type { ContentItem } from "../models/content"
+import { getPosseStatus, isChannelConfigured, isPosseDryRun } from "./config"
+import { checkFacebook, postToFacebook } from "./facebook"
+import { checkLinkedIn, postToLinkedIn } from "./linkedin"
+import { buildPostText, buildTestText } from "./text"
+import {
+  POSSE_CHANNEL_LABELS,
+  type PosseChannel,
+  type PosseChannels,
+  type PosseItem,
+  type PosseResult,
+} from "./types"
+import { checkX, postToX } from "./x"
+import { checkZalo, postToZalo } from "./zalo"
 
-type PosseChannels = {
-  x?: boolean
-  facebook?: boolean
-  zalo?: boolean
-  linkedin?: boolean
+export { getPosseStatus, isChannelConfigured, isPosseDryRun } from "./config"
+export { formatPosseResults, POSSE_CHANNEL_LABELS, POSSE_CHANNELS } from "./types"
+export type { PosseChannel, PosseChannels, PosseItem, PosseResult }
+
+function selectedChannels(channels: PosseChannels): PosseChannel[] {
+  const out: PosseChannel[] = []
+  if (channels.x) out.push("x")
+  if (channels.facebook) out.push("facebook")
+  if (channels.zalo) out.push("zalo")
+  if (channels.linkedin) out.push("linkedin")
+  return out
+}
+
+async function postChannel(
+  channel: PosseChannel,
+  item: PosseItem,
+  text: string,
+): Promise<PosseResult> {
+  switch (channel) {
+    case "x":
+      return postToX(text)
+    case "facebook":
+      return postToFacebook(text)
+    case "zalo":
+      return postToZalo(item, text)
+    case "linkedin":
+      return postToLinkedIn(text)
+  }
 }
 
 /**
- * POSSE cross-posting stubs.
- * Replace each TODO with the actual platform API calls.
+ * Syndicate a published content item to the selected POSSE channels.
+ * Returns per-channel results (never throws).
  */
-export async function crossPost(
-  item: Pick<ContentItem, "title" | "summary" | "slug" | "externalUrl">,
-  channels: PosseChannels,
-): Promise<void> {
-  const url = `${process.env.APP_URL ?? ""}/${item.slug}`
-  const text = `${item.title}${item.summary ? `\n\n${item.summary}` : ""}\n\n${url}`
+export async function crossPost(item: PosseItem, channels: PosseChannels): Promise<PosseResult[]> {
+  const selected = selectedChannels(channels)
+  if (selected.length === 0) return []
 
-  const tasks: Promise<void>[] = []
+  const dryRun = isPosseDryRun()
+  const text = buildPostText(item, 280)
 
-  if (channels.x) {
-    tasks.push(postToX(text))
-  }
-  if (channels.facebook) {
-    tasks.push(postToFacebook(text))
-  }
-  if (channels.zalo) {
-    tasks.push(postToZalo(text))
-  }
-  if (channels.linkedin) {
-    tasks.push(postToLinkedIn(text))
-  }
+  const tasks = selected.map(async (channel): Promise<PosseResult> => {
+    if (!isChannelConfigured(channel)) {
+      return {
+        channel,
+        ok: false,
+        skipped: true,
+        message: "Not configured",
+      }
+    }
 
-  await Promise.allSettled(tasks)
+    if (dryRun) {
+      console.log(`[POSSE] dry-run ${channel}:`, text.slice(0, 80))
+      return {
+        channel,
+        ok: true,
+        skipped: true,
+        message: "Dry-run — not posted",
+      }
+    }
+
+    try {
+      // X has a hard 280 limit; others use a longer body
+      const body = channel === "x" ? buildPostText(item, 280) : buildPostText(item)
+      return await postChannel(channel, item, body)
+    } catch (err) {
+      return {
+        channel,
+        ok: false,
+        message: err instanceof Error ? err.message : "Unexpected error",
+      }
+    }
+  })
+
+  return Promise.all(tasks)
 }
 
-async function postToX(text: string): Promise<void> {
-  // TODO: Implement X (Twitter) API v2 OAuth2 posting
-  console.log("[POSSE] X (Twitter) — stub:", text.slice(0, 60))
+/** Lightweight credential check (no post). */
+export async function verifyChannel(
+  channel: PosseChannel,
+  mode: "check" | "live" = "check",
+): Promise<PosseResult> {
+  if (!isChannelConfigured(channel)) {
+    return { channel, ok: false, skipped: true, message: "Not configured" }
+  }
+
+  if (mode === "check") {
+    switch (channel) {
+      case "x":
+        return checkX()
+      case "facebook":
+        return checkFacebook()
+      case "zalo":
+        return checkZalo()
+      case "linkedin":
+        return checkLinkedIn()
+    }
+  }
+
+  // live test post
+  if (isPosseDryRun()) {
+    return {
+      channel,
+      ok: true,
+      skipped: true,
+      message: "Dry-run enabled — live test skipped",
+    }
+  }
+
+  const label = POSSE_CHANNEL_LABELS[channel]
+  const text = buildTestText(label)
+  const item: PosseItem = {
+    title: `POSSE test — ${label}`,
+    summary: "Connectivity test from anh.pw dash",
+    slug: "",
+  }
+
+  try {
+    switch (channel) {
+      case "x":
+        return postToX(text.slice(0, 280))
+      case "facebook":
+        return postToFacebook(text)
+      case "zalo":
+        return postToZalo({ ...item, slug: "posse-test" }, text)
+      case "linkedin":
+        return postToLinkedIn(text)
+    }
+  } catch (err) {
+    return {
+      channel,
+      ok: false,
+      message: err instanceof Error ? err.message : "Unexpected error",
+    }
+  }
 }
 
-async function postToFacebook(text: string): Promise<void> {
-  // TODO: Implement Facebook Graph API page post
-  console.log("[POSSE] Facebook — stub:", text.slice(0, 60))
-}
-
-async function postToZalo(text: string): Promise<void> {
-  // TODO: Implement Zalo OA API post
-  console.log("[POSSE] Zalo OA — stub:", text.slice(0, 60))
-}
-
-async function postToLinkedIn(text: string): Promise<void> {
-  // TODO: Implement LinkedIn Share API
-  console.log("[POSSE] LinkedIn — stub:", text.slice(0, 60))
+export async function verifyAll(mode: "check" | "live" = "check"): Promise<PosseResult[]> {
+  const status = getPosseStatus()
+  return Promise.all(status.map((s) => verifyChannel(s.channel, mode)))
 }

@@ -16,6 +16,7 @@ import {
   setPublished,
 } from "../../../../lib/models/content"
 import { checkSlugAvailability } from "../../../../lib/models/slug"
+import { crossPost, formatPosseResults } from "../../../../lib/posse/index"
 import { slugify } from "../../../../lib/slug"
 
 export const GET: APIRoute = async ({ request, url }) => {
@@ -75,7 +76,9 @@ export const POST: APIRoute = async ({ request }) => {
   if (typeMeta.usesExternalUrl && !externalUrl) {
     return jsonError(
       400,
-      type === "video" ? "externalUrl is required for video content" : "externalUrl is required for link content",
+      type === "video"
+        ? "externalUrl is required for video content"
+        : "externalUrl is required for link content",
     )
   }
 
@@ -133,8 +136,14 @@ export const POST: APIRoute = async ({ request }) => {
     tagNames,
   })
 
+  let posseMessage: string | undefined
   if (data.publish === true) {
     await setPublished(item.id, true)
+    if (item.posseChannels) {
+      const results = await crossPost(item, item.posseChannels)
+      const formatted = formatPosseResults(results)
+      if (formatted) posseMessage = formatted
+    }
   }
 
   const saved = (await getContentById(item.id)) ?? item
@@ -142,6 +151,7 @@ export const POST: APIRoute = async ({ request }) => {
     {
       ...serializeContent(saved),
       ...(enrich.warnings.length > 0 ? { unfurlWarnings: enrich.warnings } : {}),
+      ...(posseMessage ? { posse: posseMessage } : {}),
     },
     201,
   )

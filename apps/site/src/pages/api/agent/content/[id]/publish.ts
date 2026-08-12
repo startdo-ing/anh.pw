@@ -7,6 +7,7 @@ import {
   requireManagementToken,
 } from "../../../../../lib/auth/managementToken"
 import { getContentById, setPublished } from "../../../../../lib/models/content"
+import { crossPost, formatPosseResults } from "../../../../../lib/posse/index"
 
 export const POST: APIRoute = async ({ params, request }) => {
   const denied = requireManagementToken(request)
@@ -25,8 +26,20 @@ export const POST: APIRoute = async ({ params, request }) => {
     return jsonError(400, "published (boolean) is required")
   }
 
+  const wasPublished = existing.status === "published"
   await setPublished(id, body.data.published)
+
+  let posseMessage: string | undefined
+  if (body.data.published && !wasPublished && existing.posseChannels) {
+    const results = await crossPost(existing, existing.posseChannels)
+    const formatted = formatPosseResults(results)
+    if (formatted) posseMessage = formatted
+  }
+
   const updated = await getContentById(id)
   if (!updated) return jsonError(404, "Content not found")
-  return jsonOk(serializeContent(updated))
+  return jsonOk({
+    ...serializeContent(updated),
+    ...(posseMessage ? { posse: posseMessage } : {}),
+  })
 }

@@ -21,6 +21,21 @@
     slug: string
   }
 
+  type PosseChannelKey = "x" | "facebook" | "zalo" | "linkedin"
+
+  interface PosseChannelStatus {
+    channel: PosseChannelKey
+    label: string
+    configured: boolean
+  }
+
+  interface PosseVerifyResult {
+    channel: PosseChannelKey | string
+    ok: boolean
+    skipped?: boolean
+    message: string
+  }
+
   interface Props {
     mode: "create" | "edit"
     action: string
@@ -77,8 +92,18 @@
   let galleryEmptyHint = $state(false)
   let saving = $state(false)
   let loadingUrl = $state(false)
+  let posseDryRun = $state(false)
+  let posseChannels = $state.raw<PosseChannelStatus[] | null>(null)
+  let posseVerifying = $state(false)
 
   const canLoadUrl = $derived(looksLikeHttpUrl(externalUrl.trim()))
+  const posseConfigured = $derived.by(() => {
+    const map: Partial<Record<PosseChannelKey, boolean>> = {}
+    for (const channel of posseChannels ?? []) {
+      map[channel.channel] = channel.configured
+    }
+    return map
+  })
 
   const meta = $derived(getContentTypeMeta(type))
   const usesExternalUrl = $derived(meta.usesExternalUrl)
@@ -102,6 +127,7 @@
   const bodyListenForMediaPick = $derived(!usesGallery)
 
   onMount(() => {
+    void loadPosseStatus()
     if (mode !== "create") return
     const focusId = usesExternalUrl ? "external_url" : "title"
     document.getElementById(focusId)?.focus()
@@ -110,6 +136,77 @@
   function setType(next: ContentType) {
     if (next === type) return
     type = next
+  }
+
+  async function loadPosseStatus() {
+    try {
+      const res = await fetch("/api/dash/posse/status.json", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        dryRun?: boolean
+        channels?: PosseChannelStatus[]
+      }
+      if (!res.ok || data.ok === false || !Array.isArray(data.channels)) return
+      posseDryRun = !!data.dryRun
+      posseChannels = data.channels
+    } catch {
+      // Status badges stay hidden if the check fails.
+    }
+  }
+
+  function summarizePosseVerify(results: PosseVerifyResult[]): string {
+    const shortLabel: Record<string, string> = {
+      x: "X",
+      facebook: "Facebook",
+      zalo: "Zalo",
+      linkedin: "LinkedIn",
+    }
+    return results
+      .map((result) => {
+        const label = shortLabel[result.channel] ?? result.channel
+        if (result.skipped || /not configured/i.test(result.message)) {
+          return `${label} not configured`
+        }
+        return result.ok ? `${label} ok` : `${label} failed`
+      })
+      .join(" · ")
+  }
+
+  async function onTestPosseCredentials() {
+    if (saving || posseVerifying) return
+    posseVerifying = true
+    try {
+      await toastAction(
+        (async () => {
+          const res = await fetch("/api/dash/posse/verify.json", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({ channel: "all", mode: "check" }),
+          })
+          const data = (await res.json().catch(() => ({}))) as {
+            ok?: boolean
+            error?: string
+            results?: PosseVerifyResult[]
+          }
+          if (!res.ok || data.ok === false) {
+            throw new Error(
+              typeof data.error === "string" ? data.error : "Credential check failed.",
+            )
+          }
+          const summary = summarizePosseVerify(data.results ?? [])
+          return { message: summary || "Credential check complete." }
+        })(),
+        { loading: "Testing credentials…" },
+      )
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      posseVerifying = false
+    }
   }
 
   function hostnameTitle(url: string): string {
@@ -473,20 +570,48 @@
         <div class="posse-checks" role="group" aria-labelledby="posse-heading">
           <label class="check-label">
             <input type="checkbox" name="posse_x" value="1" checked={!!initialPosse.x} />
-            𝕏 (Twitter)
+            <span>𝕏 (Twitter)</span>
+            {#if posseConfigured.x != null}
+              <span class="posse-status">{posseConfigured.x ? "ready" : "not configured"}</span>
+            {/if}
           </label>
           <label class="check-label">
             <input type="checkbox" name="posse_facebook" value="1" checked={!!initialPosse.facebook} />
-            Facebook
+            <span>Facebook</span>
+            {#if posseConfigured.facebook != null}
+              <span class="posse-status">{posseConfigured.facebook ? "ready" : "not configured"}</span>
+            {/if}
           </label>
           <label class="check-label">
             <input type="checkbox" name="posse_zalo" value="1" checked={!!initialPosse.zalo} />
-            Zalo OA
+            <span>Zalo OA</span>
+            {#if posseConfigured.zalo != null}
+              <span class="posse-status">{posseConfigured.zalo ? "ready" : "not configured"}</span>
+            {/if}
           </label>
           <label class="check-label">
             <input type="checkbox" name="posse_linkedin" value="1" checked={!!initialPosse.linkedin} />
-            LinkedIn
+            <span>LinkedIn</span>
+            {#if posseConfigured.linkedin != null}
+              <span class="posse-status">{posseConfigured.linkedin ? "ready" : "not configured"}</span>
+            {/if}
           </label>
+        </div>
+        {#if posseDryRun}
+          <p class="posse-dry-run meta">
+            POSSE dry-run is on — posts will not leave this server.
+          </p>
+        {/if}
+        <div class="posse-test">
+          <button
+            type="button"
+            data-variant="secondary"
+            data-size="sm"
+            disabled={saving || posseVerifying}
+            onclick={onTestPosseCredentials}
+          >
+            {posseVerifying ? "Testing…" : "Test credentials"}
+          </button>
         </div>
       </div>
 
@@ -641,6 +766,24 @@
     padding: 0;
     border: none;
     accent-color: var(--color-tertiary);
+  }
+
+  .posse-status {
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: var(--color-secondary);
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+
+  .posse-dry-run {
+    margin: 8px 0 0;
+    line-height: 1.35;
+  }
+
+  .posse-test {
+    margin-top: 8px;
   }
 
   .composer__submit {

@@ -1,16 +1,25 @@
 import type { APIRoute } from "astro"
+import { jsonError, jsonOk, wantsJson } from "../../../../../lib/api/jsonResponse"
 import {
   FLASH_ERROR_KEY,
   FLASH_NOTICE_KEY,
   FLASH_SLUG_CONFLICT_KEY,
 } from "../../../../../lib/auth/constants"
-import { jsonError, jsonOk, wantsJson } from "../../../../../lib/api/jsonResponse"
 import { flash, redirectTo } from "../../../../../lib/auth/session"
 import { normalizeDashContentInput } from "../../../../../lib/dash/normalizeContentInput"
 import { listAllContent, setPublished, updateContent } from "../../../../../lib/models/content"
 import { setContentMedia } from "../../../../../lib/models/contentMedia"
 import { checkSlugAvailability, createSlugAlias } from "../../../../../lib/models/slug"
-import { crossPost } from "../../../../../lib/posse/index"
+import { crossPost, formatPosseResults } from "../../../../../lib/posse/index"
+
+function posseFromForm(form: FormData) {
+  return {
+    x: !!form.get("posse_x"),
+    facebook: !!form.get("posse_facebook"),
+    zalo: !!form.get("posse_zalo"),
+    linkedin: !!form.get("posse_linkedin"),
+  }
+}
 
 export const POST: APIRoute = async ({ locals, request, params }) => {
   const session = locals.session
@@ -25,8 +34,18 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     return redirectTo(`/dash/posts/${id}/edit`)
   }
 
-  const { type, title, body, summary, externalUrl, mediaIds, coverMediaId, tagNames, slugInput, action } =
-    normalized.data
+  const {
+    type,
+    title,
+    body,
+    summary,
+    externalUrl,
+    mediaIds,
+    coverMediaId,
+    tagNames,
+    slugInput,
+    action,
+  } = normalized.data
 
   const allItems = await listAllContent()
   const itemBefore = allItems.find((c) => c.id === id)
@@ -57,6 +76,8 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     await createSlugAlias(previousSlug, id)
   }
 
+  const channels = posseFromForm(form)
+
   const updated = await updateContent(id, {
     title,
     body,
@@ -65,12 +86,7 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     coverMediaAssetId: coverMediaId,
     type,
     slug: slugCheck.slug,
-    posseChannels: {
-      x: !!form.get("posse_x"),
-      facebook: !!form.get("posse_facebook"),
-      zalo: !!form.get("posse_zalo"),
-      linkedin: !!form.get("posse_linkedin"),
-    },
+    posseChannels: channels,
     tagNames,
   })
 
@@ -85,13 +101,9 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
   let message: string
   if (action === "publish" && updated.status !== "published") {
     await setPublished(id, true)
-    await crossPost(updated, {
-      x: !!form.get("posse_x"),
-      facebook: !!form.get("posse_facebook"),
-      zalo: !!form.get("posse_zalo"),
-      linkedin: !!form.get("posse_linkedin"),
-    })
-    message = `"${title}" published.`
+    const results = await crossPost(updated, channels)
+    const posseSuffix = formatPosseResults(results)
+    message = `"${title}" published.${posseSuffix ? ` ${posseSuffix}` : ""}`
   } else {
     message = `"${title}" saved.`
   }

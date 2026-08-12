@@ -54,12 +54,14 @@ Every piece of content — post, article, image, link, code snippet, video — l
 
 ### POSSE cross-posting
 
-When publishing, the admin can tick which channels to syndicate to. Channels stored as `posse_channels` JSONB on `content_items`. Stubs exist for:
+When publishing, the admin can tick which channels to syndicate to. Channels are stored as `posse_channels` JSONB on `content_items`. Real clients post `title + summary + canonical URL` to:
 
-- 𝕏 (Twitter API v2)
-- Facebook Graph API
-- Zalo OA API
-- LinkedIn Share API
+- 𝕏 (Twitter API v2 via OAuth 1.0a)
+- Facebook Graph API (Page feed)
+- Zalo OA API (article create + token refresh)
+- LinkedIn UGC Posts API
+
+Credentials live in env (`POSSE_*`). Use **Test credentials** in the composer, or `POST /api/dash/posse/verify.json`, to validate tokens. Set `POSSE_DRY_RUN=1` to simulate without leaving the server. Full setup: [POSSE.md](./guides/POSSE.md).
 
 ---
 
@@ -221,6 +223,8 @@ R2_ACCESS_KEY_ID
 R2_SECRET_ACCESS_KEY
 R2_BUCKET_NAME
 CDN_BASE_URL
+
+# Optional POSSE_* — see docs/guides/POSSE.md
 ```
 
 ---
