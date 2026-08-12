@@ -1,5 +1,6 @@
 ---
 import DashLayout from "../../../../layouts/DashLayout.astro"
+import PageLocaleEditor from "../../../../components/PageLocaleEditor.svelte"
 import { isLocale, LOCALES, localeLabel, type Locale } from "../../../../lib/i18n/locale"
 import { isSitePageKey, resolveSitePage } from "../../../../lib/models/sitePages"
 
@@ -7,8 +8,26 @@ const { key } = Astro.params
 if (!key || !isSitePageKey(key)) return Astro.redirect("/dash/pages")
 
 const localeParam = Astro.url.searchParams.get("locale")
-const locale: Locale = isLocale(localeParam) ? localeParam : "en"
-const page = await resolveSitePage(key, locale)
+const initialLocale: Locale = isLocale(localeParam) ? localeParam : "en"
+
+const pagesByLocale = Object.fromEntries(
+  await Promise.all(
+    LOCALES.map(async (l) => {
+      const page = await resolveSitePage(key, l)
+      return [
+        l,
+        {
+          title: page.title,
+          eyebrow: page.eyebrow ?? "",
+          lede: page.lede ?? "",
+          body: page.body,
+        },
+      ] as const
+    }),
+  ),
+) as Record<Locale, { title: string; eyebrow: string; lede: string; body: string }>
+
+const localeLabels = Object.fromEntries(LOCALES.map((l) => [l, localeLabel(l)])) as Record<Locale, string>
 ---
 
 <DashLayout title={`Edit: /${key} — anh.pw`}>
@@ -19,58 +38,13 @@ const page = await resolveSitePage(key, locale)
     </div>
   </div>
 
-  <div class="row-actions" style="margin-bottom:var(--spacing-md);">
-    {LOCALES.map((l) => (
-      <a
-        href={`/dash/pages/${key}/edit?locale=${l}`}
-        class="btn"
-        data-variant={l === locale ? undefined : "secondary"}
-        data-size="sm"
-      >
-        {localeLabel(l)}
-      </a>
-    ))}
-  </div>
-
-  <form method="post" action={`/api/dash/pages/${key}/update`} class="composer">
-    <input type="hidden" name="locale" value={locale} />
-
-    <div class="composer__grid">
-      <div class="composer__main">
-        <div class="form-row">
-          <label for="title">Title *</label>
-          <input type="text" id="title" name="title" required value={page.title} autofocus />
-        </div>
-
-        <div class="form-row">
-          <label for="eyebrow">Eyebrow</label>
-          <input type="text" id="eyebrow" name="eyebrow" value={page.eyebrow ?? ""} />
-        </div>
-
-        <div class="form-row">
-          <label for="lede">Lede</label>
-          <textarea id="lede" name="lede" style="min-height:80px;">{page.lede ?? ""}</textarea>
-        </div>
-
-        <div class="form-row">
-          <label for="body">Body (Markdown)</label>
-          <textarea id="body" name="body" style="min-height:360px;">{page.body}</textarea>
-        </div>
-      </div>
-
-      <div class="composer__meta">
-        <div class="form-row">
-          <label>Page</label>
-          <p class="meta" style="margin:0;"><code>/{key}</code> · {localeLabel(locale)}</p>
-        </div>
-        <div class="form-row">
-          <label>Public URL</label>
-          <p class="meta" style="margin:0;"><a href={`/${key}`} target="_blank">/{key}</a></p>
-        </div>
-        <div class="row-actions" style="margin-top:var(--spacing-md);">
-          <button type="submit" class="btn">Save</button>
-        </div>
-      </div>
-    </div>
-  </form>
+  <PageLocaleEditor
+    client:load
+    pageKey={key}
+    action={`/api/dash/pages/${key}/update`}
+    initialLocale={initialLocale}
+    locales={[...LOCALES]}
+    localeLabels={localeLabels}
+    pagesByLocale={pagesByLocale}
+  />
 </DashLayout>

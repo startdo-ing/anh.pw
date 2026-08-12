@@ -324,15 +324,20 @@
     white-space: nowrap;
     transform: none;
     opacity: 1;
+    filter: none;
     box-shadow: none;
+    outline: none;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar button:hover),
   .markdown-editor :global(.carta-theme__github .carta-toolbar button:active),
+  .markdown-editor :global(.carta-theme__github .carta-toolbar button.is-pressed),
   .markdown-editor :global(.carta-theme__github .carta-icons-menu button:hover),
-  .markdown-editor :global(.carta-theme__github .carta-icons-menu button:active) {
+  .markdown-editor :global(.carta-theme__github .carta-icons-menu button:active),
+  .markdown-editor :global(.carta-theme__github .carta-icons-menu button.is-pressed) {
     transform: none;
     opacity: 1;
+    filter: none;
   }
 
   /* ── Write / Preview tabs ── */
@@ -356,29 +361,64 @@
     justify-content: center;
     height: 100%;
     padding: 0 1rem;
-    border-bottom: 1px solid var(--carta-border);
+    /* Keep border widths stable so active state doesn't flash a closed box */
+    border: 1px solid transparent;
+    border-bottom-color: var(--carta-border);
     background: transparent;
     color: var(--carta-muted);
     font-weight: 500;
     line-height: 1;
     cursor: pointer;
+    transition: color 0.15s ease;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button:hover) {
     color: var(--carta-text);
   }
 
+  .markdown-editor :global(.carta-theme__github .carta-toolbar-left button:focus) {
+    outline: none;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-toolbar-left button:focus-visible) {
+    outline: 2px solid var(--carta-accent);
+    outline-offset: -2px;
+  }
+
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button.carta-active) {
     background: var(--carta-bg);
     color: var(--carta-text);
     font-weight: 600;
-    border-right: 1px solid var(--carta-border);
-    border-bottom: 1px solid var(--carta-bg);
+    border-color: var(--carta-border);
+    border-bottom-color: var(--carta-bg);
   }
 
   .markdown-editor
-    :global(.carta-theme__github .carta-toolbar-left button.carta-active:not(:first-child)) {
-    border-left: 1px solid var(--carta-border);
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:first-child) {
+    border-left-color: transparent;
+  }
+
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:hover),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:active),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active.is-pressed) {
+    background: var(--carta-bg);
+    border-color: var(--carta-border);
+    border-bottom-color: var(--carta-bg);
+    transform: none;
+    filter: none;
+    opacity: 1;
+  }
+
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:first-child:hover),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:first-child:active),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:first-child.is-pressed) {
+    border-left-color: transparent;
   }
 
   /* ── Icon toolbar ── */
