@@ -37,6 +37,12 @@
       section: "Site",
       isActive: path.startsWith("/dash/pages"),
     },
+    {
+      href: "/dash/settings",
+      label: "Settings",
+      section: "Site",
+      isActive: path.startsWith("/dash/settings"),
+    },
     { href: "/", label: "View Site", section: "Site", external: true, isActive: false },
   ])
 

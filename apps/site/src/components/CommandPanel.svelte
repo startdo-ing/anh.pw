@@ -116,6 +116,11 @@
     { href: "/dash/comments", label: "Moderate comments", keywords: ["comments", "moderate"] },
     { href: "/dash/pages", label: "Edit site pages", keywords: ["pages", "about", "legal", "affiliate"] },
     {
+      href: "/dash/settings",
+      label: "Settings",
+      keywords: ["settings", "analytics", "google", "tracking"],
+    },
+    {
       href: "/dash/reserved-paths",
       label: "Reserved paths",
       keywords: ["reserved", "paths", "slugs"],

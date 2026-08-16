@@ -50,6 +50,20 @@
       "when": 1786600000000,
       "tag": "0007_content_cover_media",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1786700000000,
+      "tag": "0008_media_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1786800000000,
+      "tag": "0009_site_settings",
+      "breakpoints": true
     }
   ]
 }

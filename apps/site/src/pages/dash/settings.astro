@@ -1,0 +1,75 @@
+---
+import DashLayout from "../../layouts/DashLayout.astro"
+import { getSetting, GOOGLE_ANALYTICS_ID_KEY } from "../../lib/models/siteSettings"
+
+const googleAnalyticsId = await getSetting(GOOGLE_ANALYTICS_ID_KEY)
+const trackingOn = Boolean(googleAnalyticsId)
+---
+
+<DashLayout title="Settings — anh.pw">
+  <p class="meta" style="margin-bottom:var(--spacing-lg);">
+    Site-wide configuration. Tracking runs on public pages only, not in this dashboard.
+  </p>
+
+  <section class="settings-card" aria-labelledby="analytics-heading">
+    <div class="settings-card__header">
+      <h2 id="analytics-heading">Google Analytics</h2>
+      <span class:list={["badge", trackingOn ? "badge--published" : "badge--draft"]}>
+        {trackingOn ? `On · ${googleAnalyticsId}` : "Off"}
+      </span>
+    </div>
+
+    <form method="post" action="/api/dash/settings/update">
+      <div class="form-row">
+        <label for="google-analytics">Tracking code</label>
+        <textarea
+          id="google-analytics"
+          name="googleAnalytics"
+          rows="6"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          placeholder="G-XXXXXXXXXX"
+          aria-describedby="google-analytics-hint"
+        >{googleAnalyticsId}</textarea>
+        <p id="google-analytics-hint" class="meta" style="margin:6px 0 0;">
+          Paste a Measurement ID (G-XXXXXXXXXX) or the tracking snippet from Google. Leave empty to turn tracking off. The ID is saved; the site injects the Google tag for you.
+        </p>
+      </div>
+      <div class="row-actions">
+        <button type="submit" class="btn">Save tracking code</button>
+      </div>
+    </form>
+  </section>
+</DashLayout>
+
+<style>
+  .settings-card {
+    max-width: 40rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-lg);
+  }
+
+  .settings-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-md);
+  }
+
+  .settings-card__header h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .settings-card textarea {
+    min-height: 8rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.875rem;
+  }
+</style>

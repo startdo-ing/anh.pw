@@ -96,7 +96,10 @@ export const slugAliases = pgTable(
       .references(() => contentItems.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("slug_aliases_slug_idx").on(t.slug), index("slug_aliases_content_item_idx").on(t.contentItemId)],
+  (t) => [
+    index("slug_aliases_slug_idx").on(t.slug),
+    index("slug_aliases_content_item_idx").on(t.contentItemId),
+  ],
 )
 
 // ─── Reserved Paths (slugs that cannot be used for content) ──────────────────
@@ -126,6 +129,14 @@ export const sitePages = pgTable(
     index("site_pages_page_key_idx").on(t.pageKey),
   ],
 )
+
+// ─── Site Settings (key/value, e.g. Google Analytics) ─────────────────────────
+
+export const siteSettings = pgTable("site_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+})
 
 // ─── Tags ──────────────────────────────────────────────────────────────────────
 

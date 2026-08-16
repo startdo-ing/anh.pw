@@ -5,7 +5,9 @@ import SiteFooter from "../components/SiteFooter.astro"
 import ThemeToggle from "../components/ThemeToggle.svelte"
 import LanguageSwitcher from "../components/LanguageSwitcher.svelte"
 import CommandPanel from "../components/CommandPanel.svelte"
+import { analyticsBodyHtml, analyticsHeadHtml } from "../lib/analytics"
 import { createTranslator, LOCALES, localeToHtmlLang, withLangParam } from "../lib/i18n"
+import { getGoogleAnalyticsTag } from "../lib/models/siteSettings"
 
 interface Props {
   title?: string
@@ -31,6 +33,9 @@ const pageDescription = description ?? i18n.t("site.description")
 const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
 const canonicalUrl = canonical ?? `${siteUrl}${path}`
 const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
+const analytics = await getGoogleAnalyticsTag()
+const analyticsHead = analytics ? analyticsHeadHtml(analytics) : ""
+const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
 ---
 
 <!doctype html>
@@ -77,8 +82,10 @@ const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
       href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&display=swap"
       rel="stylesheet"
     />
+    {analytics && <link rel="preconnect" href="https://www.googletagmanager.com" />}
 
     <slot name="head" />
+    {analyticsHead && <Fragment set:html={analyticsHead} />}
 
     <!-- Theme init (prevent flash) -->
     <script is:inline>
@@ -91,6 +98,7 @@ const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : undefined
     </script>
   </head>
   <body class="site-body">
+    {analyticsBody && <Fragment set:html={analyticsBody} />}
     <a
       href="#main-content"
       class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-100 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:shadow-modal focus:text-primary"
