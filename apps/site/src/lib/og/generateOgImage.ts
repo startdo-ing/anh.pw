@@ -1,6 +1,9 @@
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
-import sharp from "sharp"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Resvg } from "@resvg/resvg-js"
+import { AVATAR_DATA_URI } from "./assets/avatar"
+import { FONT_INTER_400_BASE64, FONT_INTER_700_BASE64 } from "./assets/font"
 
 export interface OgImageOptions {
   title: string
@@ -10,30 +13,40 @@ export interface OgImageOptions {
   tags?: string[]
 }
 
-const TYPE_LABELS: Record<string, { label: string; icon: string }> = {
-  post: { label: "POST", icon: "✏️" },
-  article: { label: "ARTICLE", icon: "📰" },
-  image: { label: "IMAGE", icon: "📸" },
-  link: { label: "LINK", icon: "🔗" },
-  code: { label: "CODE", icon: "💻" },
-  video: { label: "VIDEO", icon: "🎥" },
-  quote: { label: "QUOTE", icon: "🗨️" },
+const TYPE_LABELS: Record<string, string> = {
+  post: "POST",
+  article: "ARTICLE",
+  image: "IMAGE",
+  link: "LINK",
+  code: "CODE",
+  video: "VIDEO",
+  quote: "QUOTE",
 }
 
-let cachedAvatarBase64: string | null = null
+let cachedFontDir: string | null = null
 
-function getAvatarBase64(): string {
-  if (cachedAvatarBase64) return cachedAvatarBase64
-  try {
-    const avatarPath = fileURLToPath(
-      new URL("../../../public/images/brian-avatar.jpg", import.meta.url),
-    )
-    const buffer = readFileSync(avatarPath)
-    cachedAvatarBase64 = `data:image/jpeg;base64,${buffer.toString("base64")}`
-    return cachedAvatarBase64
-  } catch {
-    return ""
+function ensureFontDir(): string {
+  if (cachedFontDir && existsSync(cachedFontDir)) {
+    return cachedFontDir
   }
+
+  const dir = join(tmpdir(), "anh-pw-og-fonts")
+  mkdirSync(dir, { recursive: true })
+
+  const fonts = [
+    { name: "Inter-Regular.ttf", b64: FONT_INTER_400_BASE64 },
+    { name: "Inter-Bold.ttf", b64: FONT_INTER_700_BASE64 },
+  ]
+
+  for (const f of fonts) {
+    const filePath = join(dir, f.name)
+    if (!existsSync(filePath)) {
+      writeFileSync(filePath, Buffer.from(f.b64, "base64"))
+    }
+  }
+
+  cachedFontDir = dir
+  return cachedFontDir
 }
 
 export function escapeXml(str: string): string {
@@ -83,16 +96,14 @@ export function wrapText(text: string, maxCharsPerLine: number, maxLines: number
 
 export function buildOgSvg(options: OgImageOptions): string {
   const { title, description, type, date, tags = [] } = options
-  const avatarData = getAvatarBase64()
 
-  const typeInfo = type ? TYPE_LABELS[type.toLowerCase()] : null
-  const badgeText = typeInfo ? `${typeInfo.icon} ${typeInfo.label}` : "ANH.PW"
+  const badgeText = (type ? TYPE_LABELS[type.toLowerCase()] : null) ?? "ANH.PW"
 
   // Title wrapping: shorter text can use larger font
   const titleLen = title.length
-  const titleFontSize = titleLen > 60 ? 44 : titleLen > 35 ? 50 : 56
-  const titleLineHeight = titleFontSize + 12
-  const maxTitleChars = titleFontSize === 56 ? 28 : titleFontSize === 50 ? 32 : 36
+  const titleFontSize = titleLen > 60 ? 44 : titleLen > 35 ? 50 : 58
+  const titleLineHeight = titleFontSize + 14
+  const maxTitleChars = titleFontSize === 58 ? 26 : titleFontSize === 50 ? 32 : 36
   const maxTitleLines = description ? 3 : 4
   const titleLines = wrapText(title, maxTitleChars, maxTitleLines)
 
@@ -105,11 +116,11 @@ export function buildOgSvg(options: OgImageOptions): string {
   // Vertical layout positioning
   const headerY = 100
   const titleStartY = description
-    ? 180 + (3 - Math.min(titleLines.length, 3)) * 10
-    : 210 + (3 - Math.min(titleLines.length, 3)) * 15
+    ? 190 + (3 - Math.min(titleLines.length, 3)) * 12
+    : 220 + (3 - Math.min(titleLines.length, 3)) * 15
 
   const titleEndY = titleStartY + (titleLines.length - 1) * titleLineHeight
-  const descStartY = titleEndY + 42
+  const descStartY = titleEndY + 44
 
   // Footer metadata (date or tags)
   let footerMeta = ""
@@ -155,25 +166,20 @@ export function buildOgSvg(options: OgImageOptions): string {
   <rect x="44" y="44" width="1112" height="4" rx="2" fill="url(#accent-grad)" />
 
   <!-- Header: Avatar + Site Info -->
-  ${
-    avatarData
-      ? `<image href="${avatarData}" x="66" y="${headerY - 26}" width="52" height="52" clip-path="url(#avatar-clip)" preserveAspectRatio="xMidYMid slice" />`
-      : `<circle cx="92" cy="${headerY}" r="26" fill="#33312c" stroke="#4d4a43" stroke-width="1" />
-         <text x="92" y="${headerY + 7}" font-family="Inter, -apple-system, sans-serif" font-size="20" font-weight="700" fill="#e8e6e1" text-anchor="middle">BC</text>`
-  }
+  <image href="${AVATAR_DATA_URI}" x="66" y="${headerY - 26}" width="52" height="52" clip-path="url(#avatar-clip)" preserveAspectRatio="xMidYMid slice" />
   <circle cx="92" cy="${headerY}" r="26" fill="none" stroke="#4d4a43" stroke-width="1.5" />
 
-  <text x="132" y="${headerY - 3}" font-family="Inter, -apple-system, sans-serif" font-size="21" font-weight="700" fill="#f7f6f3" letter-spacing="-0.01em">Brian Cao</text>
-  <text x="132" y="${headerY + 18}" font-family="Inter, -apple-system, sans-serif" font-size="16" font-weight="500" fill="#9a9288" letter-spacing="0.02em">anh.pw</text>
+  <text x="132" y="${headerY - 4}" font-family="Inter" font-size="21" font-weight="700" fill="#f7f6f3">Brian Cao</text>
+  <text x="132" y="${headerY + 18}" font-family="Inter" font-size="16" font-weight="500" fill="#9a9288">anh.pw</text>
 
   <!-- Header: Type Badge -->
-  <g transform="translate(1000, ${headerY - 18})">
-    <rect x="-10" y="0" width="120" height="36" rx="8" fill="#292825" stroke="#3d3a36" stroke-width="1" />
-    <text x="50" y="23" font-family="Inter, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#d4786a" letter-spacing="0.05em" text-anchor="middle">${escapeXml(badgeText)}</text>
+  <g transform="translate(990, ${headerY - 18})">
+    <rect x="0" y="0" width="130" height="36" rx="8" fill="#292825" stroke="#3d3a36" stroke-width="1" />
+    <text x="65" y="23" font-family="Inter" font-size="14" font-weight="700" fill="#d4786a" text-anchor="middle">${escapeXml(badgeText)}</text>
   </g>
 
   <!-- Title -->
-  <text x="80" y="${titleStartY}" font-family="Inter, -apple-system, sans-serif" font-size="${titleFontSize}" font-weight="700" fill="#f7f6f3" letter-spacing="-0.02em">
+  <text x="80" y="${titleStartY}" font-family="Inter" font-size="${titleFontSize}" font-weight="700" fill="#f7f6f3">
     ${titleLines
       .map(
         (line, idx) =>
@@ -185,7 +191,7 @@ export function buildOgSvg(options: OgImageOptions): string {
   <!-- Description / Excerpt -->
   ${
     descLines.length > 0
-      ? `<text x="80" y="${descStartY}" font-family="Inter, -apple-system, sans-serif" font-size="${descFontSize}" font-weight="400" fill="#9a9288" line-height="${descLineHeight}">
+      ? `<text x="80" y="${descStartY}" font-family="Inter" font-size="${descFontSize}" font-weight="400" fill="#9a9288">
     ${descLines
       .map(
         (line, idx) =>
@@ -200,13 +206,28 @@ export function buildOgSvg(options: OgImageOptions): string {
   <line x1="80" y1="510" x2="1120" y2="510" stroke="#33312c" stroke-width="1" />
 
   <!-- Footer Metadata -->
-  <text x="80" y="546" font-family="Inter, -apple-system, sans-serif" font-size="17" font-weight="500" fill="#706a60" letter-spacing="0.02em">${escapeXml(footerMeta)}</text>
-  <text x="1120" y="546" font-family="Inter, -apple-system, sans-serif" font-size="17" font-weight="600" fill="#d4786a" text-anchor="end" letter-spacing="0.02em">anh.pw ↗</text>
+  <text x="80" y="546" font-family="Inter" font-size="17" font-weight="500" fill="#706a60">${escapeXml(footerMeta)}</text>
+  <text x="1120" y="546" font-family="Inter" font-size="17" font-weight="600" fill="#d4786a" text-anchor="end">anh.pw ↗</text>
 </svg>
 `.trim()
 }
 
 export async function generateOgImage(options: OgImageOptions): Promise<Buffer> {
   const svg = buildOgSvg(options)
-  return sharp(Buffer.from(svg)).png().toBuffer()
+  const fontDir = ensureFontDir()
+
+  const resvg = new Resvg(svg, {
+    fitTo: {
+      mode: "width",
+      value: 1200,
+    },
+    font: {
+      fontDirs: [fontDir],
+      defaultFontFamily: "Inter",
+      loadSystemFonts: false,
+    },
+  })
+
+  const pngData = resvg.render()
+  return Buffer.from(pngData.asPng())
 }
