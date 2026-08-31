@@ -153,14 +153,16 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "create_content",
-    "Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Body is Markdown. For link/video, pass externalUrl — the server fetches the page and fills empty title, summary, and cover image. Minimal link: { type:\"link\", externalUrl }.",
+    'Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Body is Markdown. For link/video, pass externalUrl — the server fetches the page and fills empty title, summary, and cover image. Minimal link: { type:"link", externalUrl }.',
     {
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
       title: z
         .string()
         .min(1)
         .optional()
-        .describe("Required except for link/video when externalUrl is set (auto-fetched from the page)."),
+        .describe(
+          "Required except for link/video when externalUrl is set (auto-fetched from the page).",
+        ),
       body: z.string().optional(),
       summary: z
         .string()

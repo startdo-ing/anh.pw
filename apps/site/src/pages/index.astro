@@ -7,9 +7,23 @@ import { getTagsWithCounts } from "../lib/models/tags"
 const i18n = createTranslator(Astro.locals.locale)
 const tags = await getTagsWithCounts()
 const tagData = tags.slice(0, 50)
+const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "anh.pw",
+  alternateName: "Brian Cao's Online Corner",
+  url: siteUrl,
+  description: i18n.t("site.description"),
+  author: {
+    "@type": "Person",
+    name: "Brian Cao (Cao Hồng Anh)",
+    url: siteUrl,
+  },
+}
 ---
 
-<BaseLayout>
+<BaseLayout ogImage="/og/site.png" jsonLd={jsonLd}>
   <h1 class="sr-only">{i18n.t("nav.feed")}</h1>
   <Feed
     initialTags={tagData}

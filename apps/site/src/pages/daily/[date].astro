@@ -29,6 +29,7 @@ const TYPE_ICONS: Record<string, string> = {
 <BaseLayout
   title={`${formattedDate} — anh.pw`}
   description={t("daily.description", { date: formattedDate })}
+  ogImage={`/og/daily-${date}.png`}
 >
   <div class="shell content-page">
     <PageIntro eyebrow={t("daily.eyebrow")} title={formattedDate} />

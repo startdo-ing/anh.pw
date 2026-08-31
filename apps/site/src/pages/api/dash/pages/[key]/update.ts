@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
 import { flash, redirectTo } from "../../../../../lib/auth/session"
-import { isLocale, LOCALES, localeLabel, type Locale } from "../../../../../lib/i18n/locale"
+import { isLocale, LOCALES, type Locale, localeLabel } from "../../../../../lib/i18n/locale"
 import { isSitePageKey, upsertSitePage } from "../../../../../lib/models/sitePages"
 
 function readLocaleFields(form: FormData, locale: Locale) {

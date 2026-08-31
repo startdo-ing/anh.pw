@@ -41,9 +41,7 @@ if (!Number.isFinite(build) || build < 1) {
 }
 
 const sha =
-  process.env.PUBLIC_APP_SHA?.trim() ||
-  process.env.GITHUB_SHA?.trim() ||
-  git(["rev-parse", "HEAD"])
+  process.env.PUBLIC_APP_SHA?.trim() || process.env.GITHUB_SHA?.trim() || git(["rev-parse", "HEAD"])
 const shortSha = sha.slice(0, 7)
 const version = `${major}.${minor}.${build}`
 

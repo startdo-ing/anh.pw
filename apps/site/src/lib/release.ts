@@ -22,8 +22,7 @@ export function getReleaseInfo(): ReleaseInfo {
     packageJson.version
 
   const sha =
-    (typeof import.meta.env.PUBLIC_APP_SHA === "string" &&
-      import.meta.env.PUBLIC_APP_SHA.trim()) ||
+    (typeof import.meta.env.PUBLIC_APP_SHA === "string" && import.meta.env.PUBLIC_APP_SHA.trim()) ||
     "dev"
 
   const shortSha = sha === "dev" ? "dev" : sha.slice(0, 7)

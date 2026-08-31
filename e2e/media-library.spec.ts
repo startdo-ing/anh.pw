@@ -38,10 +38,14 @@ test.describe("Media library", () => {
       })
       .returning()
 
-    coverFilename = cover!.filename
-    unusedFilename = unused!.filename
-    coverId = cover!.id
-    unusedId = unused!.id
+    if (!cover || !unused || !orphan) {
+      throw new Error("Failed to insert test media assets")
+    }
+
+    coverFilename = cover.filename
+    unusedFilename = unused.filename
+    coverId = cover.id
+    unusedId = unused.id
 
     const [content] = await db
       .insert(contentItems)
@@ -51,11 +55,15 @@ test.describe("Media library", () => {
         title: `${PREFIX} Cover Post`,
         body: "body",
         status: "draft",
-        coverMediaAssetId: cover!.id,
+        coverMediaAssetId: cover.id,
       })
       .returning()
 
-    contentId = content!.id
+    if (!content) {
+      throw new Error("Failed to insert test content item")
+    }
+
+    contentId = content.id
   })
 
   test.afterAll(async () => {

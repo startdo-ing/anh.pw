@@ -68,10 +68,14 @@ describe("getMediaUsageMap + listMediaAssetsPage (db)", () => {
       })
       .returning()
 
-    coverAssetId = cover!.id
-    galleryAssetId = gallery!.id
-    embeddedAssetId = embedded!.id
-    unusedAssetId = unused!.id
+    if (!cover || !gallery || !embedded || !unused) {
+      throw new Error("Failed to insert test media assets")
+    }
+
+    coverAssetId = cover.id
+    galleryAssetId = gallery.id
+    embeddedAssetId = embedded.id
+    unusedAssetId = unused.id
 
     const [content] = await db
       .insert(contentItems)
@@ -79,13 +83,17 @@ describe("getMediaUsageMap + listMediaAssetsPage (db)", () => {
         type: "post",
         slug: `${PREFIX}-post`,
         title: `${PREFIX} Post`,
-        body: `Intro\n\n![alt](${embedded!.cdnUrl})\n`,
+        body: `Intro\n\n![alt](${embedded.cdnUrl})\n`,
         status: "draft",
-        coverMediaAssetId: cover!.id,
+        coverMediaAssetId: cover.id,
       })
       .returning()
 
-    contentId = content!.id
+    if (!content) {
+      throw new Error("Failed to insert test content item")
+    }
+
+    contentId = content.id
     await db.insert(contentMedia).values({
       contentItemId: contentId,
       mediaAssetId: galleryAssetId,

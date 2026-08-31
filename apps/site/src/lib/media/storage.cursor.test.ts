@@ -15,8 +15,8 @@ describe("parseMediaCursor", () => {
     const iso = "2026-08-11T12:34:56.789Z"
     const parsed = parseMediaCursor(`${iso}_${id}`)
     expect(parsed).not.toBeNull()
-    expect(parsed!.id).toBe(id)
-    expect(parsed!.createdAt.toISOString()).toBe(iso)
+    expect(parsed?.id).toBe(id)
+    expect(parsed?.createdAt.toISOString()).toBe(iso)
   })
 
   test("rejects invalid date portion", () => {

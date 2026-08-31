@@ -94,8 +94,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
   }
 
   const nextType = patch.type ?? existing.type
-  const nextExternalUrl =
-    patch.externalUrl !== undefined ? patch.externalUrl : existing.externalUrl
+  const nextExternalUrl = patch.externalUrl !== undefined ? patch.externalUrl : existing.externalUrl
   const typeMeta = getContentTypeMeta(nextType)
 
   if (typeMeta.usesExternalUrl && !nextExternalUrl) {
@@ -107,8 +106,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     )
   }
 
-  const urlChanged =
-    patch.externalUrl !== undefined && patch.externalUrl !== existing.externalUrl
+  const urlChanged = patch.externalUrl !== undefined && patch.externalUrl !== existing.externalUrl
   const becameExternalType =
     typeMeta.usesExternalUrl && !getContentTypeMeta(existing.type).usesExternalUrl
   const shouldUnfurl =
@@ -126,8 +124,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       type: nextType,
       externalUrl: nextExternalUrl,
       title: patch.title ?? existing.title,
-      summary:
-        patch.summary !== undefined ? patch.summary : existing.summary,
+      summary: patch.summary !== undefined ? patch.summary : existing.summary,
       coverMediaAssetId:
         patch.coverMediaAssetId !== undefined
           ? patch.coverMediaAssetId
@@ -143,8 +140,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     }
   }
 
-  const nextSummary =
-    patch.summary !== undefined ? patch.summary : existing.summary
+  const nextSummary = patch.summary !== undefined ? patch.summary : existing.summary
   if (typeMeta.requiresSummary && !nextSummary?.trim()) {
     return jsonError(400, "summary is required for link content")
   }

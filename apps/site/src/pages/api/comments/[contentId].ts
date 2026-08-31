@@ -38,11 +38,11 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
     )
   }
 
-  const commentorSub = isOwner ? viewer.keycloakSub : readerAuth!.sub
+  const commentorSub = isOwner ? (viewer?.keycloakSub ?? "") : (readerAuth?.sub ?? "")
   const displayName = isOwner
-    ? (viewer.displayName ?? viewer.email.split("@")[0] ?? "Owner")
-    : readerAuth!.displayName
-  const avatarUrl = isOwner ? OWNER_AVATAR : readerAuth!.avatarUrl
+    ? (viewer?.displayName ?? viewer?.email.split("@")[0] ?? "Owner")
+    : (readerAuth?.displayName ?? "Reader")
+  const avatarUrl = isOwner ? OWNER_AVATAR : (readerAuth?.avatarUrl ?? undefined)
 
   const { comment, autoApproved } = await createComment({
     contentItemId: contentId,

@@ -5,7 +5,8 @@ import ImageGallery from "../components/ImageGallery.svelte"
 import { verifyPreviewToken } from "../lib/auth/preview"
 import { getSocialProviders } from "../lib/auth/socialProviders"
 import { currentReturnTo } from "../lib/auth/returnTo"
-import { parseVideoEmbed } from "../lib/contentDisplay"
+import { getBodyExcerpt, parseVideoEmbed } from "../lib/contentDisplay"
+import { getQuoteExcerpt } from "../lib/contentExcerpt"
 import { createTranslator, localeToDateLocale } from "../lib/i18n"
 import { getBySlugAnyStatus, getPublishedBySlug } from "../lib/models/content"
 import { getMediaAssetForCover, listContentMedia } from "../lib/models/contentMedia"
@@ -64,7 +65,53 @@ const galleryImages = gallery.map((m) => ({
 const showCover = item.type !== "image" && item.type !== "quote"
 const coverAsset = showCover ? await getMediaAssetForCover(item.coverMediaAssetId) : null
 const videoEmbed = item.type === "video" && item.externalUrl ? parseVideoEmbed(item.externalUrl) : null
-const ogImage = coverAsset?.cdnUrl ?? `/og/${canonicalSlug}`
+
+const description =
+  item.summary ||
+  (item.type === "quote" ? getQuoteExcerpt(item.body) : getBodyExcerpt(item.body, 160)) ||
+  undefined
+
+let resolvedOgImage = coverAsset?.cdnUrl
+if (!resolvedOgImage && item.type === "image" && galleryImages.length > 0) {
+  resolvedOgImage = galleryImages[0].src
+}
+if (!resolvedOgImage && item.type === "video" && videoEmbed?.kind === "youtube" && item.externalUrl) {
+  const ytId = item.externalUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([\w-]+)/)?.[1]
+  if (ytId) resolvedOgImage = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`
+}
+if (!resolvedOgImage) {
+  resolvedOgImage = `/og/${canonicalSlug}.png`
+}
+
+const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
+const postUrl = `${siteUrl}/${canonicalSlug}`
+const postOgAbsolute = new URL(resolvedOgImage, siteUrl).href
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": item.type === "article" ? "Article" : "BlogPosting",
+  headline: item.title,
+  description: description,
+  url: postUrl,
+  image: postOgAbsolute,
+  datePublished: item.publishedAt ? new Date(item.publishedAt).toISOString() : undefined,
+  dateModified: item.updatedAt ? new Date(item.updatedAt).toISOString() : undefined,
+  author: {
+    "@type": "Person",
+    name: "Brian Cao (Cao Hồng Anh)",
+    url: siteUrl,
+  },
+  publisher: {
+    "@type": "Person",
+    name: "Brian Cao",
+    url: siteUrl,
+  },
+  mainEntityOfPage: {
+    "@type": "WebPage",
+    "@id": postUrl,
+  },
+  keywords: item.tagNames.join(", "),
+}
 
 const readerAuth = Astro.locals.readerAuth
 const viewer = Astro.locals.viewer
@@ -97,8 +144,13 @@ const TYPE_ICONS: Record<string, string> = {
 
 <BaseLayout
   title={`${item.title} — anh.pw`}
-  description={item.summary ?? undefined}
-  ogImage={ogImage}
+  description={description}
+  ogImage={resolvedOgImage}
+  ogType="article"
+  publishedTime={item.publishedAt}
+  modifiedTime={item.updatedAt}
+  tags={item.tagNames}
+  jsonLd={jsonLd}
 >
   {isPreview && <meta slot="head" name="robots" content="noindex, nofollow" />}
 

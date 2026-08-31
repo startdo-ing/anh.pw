@@ -21,6 +21,9 @@
       "preset": "recommended",
       "style": {
         "noDescendingSpecificity": "off"
+      },
+      "complexity": {
+        "noImportantStyles": "off"
       }
     }
   },

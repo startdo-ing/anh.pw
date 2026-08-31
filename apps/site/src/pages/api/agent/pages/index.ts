@@ -1,8 +1,5 @@
 import type { APIRoute } from "astro"
-import {
-  jsonOk,
-  requireManagementToken,
-} from "../../../../lib/auth/managementToken"
+import { jsonOk, requireManagementToken } from "../../../../lib/auth/managementToken"
 import { LOCALES, localeLabel } from "../../../../lib/i18n/locale"
 import { listSitePageSummaries, SITE_PAGE_KEYS } from "../../../../lib/models/sitePages"
 import { defaultSitePageFields } from "../../../../lib/sitePages/defaults"

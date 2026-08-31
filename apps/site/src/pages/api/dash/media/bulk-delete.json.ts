@@ -14,7 +14,13 @@ export const POST: APIRoute = async ({ locals, request }) => {
   }
 
   const ids = Array.isArray((body as { ids?: unknown }).ids)
-    ? [...new Set((body as { ids: unknown[] }).ids.filter((id): id is string => typeof id === "string" && id.length > 0))]
+    ? [
+        ...new Set(
+          (body as { ids: unknown[] }).ids.filter(
+            (id): id is string => typeof id === "string" && id.length > 0,
+          ),
+        ),
+      ]
     : []
 
   if (ids.length === 0) {

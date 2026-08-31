@@ -30,7 +30,8 @@ export function buildAgentHelp(baseUrl?: string) {
       path: "/help",
       mcpTool: "get_help",
       summary: "This operating guide. Call first before any mutation.",
-      response: "{ version, site, apiBase, bootstrap, auth, workflow, endpoints, shapes, examples, guardrails, markdown }",
+      response:
+        "{ version, site, apiBase, bootstrap, auth, workflow, endpoints, shapes, examples, guardrails, markdown }",
     },
     {
       method: "GET",
@@ -92,7 +93,7 @@ export function buildAgentHelp(baseUrl?: string) {
       notes: [
         "409 on slug conflict: { error, conflict, slug }",
         "link/video: server fetches externalUrl (OG/meta) to fill empty title, summary, and cover",
-        "Minimal link create: { type:\"link\", externalUrl:\"https://…\" }",
+        'Minimal link create: { type:"link", externalUrl:"https://…" }',
       ],
     },
     {
@@ -104,7 +105,8 @@ export function buildAgentHelp(baseUrl?: string) {
         title: "optional non-empty string",
         summary: "optional string|null",
         body: "optional Markdown",
-        externalUrl: "optional string|null — when set on link/video, page is re-fetched for empty fields",
+        externalUrl:
+          "optional string|null — when set on link/video, page is re-fetched for empty fields",
         coverMediaAssetId: "optional string|null",
         slug: "optional string",
         type: `optional: ${CONTENT_TYPES.join("|")}`,
@@ -435,23 +437,31 @@ Public URLs: ${origin}/about, ${origin}/legal, ${origin}/affiliate. Humans: \`/d
       content: {
         types: [...CONTENT_TYPES],
         bodyFormat: "markdown",
-        endpoints: endpoints.filter((e) => e.path.startsWith("/content")).map((e) => `${e.method} ${e.path}`),
+        endpoints: endpoints
+          .filter((e) => e.path.startsWith("/content"))
+          .map((e) => `${e.method} ${e.path}`),
       },
       pages: {
         keys: [...PAGE_KEYS],
         locales: [...LOCALES],
         fields: ["eyebrow", "title", "lede", "body"],
         bodyFormat: "markdown",
-        endpoints: endpoints.filter((e) => e.path.startsWith("/pages")).map((e) => `${e.method} ${e.path}`),
+        endpoints: endpoints
+          .filter((e) => e.path.startsWith("/pages"))
+          .map((e) => `${e.method} ${e.path}`),
         dash: "/dash/pages",
       },
       media: {
-        endpoints: endpoints.filter((e) => e.path.startsWith("/media")).map((e) => `${e.method} ${e.path}`),
+        endpoints: endpoints
+          .filter((e) => e.path.startsWith("/media"))
+          .map((e) => `${e.method} ${e.path}`),
         maxBytes: 10_485_760,
         formField: "file",
       },
       tags: {
-        endpoints: endpoints.filter((e) => e.path.startsWith("/tags")).map((e) => `${e.method} ${e.path}`),
+        endpoints: endpoints
+          .filter((e) => e.path.startsWith("/tags"))
+          .map((e) => `${e.method} ${e.path}`),
       },
       comments: {
         endpoints: endpoints

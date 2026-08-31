@@ -3,7 +3,7 @@ import { FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
 import { flash, redirectTo } from "../../../../../lib/auth/session"
 import { deleteReservedPath } from "../../../../../lib/models/slug"
 
-export const POST: APIRoute = async ({ locals, request, params }) => {
+export const POST: APIRoute = async ({ locals, params }) => {
   const session = locals.session
   const id = params.id ?? ""
 

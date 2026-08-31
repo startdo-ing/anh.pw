@@ -65,13 +65,7 @@ export async function getMediaTagNamesMap(assetIds: string[]): Promise<Record<st
 }
 
 export async function syncMediaTags(mediaAssetId: string, tagNames: string[]): Promise<string[]> {
-  const unique = [
-    ...new Set(
-      tagNames
-        .map((n) => n.trim())
-        .filter(Boolean),
-    ),
-  ]
+  const unique = [...new Set(tagNames.map((n) => n.trim()).filter(Boolean))]
 
   await db.delete(mediaTagAssignments).where(eq(mediaTagAssignments.mediaAssetId, mediaAssetId))
 
@@ -90,10 +84,7 @@ export async function syncMediaTags(mediaAssetId: string, tagNames: string[]): P
 
 export async function addMediaTag(mediaAssetId: string, tagName: string): Promise<string[]> {
   const tag = await ensureMediaTag(tagName)
-  await db
-    .insert(mediaTagAssignments)
-    .values({ mediaAssetId, tagId: tag.id })
-    .onConflictDoNothing()
+  await db.insert(mediaTagAssignments).values({ mediaAssetId, tagId: tag.id }).onConflictDoNothing()
 
   const map = await getMediaTagNamesMap([mediaAssetId])
   return map[mediaAssetId] ?? []
@@ -106,7 +97,10 @@ export async function removeMediaTag(mediaAssetId: string, tagName: string): Pro
     await db
       .delete(mediaTagAssignments)
       .where(
-        and(eq(mediaTagAssignments.mediaAssetId, mediaAssetId), eq(mediaTagAssignments.tagId, tag[0].id)),
+        and(
+          eq(mediaTagAssignments.mediaAssetId, mediaAssetId),
+          eq(mediaTagAssignments.tagId, tag[0].id),
+        ),
       )
   }
   const map = await getMediaTagNamesMap([mediaAssetId])

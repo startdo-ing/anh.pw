@@ -1,7 +1,13 @@
 import { db } from "@anh-pw/db"
-import { contentItems, contentMedia, mediaAssets, mediaTagAssignments, mediaTags } from "@anh-pw/db/schema"
+import {
+  contentItems,
+  contentMedia,
+  mediaAssets,
+  mediaTagAssignments,
+  mediaTags,
+} from "@anh-pw/db/schema"
 import { AwsClient } from "aws4fetch"
-import { and, desc, eq, exists, ilike, lt, or, sql, type SQL } from "drizzle-orm"
+import { and, desc, eq, exists, ilike, lt, or, type SQL, sql } from "drizzle-orm"
 import { previewUrl, processImageUpload } from "./thumbnails"
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -210,7 +216,9 @@ function encodeMediaCursor(createdAt: Date, id: string): string {
   return `${createdAt.toISOString()}_${id}`
 }
 
-export function parseMediaCursor(cursor: string | null | undefined): { createdAt: Date; id: string } | null {
+export function parseMediaCursor(
+  cursor: string | null | undefined,
+): { createdAt: Date; id: string } | null {
   if (!cursor) return null
   const sep = cursor.lastIndexOf("_")
   if (sep <= 0) return null
@@ -227,25 +235,21 @@ function mimeConditionForKind(kind: MediaKindOption): SQL {
   return eq(mediaAssets.mime, "application/pdf")
 }
 
-function normalizeKinds(
-  kind: MediaKindFilter | MediaKindOption[] | undefined,
-): MediaKindOption[] {
+function normalizeKinds(kind: MediaKindFilter | MediaKindOption[] | undefined): MediaKindOption[] {
   if (!kind || kind === "all") return []
   const list = Array.isArray(kind) ? kind : [kind]
   const allowed: MediaKindOption[] = ["image", "video", "pdf"]
   return allowed.filter((k) => list.includes(k))
 }
 
-function mimeKindCondition(
-  kind: MediaKindFilter | MediaKindOption[] | undefined,
-): SQL | undefined {
+function mimeKindCondition(kind: MediaKindFilter | MediaKindOption[] | undefined): SQL | undefined {
   const kinds = normalizeKinds(kind)
   if (kinds.length === 0 || kinds.length === 3) return undefined
-  if (kinds.length === 1) return mimeConditionForKind(kinds[0]!)
+  if (kinds[0]) return mimeConditionForKind(kinds[0])
   return or(...kinds.map(mimeConditionForKind))
 }
 
-function usageExistsCondition() {
+function usageExistsCondition(): SQL {
   const asCover = exists(
     db
       .select({ one: sql`1` })
@@ -258,18 +262,12 @@ function usageExistsCondition() {
       .from(contentMedia)
       .where(eq(contentMedia.mediaAssetId, mediaAssets.id)),
   )
-  const asEmbedded = exists(
-    db
-      .select({ one: sql`1` })
-      .from(contentItems)
-      .where(
-        or(
-          sql`position(${mediaAssets.cdnUrl} in ${contentItems.body}) > 0`,
-          sql`${contentItems.body} LIKE ('%/media/' || ${mediaAssets.id}::text || '%')`,
-        )!,
-      ),
+  const embeddedCond = or(
+    sql`position(${mediaAssets.cdnUrl} in ${contentItems.body}) > 0`,
+    sql`${contentItems.body} LIKE ('%/media/' || ${mediaAssets.id}::text || '%')`,
   )
-  return or(asCover, asGallery, asEmbedded)!
+  const asEmbedded = exists(db.select({ one: sql`1` }).from(contentItems).where(embeddedCond))
+  return or(asCover, asGallery, asEmbedded) ?? sql`false`
 }
 
 export async function listMediaAssetsPage(
@@ -291,8 +289,8 @@ export async function listMediaAssetsPage(
   const tagSlugs = (Array.isArray(input.tag) ? input.tag : input.tag ? [input.tag] : [])
     .map((s) => s.trim())
     .filter(Boolean)
-  if (tagSlugs.length === 1) {
-    const tagSlug = tagSlugs[0]!
+  if (tagSlugs.length === 1 && tagSlugs[0]) {
+    const tagSlug = tagSlugs[0]
     conditions.push(
       exists(
         db
@@ -305,30 +303,25 @@ export async function listMediaAssetsPage(
       ),
     )
   } else if (tagSlugs.length > 1) {
+    const tagMatchCond = or(...tagSlugs.map((slug) => eq(mediaTags.slug, slug)))
     conditions.push(
       exists(
         db
           .select({ one: sql`1` })
           .from(mediaTagAssignments)
           .innerJoin(mediaTags, eq(mediaTagAssignments.tagId, mediaTags.id))
-          .where(
-            and(
-              eq(mediaTagAssignments.mediaAssetId, mediaAssets.id),
-              or(...tagSlugs.map((slug) => eq(mediaTags.slug, slug)))!,
-            ),
-          ),
+          .where(and(eq(mediaTagAssignments.mediaAssetId, mediaAssets.id), tagMatchCond)),
       ),
     )
   }
 
   const cursor = parseMediaCursor(input.cursor)
   if (cursor) {
-    conditions.push(
-      or(
-        lt(mediaAssets.createdAt, cursor.createdAt),
-        and(eq(mediaAssets.createdAt, cursor.createdAt), lt(mediaAssets.id, cursor.id)),
-      )!,
+    const cursorCond = or(
+      lt(mediaAssets.createdAt, cursor.createdAt),
+      and(eq(mediaAssets.createdAt, cursor.createdAt), lt(mediaAssets.id, cursor.id)),
     )
+    if (cursorCond) conditions.push(cursorCond)
   }
 
   const rows = await db
@@ -356,8 +349,7 @@ export async function deleteMediaAsset(id: string) {
 
     // Delete the companion thumbnail object from R2 (not local disk).
     if (asset.thumbnailUrl) {
-      const thumbKey =
-        r2KeyFromCdnUrl(config, asset.thumbnailUrl) ?? thumbObjectKey(asset.id)
+      const thumbKey = r2KeyFromCdnUrl(config, asset.thumbnailUrl) ?? thumbObjectKey(asset.id)
       await deleteObject(config, thumbKey).catch(() => {})
     }
   }

@@ -1,5 +1,5 @@
-import { isIP } from "node:net"
 import { lookup } from "node:dns/promises"
+import { isIP } from "node:net"
 import { saveUpload } from "./media/storage"
 import { previewUrl } from "./media/thumbnails"
 
@@ -106,7 +106,9 @@ function decodeHtmlEntities(value: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
     .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
 }
 
@@ -206,9 +208,10 @@ async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Respon
       redirect: "follow",
       headers: {
         "User-Agent": USER_AGENT,
-        Accept: init?.headers && "Accept" in (init.headers as Record<string, string>)
-          ? (init.headers as Record<string, string>).Accept
-          : "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+        Accept:
+          init?.headers && "Accept" in (init.headers as Record<string, string>)
+            ? (init.headers as Record<string, string>).Accept
+            : "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
         ...(init?.headers ?? {}),
       },
     })

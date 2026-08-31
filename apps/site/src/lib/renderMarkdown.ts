@@ -1,5 +1,5 @@
 import { Marked, type Tokens } from "marked"
-import { codeToHtml, type BundledLanguage } from "shiki"
+import { type BundledLanguage, codeToHtml } from "shiki"
 
 type CodeToken = Tokens.Code & { highlighted?: string }
 

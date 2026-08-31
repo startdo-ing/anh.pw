@@ -76,11 +76,7 @@ export async function updateTag(id: string, name: string): Promise<UpdateTagResu
     .limit(1)
   if (nameConflict[0]) return { ok: false, reason: "conflict" }
 
-  const rows = await db
-    .update(tags)
-    .set({ name: trimmed, slug })
-    .where(eq(tags.id, id))
-    .returning()
+  const rows = await db.update(tags).set({ name: trimmed, slug }).where(eq(tags.id, id)).returning()
 
   const tag = rows[0]
   if (!tag) return { ok: false, reason: "not_found" }

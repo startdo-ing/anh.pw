@@ -41,16 +41,12 @@ export function isMediaPickPayload(data: unknown): data is MediaPickPayload {
     typeof d.filename === "string" &&
     typeof d.mime === "string" &&
     (d.id === undefined || typeof d.id === "string") &&
-    (d.thumbnailUrl === undefined ||
-      d.thumbnailUrl === null ||
-      typeof d.thumbnailUrl === "string")
+    (d.thumbnailUrl === undefined || d.thumbnailUrl === null || typeof d.thumbnailUrl === "string")
   )
 }
 
 /** True when the pick includes a media asset id (required for gallery fields). */
-export function hasMediaPickId(
-  data: MediaPickPayload,
-): data is MediaPickPayload & { id: string } {
+export function hasMediaPickId(data: MediaPickPayload): data is MediaPickPayload & { id: string } {
   return typeof data.id === "string" && data.id.length > 0
 }
 

@@ -14,6 +14,8 @@ const bodyHtml = page.body ? await renderMarkdown(page.body) : ""
 <BaseLayout
   title={`${page.title} — anh.pw`}
   description={page.lede ?? t("about.lede")}
+  ogImage="/og/about.png"
+  ogType="profile"
 >
   <div class="shell content-page">
     <PageIntro
