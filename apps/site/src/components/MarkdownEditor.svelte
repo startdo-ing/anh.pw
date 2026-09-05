@@ -144,7 +144,20 @@
     ]
 
     carta = new Carta({
-      sanitizer: (html) => DOMPurify.sanitize(html),
+      sanitizer: (html) =>
+        DOMPurify.sanitize(html, {
+          ADD_TAGS: ["iframe"],
+          ADD_ATTR: [
+            "allow",
+            "allowfullscreen",
+            "frameborder",
+            "scrolling",
+            "loading",
+            "style",
+            "width",
+            "height",
+          ],
+        }),
       extensions,
     })
   })
@@ -588,9 +601,15 @@
     margin: 1.25em 0;
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-renderer img) {
+  .markdown-editor :global(.carta-theme__github .carta-renderer img),
+  .markdown-editor :global(.carta-theme__github .carta-renderer iframe) {
     max-width: 100%;
     border-radius: var(--radius-md);
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer iframe) {
+    display: block;
+    margin: 1.25em 0;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-renderer code) {
