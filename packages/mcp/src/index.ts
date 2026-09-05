@@ -83,10 +83,10 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "list_content",
-    "List anh.pw content items. Filter by type and/or status (draft|published).",
+    "List anh.pw content items. Filter by type and/or status (draft|public|unlisted|protected|published).",
     {
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
-      status: z.enum(["draft", "published"]).optional(),
+      status: z.enum(["draft", "public", "unlisted", "protected", "published"]).optional(),
     },
     async (args) => {
       try {
@@ -110,7 +110,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .optional()
         .describe("Optional content type filter"),
       status: z
-        .enum(["all", "draft", "published"])
+        .enum(["all", "draft", "public", "unlisted", "protected", "published"])
         .optional()
         .describe("Default all (includes drafts)"),
       limit: z.number().int().min(1).max(100).optional().describe("Max results (default 25)"),
@@ -179,6 +179,11 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .boolean()
         .optional()
         .describe("If true, publish immediately. Prefer false (draft) unless asked."),
+      status: z
+        .enum(["draft", "public", "unlisted", "protected"])
+        .optional()
+        .describe("Visibility status: draft | public | unlisted | protected (default: draft)"),
+      password: z.string().optional().describe("Password for protected content"),
     },
     async (args) => {
       try {
@@ -193,6 +198,8 @@ function registerTools(server: McpServer, api: AgentClient): void {
             coverMediaAssetId: str(args, "coverMediaAssetId"),
             tagNames: strArray(args, "tagNames"),
             publish: bool(args, "publish") ?? false,
+            status: str(args, "status"),
+            password: str(args, "password"),
           }),
         )
       } catch (error) {
@@ -212,6 +219,8 @@ function registerTools(server: McpServer, api: AgentClient): void {
       summary: z.string().nullable().optional(),
       slug: z.string().optional(),
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
+      status: z.enum(["draft", "public", "unlisted", "protected"]).optional(),
+      password: z.string().optional().describe("Password for protected content"),
       externalUrl: z.string().nullable().optional(),
       coverMediaAssetId: z.string().uuid().nullable().optional(),
       tagNames: z.array(z.string()).optional(),
@@ -231,6 +240,8 @@ function registerTools(server: McpServer, api: AgentClient): void {
           "summary",
           "slug",
           "type",
+          "status",
+          "password",
           "externalUrl",
           "coverMediaAssetId",
           "tagNames",
@@ -248,19 +259,26 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "publish_content",
-    "Publish or unpublish an anh.pw content item.",
+    "Publish, unpublish, or set visibility status for an anh.pw content item.",
     {
       id: z.string().uuid(),
-      published: z.boolean().describe("true to publish, false to revert to draft"),
+      published: z.boolean().optional().describe("true to publish, false to revert to draft"),
+      status: z
+        .enum(["draft", "public", "unlisted", "protected"])
+        .optional()
+        .describe("Target status: draft | public | unlisted | protected"),
+      password: z.string().optional().describe("Password if setting to protected"),
     },
     async (args) => {
       try {
         const id = str(args, "id")
         const published = bool(args, "published")
-        if (!id || published === undefined) {
-          return errorResult(new Error("id and published are required"))
+        const status = str(args, "status")
+        const password = str(args, "password")
+        if (!id || (published === undefined && !status)) {
+          return errorResult(new Error("id and either published or status are required"))
         }
-        return textResult(await api.publishContent(id, published))
+        return textResult(await api.publishContent(id, { published, status, password }))
       } catch (error) {
         return errorResult(error)
       }

@@ -2,6 +2,12 @@
 import BaseLayout from "../layouts/BaseLayout.astro"
 import CommentSection from "../components/CommentSection.svelte"
 import ImageGallery from "../components/ImageGallery.svelte"
+import {
+  createUnlockToken,
+  getUnlockCookieName,
+  verifyPostPassword,
+  verifyUnlockToken,
+} from "../lib/auth/postPassword"
 import { verifyPreviewToken } from "../lib/auth/preview"
 import { getSocialProviders } from "../lib/auth/socialProviders"
 import { currentReturnTo } from "../lib/auth/returnTo"
@@ -17,6 +23,7 @@ const i18n = createTranslator(Astro.locals.locale)
 const { t, locale, messages } = i18n
 const dateLocale = localeToDateLocale(locale)
 
+const isAdmin = Astro.locals.isAdmin === true
 const { slug } = Astro.params
 if (!slug) return new Response(null, { status: 404 })
 
@@ -34,23 +41,72 @@ if (resolved?.isAlias) {
 let item = await getPublishedBySlug(slug)
 let isPreview = false
 
-if (!item && previewToken && resolved) {
+if (!item && resolved) {
   const candidate = await getBySlugAnyStatus(resolved.canonicalSlug)
-  if (candidate && verifyPreviewToken(candidate.id, previewToken)) {
-    item = candidate
-    isPreview = true
+  if (candidate) {
+    if (isAdmin) {
+      item = candidate
+      isPreview = candidate.status === "draft"
+    } else if (previewToken && verifyPreviewToken(candidate.id, previewToken)) {
+      item = candidate
+      isPreview = true
+    }
   }
 }
 
-if (!item && previewToken) {
+if (!item) {
   const candidate = await getBySlugAnyStatus(slug)
-  if (candidate && verifyPreviewToken(candidate.id, previewToken)) {
-    item = candidate
-    isPreview = true
+  if (candidate) {
+    if (isAdmin) {
+      item = candidate
+      isPreview = candidate.status === "draft"
+    } else if (previewToken && verifyPreviewToken(candidate.id, previewToken)) {
+      item = candidate
+      isPreview = true
+    }
   }
 }
 
 if (!item) return new Response("Not found", { status: 404 })
+
+if (item.status === "draft") {
+  isPreview = true
+}
+
+const isProtected = item.status === "protected"
+const isUnlisted = item.status === "unlisted"
+const unlockCookieName = getUnlockCookieName(item.id)
+let isUnlocked = !isProtected || isAdmin
+
+if (isProtected && !isUnlocked) {
+  const cookieVal = Astro.cookies.get(unlockCookieName)?.value
+  if (cookieVal && verifyUnlockToken(item.id, cookieVal)) {
+    isUnlocked = true
+  }
+}
+
+let passwordError = ""
+if (isProtected && !isUnlocked && Astro.request.method === "POST") {
+  const formData = await Astro.request.formData().catch(() => null)
+  const inputPass = formData?.get("post_password")?.toString()?.trim()
+  if (inputPass && item.passwordHash) {
+    const ok = await verifyPostPassword(inputPass, item.passwordHash)
+    if (ok) {
+      const token = createUnlockToken(item.id)
+      Astro.cookies.set(unlockCookieName, token, {
+        path: "/",
+        httpOnly: true,
+        sameSite: "lax",
+        maxAge: 24 * 60 * 60,
+      })
+      return Astro.redirect(Astro.url.pathname)
+    } else {
+      passwordError = "Incorrect password. Please try again."
+    }
+  } else if (!inputPass) {
+    passwordError = "Please enter the password."
+  }
+}
 
 const canonicalSlug = item.slug
 const bodyHtml = item.body ? await renderMarkdown(item.body) : ""
@@ -152,14 +208,38 @@ const TYPE_ICONS: Record<string, string> = {
   tags={item.tagNames}
   jsonLd={jsonLd}
 >
-  {isPreview && <meta slot="head" name="robots" content="noindex, nofollow" />}
+  {(isPreview || isUnlisted || isProtected) && <meta slot="head" name="robots" content="noindex, nofollow" />}
 
   <div class="shell content-page">
     <a href="/" class="post-back hover-underline">{messages["post.backToFeed"]}</a>
 
     {isPreview && (
+      <div class="banner banner--notice" style="margin-bottom:var(--spacing-md); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span aria-hidden="true">👁️</span>
+          <span>
+            <strong>Preview Mode ({item.status.toUpperCase()})</strong> — Only visible to you.
+          </span>
+        </div>
+        {viewer && (
+          <div style="display:flex; gap:8px;">
+            <a href={editUrl} class="btn" data-variant="secondary" data-size="sm">
+              ✏️ Edit Post
+            </a>
+          </div>
+        )}
+      </div>
+    )}
+
+    {isUnlisted && !isPreview && (
       <div class="banner banner--notice" style="margin-bottom:var(--spacing-md);">
-        🔒 {t("post.preview", { status: item.status })}
+        🔗 <strong>Unlisted Post</strong> — Only people with this link can view. Excluded from public feeds.
+      </div>
+    )}
+
+    {isProtected && isUnlocked && (
+      <div class="banner banner--notice" style="margin-bottom:var(--spacing-md);">
+        🔒 <strong>Protected Post</strong> — {isAdmin ? "Unlocked (Admin Access)" : "Content unlocked."}
       </div>
     )}
     <article class="post-article" data-type={item.type}>
@@ -218,44 +298,72 @@ const TYPE_ICONS: Record<string, string> = {
         </div>
       )}
 
-      {item.type === "link" && item.externalUrl && (
-        <div class="link-card">
-          <a href={item.externalUrl} target="_blank" rel="noopener noreferrer">
-            {item.externalUrl} ↗
-          </a>
-        </div>
-      )}
-
-      {item.type === "video" && videoEmbed && (
-        <div class="video-block">
-          {videoEmbed.kind === "youtube" || videoEmbed.kind === "vimeo" ? (
-            <div class="video-embed">
-              <iframe
-                src={videoEmbed.embedUrl}
-                title={item.title}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowfullscreen
-                loading="lazy"
-              />
+      {isProtected && !isUnlocked ? (
+        <div class="protected-gate" style="margin:var(--spacing-xl) 0; padding:var(--spacing-xl); background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-lg); text-align:center;">
+          <div style="font-size:2.5rem; margin-bottom:var(--spacing-sm);" aria-hidden="true">🔒</div>
+          <h2 style="font-size:1.35rem; font-weight:700; margin-bottom:var(--spacing-xs);">This post is password protected</h2>
+          <p class="meta" style="margin-bottom:var(--spacing-md); max-width:440px; margin-left:auto; margin-right:auto;">
+            Enter the password to view this article.
+          </p>
+          {passwordError && (
+            <div class="banner banner--error" style="margin-bottom:var(--spacing-md); max-width:380px; margin-left:auto; margin-right:auto;">
+              {passwordError}
             </div>
-          ) : null}
-          <a class="link-card" href={videoEmbed.watchUrl} target="_blank" rel="noopener noreferrer">
-            {videoEmbed.watchUrl} ↗
-          </a>
+          )}
+          <form method="post" style="display:inline-flex; gap:8px; max-width:380px; width:100%;">
+            <input
+              type="password"
+              name="post_password"
+              placeholder="Enter password…"
+              required
+              autofocus
+              style="flex:1;"
+            />
+            <button type="submit" data-variant="secondary">Unlock</button>
+          </form>
         </div>
+      ) : (
+        <>
+          {item.type === "link" && item.externalUrl && (
+            <div class="link-card">
+              <a href={item.externalUrl} target="_blank" rel="noopener noreferrer">
+                {item.externalUrl} ↗
+              </a>
+            </div>
+          )}
+
+          {item.type === "video" && videoEmbed && (
+            <div class="video-block">
+              {videoEmbed.kind === "youtube" || videoEmbed.kind === "vimeo" ? (
+                <div class="video-embed">
+                  <iframe
+                    src={videoEmbed.embedUrl}
+                    title={item.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowfullscreen
+                    loading="lazy"
+                  />
+                </div>
+              ) : null}
+              <a class="link-card" href={videoEmbed.watchUrl} target="_blank" rel="noopener noreferrer">
+                {videoEmbed.watchUrl} ↗
+              </a>
+            </div>
+          )}
+
+          {item.type === "image" && galleryImages.length > 0 && (
+            <ImageGallery client:load images={galleryImages} variant="detail" />
+          )}
+
+          {item.type === "image" && item.body ? (
+            <div class="prose post-caption" set:html={bodyHtml} />
+          ) : null}
+
+          {item.type !== "quote" && item.type !== "image" && item.body ? (
+            <div class="prose" set:html={bodyHtml} />
+          ) : null}
+        </>
       )}
-
-      {item.type === "image" && galleryImages.length > 0 && (
-        <ImageGallery client:load images={galleryImages} variant="detail" />
-      )}
-
-      {item.type === "image" && item.body ? (
-        <div class="prose post-caption" set:html={bodyHtml} />
-      ) : null}
-
-      {item.type !== "quote" && item.type !== "image" && item.body ? (
-        <div class="prose" set:html={bodyHtml} />
-      ) : null}
     </article>
 
     <hr class="post-divider" />

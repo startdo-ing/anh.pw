@@ -1,5 +1,5 @@
 import { getContentTypeMeta, parseContentType } from "../contentTypes"
-import type { ContentType } from "../models/content"
+import type { ContentStatus, ContentType } from "../models/content"
 
 export type NormalizedDashContent = {
   type: ContentType
@@ -13,6 +13,8 @@ export type NormalizedDashContent = {
   tagNames: string[]
   slugInput: string | undefined
   action: string
+  status: ContentStatus
+  password?: string
 }
 
 export type NormalizeError = { field?: string; message: string }
@@ -73,6 +75,16 @@ export function normalizeDashContentInput(form: FormData):
   const summary = form.get("summary")?.toString().trim() || undefined
   const slugInput = form.get("slug")?.toString().trim() || undefined
   const action = form.get("action")?.toString() ?? "draft"
+  let statusRaw = form.get("status")?.toString()?.trim() as ContentStatus | undefined
+  if (
+    !statusRaw ||
+    !["draft", "public", "unlisted", "protected", "published"].includes(statusRaw)
+  ) {
+    statusRaw = action === "publish" ? "public" : "draft"
+  }
+  const status: ContentStatus = statusRaw === "published" ? "public" : statusRaw
+  const password = form.get("password")?.toString()?.trim() || undefined
+
   const tagNames = (form.get("tags")?.toString() ?? "")
     .split(",")
     .map((t) => t.trim())
@@ -157,6 +169,8 @@ export function normalizeDashContentInput(form: FormData):
       tagNames,
       slugInput,
       action,
+      status,
+      password,
     },
   }
 }

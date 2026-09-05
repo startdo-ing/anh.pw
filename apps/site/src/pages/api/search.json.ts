@@ -1,7 +1,7 @@
 import { db } from "@anh-pw/db"
 import { contentItems, tags } from "@anh-pw/db/schema"
 import type { APIRoute } from "astro"
-import { and, eq, ilike, or } from "drizzle-orm"
+import { and, ilike, inArray, or } from "drizzle-orm"
 import { CACHE_SHORT } from "../../lib/http/cacheControl"
 
 export const GET: APIRoute = async ({ url }) => {
@@ -25,7 +25,7 @@ export const GET: APIRoute = async ({ url }) => {
       .from(contentItems)
       .where(
         and(
-          eq(contentItems.status, "published"),
+          inArray(contentItems.status, ["public", "published"]),
           or(
             ilike(contentItems.title, pattern),
             ilike(contentItems.body, pattern),

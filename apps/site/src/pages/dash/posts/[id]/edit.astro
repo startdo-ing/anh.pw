@@ -37,26 +37,39 @@ const tags = await getTagsWithCounts()
 const tagNames = tags.map((t) => t.name)
 
 const posseChannels = item.posseChannels ?? {}
-const previewUrl =
-  item.status === "draft"
-    ? new URL(`/${item.slug}?preview=${createPreviewToken(item.id)}`, Astro.url).toString()
-    : null
+const isPublic = item.status === "public" || item.status === "published"
+const previewUrl = !isPublic
+  ? new URL(`/${item.slug}?preview=${createPreviewToken(item.id)}`, Astro.url).toString()
+  : null
+
+function getStatusBadgeClass(status: string) {
+  switch (status) {
+    case "public":
+    case "published":
+      return "badge--public"
+    case "unlisted":
+      return "badge--unlisted"
+    case "protected":
+      return "badge--protected"
+    case "draft":
+    default:
+      return "badge--draft"
+  }
+}
 ---
 
 <DashLayout title={`Edit: ${item.title} — anh.pw`}>
   <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
     <div class="row-actions">
       <a href="/dash/posts" class="btn" data-variant="ghost" data-size="sm">← Posts</a>
-      <span class:list={["badge", item.status === "published" ? "badge--published" : "badge--draft"]}>
-        {item.status}
+      <span class:list={["badge", getStatusBadgeClass(item.status)]}>
+        {item.status === "published" ? "public" : item.status}
       </span>
     </div>
     <div class="row-actions">
-      {item.status === "published" && (
-        <a href={`/${item.slug}`} class="btn" data-variant="ghost" data-size="sm" target="_blank">
-          View ↗
-        </a>
-      )}
+      <a href={`/${item.slug}`} class="btn" data-variant="ghost" data-size="sm" target="_blank">
+        {isPublic ? "View ↗" : "Preview ↗"}
+      </a>
       <form method="post" action={`/api/dash/content/${item.id}/delete`} onsubmit="return confirm('Delete this post permanently?')">
         <button type="submit" data-variant="danger" data-size="sm">🗑 Delete</button>
       </form>
@@ -64,9 +77,10 @@ const previewUrl =
   </div>
 
   {previewUrl && (
-    <div class="row-actions" style="margin-bottom:var(--spacing-md);">
+    <div class="row-actions" style="margin-bottom:var(--spacing-md); background:var(--color-surface); padding:var(--spacing-sm) var(--spacing-md); border-radius:var(--radius-md); border:1px solid var(--color-border); align-items:center;">
+      <span style="font-size:0.8rem; font-weight:500; white-space:nowrap;">Shareable Preview:</span>
       <input type="text" readonly value={previewUrl} onclick="this.select()" style="flex:1; font-size:0.8rem;" />
-      <a href={previewUrl} target="_blank" class="btn" data-variant="secondary" data-size="sm">🔗 Preview</a>
+      <a href={previewUrl} target="_blank" class="btn" data-variant="secondary" data-size="sm">🔗 Open Preview</a>
     </div>
   )}
 
@@ -75,6 +89,8 @@ const previewUrl =
     mode="edit"
     action={`/api/dash/content/${item.id}/update`}
     initialType={item.type}
+    initialStatus={item.status === "published" ? "public" : item.status}
+    hasPassword={!!item.passwordHash}
     initialTitle={item.title}
     initialSlug={item.slug}
     originalSlug={item.slug}
@@ -89,16 +105,5 @@ const previewUrl =
     initialCover={initialCover}
     slugConflict={slugConflict}
     aliases={aliases}
-    showPublish={item.status === "draft"}
   />
-
-  {item.status === "published" && (
-    <form
-      method="post"
-      action={`/api/dash/content/${item.id}/publish`}
-      style="margin-top:var(--spacing-md);"
-    >
-      <button type="submit" data-variant="secondary" data-size="sm">📦 Unpublish</button>
-    </form>
-  )}
 </DashLayout>

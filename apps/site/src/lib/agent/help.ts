@@ -40,7 +40,7 @@ export function buildAgentHelp(baseUrl?: string) {
       summary: "List content items",
       query: {
         type: `optional: ${CONTENT_TYPES.join("|")}`,
-        status: "optional: draft|published",
+        status: "optional: draft|public|unlisted|protected|published",
       },
       response: "{ items: Content[] }",
     },
@@ -52,7 +52,7 @@ export function buildAgentHelp(baseUrl?: string) {
       query: {
         q: "required, min 2 chars",
         type: `optional: ${CONTENT_TYPES.join("|")}`,
-        status: "optional: all|draft|published (default all)",
+        status: "optional: all|draft|public|unlisted|protected|published (default all)",
         limit: "optional: 1–100 (default 25)",
       },
       required: ["q"],
@@ -86,6 +86,8 @@ export function buildAgentHelp(baseUrl?: string) {
         coverMediaAssetId: "optional media asset UUID (auto-set from og:image for link/video)",
         tagNames: "optional string[]",
         publish: "optional boolean — if true, publish immediately after create",
+        status: "optional: draft|public|unlisted|protected (default draft)",
+        password: "optional string — required if status is protected",
       },
       required: [],
       defaults: { type: "post", body: "", publish: false },
@@ -120,9 +122,13 @@ export function buildAgentHelp(baseUrl?: string) {
       method: "POST",
       path: "/content/:id/publish",
       mcpTool: "publish_content",
-      summary: "Publish or unpublish",
-      body: { published: "required boolean" },
-      required: ["published"],
+      summary: "Set visibility status or toggle publish",
+      body: {
+        published: "optional boolean",
+        status: "optional: draft|public|unlisted|protected",
+        password:
+          "optional string — required if setting status to protected without existing password",
+      },
       response: "Content",
     },
     {

@@ -56,6 +56,8 @@
     aliases?: SlugAlias[]
     /** Edit mode: show Publish when the post is still a draft. */
     showPublish?: boolean
+    initialStatus?: "draft" | "public" | "unlisted" | "protected" | "published"
+    hasPassword?: boolean
   }
 
   const {
@@ -77,10 +79,16 @@
     slugConflict = null,
     aliases = [],
     showPublish = true,
+    initialStatus = "draft",
+    hasPassword = false,
   }: Props = $props()
 
   // Seed editable fields once from SSR props (not reactive mirrors).
   let type = $state<ContentType>(untrack(() => initialType))
+  let status = $state<"draft" | "public" | "unlisted" | "protected">(
+    untrack(() => (initialStatus === "published" ? "public" : initialStatus) ?? "draft"),
+  )
+  let password = $state("")
   let title = $state(untrack(() => initialTitle))
   let body = $state(untrack(() => initialBody))
   let summary = $state(untrack(() => initialSummary))
@@ -317,6 +325,10 @@
   }
 
   function validateBeforeSubmit(): string | null {
+    if (status === "protected" && !hasPassword && !password.trim()) {
+      return "Password is required for protected posts."
+    }
+
     if (usesExternalUrl) {
       const url = externalUrl.trim()
       if (!url) {
@@ -356,8 +368,8 @@
   }
 
   function loadingMessage(actionValue: string): string {
-    if (actionValue === "publish") return "Publishing…"
-    if (actionValue === "draft") return "Saving draft…"
+    if (status === "public") return "Publishing…"
+    if (status === "draft") return "Saving draft…"
     return "Saving…"
   }
 
@@ -537,6 +549,60 @@
       </div>
 
       <div class="form-row">
+        <div class="composer__sidebar-label" id="visibility-heading">Visibility</div>
+        <div class="composer__status-group" role="radiogroup" aria-labelledby="visibility-heading">
+          <label class="composer__status-option" data-active={status === "public" ? "true" : undefined}>
+            <input type="radio" name="status" value="public" bind:group={status} />
+            <span class="status-option__content">
+              <span class="status-option__title">🌐 Public</span>
+              <span class="status-option__desc">Visible in feeds & search</span>
+            </span>
+          </label>
+          <label class="composer__status-option" data-active={status === "unlisted" ? "true" : undefined}>
+            <input type="radio" name="status" value="unlisted" bind:group={status} />
+            <span class="status-option__content">
+              <span class="status-option__title">🔗 Unlisted</span>
+              <span class="status-option__desc">Only via direct link</span>
+            </span>
+          </label>
+          <label class="composer__status-option" data-active={status === "protected" ? "true" : undefined}>
+            <input type="radio" name="status" value="protected" bind:group={status} />
+            <span class="status-option__content">
+              <span class="status-option__title">🔒 Protected</span>
+              <span class="status-option__desc">Password required</span>
+            </span>
+          </label>
+          <label class="composer__status-option" data-active={status === "draft" ? "true" : undefined}>
+            <input type="radio" name="status" value="draft" bind:group={status} />
+            <span class="status-option__content">
+              <span class="status-option__title">📝 Draft</span>
+              <span class="status-option__desc">Only you (previewable)</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      {#if status === "protected"}
+        <div class="form-row">
+          <label for="post-password">
+            Password {hasPassword ? "(already set)" : "*"}
+          </label>
+          <input
+            type="password"
+            id="post-password"
+            name="password"
+            bind:value={password}
+            placeholder={hasPassword ? "Leave blank to keep password" : "Enter post password…"}
+            autocomplete="new-password"
+            required={!hasPassword}
+          />
+          {#if hasPassword}
+            <span class="meta" style="font-size:0.72rem;">Password is set. Enter a new one to change.</span>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="form-row">
         <SlugField
           initialSlug={initialSlug}
           {originalSlug}
@@ -615,30 +681,27 @@
         </div>
       </div>
 
-      <div class="composer__submit row-actions">
+      <div class="composer__submit row-actions" style="flex-direction:column; gap:8px;">
         {#if mode === "create"}
-          <button type="submit" name="action" value="draft" disabled={saving}>Save Draft</button>
-          <button
-            type="submit"
-            name="action"
-            value="publish"
-            data-variant="secondary"
-            disabled={saving}
-          >
-            Save & Publish
+          <button type="submit" name="action" value="save" disabled={saving} style="width:100%;">
+            {status === "draft" ? "📝 Save Draft" : status === "public" ? "🚀 Save & Publish" : "💾 Save Post"}
           </button>
         {:else}
-          <button type="submit" name="action" value="save" disabled={saving}>💾 Save Changes</button>
-          {#if showPublish}
-            <button
-              type="submit"
-              name="action"
-              value="publish"
-              data-variant="secondary"
-              disabled={saving}
+          <button type="submit" name="action" value="save" disabled={saving} style="width:100%;">
+            💾 Save Changes
+          </button>
+          {#if initialSlug}
+            <a
+              href={`/${initialSlug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn"
+              data-variant="ghost"
+              data-size="sm"
+              style="width:100%; text-align:center;"
             >
-              🚀 Publish
-            </button>
+              👁️ Preview Post
+            </a>
           {/if}
         {/if}
       </div>
@@ -741,6 +804,58 @@
     letter-spacing: var(--letter-spacing-label, 0.04em);
     font-weight: 500;
     margin-bottom: 4px;
+  }
+
+  .composer__status-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .composer__status-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    background: var(--color-surface);
+    transition: all var(--press-dur) var(--press-ease);
+  }
+
+  .composer__status-option input[type="radio"] {
+    margin-top: 2px;
+    width: auto;
+    accent-color: var(--color-tertiary);
+    cursor: pointer;
+  }
+
+  .composer__status-option:hover {
+    border-color: color-mix(in srgb, var(--color-tertiary) 40%, var(--color-border));
+  }
+
+  .composer__status-option[data-active="true"] {
+    border-color: var(--color-tertiary);
+    background: color-mix(in srgb, var(--color-tertiary) 8%, var(--color-surface));
+  }
+
+  .status-option__content {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .status-option__title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-primary);
+  }
+
+  .status-option__desc {
+    font-size: 0.7rem;
+    color: var(--color-secondary);
+    line-height: 1.25;
   }
 
   .posse-checks {

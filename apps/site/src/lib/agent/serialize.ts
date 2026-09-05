@@ -1,3 +1,4 @@
+import { createPreviewToken } from "../auth/preview"
 import type { ContentItem, ContentType } from "../models/content"
 
 export const CONTENT_TYPES: ContentType[] = [
@@ -22,6 +23,12 @@ export function contentPublicUrl(slug: string): string {
   return `${appBaseUrl()}/${slug}`
 }
 
+export function contentPreviewUrl(item: ContentItem): string | null {
+  const isPublic = item.status === "public" || item.status === "published"
+  if (isPublic) return null
+  return `${contentPublicUrl(item.slug)}?preview=${createPreviewToken(item.id)}`
+}
+
 export function serializeContent(item: ContentItem) {
   return {
     id: item.id,
@@ -39,6 +46,7 @@ export function serializeContent(item: ContentItem) {
     updatedAt: item.updatedAt.toISOString(),
     tagNames: item.tagNames,
     url: contentPublicUrl(item.slug),
+    previewUrl: contentPreviewUrl(item),
   }
 }
 
@@ -66,6 +74,7 @@ export function serializeAgentSearchHit(item: ContentItem) {
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
     url: contentPublicUrl(item.slug),
+    previewUrl: contentPreviewUrl(item),
   }
 }
 

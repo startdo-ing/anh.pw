@@ -7,7 +7,7 @@ import {
 } from "../../../../lib/auth/constants"
 import { flash, redirectTo } from "../../../../lib/auth/session"
 import { normalizeDashContentInput } from "../../../../lib/dash/normalizeContentInput"
-import { createContent, setPublished } from "../../../../lib/models/content"
+import { createContent } from "../../../../lib/models/content"
 import { setContentMedia } from "../../../../lib/models/contentMedia"
 import { checkSlugAvailability } from "../../../../lib/models/slug"
 import { crossPost, formatPosseResults } from "../../../../lib/posse/index"
@@ -44,7 +44,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
     coverMediaId,
     tagNames,
     slugInput,
-    action,
+    status,
+    password,
   } = normalized.data
 
   const rawSlug = slugInput || slugify(title)
@@ -59,6 +60,18 @@ export const POST: APIRoute = async ({ locals, request }) => {
     return redirectTo("/dash/posts/new")
   }
 
+  let passwordHash: string | null = null
+  if (status === "protected") {
+    if (!password) {
+      if (asJson) return jsonError("Password is required for protected posts.")
+      session[FLASH_SLUG_CONFLICT_KEY] = undefined
+      flash(session, FLASH_ERROR_KEY, "Password is required for protected posts.")
+      return redirectTo("/dash/posts/new")
+    }
+    const { hashPostPassword } = await import("../../../../lib/auth/postPassword")
+    passwordHash = await hashPostPassword(password)
+  }
+
   const channels = posseFromForm(form)
 
   const item = await createContent({
@@ -69,6 +82,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
     body,
     externalUrl: externalUrl ?? undefined,
     coverMediaAssetId: coverMediaId,
+    status,
+    passwordHash,
     posseChannels: channels,
     tagNames,
   })
@@ -78,14 +93,13 @@ export const POST: APIRoute = async ({ locals, request }) => {
   }
 
   let posseSuffix = ""
-  if (action === "publish") {
-    await setPublished(item.id, true)
+  if (status === "public") {
     const results = await crossPost(item, channels)
     const formatted = formatPosseResults(results)
     if (formatted) posseSuffix = ` ${formatted}`
   }
 
-  const message = `"${title}" ${action === "publish" ? "published" : "saved as draft"}.${posseSuffix}`
+  const message = `"${title}" saved as ${status}.${posseSuffix}`
   const redirectToEdit = `/dash/posts/${item.id}/edit`
 
   if (asJson) return jsonOk({ message, id: item.id, redirectTo: redirectToEdit })

@@ -7,7 +7,7 @@ import {
 } from "../../../../../lib/auth/constants"
 import { flash, redirectTo } from "../../../../../lib/auth/session"
 import { normalizeDashContentInput } from "../../../../../lib/dash/normalizeContentInput"
-import { listAllContent, setPublished, updateContent } from "../../../../../lib/models/content"
+import { listAllContent, updateContent } from "../../../../../lib/models/content"
 import { setContentMedia } from "../../../../../lib/models/contentMedia"
 import { checkSlugAvailability, createSlugAlias } from "../../../../../lib/models/slug"
 import { crossPost, formatPosseResults } from "../../../../../lib/posse/index"
@@ -44,7 +44,8 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     coverMediaId,
     tagNames,
     slugInput,
-    action,
+    status,
+    password,
   } = normalized.data
 
   const allItems = await listAllContent()
@@ -76,6 +77,20 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     await createSlugAlias(previousSlug, id)
   }
 
+  let passwordHash = itemBefore.passwordHash
+  if (status === "protected") {
+    if (password) {
+      const { hashPostPassword } = await import("../../../../../lib/auth/postPassword")
+      passwordHash = await hashPostPassword(password)
+    } else if (!passwordHash) {
+      if (asJson) return jsonError("Password is required for protected posts.")
+      flash(session, FLASH_ERROR_KEY, "Password is required for protected posts.")
+      return redirectTo(`/dash/posts/${id}/edit`)
+    }
+  } else {
+    passwordHash = null
+  }
+
   const channels = posseFromForm(form)
 
   const updated = await updateContent(id, {
@@ -85,6 +100,8 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     externalUrl,
     coverMediaAssetId: coverMediaId,
     type,
+    status,
+    passwordHash,
     slug: slugCheck.slug,
     posseChannels: channels,
     tagNames,
@@ -98,15 +115,15 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
 
   await setContentMedia(id, type === "image" ? mediaIds : [])
 
-  let message: string
-  if (action === "publish" && updated.status !== "published") {
-    await setPublished(id, true)
+  let posseSuffix = ""
+  const wasPublic = itemBefore.status === "public" || itemBefore.status === "published"
+  if (status === "public" && !wasPublic) {
     const results = await crossPost(updated, channels)
-    const posseSuffix = formatPosseResults(results)
-    message = `"${title}" published.${posseSuffix ? ` ${posseSuffix}` : ""}`
-  } else {
-    message = `"${title}" saved.`
+    const formatted = formatPosseResults(results)
+    if (formatted) posseSuffix = ` ${formatted}`
   }
+
+  const message = `"${title}" saved (Status: ${status}).${posseSuffix}`
 
   if (asJson) return jsonOk({ message, id })
 

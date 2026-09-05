@@ -6,7 +6,11 @@ import { getQuoteExcerpt } from "../contentExcerpt"
 import { listContentMediaForMany } from "./contentMedia"
 
 export type ContentType = "post" | "article" | "image" | "link" | "code" | "video" | "quote"
-export type ContentStatus = "draft" | "published"
+export type ContentStatus = "draft" | "public" | "unlisted" | "protected" | "published"
+
+export function isPublicContent(status: ContentStatus): boolean {
+  return status === "public" || status === "published"
+}
 
 export interface ContentItem {
   id: string
@@ -18,6 +22,7 @@ export interface ContentItem {
   externalUrl: string | null
   coverMediaAssetId: string | null
   status: ContentStatus
+  passwordHash: string | null
   publishedAt: Date | null
   posseChannels: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
   createdAt: Date
@@ -165,7 +170,7 @@ export async function getFeedPage(opts: {
   before?: Date
   cursor?: string
 }): Promise<{ items: FeedItem[]; nextCursor: string | null }> {
-  const conditions = [eq(contentItems.status, "published")]
+  const conditions = [inArray(contentItems.status, ["public", "published"])]
 
   if (opts.type) conditions.push(eq(contentItems.type, opts.type))
 
@@ -242,7 +247,12 @@ export async function getHeatmapData(): Promise<{ date: string; count: number }[
       count: sql<number>`COUNT(*)::int`,
     })
     .from(contentItems)
-    .where(and(eq(contentItems.status, "published"), gt(contentItems.publishedAt, threeMonthsAgo)))
+    .where(
+      and(
+        inArray(contentItems.status, ["public", "published"]),
+        gt(contentItems.publishedAt, threeMonthsAgo),
+      ),
+    )
     .groupBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
     .orderBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
 
@@ -256,7 +266,7 @@ export async function getContentByDate(date: string): Promise<ContentItem[]> {
     .from(contentItems)
     .where(
       and(
-        eq(contentItems.status, "published"),
+        inArray(contentItems.status, ["public", "published"]),
         sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh') = ${date}`,
       ),
     )
@@ -265,12 +275,17 @@ export async function getContentByDate(date: string): Promise<ContentItem[]> {
   return enrichWithTags(rows)
 }
 
-/** Get a single published post by slug */
+/** Get a single published or accessible post by slug (public, unlisted, protected) */
 export async function getPublishedBySlug(slug: string): Promise<ContentItem | null> {
   const rows = await db
     .select()
     .from(contentItems)
-    .where(and(eq(contentItems.slug, slug), eq(contentItems.status, "published")))
+    .where(
+      and(
+        eq(contentItems.slug, slug),
+        inArray(contentItems.status, ["public", "published", "unlisted", "protected"]),
+      ),
+    )
     .limit(1)
 
   const item = rows[0]
@@ -306,7 +321,13 @@ export async function listAllContent(opts?: {
 }): Promise<ContentItem[]> {
   const conditions = []
   if (opts?.type) conditions.push(eq(contentItems.type, opts.type))
-  if (opts?.status) conditions.push(eq(contentItems.status, opts.status))
+  if (opts?.status) {
+    if (opts.status === "public" || opts.status === "published") {
+      conditions.push(inArray(contentItems.status, ["public", "published"]))
+    } else {
+      conditions.push(eq(contentItems.status, opts.status))
+    }
+  }
 
   const rows = await db
     .select()
@@ -342,7 +363,11 @@ export async function searchContentForAgent(opts: {
     ),
   ]
   if (status !== "all") {
-    conditions.push(eq(contentItems.status, status))
+    if (status === "public" || status === "published") {
+      conditions.push(inArray(contentItems.status, ["public", "published"]))
+    } else {
+      conditions.push(eq(contentItems.status, status))
+    }
   }
   if (opts.type) {
     conditions.push(eq(contentItems.type, opts.type))
@@ -367,9 +392,13 @@ export async function createContent(data: {
   body?: string
   externalUrl?: string
   coverMediaAssetId?: string | null
+  status?: ContentStatus
+  passwordHash?: string | null
   posseChannels?: ContentItem["posseChannels"]
   tagNames?: string[]
 }): Promise<ContentItem> {
+  const status = data.status ?? "draft"
+  const isNowPublished = status !== "draft"
   const rows = await db
     .insert(contentItems)
     .values({
@@ -380,8 +409,10 @@ export async function createContent(data: {
       body: data.body ?? "",
       externalUrl: data.externalUrl ?? null,
       coverMediaAssetId: data.coverMediaAssetId ?? null,
+      status,
+      passwordHash: data.passwordHash ?? null,
+      publishedAt: isNowPublished ? new Date() : null,
       posseChannels: data.posseChannels ?? null,
-      status: "draft",
     })
     .returning()
 
@@ -404,12 +435,18 @@ export async function updateContent(
     coverMediaAssetId: string | null
     slug: string
     type: ContentType
+    status: ContentStatus
+    passwordHash: string | null
     posseChannels: ContentItem["posseChannels"]
     tagNames: string[]
   }>,
 ): Promise<ContentItem | null> {
   const { tagNames, ...fields } = data
   const updateFields: Record<string, unknown> = { ...fields, updatedAt: new Date() }
+
+  if (fields.status && fields.status !== "draft") {
+    updateFields.publishedAt = sql`COALESCE(${contentItems.publishedAt}, NOW())`
+  }
 
   const rows = await db
     .update(contentItems)
@@ -428,16 +465,31 @@ export async function updateContent(
   return { ...item, tagNames: withTags?.tagNames ?? [] }
 }
 
+/** Set status (draft, public, unlisted, protected, published) */
+export async function setContentStatus(
+  id: string,
+  status: ContentStatus,
+  passwordHash?: string | null,
+): Promise<void> {
+  const isNowPublished = status !== "draft"
+  const updateData: Record<string, unknown> = {
+    status,
+    updatedAt: new Date(),
+  }
+  if (isNowPublished) {
+    updateData.publishedAt = sql`COALESCE(${contentItems.publishedAt}, NOW())`
+  } else {
+    updateData.publishedAt = null
+  }
+  if (passwordHash !== undefined) {
+    updateData.passwordHash = passwordHash
+  }
+  await db.update(contentItems).set(updateData).where(eq(contentItems.id, id))
+}
+
 /** Toggle publish/unpublish */
 export async function setPublished(id: string, published: boolean): Promise<void> {
-  await db
-    .update(contentItems)
-    .set({
-      status: published ? "published" : "draft",
-      publishedAt: published ? new Date() : null,
-      updatedAt: new Date(),
-    })
-    .where(eq(contentItems.id, id))
+  await setContentStatus(id, published ? "public" : "draft")
 }
 
 /** Delete a content item */

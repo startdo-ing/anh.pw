@@ -27,7 +27,13 @@ export const contentType = pgEnum("content_type", [
   "quote",
 ])
 
-export const contentStatus = pgEnum("content_status", ["draft", "published"])
+export const contentStatus = pgEnum("content_status", [
+  "draft",
+  "published",
+  "unlisted",
+  "protected",
+  "public",
+])
 
 export const commentStatus = pgEnum("comment_status", ["pending", "approved", "spam"])
 
@@ -65,6 +71,8 @@ export const contentItems = pgTable(
       onDelete: "set null",
     }),
     status: contentStatus("status").notNull().default("draft"),
+    /** Optional password hash for protected posts (Argon2id) */
+    passwordHash: text("password_hash"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     /** JSONB: { x: boolean, facebook: boolean, zalo: boolean, linkedin: boolean } */
     posseChannels: jsonb("posse_channels").$type<{

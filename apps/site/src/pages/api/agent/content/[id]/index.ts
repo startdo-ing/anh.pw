@@ -9,7 +9,12 @@ import {
   requireManagementToken,
 } from "../../../../../lib/auth/managementToken"
 import { getContentTypeMeta } from "../../../../../lib/contentTypes"
-import { deleteContent, getContentById, updateContent } from "../../../../../lib/models/content"
+import {
+  type ContentStatus,
+  deleteContent,
+  getContentById,
+  updateContent,
+} from "../../../../../lib/models/content"
 import { checkSlugAvailability } from "../../../../../lib/models/slug"
 
 export const GET: APIRoute = async ({ params, request }) => {
@@ -43,6 +48,8 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     slug?: string
     type?: string
     tagNames?: unknown
+    status?: string
+    password?: string
     /** When true, re-fetch the page even if title/summary/cover are already set (still only fills empty fields unless forceReplace). */
     unfurl?: boolean
   }>(request)
@@ -50,6 +57,28 @@ export const PATCH: APIRoute = async ({ params, request }) => {
 
   const data = body.data
   const patch: Parameters<typeof updateContent>[1] = {}
+
+  if (data.status !== undefined) {
+    if (!["draft", "public", "unlisted", "protected", "published"].includes(data.status)) {
+      return jsonError(
+        400,
+        "Invalid status. Expected draft, public, unlisted, protected, or published",
+      )
+    }
+    patch.status = data.status === "published" ? "public" : (data.status as ContentStatus)
+  }
+
+  const targetStatus = patch.status ?? existing.status
+  if (targetStatus === "protected") {
+    if (data.password) {
+      const { hashPostPassword } = await import("../../../../../lib/auth/postPassword")
+      patch.passwordHash = await hashPostPassword(data.password)
+    } else if (!existing.passwordHash) {
+      return jsonError(400, "password is required for protected content")
+    }
+  } else if (patch.status && patch.status !== "protected") {
+    patch.passwordHash = null
+  }
 
   if (data.title !== undefined) {
     const title = data.title.trim()

@@ -82,8 +82,13 @@ export function createAgentClient() {
       request("POST", "/api/agent/content", { json }),
     updateContent: (id: string, json: Record<string, unknown>) =>
       request("PATCH", `/api/agent/content/${id}`, { json }),
-    publishContent: (id: string, published: boolean) =>
-      request("POST", `/api/agent/content/${id}/publish`, { json: { published } }),
+    publishContent: (
+      id: string,
+      payload: boolean | { published?: boolean; status?: string; password?: string },
+    ) =>
+      request("POST", `/api/agent/content/${id}/publish`, {
+        json: typeof payload === "boolean" ? { published: payload } : payload,
+      }),
     deleteContent: (id: string) =>
       request("DELETE", `/api/agent/content/${id}`, { json: { confirm: true } }),
     checkSlug: (slug: string, excludeId?: string) =>

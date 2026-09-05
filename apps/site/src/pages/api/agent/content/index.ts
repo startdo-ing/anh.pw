@@ -9,12 +9,7 @@ import {
 } from "../../../../lib/auth/managementToken"
 import { getContentTypeMeta } from "../../../../lib/contentTypes"
 import type { ContentStatus, ContentType } from "../../../../lib/models/content"
-import {
-  createContent,
-  getContentById,
-  listAllContent,
-  setPublished,
-} from "../../../../lib/models/content"
+import { createContent, getContentById, listAllContent } from "../../../../lib/models/content"
 import { checkSlugAvailability } from "../../../../lib/models/slug"
 import { crossPost, formatPosseResults } from "../../../../lib/posse/index"
 import { slugify } from "../../../../lib/slug"
@@ -32,8 +27,14 @@ export const GET: APIRoute = async ({ request, url }) => {
       `Invalid type. Expected one of: post, article, image, link, code, video, quote`,
     )
   }
-  if (statusParam && statusParam !== "draft" && statusParam !== "published") {
-    return jsonError(400, "Invalid status. Expected draft or published")
+  if (
+    statusParam &&
+    !["draft", "public", "unlisted", "protected", "published"].includes(statusParam)
+  ) {
+    return jsonError(
+      400,
+      "Invalid status. Expected draft, public, unlisted, protected, or published",
+    )
   }
 
   const items = await listAllContent({
@@ -58,6 +59,8 @@ export const POST: APIRoute = async ({ request }) => {
     coverMediaAssetId?: string | null
     tagNames?: unknown
     publish?: boolean
+    status?: "draft" | "public" | "unlisted" | "protected" | "published"
+    password?: string
   }>(request)
   if (!body.ok) return body.response
 
@@ -124,6 +127,25 @@ export const POST: APIRoute = async ({ request }) => {
     return jsonError(409, "Slug is not available", { conflict: slugCheck.conflict, slug: rawSlug })
   }
 
+  let status: ContentStatus = "draft"
+  if (data.status) {
+    if (!["draft", "public", "unlisted", "protected", "published"].includes(data.status)) {
+      return jsonError(400, "status must be draft, public, unlisted, or protected")
+    }
+    status = data.status === "published" ? "public" : data.status
+  } else if (data.publish === true) {
+    status = "public"
+  }
+
+  let passwordHash: string | null = null
+  if (status === "protected") {
+    if (!data.password?.trim()) {
+      return jsonError(400, "password is required for protected content")
+    }
+    const { hashPostPassword } = await import("../../../../lib/auth/postPassword")
+    passwordHash = await hashPostPassword(data.password.trim())
+  }
+
   const tagNames = asStringArray(data.tagNames) ?? []
   const item = await createContent({
     type,
@@ -133,17 +155,16 @@ export const POST: APIRoute = async ({ request }) => {
     body: data.body ?? "",
     externalUrl,
     coverMediaAssetId,
+    status,
+    passwordHash,
     tagNames,
   })
 
   let posseMessage: string | undefined
-  if (data.publish === true) {
-    await setPublished(item.id, true)
-    if (item.posseChannels) {
-      const results = await crossPost(item, item.posseChannels)
-      const formatted = formatPosseResults(results)
-      if (formatted) posseMessage = formatted
-    }
+  if (status === "public" && item.posseChannels) {
+    const results = await crossPost(item, item.posseChannels)
+    const formatted = formatPosseResults(results)
+    if (formatted) posseMessage = formatted
   }
 
   const saved = (await getContentById(item.id)) ?? item

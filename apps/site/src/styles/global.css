@@ -471,12 +471,22 @@ label {
   background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
   color: var(--color-secondary);
 }
-.badge--published {
-  background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
-  color: var(--color-tertiary);
+.badge--published,
+.badge--public {
+  background: color-mix(in srgb, #2e7d32 12%, transparent);
+  color: #2e7d32;
+}
+.badge--unlisted {
+  background: color-mix(in srgb, #5c6bc0 14%, transparent);
+  color: #3949ab;
+}
+.badge--protected {
+  background: color-mix(in srgb, #d4a017 15%, transparent);
+  color: #b8861a;
 }
 .badge--draft {
   background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
+  color: var(--color-secondary);
 }
 .badge--pending {
   background: color-mix(in srgb, #d4a017 15%, transparent);
