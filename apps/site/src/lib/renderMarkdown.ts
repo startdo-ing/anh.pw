@@ -57,9 +57,12 @@ marked.use({
   },
 })
 
-/** Render Markdown to HTML with Shiki dual-theme code highlighting (matches dash preview). */
+import { transformMarkdownEmbeds } from "./embeds"
+
+/** Render Markdown to HTML with Shiki dual-theme code highlighting and embeds (matches dash preview). */
 export async function renderMarkdown(source: string): Promise<string> {
   if (!source.trim()) return ""
-  const html = await marked.parse(source)
+  const preprocessed = transformMarkdownEmbeds(source)
+  const html = await marked.parse(preprocessed)
   return typeof html === "string" ? html : String(html)
 }

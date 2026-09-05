@@ -846,13 +846,20 @@ label {
   font-weight: 650;
 }
 .prose img,
-.prose iframe {
+.prose iframe,
+.prose .embed-responsive {
   max-width: 100%;
   border-radius: var(--radius-md);
 }
-.prose iframe {
+.prose iframe,
+.prose .embed-responsive {
   display: block;
   margin: 1.25em 0;
+}
+.prose .embed-responsive iframe {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  display: block;
 }
 .prose pre {
   margin: 0.75em 0;

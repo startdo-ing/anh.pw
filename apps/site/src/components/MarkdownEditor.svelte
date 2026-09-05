@@ -20,6 +20,7 @@
   import { emoji } from "@cartamd/plugin-emoji"
   import { slash } from "@cartamd/plugin-slash"
   import DOMPurify from "isomorphic-dompurify"
+  import { extractIframeSrc, transformHtmlEmbeds } from "../lib/embeds"
   import { hasArmedMediaPicker, isMediaPickPayload, markdownForMedia } from "../lib/media/picker"
 
   import "carta-md/default.css"
@@ -107,6 +108,32 @@
     return () => node.removeEventListener("wheel", onWheel)
   }
 
+  function onPaste(event: ClipboardEvent) {
+    const clipboardData = event.clipboardData
+    if (!clipboardData) return
+    const text = clipboardData.getData("text/plain")
+    const iframeSrc = extractIframeSrc(text)
+    if (!iframeSrc) return
+
+    event.preventDefault()
+    const target = event.target
+    if (target instanceof HTMLTextAreaElement) {
+      const start = target.selectionStart ?? target.value.length
+      const end = target.selectionEnd ?? target.value.length
+      const before = target.value.slice(0, start)
+      const after = target.value.slice(end)
+      const padBefore = before.length > 0 && !before.endsWith("\n") ? "\n\n" : ""
+      const padAfter = after.length > 0 && !after.startsWith("\n") ? "\n\n" : ""
+      const insertion = `${padBefore}@[embed](${iframeSrc})${padAfter}`
+      target.value = `${before}${insertion}${after}`
+      const newPos = start + insertion.length
+      target.setSelectionRange(newPos, newPos)
+      target.dispatchEvent(new Event("input", { bubbles: true }))
+    } else {
+      appendMarkdown(`@[embed](${iframeSrc})`)
+    }
+  }
+
   onMount(() => {
     const extensions = [
       ...(enableAttachment
@@ -139,13 +166,25 @@
           ]
         : []),
       emoji(),
-      slash(),
+      slash({
+        snippets: [
+          {
+            id: "embed",
+            group: "Media",
+            title: "Embed URL",
+            description: "Embed VietCoTuong, YouTube or other URL",
+            action: (input) => {
+              input.insertAtCursor("@[embed](https://...)")
+            },
+          },
+        ],
+      }),
       code(),
     ]
 
     carta = new Carta({
       sanitizer: (html) =>
-        DOMPurify.sanitize(html, {
+        DOMPurify.sanitize(transformHtmlEmbeds(html), {
           ADD_TAGS: ["iframe"],
           ADD_ATTR: [
             "allow",
@@ -165,7 +204,12 @@
 
 <svelte:window onmessage={onMediaPickMessage} />
 
-<div class="markdown-editor" {@attach wheelScrollChain} style:--editor-min-height={minHeight}>
+<div
+  class="markdown-editor"
+  {@attach wheelScrollChain}
+  onpaste={onPaste}
+  style:--editor-min-height={minHeight}
+>
   {#if label}
     <label class="markdown-editor__label" for={fieldId}>{label}</label>
   {/if}

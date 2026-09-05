@@ -14,4 +14,23 @@ describe("renderMarkdown", () => {
     const html = await renderMarkdown(embed)
     expect(html).toContain(embed)
   })
+
+  it("renders @[embed](url) into responsive iframe", async () => {
+    const md = "@[embed](https://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170)"
+    const html = await renderMarkdown(md)
+    expect(html).toContain('class="embed-responsive embed--vietcotuong"')
+    expect(html).toContain(
+      'src="https://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170"',
+    )
+  })
+
+  it("renders standalone VietCoTuong URL into responsive iframe", async () => {
+    const md =
+      "Check this match:\n\nhttps://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170\n\nNice game!"
+    const html = await renderMarkdown(md)
+    expect(html).toContain('class="embed-responsive embed--vietcotuong"')
+    expect(html).toContain(
+      'src="https://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170"',
+    )
+  })
 })
