@@ -206,7 +206,7 @@ APP_URL                          # e.g. https://anh.pw
 DATABASE_URL                     # postgres://...
 SESSION_SECRET                   # ≥ 32 chars, random
 
-KEYCLOAK_URL                     # e.g. https://auth.bizchain.vn
+KEYCLOAK_URL                     # e.g. https://auth.anh.pw
 KEYCLOAK_REALM
 KEYCLOAK_CLIENT_ID               # admin client
 KEYCLOAK_CLIENT_SECRET
@@ -256,7 +256,7 @@ Self-hosted via Caddy (reverse proxy) + Docker Compose. See [deploy/](../deploy/
 ```
 Internet → Caddy (anh.pw) → Astro SSR (port 3512)
                            → assets.anh.pw (Cloudflare R2)
-                           → Keycloak (auth.bizchain.vn)
+                           → Keycloak (auth.anh.pw)
 ```
 
 ---

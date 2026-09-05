@@ -70,7 +70,7 @@ Use the **Authorization Code flow with PKCE (S256)**, server-side:
 
 Each app gets its own realm (or shares a realm only if you intentionally want shared users/clients).
 
-This app: realm `anh-pw` on `https://auth.bizchain.vn`.
+This app: realm `anh-pw` on `https://auth.anh.pw`.
 
 ### 2. Create a confidential OIDC client
 
@@ -156,7 +156,7 @@ In Keycloak Admin Console → realm `anh-pw` → **Identity Providers**:
 2. Set **Alias** to `google` (must match the app's `kc_idp_hint` value).
 3. Copy **Client ID** and **Client Secret** from [Google Cloud Console](https://console.cloud.google.com/apis/credentials):
    - Create an OAuth 2.0 Client ID (Web application).
-   - Authorized redirect URI: `https://auth.bizchain.vn/realms/anh-pw/broker/google/endpoint`
+   - Authorized redirect URI: `https://auth.anh.pw/realms/anh-pw/broker/google/endpoint`
 4. Paste Client ID and Secret into Keycloak.
 5. Save.
 
@@ -165,7 +165,7 @@ In Keycloak Admin Console → realm `anh-pw` → **Identity Providers**:
 1. Add provider → **GitHub**.
 2. Set **Alias** to `github`.
 3. Create an OAuth App at [GitHub Developer Settings](https://github.com/settings/developers):
-   - Authorization callback URL: `https://auth.bizchain.vn/realms/anh-pw/broker/github/endpoint`
+   - Authorization callback URL: `https://auth.anh.pw/realms/anh-pw/broker/github/endpoint`
 4. Paste Client ID and Secret into Keycloak.
 5. Save.
 
@@ -174,7 +174,7 @@ In Keycloak Admin Console → realm `anh-pw` → **Identity Providers**:
 1. Add provider → **Facebook**.
 2. Set **Alias** to `facebook`.
 3. Create an app at [Meta for Developers](https://developers.facebook.com/):
-   - Valid OAuth Redirect URI: `https://auth.bizchain.vn/realms/anh-pw/broker/facebook/endpoint`
+   - Valid OAuth Redirect URI: `https://auth.anh.pw/realms/anh-pw/broker/facebook/endpoint`
 4. Paste App ID and App Secret into Keycloak.
 5. Save.
 
@@ -238,7 +238,7 @@ APP_URL=http://localhost:3512
 SESSION_SECRET=replace-with-a-long-random-string
 
 # Keycloak OIDC (admin client)
-KEYCLOAK_URL=https://auth.bizchain.vn
+KEYCLOAK_URL=https://auth.anh.pw
 KEYCLOAK_REALM=anh-pw
 KEYCLOAK_CLIENT_ID=anh-pw-web
 KEYCLOAK_CLIENT_SECRET=replace-with-client-secret
@@ -460,7 +460,7 @@ Browser               anh.pw (Astro SSR)               Keycloak
 
 ## New App Setup Steps (Quick Reference)
 
-1. Create realm on `https://auth.bizchain.vn` (or reuse `anh-pw`).
+1. Create realm on `https://auth.anh.pw` (or reuse `anh-pw`).
 2. Create confidential OIDC client `{app-name}-web`.
 3. Register localhost (`:3512`) + production redirect/logout URIs and web origins.
 4. (Optional) Create reader client `{app-name}-reader` for social login.
