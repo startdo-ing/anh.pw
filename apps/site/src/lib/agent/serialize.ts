@@ -1,19 +1,8 @@
 import { createPreviewToken } from "../auth/preview"
-import type { ContentItem, ContentType } from "../models/content"
+import { CONTENT_TYPES, isContentType } from "../contentTypes"
+import type { ContentItem } from "../models/content"
 
-export const CONTENT_TYPES: ContentType[] = [
-  "post",
-  "article",
-  "image",
-  "link",
-  "code",
-  "video",
-  "quote",
-]
-
-export function isContentType(value: string): value is ContentType {
-  return (CONTENT_TYPES as string[]).includes(value)
-}
+export { CONTENT_TYPES, isContentType }
 
 export function appBaseUrl(): string {
   return (process.env.APP_URL ?? "http://localhost:3512").replace(/\/$/, "")

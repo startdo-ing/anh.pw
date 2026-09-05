@@ -1,5 +1,18 @@
-import { CONTENT_TYPES, isContentType } from "./agent/serialize"
 import type { ContentType } from "./models/content"
+
+export const CONTENT_TYPES: ContentType[] = [
+  "post",
+  "article",
+  "image",
+  "link",
+  "code",
+  "video",
+  "quote",
+]
+
+export function isContentType(value: string): value is ContentType {
+  return (CONTENT_TYPES as string[]).includes(value)
+}
 
 export type ContentTypeMeta = {
   value: ContentType
@@ -123,5 +136,3 @@ export function parseContentType(value: string | null | undefined): ContentType 
   if (!value) return null
   return isContentType(value) ? value : null
 }
-
-export { CONTENT_TYPES, isContentType }
