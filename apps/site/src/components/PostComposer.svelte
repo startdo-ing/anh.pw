@@ -550,57 +550,86 @@
 
       <div class="form-row">
         <div class="composer__sidebar-label" id="visibility-heading">Visibility</div>
+        <input type="hidden" name="status" value={status} />
         <div class="composer__status-group" role="radiogroup" aria-labelledby="visibility-heading">
-          <label class="composer__status-option" data-active={status === "public" ? "true" : undefined}>
-            <input type="radio" name="status" value="public" bind:group={status} />
+          <button
+            type="button"
+            class="composer__status-option"
+            data-active={status === "public" ? "true" : undefined}
+            onclick={() => (status = "public")}
+          >
+            <span class="status-option__radio" data-checked={status === "public" ? "true" : undefined}></span>
             <span class="status-option__content">
               <span class="status-option__title">🌐 Public</span>
               <span class="status-option__desc">Visible in feeds & search</span>
             </span>
-          </label>
-          <label class="composer__status-option" data-active={status === "unlisted" ? "true" : undefined}>
-            <input type="radio" name="status" value="unlisted" bind:group={status} />
+          </button>
+
+          <button
+            type="button"
+            class="composer__status-option"
+            data-active={status === "unlisted" ? "true" : undefined}
+            onclick={() => (status = "unlisted")}
+          >
+            <span class="status-option__radio" data-checked={status === "unlisted" ? "true" : undefined}></span>
             <span class="status-option__content">
               <span class="status-option__title">🔗 Unlisted</span>
               <span class="status-option__desc">Only via direct link</span>
             </span>
-          </label>
-          <label class="composer__status-option" data-active={status === "protected" ? "true" : undefined}>
-            <input type="radio" name="status" value="protected" bind:group={status} />
-            <span class="status-option__content">
-              <span class="status-option__title">🔒 Protected</span>
-              <span class="status-option__desc">Password required</span>
-            </span>
-          </label>
-          <label class="composer__status-option" data-active={status === "draft" ? "true" : undefined}>
-            <input type="radio" name="status" value="draft" bind:group={status} />
+          </button>
+
+          <div
+            class="composer__status-option composer__status-option--protected"
+            data-active={status === "protected" ? "true" : undefined}
+          >
+            <button
+              type="button"
+              class="composer__status-option-btn"
+              onclick={() => (status = "protected")}
+            >
+              <span class="status-option__radio" data-checked={status === "protected" ? "true" : undefined}></span>
+              <span class="status-option__content">
+                <span class="status-option__title">🔒 Protected</span>
+                <span class="status-option__desc">Password required to view</span>
+              </span>
+            </button>
+
+            {#if status === "protected"}
+              <div class="status-option__password-box">
+                <label for="post-password" class="status-option__password-label">
+                  {hasPassword ? "Password (already set)" : "Password *"}
+                </label>
+                <input
+                  type="password"
+                  id="post-password"
+                  name="password"
+                  bind:value={password}
+                  placeholder={hasPassword ? "Leave blank to keep password" : "Enter password for post…"}
+                  autocomplete="new-password"
+                  required={!hasPassword}
+                  class="status-option__password-input"
+                />
+                {#if hasPassword}
+                  <span class="meta" style="font-size:0.7rem;">Password set. Enter new one only to change.</span>
+                {/if}
+              </div>
+            {/if}
+          </div>
+
+          <button
+            type="button"
+            class="composer__status-option"
+            data-active={status === "draft" ? "true" : undefined}
+            onclick={() => (status = "draft")}
+          >
+            <span class="status-option__radio" data-checked={status === "draft" ? "true" : undefined}></span>
             <span class="status-option__content">
               <span class="status-option__title">📝 Draft</span>
               <span class="status-option__desc">Only you (previewable)</span>
             </span>
-          </label>
+          </button>
         </div>
       </div>
-
-      {#if status === "protected"}
-        <div class="form-row">
-          <label for="post-password">
-            Password {hasPassword ? "(already set)" : "*"}
-          </label>
-          <input
-            type="password"
-            id="post-password"
-            name="password"
-            bind:value={password}
-            placeholder={hasPassword ? "Leave blank to keep password" : "Enter post password…"}
-            autocomplete="new-password"
-            required={!hasPassword}
-          />
-          {#if hasPassword}
-            <span class="meta" style="font-size:0.72rem;">Password is set. Enter a new one to change.</span>
-          {/if}
-        </div>
-      {/if}
 
       <div class="form-row">
         <SlugField
@@ -815,27 +844,66 @@
   .composer__status-option {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
-    padding: 6px 8px;
+    gap: 10px;
+    padding: 8px 10px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     cursor: pointer;
     background: var(--color-surface);
     transition: all var(--press-dur) var(--press-ease);
+    text-align: left;
+    width: 100%;
+    color: inherit;
+    font-family: inherit;
   }
 
-  .composer__status-option input[type="radio"] {
-    margin-top: 2px;
-    width: auto;
-    accent-color: var(--color-tertiary);
+  .composer__status-option--protected {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .composer__status-option-btn {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border: none;
+    background: transparent;
     cursor: pointer;
+    text-align: left;
+    width: 100%;
+    color: inherit;
+    font-family: inherit;
   }
 
-  .composer__status-option:hover {
+  .status-option__radio {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--color-border);
+    margin-top: 2px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+  }
+
+  .status-option__radio[data-checked="true"] {
+    border-color: var(--color-tertiary);
+    background: var(--color-tertiary);
+    box-shadow: inset 0 0 0 3px var(--color-surface);
+  }
+
+  .composer__status-option:hover,
+  .composer__status-option-btn:hover {
     border-color: color-mix(in srgb, var(--color-tertiary) 40%, var(--color-border));
   }
 
-  .composer__status-option[data-active="true"] {
+  .composer__status-option[data-active="true"],
+  .composer__status-option--protected[data-active="true"] {
     border-color: var(--color-tertiary);
     background: color-mix(in srgb, var(--color-tertiary) 8%, var(--color-surface));
   }
@@ -844,18 +912,43 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
+    flex: 1;
   }
 
   .status-option__title {
-    font-size: 0.82rem;
+    font-size: 0.85rem;
     font-weight: 600;
     color: var(--color-primary);
   }
 
   .status-option__desc {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     color: var(--color-secondary);
     line-height: 1.25;
+  }
+
+  .status-option__password-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px 10px 10px;
+    border-top: 1px dashed color-mix(in srgb, var(--color-tertiary) 40%, var(--color-border));
+    background: color-mix(in srgb, var(--color-tertiary) 5%, var(--color-surface));
+  }
+
+  .status-option__password-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-primary);
+  }
+
+  .status-option__password-input {
+    width: 100%;
+    font-size: 0.82rem;
+    padding: 6px 8px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
   }
 
   .posse-checks {
