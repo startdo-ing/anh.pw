@@ -14,7 +14,7 @@
    */
   import { onMount } from "svelte"
   import type { Attachment } from "svelte/attachments"
-  import { Carta, MarkdownEditor as CartaMarkdownEditor } from "carta-md"
+  import { Carta, MarkdownEditor as CartaMarkdownEditor, type InputEnhancer, type Plugin } from "carta-md"
   import { attachment } from "@cartamd/plugin-attachment"
   import { code } from "@cartamd/plugin-code"
   import { emoji } from "@cartamd/plugin-emoji"
@@ -22,6 +22,7 @@
   import DOMPurify from "isomorphic-dompurify"
   import { extractIframeSrc, transformHtmlEmbeds } from "../lib/embeds"
   import { hasArmedMediaPicker, isMediaPickPayload, markdownForMedia } from "../lib/media/picker"
+  import EmbedIcon from "./icons/EmbedIcon.svelte"
 
   import "carta-md/default.css"
   import "@cartamd/plugin-attachment/default.css"
@@ -134,7 +135,30 @@
     }
   }
 
+  function insertEmbedSnippet(input: InputEnhancer, defaultUrl = "https://...") {
+    const pos = input.textarea.selectionStart
+    const template = `@[embed](${defaultUrl})`
+    input.insertAt(pos, template)
+    const urlStart = pos + 9
+    const urlEnd = urlStart + defaultUrl.length
+    input.textarea.setSelectionRange(urlStart, urlEnd)
+    input.update()
+  }
+
   onMount(() => {
+    const embedPlugin: Plugin = {
+      icons: [
+        {
+          id: "embed",
+          label: "Embed URL",
+          component: EmbedIcon,
+          action: (input) => {
+            insertEmbedSnippet(input, "https://...")
+          },
+        },
+      ],
+    }
+
     const extensions = [
       ...(enableAttachment
         ? [
@@ -171,14 +195,33 @@
           {
             id: "embed",
             group: "Media",
-            title: "Embed URL",
-            description: "Embed VietCoTuong, YouTube or other URL",
+            title: "Embed (Iframe / VietCoTuong / YouTube)",
+            description: "Embed VietCoTuong, YouTube, or iframe: /embed, /embeded, /embded, /iframe",
             action: (input) => {
-              input.insertAtCursor("@[embed](https://...)")
+              insertEmbedSnippet(input, "https://...")
+            },
+          },
+          {
+            id: "vietcotuong",
+            group: "Media",
+            title: "VietCoTuong Match Embed",
+            description: "Embed Chinese Chess match from share.vietcotuong.com: /vietcotuong, /cotuong",
+            action: (input) => {
+              insertEmbedSnippet(input, "https://share.vietcotuong.com/game/...")
+            },
+          },
+          {
+            id: "youtube",
+            group: "Media",
+            title: "YouTube Video Embed",
+            description: "Embed YouTube video player: /youtube, /video",
+            action: (input) => {
+              insertEmbedSnippet(input, "https://www.youtube.com/watch?v=...")
             },
           },
         ],
       }),
+      embedPlugin,
       code(),
     ]
 
