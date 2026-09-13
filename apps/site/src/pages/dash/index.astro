@@ -1,5 +1,6 @@
 ---
 import DashLayout from "../../layouts/DashLayout.astro"
+import DashArticleAnalytics from "../../components/DashArticleAnalytics.svelte"
 import { listAllContent } from "../../lib/models/content"
 import { getAllComments } from "../../lib/models/comments"
 import { getTagsWithCounts } from "../../lib/models/tags"
@@ -44,6 +45,9 @@ const drafts = allContent.filter((c) => c.status === "draft").length
       </a>
     )}
   </div>
+
+  <!-- Article Analytics -->
+  <DashArticleAnalytics client:load />
 
   <!-- Recent content -->
   <h2 style="margin-bottom:var(--spacing-md);">Recent Content</h2>

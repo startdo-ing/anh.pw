@@ -38,6 +38,12 @@
       isActive: path.startsWith("/dash/pages"),
     },
     {
+      href: "/dash/prompts",
+      label: "AI & Prompts",
+      section: "Site",
+      isActive: path.startsWith("/dash/prompts"),
+    },
+    {
       href: "/dash/settings",
       label: "Settings",
       section: "Site",

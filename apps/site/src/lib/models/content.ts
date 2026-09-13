@@ -1,5 +1,11 @@
 import { db } from "@anh-pw/db"
-import { contentItems, contentTags, mediaAssets, tags } from "@anh-pw/db/schema"
+import {
+  contentItems,
+  contentTags,
+  contentTranslations,
+  mediaAssets,
+  tags,
+} from "@anh-pw/db/schema"
 import { and, desc, eq, gt, ilike, inArray, lt, or, sql } from "drizzle-orm"
 import { firstMarkdownImage, getBodyExcerpt } from "../contentDisplay"
 import { getQuoteExcerpt } from "../contentExcerpt"
@@ -25,9 +31,24 @@ export interface ContentItem {
   passwordHash: string | null
   publishedAt: Date | null
   posseChannels: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
+  primaryLanguage: string
+  allowedLanguages: string[]
   createdAt: Date
   updatedAt: Date
   tagNames: string[]
+}
+
+export interface ContentTranslation {
+  id: string
+  contentItemId: string
+  locale: string
+  title: string
+  summary: string | null
+  body: string
+  seoTitle: string | null
+  seoDescription: string | null
+  createdAt: Date
+  updatedAt: Date
 }
 
 export type FeedPreviewImage = {
@@ -395,6 +416,8 @@ export async function createContent(data: {
   status?: ContentStatus
   passwordHash?: string | null
   posseChannels?: ContentItem["posseChannels"]
+  primaryLanguage?: string
+  allowedLanguages?: string[]
   tagNames?: string[]
 }): Promise<ContentItem> {
   const status = data.status ?? "draft"
@@ -413,6 +436,8 @@ export async function createContent(data: {
       passwordHash: data.passwordHash ?? null,
       publishedAt: isNowPublished ? new Date() : null,
       posseChannels: data.posseChannels ?? null,
+      primaryLanguage: data.primaryLanguage ?? "vi",
+      allowedLanguages: data.allowedLanguages ?? ["vi", "en", "zh"],
     })
     .returning()
 
@@ -438,6 +463,8 @@ export async function updateContent(
     status: ContentStatus
     passwordHash: string | null
     posseChannels: ContentItem["posseChannels"]
+    primaryLanguage: string
+    allowedLanguages: string[]
     tagNames: string[]
   }>,
 ): Promise<ContentItem | null> {
@@ -554,4 +581,82 @@ async function syncTags(contentItemId: string, tagNames: string[]): Promise<void
         tagId: tag.id,
       })),
   )
+}
+
+// ── Translation helpers ──────────────────────────────────────────────────────
+
+export async function listTranslations(contentItemId: string): Promise<ContentTranslation[]> {
+  const rows = await db
+    .select()
+    .from(contentTranslations)
+    .where(eq(contentTranslations.contentItemId, contentItemId))
+    .orderBy(desc(contentTranslations.updatedAt))
+
+  return rows as ContentTranslation[]
+}
+
+export async function getTranslation(
+  contentItemId: string,
+  locale: string,
+): Promise<ContentTranslation | null> {
+  const rows = await db
+    .select()
+    .from(contentTranslations)
+    .where(
+      and(
+        eq(contentTranslations.contentItemId, contentItemId),
+        eq(contentTranslations.locale, locale),
+      ),
+    )
+    .limit(1)
+
+  return (rows[0] as ContentTranslation) ?? null
+}
+
+export async function upsertTranslation(data: {
+  contentItemId: string
+  locale: string
+  title: string
+  summary?: string | null
+  body: string
+  seoTitle?: string | null
+  seoDescription?: string | null
+}): Promise<ContentTranslation> {
+  const rows = await db
+    .insert(contentTranslations)
+    .values({
+      contentItemId: data.contentItemId,
+      locale: data.locale,
+      title: data.title,
+      summary: data.summary ?? null,
+      body: data.body,
+      seoTitle: data.seoTitle ?? null,
+      seoDescription: data.seoDescription ?? null,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [contentTranslations.contentItemId, contentTranslations.locale],
+      set: {
+        title: data.title,
+        summary: data.summary ?? null,
+        body: data.body,
+        seoTitle: data.seoTitle ?? null,
+        seoDescription: data.seoDescription ?? null,
+        updatedAt: new Date(),
+      },
+    })
+    .returning()
+
+  return rows[0] as ContentTranslation
+}
+
+export async function deleteTranslation(contentItemId: string, locale: string): Promise<void> {
+  await db
+    .delete(contentTranslations)
+    .where(
+      and(
+        eq(contentTranslations.contentItemId, contentItemId),
+        eq(contentTranslations.locale, locale),
+      ),
+    )
 }

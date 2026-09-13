@@ -104,6 +104,8 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     passwordHash,
     slug: slugCheck.slug,
     posseChannels: channels,
+    primaryLanguage: normalized.data.primaryLanguage,
+    allowedLanguages: normalized.data.allowedLanguages,
     tagNames,
   })
 
@@ -111,6 +113,36 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     if (asJson) return jsonError("Post not found.", { status: 404, redirectTo: "/dash/posts" })
     flash(session, FLASH_ERROR_KEY, "Post not found.")
     return redirectTo("/dash/posts")
+  }
+
+  if (normalized.data.translations !== undefined) {
+    const { listTranslations, deleteTranslation, upsertTranslation } = await import(
+      "../../../../../lib/models/content"
+    )
+    const existing = await listTranslations(id)
+    const incomingLocales = new Set(normalized.data.translations.map((t) => t.locale))
+
+    // Remove translations no longer present
+    for (const ex of existing) {
+      if (!incomingLocales.has(ex.locale)) {
+        await deleteTranslation(id, ex.locale)
+      }
+    }
+
+    // Upsert incoming
+    for (const tr of normalized.data.translations) {
+      if (tr.locale && tr.title) {
+        await upsertTranslation({
+          contentItemId: id,
+          locale: tr.locale,
+          title: tr.title,
+          summary: tr.summary,
+          body: tr.body || "",
+          seoTitle: tr.seoTitle,
+          seoDescription: tr.seoDescription,
+        })
+      }
+    }
   }
 
   await setContentMedia(id, type === "image" ? mediaIds : [])

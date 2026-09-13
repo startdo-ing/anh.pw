@@ -85,8 +85,27 @@ export const POST: APIRoute = async ({ locals, request }) => {
     status,
     passwordHash,
     posseChannels: channels,
+    primaryLanguage: normalized.data.primaryLanguage,
+    allowedLanguages: normalized.data.allowedLanguages,
     tagNames,
   })
+
+  if (normalized.data.translations?.length > 0) {
+    const { upsertTranslation } = await import("../../../../lib/models/content")
+    for (const tr of normalized.data.translations) {
+      if (tr.locale && tr.title) {
+        await upsertTranslation({
+          contentItemId: item.id,
+          locale: tr.locale,
+          title: tr.title,
+          summary: tr.summary,
+          body: tr.body || "",
+          seoTitle: tr.seoTitle,
+          seoDescription: tr.seoDescription,
+        })
+      }
+    }
+  }
 
   if (mediaIds.length > 0) {
     await setContentMedia(item.id, mediaIds)

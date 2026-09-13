@@ -1,0 +1,478 @@
+<script lang="ts">
+  import { onMount } from "svelte"
+  import { toast } from "../lib/toast"
+
+  interface AiPrompt {
+    key: string
+    name: string
+    description: string | null
+    prompt: string
+    defaultPrompt: string
+    updatedAt: string
+  }
+
+  interface AiConfigState {
+    endpoint: string
+    model: string
+    hasApiKey: boolean
+    maskedApiKey: string
+  }
+
+  let config = $state<AiConfigState>({
+    endpoint: "",
+    model: "",
+    hasApiKey: false,
+    maskedApiKey: "",
+  })
+  let newApiKey = $state("")
+  let configSaving = $state(false)
+  let testingConnection = $state(false)
+
+  let prompts = $state<AiPrompt[]>([])
+  let loadingPrompts = $state(true)
+  let activePromptKey = $state("article_writing")
+  let savingPromptKey = $state<string | null>(null)
+  let restoringPromptKey = $state<string | null>(null)
+
+  onMount(async () => {
+    await Promise.all([loadConfig(), loadPrompts()])
+  })
+
+  async function loadConfig() {
+    try {
+      const res = await fetch("/api/dash/ai/config")
+      const data = await res.json()
+      if (res.ok && data.ok) {
+        config = data.config
+      }
+    } catch {
+      toast.error("Failed to load AI configuration.")
+    }
+  }
+
+  async function loadPrompts() {
+    loadingPrompts = true
+    try {
+      const res = await fetch("/api/dash/prompts")
+      const data = await res.json()
+      if (res.ok && data.ok) {
+        prompts = data.prompts
+        if (prompts.length > 0 && !prompts.some((p) => p.key === activePromptKey)) {
+          activePromptKey = prompts[0].key
+        }
+      }
+    } catch {
+      toast.error("Failed to load AI prompts.")
+    } finally {
+      loadingPrompts = false
+    }
+  }
+
+  async function saveConfig() {
+    configSaving = true
+    try {
+      const res = await fetch("/api/dash/ai/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoint: config.endpoint,
+          model: config.model,
+          apiKey: newApiKey ? newApiKey : undefined,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to save AI configuration.")
+      toast.success("AI configuration saved successfully.")
+      newApiKey = ""
+      await loadConfig()
+    } catch (err: any) {
+      toast.error(err?.message || String(err))
+    } finally {
+      configSaving = false
+    }
+  }
+
+  async function testConnection() {
+    testingConnection = true
+    try {
+      const res = await fetch("/api/dash/ai/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          test: true,
+          endpoint: config.endpoint,
+          model: config.model,
+          apiKey: newApiKey ? newApiKey : undefined,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Connection failed.")
+      }
+      toast.success(data.message || "Connected to AI Provider successfully!")
+    } catch (err: any) {
+      toast.error(err?.message || String(err))
+    } finally {
+      testingConnection = false
+    }
+  }
+
+  async function savePrompt(promptItem: AiPrompt) {
+    savingPromptKey = promptItem.key
+    try {
+      const res = await fetch("/api/dash/prompts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          key: promptItem.key,
+          prompt: promptItem.prompt,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to save prompt.")
+      toast.success(`Saved prompt: ${promptItem.name}`)
+    } catch (err: any) {
+      toast.error(err?.message || String(err))
+    } finally {
+      savingPromptKey = null
+    }
+  }
+
+  async function restorePrompt(key: string) {
+    if (!confirm("Are you sure you want to restore this prompt to its default template?")) return
+    restoringPromptKey = key
+    try {
+      const res = await fetch("/api/dash/prompts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "restore",
+          key,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to restore prompt.")
+      const idx = prompts.findIndex((p) => p.key === key)
+      if (idx !== -1) {
+        prompts[idx] = data.prompt
+      }
+      toast.success("Restored default system prompt.")
+    } catch (err: any) {
+      toast.error(err?.message || String(err))
+    } finally {
+      restoringPromptKey = null
+    }
+  }
+</script>
+
+<div class="prompts-manager">
+  <!-- AI Provider Configuration -->
+  <section class="prompts-card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">⚡ Universal AI Provider Configuration</h2>
+        <p class="card-desc">
+          Connect to any AI provider (Google Gemini, OpenAI, OpenRouter, Groq, DeepSeek, Ollama) using an endpoint and API key.
+        </p>
+      </div>
+      <div class="row-actions">
+        <button
+          type="button"
+          class="btn"
+          data-variant="secondary"
+          data-size="sm"
+          disabled={testingConnection}
+          onclick={testConnection}
+        >
+          {testingConnection ? "Testing…" : "🔌 Test Connection"}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          data-variant="primary"
+          data-size="sm"
+          disabled={configSaving}
+          onclick={saveConfig}
+        >
+          {configSaving ? "Saving…" : "Save AI Settings"}
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body">
+      <div class="config-grid">
+        <div class="form-row">
+          <label for="ai-endpoint">AI API Base Endpoint *</label>
+          <input
+            id="ai-endpoint"
+            type="url"
+            bind:value={config.endpoint}
+            placeholder="e.g. https://api.openai.com/v1 or https://generativelanguage.googleapis.com/v1beta/openai"
+          />
+          <small class="field-hint">
+            Standard OpenAI-compatible chat endpoint. Compatible with Gemini, OpenAI, OpenRouter, Ollama, etc.
+          </small>
+        </div>
+
+        <div class="form-row">
+          <label for="ai-model">Model Name *</label>
+          <input
+            id="ai-model"
+            type="text"
+            bind:value={config.model}
+            placeholder="e.g. gemini-2.0-flash, gpt-4o-mini, deepseek-chat"
+          />
+          <small class="field-hint">The model identifier passed to the chat completions API.</small>
+        </div>
+
+        <div class="form-row config-grid-full">
+          <label for="ai-key">API Key</label>
+          <div class="api-key-row">
+            <input
+              id="ai-key"
+              type="password"
+              bind:value={newApiKey}
+              placeholder={config.hasApiKey ? `Configured (${config.maskedApiKey}) — enter new key to replace` : "Enter AI API Key…"}
+            />
+            {#if config.hasApiKey}
+              <span class="badge badge--public">Active 🟢</span>
+            {:else}
+              <span class="badge badge--draft">Not Set</span>
+            {/if}
+          </div>
+          <small class="field-hint">Your API key is securely encrypted and stored on the server.</small>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI System Prompts -->
+  <section class="prompts-card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">📝 AI System Prompts</h2>
+        <p class="card-desc">
+          Customize the system instructions used by AI for drafting articles and translating content into multiple languages.
+        </p>
+      </div>
+    </div>
+
+    <div class="card-body">
+      {#if loadingPrompts}
+        <p class="loading-text">Loading system prompts…</p>
+      {:else}
+        <div class="prompt-tabs">
+          {#each prompts as p (p.key)}
+            <button
+              type="button"
+              class={["prompt-tab-btn", activePromptKey === p.key && "prompt-tab-btn--active"]}
+              onclick={() => (activePromptKey = p.key)}
+            >
+              <span>{p.key === "article_writing" ? "✨" : "🌐"} {p.name}</span>
+            </button>
+          {/each}
+        </div>
+
+        {#each prompts as p (p.key)}
+          {#if p.key === activePromptKey}
+            <div class="prompt-editor-area">
+              <div class="prompt-meta-row">
+                <p class="prompt-desc-text">{p.description}</p>
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="btn"
+                    data-variant="ghost"
+                    data-size="sm"
+                    disabled={restoringPromptKey === p.key}
+                    onclick={() => restorePrompt(p.key)}
+                  >
+                    {restoringPromptKey === p.key ? "Restoring…" : "↺ Restore Default"}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn"
+                    data-variant="primary"
+                    data-size="sm"
+                    disabled={savingPromptKey === p.key}
+                    onclick={() => savePrompt(p)}
+                  >
+                    {savingPromptKey === p.key ? "Saving…" : "💾 Save Prompt"}
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for={`prompt_${p.key}`}>System Prompt Content</label>
+                <textarea
+                  id={`prompt_${p.key}`}
+                  bind:value={p.prompt}
+                  rows="10"
+                  class="prompt-textarea"
+                ></textarea>
+              </div>
+
+              <details class="default-prompt-preview">
+                <summary>View default template prompt</summary>
+                <pre class="default-prompt-code">{p.defaultPrompt}</pre>
+              </details>
+            </div>
+          {/if}
+        {/each}
+      {/if}
+    </div>
+  </section>
+</div>
+
+<style>
+  .prompts-manager {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    max-width: 960px;
+  }
+
+  .prompts-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05));
+    overflow: hidden;
+  }
+
+  .card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    padding: var(--spacing-lg);
+    border-bottom: 1px solid var(--color-border);
+    flex-wrap: wrap;
+  }
+
+  .card-title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+
+  .card-desc {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    color: var(--color-secondary);
+  }
+
+  .card-body {
+    padding: var(--spacing-lg);
+  }
+
+  .config-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--spacing-md);
+  }
+
+  .config-grid-full {
+    grid-column: 1 / -1;
+  }
+
+  .api-key-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  .api-key-row input {
+    flex: 1;
+  }
+
+  .field-hint {
+    font-size: 0.75rem;
+    color: var(--color-secondary);
+    margin-top: 4px;
+    display: block;
+  }
+
+  .prompt-tabs {
+    display: flex;
+    gap: var(--spacing-xs);
+    border-bottom: 1px solid var(--color-border);
+    margin-bottom: var(--spacing-md);
+  }
+
+  .prompt-tab-btn {
+    padding: 8px 16px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--color-secondary);
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .prompt-tab-btn:hover {
+    color: var(--color-primary);
+  }
+
+  .prompt-tab-btn--active {
+    color: var(--color-primary);
+    font-weight: 600;
+    border-bottom-color: var(--color-tertiary);
+  }
+
+  .prompt-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    margin-bottom: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+
+  .prompt-desc-text {
+    font-size: 0.85rem;
+    color: var(--color-secondary);
+    margin: 0;
+  }
+
+  .prompt-textarea {
+    width: 100%;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    padding: var(--spacing-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+    color: var(--color-primary);
+    resize: vertical;
+  }
+
+  .default-prompt-preview {
+    margin-top: var(--spacing-md);
+    font-size: 0.8rem;
+    color: var(--color-secondary);
+  }
+
+  .default-prompt-preview summary {
+    cursor: pointer;
+  }
+
+  .default-prompt-code {
+    margin-top: var(--spacing-xs);
+    padding: var(--spacing-sm);
+    background: var(--color-bg-subtle, rgba(0,0,0,0.03));
+    border-radius: var(--radius-sm);
+    white-space: pre-wrap;
+    font-size: 0.78rem;
+  }
+
+  @media (max-width: 640px) {
+    .config-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

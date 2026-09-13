@@ -2,7 +2,9 @@
   import { onMount, untrack } from "svelte"
   import type { ContentType } from "../lib/models/content"
   import { CONTENT_TYPE_META, getContentTypeMeta } from "../lib/contentTypes"
+  import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
   import { toast, toastAction } from "../lib/toast"
+  import AiDraftModal from "./AiDraftModal.svelte"
   import CoverImageField from "./CoverImageField.svelte"
   import ImageGalleryField, { type GalleryItem } from "./ImageGalleryField.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
@@ -58,6 +60,25 @@
     showPublish?: boolean
     initialStatus?: "draft" | "public" | "unlisted" | "protected" | "published"
     hasPassword?: boolean
+    initialPrimaryLanguage?: string
+    initialAllowedLanguages?: string[]
+    initialTranslations?: Array<{
+      locale: string
+      title: string
+      summary?: string | null
+      body: string
+      seoTitle?: string | null
+      seoDescription?: string | null
+    }>
+  }
+
+  export interface TranslationItem {
+    locale: string
+    title: string
+    summary: string
+    body: string
+    seoTitle: string
+    seoDescription: string
   }
 
   const {
@@ -81,6 +102,9 @@
     showPublish = true,
     initialStatus = "draft",
     hasPassword = false,
+    initialPrimaryLanguage = "vi",
+    initialAllowedLanguages = ["vi", "en", "zh"],
+    initialTranslations = [],
   }: Props = $props()
 
   // Seed editable fields once from SSR props (not reactive mirrors).
@@ -103,6 +127,124 @@
   let posseDryRun = $state(false)
   let posseChannels = $state.raw<PosseChannelStatus[] | null>(null)
   let posseVerifying = $state(false)
+
+  // Multilingual Article State
+  let primaryLanguage = $state(untrack(() => initialPrimaryLanguage ?? "vi"))
+  let allowedLanguages = $state<string[]>(
+    untrack(() => (initialAllowedLanguages?.length ? initialAllowedLanguages : ["vi", "en", "zh"])),
+  )
+  let translations = $state<TranslationItem[]>(
+    untrack(() =>
+      (initialTranslations ?? []).map((t) => ({
+        locale: t.locale,
+        title: t.title,
+        summary: t.summary ?? "",
+        body: t.body ?? "",
+        seoTitle: t.seoTitle ?? "",
+        seoDescription: t.seoDescription ?? "",
+      })),
+    ),
+  )
+  let activeTab = $state<string>("primary")
+  let showAiDraftModal = $state(false)
+  let aiTranslating = $state(false)
+
+  function addTranslation(localeCode: string) {
+    if (translations.some((t) => t.locale === localeCode)) {
+      activeTab = localeCode
+      return
+    }
+    translations.push({
+      locale: localeCode,
+      title: "",
+      summary: "",
+      body: "",
+      seoTitle: "",
+      seoDescription: "",
+    })
+    if (!allowedLanguages.includes(localeCode)) {
+      allowedLanguages = [...allowedLanguages, localeCode]
+    }
+    activeTab = localeCode
+  }
+
+  function removeTranslation(localeCode: string) {
+    translations = translations.filter((t) => t.locale !== localeCode)
+    if (activeTab === localeCode) {
+      activeTab = "primary"
+    }
+    toast.success(`Removed ${localeCode.toUpperCase()} translation.`)
+  }
+
+  async function onAiTranslate(targetLocale: string) {
+    if (!title.trim() && !body.trim()) {
+      toast.error("Please enter a title or body in the primary language first.")
+      return
+    }
+
+    aiTranslating = true
+    try {
+      const res = await fetch("/api/dash/ai/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceTitle: title,
+          sourceSummary: summary,
+          sourceBody: body,
+          sourceLocale: primaryLanguage,
+          targetLocale,
+        }),
+      })
+
+      const data = await res.json()
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Translation request failed.")
+      }
+
+      const idx = translations.findIndex((t) => t.locale === targetLocale)
+      if (idx !== -1) {
+        translations[idx].title = data.translation.title
+        translations[idx].summary = data.translation.summary || ""
+        translations[idx].body = data.translation.body
+        if (data.translation.seoTitle) translations[idx].seoTitle = data.translation.seoTitle
+        if (data.translation.seoDescription) {
+          translations[idx].seoDescription = data.translation.seoDescription
+        }
+        toast.success(`Translated to ${targetLocale.toUpperCase()} with AI!`)
+      }
+    } catch (err: any) {
+      toast.error(err?.message || String(err))
+    } finally {
+      aiTranslating = false
+    }
+  }
+
+  function toggleAllowedLanguage(loc: string) {
+    if (allowedLanguages.includes(loc)) {
+      if (allowedLanguages.length === 1) {
+        toast.error("At least one display language must be allowed.")
+        return
+      }
+      allowedLanguages = allowedLanguages.filter((l) => l !== loc)
+    } else {
+      allowedLanguages = [...allowedLanguages, loc]
+    }
+  }
+
+  function onApplyAiDraft(draft: { title: string; summary: string; body: string; tags: string[] }) {
+    title = draft.title
+    summary = draft.summary
+    body = draft.body
+    if (draft.tags?.length) {
+      const existingTags = tags
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean)
+      const merged = [...new Set([...existingTags, ...draft.tags])]
+      tags = merged.join(", ")
+    }
+    onTitleInput()
+  }
 
   const canLoadUrl = $derived(looksLikeHttpUrl(externalUrl.trim()))
   const posseConfigured = $derived.by(() => {
@@ -439,6 +581,9 @@
 
 <form method="post" {action} class="composer" onsubmit={onSubmit}>
   <input type="hidden" name="type" value={type} />
+  <input type="hidden" name="primary_language" value={primaryLanguage} />
+  <input type="hidden" name="allowed_languages" value={JSON.stringify(allowedLanguages)} />
+  <input type="hidden" name="translations_json" value={JSON.stringify(translations)} />
 
   {#snippet summaryField()}
     <div class="form-row">
@@ -475,71 +620,229 @@
 
   <div class="composer__grid">
     <div class="composer__main">
-      {#if usesExternalUrl}
-        <div class="form-row">
-          <label for="external_url">{urlLabel} *</label>
-          <div class="composer__url-row">
-            <input
-              type="url"
-              id="external_url"
-              name="external_url"
-              bind:value={externalUrl}
-              placeholder="https://..."
-              required
-              onblur={onUrlBlur}
-            />
+      <!-- Translation / Language Tabs -->
+      <div class="composer__trans-bar">
+        <div class="trans-tabs-list" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "primary"}
+            class={["trans-tab-btn", activeTab === "primary" && "trans-tab-btn--active"]}
+            onclick={() => (activeTab = "primary")}
+          >
+            <span class="tab-flag">{localeFlag(primaryLanguage as Locale) || "🌐"}</span>
+            <span class="tab-name">{localeLabel(primaryLanguage as Locale) || primaryLanguage.toUpperCase()} (Primary)</span>
+          </button>
+
+          {#each translations as tr (tr.locale)}
             <button
               type="button"
-              data-variant="secondary"
-              disabled={saving || loadingUrl || !canLoadUrl}
-              onclick={onLoadUrl}
+              role="tab"
+              aria-selected={activeTab === tr.locale}
+              class={["trans-tab-btn", activeTab === tr.locale && "trans-tab-btn--active"]}
+              onclick={() => (activeTab = tr.locale)}
             >
-              {loadingUrl ? "Loading…" : "Load"}
+              <span class="tab-flag">{localeFlag(tr.locale as Locale) || "🌐"}</span>
+              <span class="tab-name">{localeLabel(tr.locale as Locale) || tr.locale.toUpperCase()}</span>
+              {#if tr.title}
+                <span class="tab-dot" title="Has content"></span>
+              {/if}
             </button>
+          {/each}
+
+          <div class="trans-add-dropdown">
+            <select
+              class="trans-add-select"
+              value=""
+              onchange={(e) => {
+                const val = e.currentTarget.value
+                if (val === "custom") {
+                  const custom = prompt("Enter language code (e.g. ja, ko, fr, de):")?.trim().toLowerCase()
+                  if (custom && /^[a-z]{2,5}$/.test(custom)) {
+                    addTranslation(custom)
+                  }
+                } else if (val) {
+                  addTranslation(val)
+                }
+                e.currentTarget.value = ""
+              }}
+            >
+              <option value="" disabled selected>+ Add Translation…</option>
+              {#each LOCALES as loc}
+                {#if loc !== primaryLanguage && !translations.some((t) => t.locale === loc)}
+                  <option value={loc}>{localeFlag(loc)} {localeLabel(loc)} ({loc})</option>
+                {/if}
+              {/each}
+              <option value="custom">Other language…</option>
+            </select>
           </div>
         </div>
-      {/if}
 
-      <div class="form-row">
-        <label for="title">{titleLabel}{type === "quote" || type === "link" ? "" : " *"}</label>
-        <input
-          type="text"
-          id="title"
-          name="title"
-          bind:value={title}
-          oninput={onTitleInput}
-          placeholder={type === "quote" ? "Who said it…" : "Post title…"}
-          required={type !== "quote" && type !== "link"}
-        />
+        <div class="trans-bar-actions">
+          {#if activeTab === "primary"}
+            <button
+              type="button"
+              class="btn"
+              data-variant="ghost"
+              data-size="sm"
+              onclick={() => (showAiDraftModal = true)}
+              title="Use AI to generate draft title, summary, content, and tags"
+            >
+              ✨ AI Draft
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="btn"
+              data-variant="secondary"
+              data-size="sm"
+              disabled={aiTranslating}
+              onclick={() => onAiTranslate(activeTab)}
+              title="Translate title, summary, and body from primary language using AI"
+            >
+              {aiTranslating ? "Translating…" : "🌐 AI Translate"}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              data-variant="ghost"
+              data-size="sm"
+              onclick={() => removeTranslation(activeTab)}
+              title="Remove this translation"
+            >
+              🗑 Remove
+            </button>
+          {/if}
+        </div>
       </div>
 
-      {#if showSummary && summaryRequired}
-        {@render summaryField()}
-      {/if}
+      {#if activeTab === "primary"}
+        {#if usesExternalUrl}
+          <div class="form-row">
+            <label for="external_url">{urlLabel} *</label>
+            <div class="composer__url-row">
+              <input
+                type="url"
+                id="external_url"
+                name="external_url"
+                bind:value={externalUrl}
+                placeholder="https://..."
+                required
+                onblur={onUrlBlur}
+              />
+              <button
+                type="button"
+                data-variant="secondary"
+                disabled={saving || loadingUrl || !canLoadUrl}
+                onclick={onLoadUrl}
+              >
+                {loadingUrl ? "Loading…" : "Load"}
+              </button>
+            </div>
+          </div>
+        {/if}
 
-      {#if usesGallery}
         <div class="form-row">
-          <ImageGalleryField
-            bind:items={mediaItems}
-            forceEmptyHint={galleryEmptyHint && mediaItems.length === 0}
+          <label for="title">{titleLabel}{type === "quote" || type === "link" ? "" : " *"}</label>
+          <input
+            type="text"
+            id="title"
+            name="title"
+            bind:value={title}
+            oninput={onTitleInput}
+            placeholder={type === "quote" ? "Who said it…" : "Post title…"}
+            required={type !== "quote" && type !== "link"}
           />
         </div>
-      {/if}
 
-      <div class="form-row">
-        <MarkdownEditor
-          bind:value={body}
-          name="body"
-          label={meta.bodyLabel}
-          placeholder={meta.bodyPlaceholder}
-          minHeight={bodyMinHeight}
-          required={bodyRequired}
-          listenForMediaPick={bodyListenForMediaPick}
-        />
-      </div>
+        {#if showSummary && summaryRequired}
+          {@render summaryField()}
+        {/if}
 
-      {#if showSummary && !summaryRequired}
-        {@render summaryField()}
+        {#if usesGallery}
+          <div class="form-row">
+            <ImageGalleryField
+              bind:items={mediaItems}
+              forceEmptyHint={galleryEmptyHint && mediaItems.length === 0}
+            />
+          </div>
+        {/if}
+
+        <div class="form-row">
+          <MarkdownEditor
+            bind:value={body}
+            name="body"
+            label={meta.bodyLabel}
+            placeholder={meta.bodyPlaceholder}
+            minHeight={bodyMinHeight}
+            required={bodyRequired}
+            listenForMediaPick={bodyListenForMediaPick}
+          />
+        </div>
+
+        {#if showSummary && !summaryRequired}
+          {@render summaryField()}
+        {/if}
+      {:else}
+        {#each translations as tr (tr.locale)}
+          {#if tr.locale === activeTab}
+            <div class="form-row">
+              <label for={`trans_title_${tr.locale}`}>Title ({tr.locale.toUpperCase()}) *</label>
+              <input
+                type="text"
+                id={`trans_title_${tr.locale}`}
+                bind:value={tr.title}
+                placeholder={`Title in ${tr.locale.toUpperCase()}…`}
+                required
+              />
+            </div>
+
+            <div class="form-row">
+              <label for={`trans_summary_${tr.locale}`}>Summary ({tr.locale.toUpperCase()})</label>
+              <input
+                type="text"
+                id={`trans_summary_${tr.locale}`}
+                bind:value={tr.summary}
+                placeholder={`Short description in ${tr.locale.toUpperCase()}…`}
+              />
+            </div>
+
+            <div class="form-row">
+              <MarkdownEditor
+                bind:value={tr.body}
+                name={`trans_body_${tr.locale}`}
+                label={`Content (${tr.locale.toUpperCase()})`}
+                placeholder={`Markdown content in ${tr.locale.toUpperCase()}…`}
+                minHeight={bodyMinHeight}
+                listenForMediaPick={bodyListenForMediaPick}
+              />
+            </div>
+
+            <details class="trans-seo-card">
+              <summary class="trans-seo-heading">🔍 SEO Metadata ({tr.locale.toUpperCase()})</summary>
+              <div class="trans-seo-body">
+                <div class="form-row">
+                  <label for={`trans_seo_title_${tr.locale}`}>SEO Title</label>
+                  <input
+                    type="text"
+                    id={`trans_seo_title_${tr.locale}`}
+                    bind:value={tr.seoTitle}
+                    placeholder="Custom meta title for search engines…"
+                  />
+                </div>
+                <div class="form-row">
+                  <label for={`trans_seo_desc_${tr.locale}`}>SEO Description</label>
+                  <textarea
+                    id={`trans_seo_desc_${tr.locale}`}
+                    bind:value={tr.seoDescription}
+                    rows="2"
+                    placeholder="Meta description snippet…"
+                  ></textarea>
+                </div>
+              </div>
+            </details>
+          {/if}
+        {/each}
       {/if}
     </div>
 
@@ -628,6 +931,33 @@
               <span class="status-option__desc">Only you (previewable)</span>
             </span>
           </button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="composer__sidebar-label">Language & Visibility</div>
+        <div class="composer__lang-card">
+          <label for="primary_lang_select" class="sidebar-sublabel">Primary Language</label>
+          <select id="primary_lang_select" bind:value={primaryLanguage} class="lang-select">
+            {#each LOCALES as loc}
+              <option value={loc}>{localeFlag(loc)} {localeLabel(loc)} ({loc})</option>
+            {/each}
+          </select>
+
+          <span class="sidebar-sublabel" style="margin-top: var(--spacing-sm); display: block;">Allowed Display Languages</span>
+          <div class="lang-checkbox-group">
+            {#each LOCALES as loc}
+              <label class="lang-checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={allowedLanguages.includes(loc)}
+                  onchange={() => toggleAllowedLanguage(loc)}
+                />
+                <span>{localeFlag(loc)} {localeLabel(loc)}</span>
+              </label>
+            {/each}
+          </div>
+          <p class="lang-help-text">Only checked languages will appear on the site or in the article language toggle.</p>
         </div>
       </div>
 
@@ -737,6 +1067,12 @@
     </aside>
   </div>
 </form>
+
+<AiDraftModal
+  open={showAiDraftModal}
+  onclose={() => (showAiDraftModal = false)}
+  onapply={onApplyAiDraft}
+/>
 
 <style>
   .composer {
@@ -999,6 +1335,164 @@
     padding-top: var(--spacing-md);
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .composer__trans-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    padding: 6px 8px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+
+  .trans-tabs-list {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .trans-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--color-secondary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .trans-tab-btn:hover {
+    color: var(--color-primary);
+    background: var(--color-bg-subtle, rgba(0,0,0,0.03));
+  }
+
+  .trans-tab-btn--active {
+    color: var(--color-primary);
+    background: var(--color-bg);
+    border-color: var(--color-border);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05));
+  }
+
+  .tab-flag {
+    font-size: 0.95rem;
+  }
+
+  .tab-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    display: inline-block;
+  }
+
+  .trans-add-dropdown {
+    position: relative;
+    display: inline-block;
+  }
+
+  .trans-add-select {
+    padding: 4px 8px;
+    font-size: 0.78rem;
+    color: var(--color-secondary);
+    background: transparent;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .trans-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .composer__lang-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .sidebar-sublabel {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .lang-select {
+    font-size: 0.85rem;
+    padding: 6px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+    color: var(--color-primary);
+  }
+
+  .lang-checkbox-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .lang-checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    color: var(--color-primary);
+  }
+
+  .lang-checkbox-label input {
+    accent-color: var(--color-tertiary);
+  }
+
+  .lang-help-text {
+    font-size: 0.72rem;
+    color: var(--color-secondary);
+    line-height: 1.3;
+    margin: 4px 0 0;
+  }
+
+  .trans-seo-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    margin-top: var(--spacing-sm);
+    overflow: hidden;
+  }
+
+  .trans-seo-heading {
+    padding: 10px 14px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    background: var(--color-bg-subtle, transparent);
+  }
+
+  .trans-seo-body {
+    padding: var(--spacing-sm) 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
   }
 
   @media (max-width: 768px) {

@@ -10,6 +10,7 @@ import {
   smallint,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
@@ -81,6 +82,13 @@ export const contentItems = pgTable(
       zalo?: boolean
       linkedin?: boolean
     }>(),
+    /** Primary language of the content (default: 'vi') */
+    primaryLanguage: text("primary_language").notNull().default("vi"),
+    /** Permitted display languages, e.g. ['vi', 'en', 'zh'] */
+    allowedLanguages: jsonb("allowed_languages")
+      .$type<string[]>()
+      .notNull()
+      .default(["vi", "en", "zh"]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -143,6 +151,42 @@ export const sitePages = pgTable(
 export const siteSettings = pgTable("site_settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
+// ─── Content Translations (Multilingual Article System) ──────────────────────
+
+export const contentTranslations = pgTable(
+  "content_translations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    locale: text("locale").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    body: text("body").notNull().default(""),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("content_translations_item_locale_idx").on(t.contentItemId, t.locale),
+    index("content_translations_content_item_idx").on(t.contentItemId),
+    index("content_translations_locale_idx").on(t.locale),
+  ],
+)
+
+// ─── AI System Prompts ────────────────────────────────────────────────────────
+
+export const aiPrompts = pgTable("ai_prompts", {
+  key: text("key").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  prompt: text("prompt").notNull(),
+  defaultPrompt: text("default_prompt").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -263,9 +307,17 @@ export const contentItemsRelations = relations(contentItems, ({ many, one }) => 
   contentMedia: many(contentMedia),
   comments: many(comments),
   slugAliases: many(slugAliases),
+  translations: many(contentTranslations),
   coverMediaAsset: one(mediaAssets, {
     fields: [contentItems.coverMediaAssetId],
     references: [mediaAssets.id],
+  }),
+}))
+
+export const contentTranslationsRelations = relations(contentTranslations, ({ one }) => ({
+  contentItem: one(contentItems, {
+    fields: [contentTranslations.contentItemId],
+    references: [contentItems.id],
   }),
 }))
 

@@ -3,7 +3,7 @@ import DashLayout from "../../../../layouts/DashLayout.astro"
 import PostComposer from "../../../../components/PostComposer.svelte"
 import { createPreviewToken } from "../../../../lib/auth/preview"
 import { popSlugConflict } from "../../../../lib/auth/session"
-import { listAllContent } from "../../../../lib/models/content"
+import { listAllContent, listTranslations } from "../../../../lib/models/content"
 import { getMediaAssetForCover, listContentMedia } from "../../../../lib/models/contentMedia"
 import { getAliasesForContent } from "../../../../lib/models/slug"
 import { getTagsWithCounts } from "../../../../lib/models/tags"
@@ -18,6 +18,7 @@ const allContent = await listAllContent()
 const item = allContent.find((c) => c.id === id)
 if (!item) return Astro.redirect("/dash/posts")
 
+const translations = await listTranslations(item.id)
 const aliases = await getAliasesForContent(item.id)
 const media = await listContentMedia(item.id)
 const coverAsset = await getMediaAssetForCover(item.coverMediaAssetId)
@@ -105,5 +106,8 @@ function getStatusBadgeClass(status: string) {
     initialCover={initialCover}
     slugConflict={slugConflict}
     aliases={aliases}
+    initialPrimaryLanguage={item.primaryLanguage}
+    initialAllowedLanguages={item.allowedLanguages}
+    initialTranslations={translations}
   />
 </DashLayout>

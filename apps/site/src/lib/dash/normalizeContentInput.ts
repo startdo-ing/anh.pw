@@ -1,6 +1,15 @@
 import { getContentTypeMeta, parseContentType } from "../contentTypes"
 import type { ContentStatus, ContentType } from "../models/content"
 
+export type TranslationInput = {
+  locale: string
+  title: string
+  summary?: string | null
+  body: string
+  seoTitle?: string | null
+  seoDescription?: string | null
+}
+
 export type NormalizedDashContent = {
   type: ContentType
   title: string
@@ -15,6 +24,9 @@ export type NormalizedDashContent = {
   action: string
   status: ContentStatus
   password?: string
+  primaryLanguage: string
+  allowedLanguages: string[]
+  translations: TranslationInput[]
 }
 
 export type NormalizeError = { field?: string; message: string }
@@ -156,6 +168,43 @@ export function normalizeDashContentInput(form: FormData):
     }
   }
 
+  const primaryLanguage = form.get("primary_language")?.toString().trim() || "vi"
+  let allowedLanguages: string[] = ["vi", "en", "zh"]
+  const allowedLanguagesRaw = form.get("allowed_languages")?.toString()
+  if (allowedLanguagesRaw) {
+    try {
+      const parsed = JSON.parse(allowedLanguagesRaw)
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        allowedLanguages = parsed.map(String)
+      }
+    } catch {
+      const parts = allowedLanguagesRaw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+      if (parts.length > 0) allowedLanguages = parts
+    }
+  }
+
+  let translations: TranslationInput[] = []
+  const translationsRaw = form.get("translations_json")?.toString()
+  if (translationsRaw) {
+    try {
+      const parsed = JSON.parse(translationsRaw)
+      if (Array.isArray(parsed)) {
+        translations = parsed.filter(
+          (t): t is TranslationInput =>
+            typeof t === "object" &&
+            t !== null &&
+            typeof t.locale === "string" &&
+            typeof t.title === "string",
+        )
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -171,6 +220,9 @@ export function normalizeDashContentInput(form: FormData):
       action,
       status,
       password,
+      primaryLanguage,
+      allowedLanguages,
+      translations,
     },
   }
 }
