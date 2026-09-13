@@ -118,11 +118,16 @@ const requestedLang = Astro.url.searchParams.get("lang") || Astro.locals.locale 
 const activeLocale = allowed.includes(requestedLang) ? requestedLang : primaryLocale
 
 const availableLocales = [primaryLocale]
-const renderedTranslations: Record<string, { title: string; summary: string | null; bodyHtml: string }> = {
+const renderedTranslations: Record<
+  string,
+  { title: string; summary: string | null; bodyHtml: string; seoTitle?: string | null; seoDescription?: string | null }
+> = {
   [primaryLocale]: {
     title: item.title,
     summary: item.summary,
     bodyHtml: item.body ? await renderMarkdown(item.body) : "",
+    seoTitle: item.seoTitle,
+    seoDescription: item.seoDescription,
   },
 }
 
@@ -135,6 +140,8 @@ for (const tr of translations) {
       title: tr.title,
       summary: tr.summary,
       bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
+      seoTitle: tr.seoTitle,
+      seoDescription: tr.seoDescription,
     }
   }
 }
@@ -154,7 +161,9 @@ const coverAsset = showCover ? await getMediaAssetForCover(item.coverMediaAssetI
 const videoEmbed = item.type === "video" && item.externalUrl ? parseVideoEmbed(item.externalUrl) : null
 
 const activeTitle = activeContent.title || item.title
+const pageTitle = activeContent.seoTitle?.trim() || activeTitle
 const description =
+  activeContent.seoDescription?.trim() ||
   activeContent.summary ||
   (item.type === "quote" ? getQuoteExcerpt(item.body) : getBodyExcerpt(item.body, 160)) ||
   undefined
@@ -231,7 +240,7 @@ const TYPE_ICONS: Record<string, string> = {
 ---
 
 <BaseLayout
-  title={`${item.title} — anh.pw`}
+  title={`${pageTitle} — anh.pw`}
   description={description}
   ogImage={resolvedOgImage}
   ogType="article"

@@ -48,6 +48,8 @@
     excludeId?: string
     initialBody?: string
     initialSummary?: string
+    initialSeoTitle?: string
+    initialSeoDescription?: string
     initialExternalUrl?: string
     initialTags?: string
     tagSuggestions?: string[]
@@ -91,6 +93,8 @@
     excludeId = "",
     initialBody = "",
     initialSummary = "",
+    initialSeoTitle = "",
+    initialSeoDescription = "",
     initialExternalUrl = "",
     initialTags = "",
     tagSuggestions = [],
@@ -116,6 +120,8 @@
   let title = $state(untrack(() => initialTitle))
   let body = $state(untrack(() => initialBody))
   let summary = $state(untrack(() => initialSummary))
+  let seoTitle = $state(untrack(() => initialSeoTitle))
+  let seoDescription = $state(untrack(() => initialSeoDescription))
   let externalUrl = $state(untrack(() => initialExternalUrl))
   let tags = $state(untrack(() => initialTags))
   let mediaItems = $state<GalleryItem[]>(untrack(() => [...initialMedia]))
@@ -587,6 +593,8 @@
   <input type="hidden" name="primary_language" value={primaryLanguage} />
   <input type="hidden" name="allowed_languages" value={JSON.stringify(allowedLanguages)} />
   <input type="hidden" name="translations_json" value={JSON.stringify(translations)} />
+  <input type="hidden" name="seo_title" value={seoTitle} />
+  <input type="hidden" name="seo_description" value={seoDescription} />
 
   {#snippet summaryField()}
     <div class="form-row">
@@ -758,7 +766,7 @@
           />
         </div>
 
-        {#if showSummary && summaryRequired}
+        {#if showSummary}
           {@render summaryField()}
         {/if}
 
@@ -783,9 +791,29 @@
           />
         </div>
 
-        {#if showSummary && !summaryRequired}
-          {@render summaryField()}
-        {/if}
+        <details class="trans-seo-card">
+          <summary class="trans-seo-heading">🔍 SEO Metadata ({primaryLanguage.toUpperCase()})</summary>
+          <div class="trans-seo-body">
+            <div class="form-row">
+              <label for="primary_seo_title">SEO Title</label>
+              <input
+                type="text"
+                id="primary_seo_title"
+                bind:value={seoTitle}
+                placeholder="Custom meta title for search engines (defaults to Post title)…"
+              />
+            </div>
+            <div class="form-row">
+              <label for="primary_seo_desc">SEO Description</label>
+              <textarea
+                id="primary_seo_desc"
+                bind:value={seoDescription}
+                rows="2"
+                placeholder="Custom meta description snippet (defaults to Summary or body excerpt)…"
+              ></textarea>
+            </div>
+          </div>
+        </details>
       {:else}
         {#each translations as tr (tr.locale)}
           {#if tr.locale === activeTab}

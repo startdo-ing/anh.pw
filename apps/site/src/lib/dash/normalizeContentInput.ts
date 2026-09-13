@@ -15,6 +15,8 @@ export type NormalizedDashContent = {
   title: string
   body: string
   summary: string | undefined
+  seoTitle?: string | null
+  seoDescription?: string | null
   externalUrl: string | null
   mediaIds: string[]
   /** Optional cover media asset id (all types). Empty string clears on update. */
@@ -85,6 +87,8 @@ export function normalizeDashContentInput(form: FormData):
   let title = form.get("title")?.toString().trim() ?? ""
   const body = form.get("body")?.toString() ?? ""
   const summary = form.get("summary")?.toString().trim() || undefined
+  const seoTitle = form.get("seo_title")?.toString().trim() || null
+  const seoDescription = form.get("seo_description")?.toString().trim() || null
   const slugInput = form.get("slug")?.toString().trim() || undefined
   const action = form.get("action")?.toString() ?? "draft"
   let statusRaw = form.get("status")?.toString()?.trim() as ContentStatus | undefined
@@ -215,6 +219,8 @@ export function normalizeDashContentInput(form: FormData):
       title,
       body,
       summary,
+      seoTitle,
+      seoDescription,
       externalUrl,
       mediaIds,
       coverMediaId,

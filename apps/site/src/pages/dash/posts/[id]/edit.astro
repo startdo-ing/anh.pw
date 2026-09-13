@@ -98,6 +98,8 @@ function getStatusBadgeClass(status: string) {
     excludeId={item.id}
     initialBody={item.body}
     initialSummary={item.summary ?? ""}
+    initialSeoTitle={item.seoTitle ?? ""}
+    initialSeoDescription={item.seoDescription ?? ""}
     initialExternalUrl={item.externalUrl ?? ""}
     initialTags={item.tagNames.join(", ")}
     tagSuggestions={tagNames}

@@ -25,6 +25,8 @@ export interface ContentItem {
   title: string
   summary: string | null
   body: string
+  seoTitle: string | null
+  seoDescription: string | null
   externalUrl: string | null
   coverMediaAssetId: string | null
   status: ContentStatus
@@ -411,6 +413,8 @@ export async function createContent(data: {
   title: string
   summary?: string
   body?: string
+  seoTitle?: string | null
+  seoDescription?: string | null
   externalUrl?: string
   coverMediaAssetId?: string | null
   status?: ContentStatus
@@ -430,6 +434,8 @@ export async function createContent(data: {
       title: data.title,
       summary: data.summary ?? null,
       body: data.body ?? "",
+      seoTitle: data.seoTitle ?? null,
+      seoDescription: data.seoDescription ?? null,
       externalUrl: data.externalUrl ?? null,
       coverMediaAssetId: data.coverMediaAssetId ?? null,
       status,
@@ -456,6 +462,8 @@ export async function updateContent(
     title: string
     summary: string | null
     body: string
+    seoTitle: string | null
+    seoDescription: string | null
     externalUrl: string | null
     coverMediaAssetId: string | null
     slug: string

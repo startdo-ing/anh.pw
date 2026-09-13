@@ -39,6 +39,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
     title,
     body,
     summary,
+    seoTitle,
+    seoDescription,
     externalUrl,
     mediaIds,
     coverMediaId,
@@ -64,7 +66,6 @@ export const POST: APIRoute = async ({ locals, request }) => {
   if (status === "protected") {
     if (!password) {
       if (asJson) return jsonError("Password is required for protected posts.")
-      session[FLASH_SLUG_CONFLICT_KEY] = undefined
       flash(session, FLASH_ERROR_KEY, "Password is required for protected posts.")
       return redirectTo("/dash/posts/new")
     }
@@ -80,6 +81,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
     title,
     summary,
     body,
+    seoTitle,
+    seoDescription,
     externalUrl: externalUrl ?? undefined,
     coverMediaAssetId: coverMediaId,
     status,

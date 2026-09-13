@@ -66,6 +66,8 @@ export const contentItems = pgTable(
     title: text("title").notNull(),
     summary: text("summary"),
     body: text("body").notNull().default(""),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
     externalUrl: text("external_url"),
     /** Optional cover image (all content types). Separate from gallery content_media. */
     coverMediaAssetId: uuid("cover_media_asset_id").references(() => mediaAssets.id, {
