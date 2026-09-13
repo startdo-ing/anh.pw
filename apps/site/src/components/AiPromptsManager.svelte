@@ -24,7 +24,6 @@
     hasApiKey: false,
     maskedApiKey: "",
   })
-  let newApiKey = $state("")
   let configSaving = $state(false)
   let testingConnection = $state(false)
 
@@ -77,13 +76,11 @@
         body: JSON.stringify({
           endpoint: config.endpoint,
           model: config.model,
-          apiKey: newApiKey ? newApiKey : undefined,
         }),
       })
       const data = await res.json()
       if (!res.ok || !data.ok) throw new Error(data.error || "Failed to save AI configuration.")
       toast.success("AI configuration saved successfully.")
-      newApiKey = ""
       await loadConfig()
     } catch (err: any) {
       toast.error(err?.message || String(err))
@@ -102,7 +99,6 @@
           test: true,
           endpoint: config.endpoint,
           model: config.model,
-          apiKey: newApiKey ? newApiKey : undefined,
         }),
       })
       const data = await res.json()
@@ -227,21 +223,24 @@
         </div>
 
         <div class="form-row config-grid-full">
-          <label for="ai-key">API Key</label>
+          <label for="ai-key">AI API Key (Server Environment)</label>
           <div class="api-key-row">
             <input
               id="ai-key"
-              type="password"
-              bind:value={newApiKey}
-              placeholder={config.hasApiKey ? `Configured (${config.maskedApiKey}) — enter new key to replace` : "Enter AI API Key…"}
+              type="text"
+              readonly
+              disabled
+              value={config.hasApiKey ? `Configured in ENV (${config.maskedApiKey})` : "Not set (Requires AI_API_KEY in server environment)"}
             />
             {#if config.hasApiKey}
               <span class="badge badge--public">Active 🟢</span>
             {:else}
-              <span class="badge badge--draft">Not Set</span>
+              <span class="badge badge--draft">Missing ⚠️</span>
             {/if}
           </div>
-          <small class="field-hint">Your API key is securely encrypted and stored on the server.</small>
+          <small class="field-hint">
+            API key is read securely from the server environment variable <code>AI_API_KEY</code> (or <code>OPENAI_API_KEY</code>) on the VPS. It is not stored in the database.
+          </small>
         </div>
       </div>
     </div>

@@ -1,7 +1,6 @@
 import { getSetting, setSetting } from "../models/siteSettings"
 
 export const AI_ENDPOINT_KEY = "ai_endpoint"
-export const AI_API_KEY_KEY = "ai_api_key"
 export const AI_MODEL_KEY = "ai_model"
 
 export interface AiConfig {
@@ -12,7 +11,6 @@ export interface AiConfig {
 
 export async function getAiConfig(): Promise<AiConfig> {
   const dbEndpoint = await getSetting(AI_ENDPOINT_KEY)
-  const dbApiKey = await getSetting(AI_API_KEY_KEY)
   const dbModel = await getSetting(AI_MODEL_KEY)
 
   const endpoint =
@@ -21,8 +19,8 @@ export async function getAiConfig(): Promise<AiConfig> {
     process.env.OPENAI_BASE_URL?.trim() ||
     "https://api.openai.com/v1"
 
+  // API Key is strictly managed via environment variables for security.
   const apiKey =
-    dbApiKey.trim() ||
     process.env.AI_API_KEY?.trim() ||
     process.env.OPENAI_API_KEY?.trim() ||
     process.env.GEMINI_API_KEY?.trim() ||
@@ -39,9 +37,6 @@ export async function getAiConfig(): Promise<AiConfig> {
 export async function saveAiConfig(config: Partial<AiConfig>): Promise<void> {
   if (config.endpoint !== undefined) {
     await setSetting(AI_ENDPOINT_KEY, config.endpoint.trim())
-  }
-  if (config.apiKey !== undefined) {
-    await setSetting(AI_API_KEY_KEY, config.apiKey.trim())
   }
   if (config.model !== undefined) {
     await setSetting(AI_MODEL_KEY, config.model.trim())

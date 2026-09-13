@@ -18,7 +18,6 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const body = (await request.json()) as {
       endpoint?: string
-      apiKey?: string
       model?: string
       test?: boolean
     }
@@ -27,10 +26,7 @@ export const POST: APIRoute = async ({ request }) => {
       const current = await getAiConfig()
       const testConfig = {
         endpoint: body.endpoint?.trim() || current.endpoint,
-        apiKey:
-          body.apiKey?.trim() !== undefined && body.apiKey.trim() !== ""
-            ? body.apiKey.trim()
-            : current.apiKey,
+        apiKey: current.apiKey,
         model: body.model?.trim() || current.model,
       }
       const testResult = await testAiConnection(testConfig)
@@ -39,7 +35,6 @@ export const POST: APIRoute = async ({ request }) => {
 
     const toSave: Record<string, string> = {}
     if (body.endpoint !== undefined) toSave.endpoint = body.endpoint
-    if (body.apiKey !== undefined && body.apiKey !== "") toSave.apiKey = body.apiKey
     if (body.model !== undefined) toSave.model = body.model
 
     await saveAiConfig(toSave)
