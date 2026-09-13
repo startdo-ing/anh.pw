@@ -64,6 +64,7 @@
     showPublish?: boolean
     initialStatus?: "draft" | "public" | "unlisted" | "protected" | "published"
     hasPassword?: boolean
+    initialTab?: string
     initialPrimaryLanguage?: string
     initialAllowedLanguages?: string[]
     initialTranslations?: Array<{
@@ -108,6 +109,7 @@
     showPublish = true,
     initialStatus = "draft",
     hasPassword = false,
+    initialTab = "primary",
     initialPrimaryLanguage = "vi",
     initialAllowedLanguages = ["vi", "en", "zh"],
     initialTranslations = [],
@@ -153,14 +155,38 @@
       })),
     ),
   )
-  let activeTab = $state<string>("primary")
+  let activeTab = $state<string>(
+    untrack(() => {
+      const tab = initialTab?.trim()
+      if (tab && tab !== "primary" && tab !== (initialPrimaryLanguage ?? "vi")) {
+        if (initialTranslations?.some((t) => t.locale === tab)) {
+          return tab
+        }
+      }
+      return "primary"
+    }),
+  )
   let showAiDraftModal = $state(false)
   let showAiImproveModal = $state(false)
   let aiTranslating = $state(false)
 
+  function selectTab(tab: string) {
+    activeTab = tab
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href)
+      if (tab === "primary" || tab === primaryLanguage) {
+        url.searchParams.delete("lang")
+        url.searchParams.delete("tab")
+      } else {
+        url.searchParams.set("lang", tab)
+      }
+      window.history.replaceState({}, "", url.toString())
+    }
+  }
+
   function addTranslation(localeCode: string) {
     if (translations.some((t) => t.locale === localeCode)) {
-      activeTab = localeCode
+      selectTab(localeCode)
       return
     }
     translations.push({
@@ -174,13 +200,13 @@
     if (!allowedLanguages.includes(localeCode)) {
       allowedLanguages = [...allowedLanguages, localeCode]
     }
-    activeTab = localeCode
+    selectTab(localeCode)
   }
 
   function removeTranslation(localeCode: string) {
     translations = translations.filter((t) => t.locale !== localeCode)
     if (activeTab === localeCode) {
-      activeTab = "primary"
+      selectTab("primary")
     }
     toast.success(`Removed ${localeCode.toUpperCase()} translation.`)
   }
@@ -318,6 +344,15 @@
 
   onMount(() => {
     void loadPosseStatus()
+    if (typeof window !== "undefined" && activeTab === "primary") {
+      const params = new URLSearchParams(window.location.search)
+      const tabParam = params.get("lang") || params.get("tab")
+      if (tabParam && tabParam !== "primary" && tabParam !== primaryLanguage) {
+        if (translations.some((t) => t.locale === tabParam)) {
+          activeTab = tabParam
+        }
+      }
+    }
     if (mode !== "create") return
     const focusId = usesExternalUrl ? "external_url" : "title"
     document.getElementById(focusId)?.focus()
@@ -703,7 +738,7 @@
             role="tab"
             aria-selected={activeTab === "primary"}
             class={["trans-tab-btn", activeTab === "primary" && "trans-tab-btn--active"]}
-            onclick={() => (activeTab = "primary")}
+            onclick={() => selectTab("primary")}
           >
             <span class="tab-flag">{localeFlag(primaryLanguage as Locale) || "🌐"}</span>
             <span class="tab-name">{localeLabel(primaryLanguage as Locale) || primaryLanguage.toUpperCase()} (Primary)</span>
@@ -715,7 +750,7 @@
               role="tab"
               aria-selected={activeTab === tr.locale}
               class={["trans-tab-btn", activeTab === tr.locale && "trans-tab-btn--active"]}
-              onclick={() => (activeTab = tr.locale)}
+              onclick={() => selectTab(tr.locale)}
             >
               <span class="tab-flag">{localeFlag(tr.locale as Locale) || "🌐"}</span>
               <span class="tab-name">{localeLabel(tr.locale as Locale) || tr.locale.toUpperCase()}</span>

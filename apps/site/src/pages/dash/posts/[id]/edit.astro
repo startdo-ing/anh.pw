@@ -37,10 +37,21 @@ const initialCover = coverAsset
 const tags = await getTagsWithCounts()
 const tagNames = tags.map((t) => t.name)
 
+const requestedTab = Astro.url.searchParams.get("lang") || Astro.url.searchParams.get("tab")
+const isDifferentLang = requestedTab && requestedTab !== (item.primaryLanguage || "vi")
+
 const posseChannels = item.posseChannels ?? {}
 const isPublic = item.status === "public" || item.status === "published"
+const viewUrl = isDifferentLang
+  ? `/${item.slug}?lang=${encodeURIComponent(requestedTab)}`
+  : `/${item.slug}`
 const previewUrl = !isPublic
-  ? new URL(`/${item.slug}?preview=${createPreviewToken(item.id)}`, Astro.url).toString()
+  ? new URL(
+      isDifferentLang
+        ? `/${item.slug}?preview=${createPreviewToken(item.id)}&lang=${encodeURIComponent(requestedTab)}`
+        : `/${item.slug}?preview=${createPreviewToken(item.id)}`,
+      Astro.url,
+    ).toString()
   : null
 
 function getStatusBadgeClass(status: string) {
@@ -68,7 +79,7 @@ function getStatusBadgeClass(status: string) {
       </span>
     </div>
     <div class="row-actions">
-      <a href={`/${item.slug}`} class="btn" data-variant="ghost" data-size="sm" target="_blank">
+      <a href={viewUrl} class="btn" data-variant="ghost" data-size="sm" target="_blank">
         {isPublic ? "View ↗" : "Preview ↗"}
       </a>
       <form method="post" action={`/api/dash/content/${item.id}/delete`} onsubmit="return confirm('Delete this post permanently?')">
@@ -89,6 +100,7 @@ function getStatusBadgeClass(status: string) {
     client:load
     mode="edit"
     action={`/api/dash/content/${item.id}/update`}
+    initialTab={requestedTab ?? undefined}
     initialType={item.type}
     initialStatus={item.status === "published" ? "public" : item.status}
     hasPassword={!!item.passwordHash}

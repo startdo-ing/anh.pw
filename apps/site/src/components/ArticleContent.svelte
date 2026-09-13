@@ -46,6 +46,24 @@
     }
   }
 
+  function updateEditLinks(targetLocale: string) {
+    if (typeof document === "undefined") return
+    const editLinks = document.querySelectorAll<HTMLAnchorElement>(".post-edit, .post-edit-link")
+    for (const link of editLinks) {
+      try {
+        const u = new URL(link.href, window.location.origin)
+        if (targetLocale && targetLocale !== primaryLocale) {
+          u.searchParams.set("lang", targetLocale)
+        } else {
+          u.searchParams.delete("lang")
+        }
+        link.href = u.pathname + u.search
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   function switchLanguage(targetLocale: string) {
     if (targetLocale === currentLocale) return
     currentLocale = targetLocale
@@ -57,12 +75,14 @@
       window.history.replaceState({}, "", url.toString())
     }
 
+    updateEditLinks(targetLocale)
     trackArticleView(targetLocale, activeContent.title)
   }
 
   onMount(() => {
     // Initial page view event tracking in GA
     trackArticleView(currentLocale, activeContent.title)
+    updateEditLinks(currentLocale)
   })
 </script>
 

@@ -226,7 +226,10 @@ const formattedDate = item.publishedAt
     })
   : null
 
-const editUrl = `/dash/posts/${item.id}/edit`
+const editUrl =
+  activeLocale && activeLocale !== primaryLocale
+    ? `/dash/posts/${item.id}/edit?lang=${encodeURIComponent(activeLocale)}`
+    : `/dash/posts/${item.id}/edit`
 
 const TYPE_ICONS: Record<string, string> = {
   post: "✏️",
@@ -264,7 +267,7 @@ const TYPE_ICONS: Record<string, string> = {
         </div>
         {viewer && (
           <div style="display:flex; gap:8px;">
-            <a href={editUrl} class="btn" data-variant="secondary" data-size="sm">
+            <a href={editUrl} class="btn post-edit-link" data-variant="secondary" data-size="sm">
               ✏️ Edit Post
             </a>
           </div>
@@ -290,7 +293,7 @@ const TYPE_ICONS: Record<string, string> = {
           <time class="meta" datetime={item.publishedAt?.toISOString()}>{formattedDate}</time>
         )}
         {viewer && (
-          <a href={editUrl} class="post-edit" aria-label={messages["post.edit"]} title={messages["post.edit"]}>
+          <a href={editUrl} class="post-edit post-edit-link" aria-label={messages["post.edit"]} title={messages["post.edit"]}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path
                 fill="currentColor"
