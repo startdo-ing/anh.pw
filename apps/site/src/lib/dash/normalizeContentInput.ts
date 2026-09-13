@@ -185,6 +185,9 @@ export function normalizeDashContentInput(form: FormData):
       if (parts.length > 0) allowedLanguages = parts
     }
   }
+  if (!allowedLanguages.includes(primaryLanguage)) {
+    allowedLanguages.unshift(primaryLanguage)
+  }
 
   let translations: TranslationInput[] = []
   const translationsRaw = form.get("translations_json")?.toString()

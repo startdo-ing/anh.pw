@@ -111,8 +111,9 @@ if (isProtected && !isUnlocked && Astro.request.method === "POST") {
 
 const canonicalSlug = item.slug
 const translations = await listTranslations(item.id)
-const allowed = item.allowedLanguages?.length ? item.allowedLanguages : ["vi", "en", "zh"]
 const primaryLocale = item.primaryLanguage || "vi"
+const rawAllowed = item.allowedLanguages?.length ? item.allowedLanguages : ["vi", "en", "zh"]
+const allowed = Array.from(new Set([primaryLocale, ...rawAllowed]))
 const requestedLang = Astro.url.searchParams.get("lang") || Astro.locals.locale || primaryLocale
 const activeLocale = allowed.includes(requestedLang) ? requestedLang : primaryLocale
 

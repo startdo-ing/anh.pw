@@ -219,12 +219,15 @@
     }
   }
 
+  $effect(() => {
+    if (primaryLanguage && !allowedLanguages.includes(primaryLanguage)) {
+      allowedLanguages = [...allowedLanguages, primaryLanguage]
+    }
+  })
+
   function toggleAllowedLanguage(loc: string) {
+    if (loc === primaryLanguage) return
     if (allowedLanguages.includes(loc)) {
-      if (allowedLanguages.length === 1) {
-        toast.error("At least one display language must be allowed.")
-        return
-      }
       allowedLanguages = allowedLanguages.filter((l) => l !== loc)
     } else {
       allowedLanguages = [...allowedLanguages, loc]
@@ -947,17 +950,22 @@
           <span class="sidebar-sublabel" style="margin-top: var(--spacing-sm); display: block;">Allowed Display Languages</span>
           <div class="lang-checkbox-group">
             {#each LOCALES as loc}
-              <label class="lang-checkbox-label">
+              {@const isPrimary = loc === primaryLanguage}
+              <label class="lang-checkbox-label" class:is-primary-lang={isPrimary}>
                 <input
                   type="checkbox"
-                  checked={allowedLanguages.includes(loc)}
+                  checked={isPrimary || allowedLanguages.includes(loc)}
+                  disabled={isPrimary}
                   onchange={() => toggleAllowedLanguage(loc)}
                 />
                 <span>{localeFlag(loc)} {localeLabel(loc)}</span>
+                {#if isPrimary}
+                  <span class="lang-tag-default">Default</span>
+                {/if}
               </label>
             {/each}
           </div>
-          <p class="lang-help-text">Only checked languages will appear on the site or in the article language toggle.</p>
+          <p class="lang-help-text">Primary language is always enabled. Select additional languages permitted to display this article.</p>
         </div>
       </div>
 
@@ -1458,6 +1466,22 @@
     font-size: 0.82rem;
     cursor: pointer;
     color: var(--color-primary);
+  }
+
+  .lang-checkbox-label.is-primary-lang {
+    opacity: 0.85;
+    cursor: default;
+  }
+
+  .lang-tag-default {
+    font-size: 0.68rem;
+    font-weight: 500;
+    padding: 1px 6px;
+    background: var(--color-bg-subtle, rgba(0, 0, 0, 0.05));
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    color: var(--color-secondary);
+    margin-left: auto;
   }
 
   .lang-checkbox-label input {
