@@ -35,6 +35,7 @@ export interface ContentItem {
   posseChannels: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
   primaryLanguage: string
   allowedLanguages: string[]
+  languageFallbacks: Record<string, string>
   createdAt: Date
   updatedAt: Date
   tagNames: string[]
@@ -422,6 +423,7 @@ export async function createContent(data: {
   posseChannels?: ContentItem["posseChannels"]
   primaryLanguage?: string
   allowedLanguages?: string[]
+  languageFallbacks?: Record<string, string>
   tagNames?: string[]
 }): Promise<ContentItem> {
   const status = data.status ?? "draft"
@@ -444,6 +446,7 @@ export async function createContent(data: {
       posseChannels: data.posseChannels ?? null,
       primaryLanguage: data.primaryLanguage ?? "vi",
       allowedLanguages: data.allowedLanguages ?? ["vi", "en", "zh"],
+      languageFallbacks: data.languageFallbacks ?? {},
     })
     .returning()
 
@@ -473,6 +476,7 @@ export async function updateContent(
     posseChannels: ContentItem["posseChannels"]
     primaryLanguage: string
     allowedLanguages: string[]
+    languageFallbacks: Record<string, string>
     tagNames: string[]
   }>,
 ): Promise<ContentItem | null> {

@@ -110,6 +110,7 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     posseChannels: channels,
     primaryLanguage: normalized.data.primaryLanguage,
     allowedLanguages: normalized.data.allowedLanguages,
+    languageFallbacks: normalized.data.languageFallbacks,
     tagNames,
   })
 

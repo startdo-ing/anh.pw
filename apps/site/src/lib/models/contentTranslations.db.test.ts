@@ -5,6 +5,7 @@ import {
   deleteTranslation,
   getTranslation,
   listTranslations,
+  updateContent,
   upsertTranslation,
 } from "./content"
 
@@ -19,10 +20,12 @@ describe("Content translations model (db)", () => {
       body: "Nội dung bài viết",
       primaryLanguage: "vi",
       allowedLanguages: ["vi", "en"],
+      languageFallbacks: { zh: "en" },
     })
 
     expect(item.primaryLanguage).toBe("vi")
     expect(item.allowedLanguages).toEqual(["vi", "en"])
+    expect(item.languageFallbacks).toEqual({ zh: "en" })
 
     // Add English translation
     const enTrans = await upsertTranslation({
@@ -60,6 +63,12 @@ describe("Content translations model (db)", () => {
     await deleteTranslation(item.id, "en")
     const afterDelete = await getTranslation(item.id, "en")
     expect(afterDelete).toBeNull()
+
+    // Update item fallbacks
+    const updatedItem = await updateContent(item.id, {
+      languageFallbacks: { zh: "vi" },
+    })
+    expect(updatedItem?.languageFallbacks).toEqual({ zh: "vi" })
 
     // Clean up
     await deleteContent(item.id)

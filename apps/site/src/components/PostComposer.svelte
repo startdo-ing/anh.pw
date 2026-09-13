@@ -67,6 +67,7 @@
     initialTab?: string
     initialPrimaryLanguage?: string
     initialAllowedLanguages?: string[]
+    initialLanguageFallbacks?: Record<string, string>
     initialTranslations?: Array<{
       locale: string
       title: string
@@ -112,6 +113,7 @@
     initialTab = "primary",
     initialPrimaryLanguage = "vi",
     initialAllowedLanguages = ["vi", "en", "zh"],
+    initialLanguageFallbacks = {},
     initialTranslations = [],
   }: Props = $props()
 
@@ -143,6 +145,9 @@
   let allowedLanguages = $state<string[]>(
     untrack(() => (initialAllowedLanguages?.length ? initialAllowedLanguages : ["vi", "en", "zh"])),
   )
+  let languageFallbacks = $state<Record<string, string>>(
+    untrack(() => ({ ...(initialLanguageFallbacks ?? {}) })),
+  )
   let translations = $state<TranslationItem[]>(
     untrack(() =>
       (initialTranslations ?? []).map((t) => ({
@@ -155,6 +160,7 @@
       })),
     ),
   )
+
   let activeTab = $state<string>(
     untrack(() => {
       const tab = initialTab?.trim()
@@ -254,20 +260,67 @@
     }
   }
 
-  $effect(() => {
-    if (primaryLanguage && !allowedLanguages.includes(primaryLanguage)) {
-      allowedLanguages = [...allowedLanguages, primaryLanguage]
-    }
-  })
+  // Locales that have native content (Primary tab or translation with a non-empty title)
+  const contentLocales = $derived<string[]>(
+    Array.from(
+      new Set([
+        primaryLanguage,
+        ...translations.filter((t) => t.title?.trim()).map((t) => t.locale),
+      ]),
+    ),
+  )
 
-  function toggleAllowedLanguage(loc: string) {
-    if (loc === primaryLanguage) return
+  // Locales supported on the site that do not have native content yet
+  const missingLocales = $derived<string[]>(
+    LOCALES.filter((loc) => !contentLocales.includes(loc)),
+  )
+
+  const allLocalesCovered = $derived(missingLocales.length === 0)
+
+  function toggleMissingLangAllowed(loc: string) {
+    if (contentLocales.includes(loc)) return
     if (allowedLanguages.includes(loc)) {
       allowedLanguages = allowedLanguages.filter((l) => l !== loc)
     } else {
       allowedLanguages = [...allowedLanguages, loc]
     }
   }
+
+  function getEffectiveFallback(loc: string): string {
+    const custom = languageFallbacks[loc]
+    if (custom && contentLocales.includes(custom)) {
+      return custom
+    }
+    if (contentLocales.includes("en") && loc !== "en") {
+      return "en"
+    }
+    return primaryLanguage
+  }
+
+  function onFallbackChange(loc: string, fallbackTo: string) {
+    languageFallbacks = {
+      ...languageFallbacks,
+      [loc]: fallbackTo,
+    }
+  }
+
+  const effectiveAllowed = $derived<string[]>(
+    Array.from(
+      new Set([
+        ...contentLocales,
+        ...allowedLanguages.filter((l) => !contentLocales.includes(l)),
+      ]),
+    ),
+  )
+
+  $effect(() => {
+    // Keep contentLocales always present in allowedLanguages
+    for (const loc of contentLocales) {
+      if (!allowedLanguages.includes(loc)) {
+        allowedLanguages = [...allowedLanguages, loc]
+      }
+    }
+  })
 
   function onApplyAiDraft(draft: { title: string; summary: string; body: string; tags: string[] }) {
     title = draft.title
@@ -631,7 +684,8 @@
     formData.set("seo_title", seoTitle)
     formData.set("seo_description", seoDescription)
     formData.set("primary_language", primaryLanguage)
-    formData.set("allowed_languages", JSON.stringify(allowedLanguages))
+    formData.set("allowed_languages", JSON.stringify(effectiveAllowed))
+    formData.set("language_fallbacks", JSON.stringify(languageFallbacks))
     formData.set("translations_json", JSON.stringify(translations))
 
     if (usesGallery) {
@@ -690,7 +744,8 @@
 <form method="post" {action} class="composer" onsubmit={onSubmit}>
   <input type="hidden" name="type" value={type} />
   <input type="hidden" name="primary_language" value={primaryLanguage} />
-  <input type="hidden" name="allowed_languages" value={JSON.stringify(allowedLanguages)} />
+  <input type="hidden" name="allowed_languages" value={JSON.stringify(effectiveAllowed)} />
+  <input type="hidden" name="language_fallbacks" value={JSON.stringify(languageFallbacks)} />
   <input type="hidden" name="translations_json" value={JSON.stringify(translations)} />
   <input type="hidden" name="seo_title" value={seoTitle} />
   <input type="hidden" name="seo_description" value={seoDescription} />
@@ -1075,7 +1130,7 @@
       </div>
 
       <div class="form-row">
-        <div class="composer__sidebar-label">Language & Visibility</div>
+        <div class="composer__sidebar-label">Language & Fallbacks</div>
         <div class="composer__lang-card">
           <label for="primary_lang_select" class="sidebar-sublabel">Primary Language</label>
           <select id="primary_lang_select" bind:value={primaryLanguage} class="lang-select">
@@ -1084,25 +1139,71 @@
             {/each}
           </select>
 
-          <span class="sidebar-sublabel" style="margin-top: var(--spacing-sm); display: block;">Allowed Display Languages</span>
-          <div class="lang-checkbox-group">
-            {#each LOCALES as loc}
-              {@const isPrimary = loc === primaryLanguage}
-              <label class="lang-checkbox-label" class:is-primary-lang={isPrimary}>
-                <input
-                  type="checkbox"
-                  checked={isPrimary || allowedLanguages.includes(loc)}
-                  disabled={isPrimary}
-                  onchange={() => toggleAllowedLanguage(loc)}
-                />
-                <span>{localeFlag(loc)} {localeLabel(loc)}</span>
-                {#if isPrimary}
-                  <span class="lang-tag-default">Default</span>
-                {/if}
-              </label>
+          <!-- Covered (Native) Languages -->
+          <span class="sidebar-sublabel" style="margin-top: var(--spacing-sm); display: block;">Native Content</span>
+          <div class="lang-status-list">
+            {#each contentLocales as loc}
+              <div class="lang-status-row lang-status-row--covered">
+                <span class="lang-status-title">
+                  <span class="lang-flag">{localeFlag(loc as Locale) || "🌐"}</span>
+                  <span>{localeLabel(loc as Locale) || loc.toUpperCase()}</span>
+                </span>
+                <span class="lang-badge lang-badge--covered">
+                  {loc === primaryLanguage ? "Primary" : "Native"}
+                </span>
+              </div>
             {/each}
           </div>
-          <p class="lang-help-text">Primary language is always enabled. Select additional languages permitted to display this article.</p>
+
+          <!-- Missing Translations & Fallback Setup -->
+          {#if allLocalesCovered}
+            <div class="lang-all-covered-box">
+              <span aria-hidden="true">✨</span>
+              <span>All website languages have native content. No fallbacks needed.</span>
+            </div>
+          {:else}
+            <span class="sidebar-sublabel" style="margin-top: var(--spacing-sm); display: block;">Missing Translations</span>
+            <div class="lang-missing-list">
+              {#each missingLocales as loc}
+                {@const isAllowed = allowedLanguages.includes(loc)}
+                <div class="lang-missing-item" data-allowed={isAllowed ? "true" : "false"}>
+                  <div class="lang-missing-header">
+                    <label class="lang-missing-toggle">
+                      <input
+                        type="checkbox"
+                        checked={isAllowed}
+                        onchange={() => toggleMissingLangAllowed(loc)}
+                      />
+                      <span class="lang-status-title">
+                        <span class="lang-flag">{localeFlag(loc as Locale) || "🌐"}</span>
+                        <span>{localeLabel(loc as Locale) || loc.toUpperCase()}</span>
+                      </span>
+                    </label>
+                    {#if !isAllowed}
+                      <span class="lang-badge lang-badge--hidden">Hidden</span>
+                    {/if}
+                  </div>
+
+                  {#if isAllowed}
+                    <div class="lang-fallback-row">
+                      <span class="lang-fallback-label">Fallback:</span>
+                      <select
+                        class="lang-fallback-select"
+                        value={getEffectiveFallback(loc)}
+                        onchange={(e) => onFallbackChange(loc, e.currentTarget.value)}
+                      >
+                        {#each contentLocales as cloc}
+                          <option value={cloc}>
+                            {localeFlag(cloc as Locale)} {localeLabel(cloc as Locale)} {cloc === primaryLanguage ? "(Primary)" : ""}
+                          </option>
+                        {/each}
+                      </select>
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
       </div>
 
@@ -1603,46 +1704,128 @@
     color: var(--color-primary);
   }
 
-  .lang-checkbox-group {
+  .lang-status-list,
+  .lang-missing-list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
   }
 
-  .lang-checkbox-label {
+  .lang-status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+  }
+
+  .lang-status-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+  }
+
+  .lang-flag {
+    font-size: 1rem;
+    line-height: 1;
+  }
+
+  .lang-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .lang-badge--covered {
+    background: rgba(16, 185, 129, 0.12);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.25);
+  }
+
+  .lang-badge--hidden {
+    font-size: 0.68rem;
+    color: var(--color-secondary);
+    background: var(--color-bg-subtle, rgba(0, 0, 0, 0.05));
+    border: 1px solid var(--color-border);
+  }
+
+  .lang-all-covered-box {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.82rem;
-    cursor: pointer;
-    color: var(--color-primary);
+    padding: 8px 10px;
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    border-radius: var(--radius-sm);
+    font-size: 0.78rem;
+    color: #059669;
+    line-height: 1.35;
+    margin-top: 4px;
   }
 
-  .lang-checkbox-label.is-primary-lang {
-    opacity: 0.85;
-    cursor: default;
-  }
-
-  .lang-tag-default {
-    font-size: 0.68rem;
-    font-weight: 500;
-    padding: 1px 6px;
-    background: var(--color-bg-subtle, rgba(0, 0, 0, 0.05));
+  .lang-missing-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    background: var(--color-bg);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
-    color: var(--color-secondary);
-    margin-left: auto;
+    transition: opacity 0.15s ease;
   }
 
-  .lang-checkbox-label input {
+  .lang-missing-item[data-allowed="false"] {
+    opacity: 0.75;
+  }
+
+  .lang-missing-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .lang-missing-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 0.82rem;
+  }
+
+  .lang-missing-toggle input {
     accent-color: var(--color-tertiary);
   }
 
-  .lang-help-text {
-    font-size: 0.72rem;
+  .lang-fallback-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 20px;
+    font-size: 0.78rem;
+  }
+
+  .lang-fallback-label {
     color: var(--color-secondary);
-    line-height: 1.3;
-    margin: 4px 0 0;
+    white-space: nowrap;
+    font-size: 0.74rem;
+  }
+
+  .lang-fallback-select {
+    flex: 1;
+    font-size: 0.78rem;
+    padding: 3px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    cursor: pointer;
   }
 
   .trans-seo-card {

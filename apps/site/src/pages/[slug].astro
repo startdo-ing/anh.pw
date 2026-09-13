@@ -112,10 +112,6 @@ if (isProtected && !isUnlocked && Astro.request.method === "POST") {
 const canonicalSlug = item.slug
 const translations = await listTranslations(item.id)
 const primaryLocale = item.primaryLanguage || "vi"
-const rawAllowed = item.allowedLanguages?.length ? item.allowedLanguages : ["vi", "en", "zh"]
-const allowed = Array.from(new Set([primaryLocale, ...rawAllowed]))
-const requestedLang = Astro.url.searchParams.get("lang") || Astro.locals.locale || primaryLocale
-const activeLocale = allowed.includes(requestedLang) ? requestedLang : primaryLocale
 
 const availableLocales = [primaryLocale]
 const renderedTranslations: Record<
@@ -132,7 +128,7 @@ const renderedTranslations: Record<
 }
 
 for (const tr of translations) {
-  if (allowed.includes(tr.locale) && tr.title) {
+  if (tr.locale && tr.title) {
     if (!availableLocales.includes(tr.locale)) {
       availableLocales.push(tr.locale)
     }
@@ -144,6 +140,29 @@ for (const tr of translations) {
       seoDescription: tr.seoDescription,
     }
   }
+}
+
+// Permitted display languages: native locales are always allowed, plus allowedLanguages
+const rawAllowed = item.allowedLanguages?.length ? item.allowedLanguages : ["vi", "en", "zh"]
+const allowed = Array.from(new Set([...availableLocales, ...rawAllowed]))
+
+const requestedLang = Astro.url.searchParams.get("lang") || Astro.locals.locale || primaryLocale
+
+let activeLocale = primaryLocale
+if (availableLocales.includes(requestedLang)) {
+  activeLocale = requestedLang
+} else if (allowed.includes(requestedLang)) {
+  // Missing translation: resolve fallback from item.languageFallbacks
+  const customFallback = item.languageFallbacks?.[requestedLang]
+  if (customFallback && availableLocales.includes(customFallback)) {
+    activeLocale = customFallback
+  } else if (availableLocales.includes("en") && requestedLang !== "en") {
+    activeLocale = "en"
+  } else {
+    activeLocale = primaryLocale
+  }
+} else {
+  activeLocale = primaryLocale
 }
 
 const activeContent = renderedTranslations[activeLocale] ?? renderedTranslations[primaryLocale]

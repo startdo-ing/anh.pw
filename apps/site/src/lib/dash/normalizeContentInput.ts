@@ -28,6 +28,7 @@ export type NormalizedDashContent = {
   password?: string
   primaryLanguage: string
   allowedLanguages: string[]
+  languageFallbacks: Record<string, string>
   translations: TranslationInput[]
 }
 
@@ -193,6 +194,23 @@ export function normalizeDashContentInput(form: FormData):
     allowedLanguages.unshift(primaryLanguage)
   }
 
+  const languageFallbacks: Record<string, string> = {}
+  const languageFallbacksRaw = form.get("language_fallbacks")?.toString()
+  if (languageFallbacksRaw) {
+    try {
+      const parsed = JSON.parse(languageFallbacksRaw)
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof k === "string" && typeof v === "string" && v) {
+            languageFallbacks[k] = v
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   let translations: TranslationInput[] = []
   const translationsRaw = form.get("translations_json")?.toString()
   if (translationsRaw) {
@@ -209,6 +227,13 @@ export function normalizeDashContentInput(form: FormData):
       }
     } catch {
       // ignore
+    }
+  }
+
+  // Any translation with title is inherently allowed
+  for (const tr of translations) {
+    if (tr.locale && tr.title?.trim() && !allowedLanguages.includes(tr.locale)) {
+      allowedLanguages.push(tr.locale)
     }
   }
 
@@ -231,6 +256,7 @@ export function normalizeDashContentInput(form: FormData):
       password,
       primaryLanguage,
       allowedLanguages,
+      languageFallbacks,
       translations,
     },
   }

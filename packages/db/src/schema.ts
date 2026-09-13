@@ -91,6 +91,11 @@ export const contentItems = pgTable(
       .$type<string[]>()
       .notNull()
       .default(["vi", "en", "zh"]),
+    /** Fallback language mapping for missing translations: { zh: 'en', ... } */
+    languageFallbacks: jsonb("language_fallbacks")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
