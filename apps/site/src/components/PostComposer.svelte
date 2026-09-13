@@ -4,7 +4,9 @@
   import { CONTENT_TYPE_META, getContentTypeMeta } from "../lib/contentTypes"
   import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
   import { toast, toastAction } from "../lib/toast"
+  import type { ImprovedArticleResult } from "../lib/ai"
   import AiDraftModal from "./AiDraftModal.svelte"
+  import AiImproveModal from "./AiImproveModal.svelte"
   import CoverImageField from "./CoverImageField.svelte"
   import ImageGalleryField, { type GalleryItem } from "./ImageGalleryField.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
@@ -153,6 +155,7 @@
   )
   let activeTab = $state<string>("primary")
   let showAiDraftModal = $state(false)
+  let showAiImproveModal = $state(false)
   let aiTranslating = $state(false)
 
   function addTranslation(localeCode: string) {
@@ -253,6 +256,34 @@
       tags = merged.join(", ")
     }
     onTitleInput()
+  }
+
+  function onApplyAiImprove(improved: ImprovedArticleResult) {
+    if (improved.title?.trim()) {
+      title = improved.title.trim()
+      onTitleInput()
+    }
+    if (improved.summary?.trim()) {
+      summary = improved.summary.trim()
+    }
+    if (improved.body?.trim()) {
+      body = improved.body.trim()
+    }
+    if (improved.seoTitle?.trim()) {
+      seoTitle = improved.seoTitle.trim()
+    }
+    if (improved.seoDescription?.trim()) {
+      seoDescription = improved.seoDescription.trim()
+    }
+    if (improved.tags?.length) {
+      const existingTags = tags
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean)
+      const merged = [...new Set([...existingTags, ...improved.tags])]
+      tags = merged.join(", ")
+    }
+    toast.success("Applied AI improvements & metadata to post!")
   }
 
   const canLoadUrl = $derived(looksLikeHttpUrl(externalUrl.trim()))
@@ -701,6 +732,17 @@
             >
               ✨ AI Draft
             </button>
+            <button
+              type="button"
+              class="btn"
+              data-variant="secondary"
+              data-size="sm"
+              onclick={() => (showAiImproveModal = true)}
+              disabled={!body.trim() && !title.trim()}
+              title="Review & improve current article, and auto-fill missing summary & SEO metadata"
+            >
+              🪄 AI Improve
+            </button>
           {:else}
             <button
               type="button"
@@ -1108,6 +1150,19 @@
   open={showAiDraftModal}
   onclose={() => (showAiDraftModal = false)}
   onapply={onApplyAiDraft}
+/>
+
+<AiImproveModal
+  open={showAiImproveModal}
+  currentTitle={title}
+  currentSummary={summary}
+  currentBody={body}
+  currentSeoTitle={seoTitle}
+  currentSeoDescription={seoDescription}
+  currentTags={tags}
+  language={primaryLanguage === "vi" ? "Vietnamese" : primaryLanguage === "en" ? "English" : "Chinese"}
+  onclose={() => (showAiImproveModal = false)}
+  onapply={onApplyAiImprove}
 />
 
 <style>

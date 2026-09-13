@@ -268,7 +268,7 @@
               class={["prompt-tab-btn", activePromptKey === p.key && "prompt-tab-btn--active"]}
               onclick={() => (activePromptKey = p.key)}
             >
-              <span>{p.key === "article_writing" ? "✨" : "🌐"} {p.name}</span>
+              <span>{p.key === "article_writing" ? "✨" : p.key === "article_improve" ? "🪄" : "🌐"} {p.name}</span>
             </button>
           {/each}
         </div>

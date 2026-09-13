@@ -85,6 +85,13 @@
       "when": 1789278000000,
       "tag": "0012_content_items_seo",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1789278900000,
+      "tag": "0013_add_article_improve_prompt",
+      "breakpoints": true
     }
   ]
 }

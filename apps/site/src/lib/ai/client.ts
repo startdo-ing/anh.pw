@@ -200,3 +200,73 @@ Return ONLY a valid JSON object matching this exact schema:
 
   return extractJsonFromResponse<TranslatedArticleResult>(raw)
 }
+
+export interface ImprovedArticleResult {
+  title: string
+  summary: string
+  body: string
+  seoTitle?: string
+  seoDescription?: string
+  tags?: string[]
+  notes?: string[]
+}
+
+export async function improveArticle(params: {
+  title: string
+  summary?: string
+  body: string
+  seoTitle?: string
+  seoDescription?: string
+  tags?: string[]
+  language?: string
+  instructions?: string
+}): Promise<ImprovedArticleResult> {
+  const promptRecord = await getAiPrompt("article_improve")
+  const systemPrompt =
+    promptRecord?.prompt ||
+    "You are an expert content editor, writing coach, and SEO specialist. Review and improve the article, polish clarity, fix typos, and fill in missing metadata. Return valid JSON."
+
+  const userPrompt = `
+Review and improve the following article draft.
+Language: ${params.language || "Vietnamese"}
+${params.instructions ? `Special Instructions / Focus: ${params.instructions}` : ""}
+
+Current Title: ${params.title || "(Untitled)"}
+Current Summary: ${params.summary || "(None - please generate a compelling 1-2 sentence summary)"}
+Current SEO Title: ${params.seoTitle || "(None - please generate an optimized SEO title under 60 chars)"}
+Current SEO Description: ${params.seoDescription || "(None - please generate an enticing SEO meta description under 160 chars)"}
+Current Tags: ${params.tags?.length ? params.tags.join(", ") : "(None - please suggest 2-5 relevant tags)"}
+
+Current Content Body (Markdown):
+${params.body || ""}
+
+Guidelines:
+1. Preserve all markdown formatting, embeds, image syntax, code blocks, links, and the core author voice/ideas.
+2. Fix any spelling, typos, grammatical awkwardness, and improve sentence flow.
+3. If summary is missing or weak, create a concise, hooky 1-2 sentence summary.
+4. If seoTitle is missing, create a search-friendly title (under 60 characters).
+5. If seoDescription is missing, create an engaging meta description (under 160 characters).
+6. Provide recommended tags for categorization.
+7. Optionally provide 1-3 brief editorial notes on what was improved.
+
+Return ONLY a valid JSON object matching this exact schema:
+{
+  "title": "Polished Title",
+  "summary": "Compelling summary / hook",
+  "body": "Improved article body in Markdown",
+  "seoTitle": "Optimized SEO title",
+  "seoDescription": "Optimized SEO meta description snippet",
+  "tags": ["tag1", "tag2"],
+  "notes": ["Brief note on improvements made"]
+}
+`.trim()
+
+  const raw = await callAiChat({
+    systemPrompt,
+    userPrompt,
+    temperature: 0.4,
+    jsonMode: true,
+  })
+
+  return extractJsonFromResponse<ImprovedArticleResult>(raw)
+}
