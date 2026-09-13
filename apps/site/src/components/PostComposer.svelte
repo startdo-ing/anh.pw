@@ -546,6 +546,20 @@
       }
     }
 
+    // Validate translations: if translation has any content, title is required
+    for (const tr of translations) {
+      const hasContent = Boolean(
+        tr.title.trim() ||
+          tr.body.trim() ||
+          tr.summary?.trim() ||
+          tr.seoTitle?.trim() ||
+          tr.seoDescription?.trim(),
+      )
+      if (hasContent && !tr.title.trim()) {
+        return `Title is required for the ${tr.locale.toUpperCase()} translation.`
+      }
+    }
+
     return null
   }
 
@@ -571,6 +585,25 @@
     const submitter = event.submitter
     if (submitter instanceof HTMLButtonElement && submitter.name) {
       formData.set(submitter.name, submitter.value)
+    }
+
+    // Explicitly sync all primary fields and metadata into formData so they are never lost
+    // when switching tabs (since inactive tab DOM inputs are unmounted).
+    formData.set("title", title)
+    formData.set("body", body)
+    formData.set("summary", summary)
+    formData.set("external_url", externalUrl)
+    formData.set("seo_title", seoTitle)
+    formData.set("seo_description", seoDescription)
+    formData.set("primary_language", primaryLanguage)
+    formData.set("allowed_languages", JSON.stringify(allowedLanguages))
+    formData.set("translations_json", JSON.stringify(translations))
+
+    if (usesGallery) {
+      formData.delete("media_ids")
+      for (const item of mediaItems) {
+        formData.append("media_ids", item.id)
+      }
     }
 
     const actionValue =
@@ -866,7 +899,6 @@
                 id={`trans_title_${tr.locale}`}
                 bind:value={tr.title}
                 placeholder={`Title in ${tr.locale.toUpperCase()}…`}
-                required
               />
             </div>
 
