@@ -61,6 +61,10 @@ export async function callAiChat(options: CallAiOptions): Promise<string> {
 
   if (options.jsonMode) {
     bodyPayload.response_format = { type: "json_object" }
+    const hasJsonWord = messages.some((m) => /json/i.test(m.content))
+    if (!hasJsonWord && messages.length > 0) {
+      messages[messages.length - 1].content += "\nRespond in valid JSON."
+    }
   }
 
   const res = await fetch(url, {
@@ -91,8 +95,8 @@ export async function testAiConnection(
 ): Promise<{ ok: boolean; message: string }> {
   try {
     const response = await callAiChat({
-      systemPrompt: "You are a helpful ping assistant.",
-      userPrompt: 'Respond with exactly: {"status":"ok","ping":"pong"}',
+      systemPrompt: "You are a helpful ping assistant that responds in JSON format.",
+      userPrompt: 'Respond with a valid JSON object: {"status":"ok","ping":"pong"}',
       temperature: 0.1,
       jsonMode: true,
       configOverride: config,
