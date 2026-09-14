@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte"
   import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
+  import ShareButton from "./ShareButton.svelte"
 
   export interface ArticleTranslationData {
     title: string
@@ -32,6 +33,21 @@
 
   const activeContent = $derived<ArticleTranslationData>(
     translations[currentLocale] ?? translations[primaryLocale] ?? { title: "", summary: null, bodyHtml: "" }
+  )
+
+  const shareLabel = $derived(
+    currentLocale === "vi"
+      ? "Chia sẻ bài viết"
+      : currentLocale === "zh"
+        ? "分享文章"
+        : "Share article"
+  )
+  const copiedLabel = $derived(
+    currentLocale === "vi"
+      ? "Đã sao chép liên kết!"
+      : currentLocale === "zh"
+        ? "链接已复制！"
+        : "Link copied!"
   )
 
   function trackArticleView(localeToTrack: string, titleToTrack: string) {
@@ -108,7 +124,15 @@
     </div>
   {/if}
 
-  <h1 class="article-heading">{activeContent.title}</h1>
+  <h1 class="article-heading">
+    <span>{activeContent.title}</span>
+    <ShareButton
+      title={activeContent.title}
+      text={activeContent.summary || activeContent.title}
+      {shareLabel}
+      {copiedLabel}
+    />
+  </h1>
 
   {#if activeContent.summary}
     <p class="post-summary">{activeContent.summary}</p>

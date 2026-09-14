@@ -19,6 +19,7 @@ import { getMediaAssetForCover, listContentMedia } from "../lib/models/contentMe
 import { resolveSlug } from "../lib/models/slug"
 import { renderMarkdown } from "../lib/renderMarkdown"
 import ArticleContent from "../components/ArticleContent.svelte"
+import ShareButton from "../components/ShareButton.svelte"
 
 const i18n = createTranslator(Astro.locals.locale)
 const { t, locale, messages } = i18n
@@ -373,7 +374,16 @@ const TYPE_ICONS: Record<string, string> = {
               />
             </div>
           )}
-          <h1>{activeTitle}</h1>
+          <h1>
+            <span>{activeTitle}</span>
+            <ShareButton
+              client:load
+              title={activeTitle}
+              text={activeContent.summary || item.summary}
+              shareLabel={messages["post.share"]}
+              copiedLabel={messages["post.shareSuccess"]}
+            />
+          </h1>
           {item.summary && item.type !== "image" && <p class="post-summary">{activeContent.summary || item.summary}</p>}
         </>
       )}

@@ -189,6 +189,8 @@ export interface Messages {
   "post.preview": string
   "post.backToFeed": string
   "post.edit": string
+  "post.share": string
+  "post.shareSuccess": string
 }
 
 const en: Messages = {
@@ -395,6 +397,8 @@ const en: Messages = {
   "post.preview": "Preview — this {status} is not visible to the public.",
   "post.backToFeed": "← Back to feed",
   "post.edit": "Edit post",
+  "post.share": "Share article",
+  "post.shareSuccess": "Link copied!",
 }
 
 const zh: Messages = {
@@ -597,6 +601,8 @@ const zh: Messages = {
   "post.preview": "预览 — 此 {status} 内容对公众不可见。",
   "post.backToFeed": "← 返回动态",
   "post.edit": "编辑",
+  "post.share": "分享文章",
+  "post.shareSuccess": "链接已复制！",
 }
 
 const vi: Messages = {
@@ -803,6 +809,8 @@ const vi: Messages = {
   "post.preview": "Xem trước — {status} này chưa công khai.",
   "post.backToFeed": "← Về bảng tin",
   "post.edit": "Chỉnh sửa",
+  "post.share": "Chia sẻ bài viết",
+  "post.shareSuccess": "Đã sao chép liên kết!",
 }
 
 export const MESSAGES: Record<Locale, Messages> = { en, zh, vi }
