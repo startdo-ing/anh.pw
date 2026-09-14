@@ -251,6 +251,9 @@ const editUrl =
     ? `/dash/posts/${item.id}/edit?lang=${encodeURIComponent(activeLocale)}`
     : `/dash/posts/${item.id}/edit`
 
+const ogImageWidth = coverAsset?.width ?? 1200
+const ogImageHeight = coverAsset?.height ?? 630
+
 const TYPE_ICONS: Record<string, string> = {
   post: "✏️",
   article: "📰",
@@ -266,6 +269,8 @@ const TYPE_ICONS: Record<string, string> = {
   title={`${pageTitle} — anh.pw`}
   description={description}
   ogImage={resolvedOgImage}
+  ogImageWidth={ogImageWidth}
+  ogImageHeight={ogImageHeight}
   ogType="article"
   publishedTime={item.publishedAt}
   modifiedTime={item.updatedAt}
