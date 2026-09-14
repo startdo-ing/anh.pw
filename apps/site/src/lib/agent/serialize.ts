@@ -1,6 +1,6 @@
 import { createPreviewToken } from "../auth/preview"
 import { CONTENT_TYPES, isContentType } from "../contentTypes"
-import type { ContentItem } from "../models/content"
+import type { ContentItem, ContentTranslation } from "../models/content"
 
 export { CONTENT_TYPES, isContentType }
 
@@ -18,7 +18,20 @@ export function contentPreviewUrl(item: ContentItem): string | null {
   return `${contentPublicUrl(item.slug)}?preview=${createPreviewToken(item.id)}`
 }
 
-export function serializeContent(item: ContentItem) {
+export function serializeTranslation(tr: ContentTranslation) {
+  return {
+    locale: tr.locale,
+    title: tr.title,
+    summary: tr.summary,
+    body: tr.body,
+    seoTitle: tr.seoTitle,
+    seoDescription: tr.seoDescription,
+    createdAt: tr.createdAt.toISOString(),
+    updatedAt: tr.updatedAt.toISOString(),
+  }
+}
+
+export function serializeContent(item: ContentItem, translations?: ContentTranslation[]) {
   return {
     id: item.id,
     type: item.type,
@@ -26,11 +39,17 @@ export function serializeContent(item: ContentItem) {
     title: item.title,
     summary: item.summary,
     body: item.body,
+    seoTitle: item.seoTitle,
+    seoDescription: item.seoDescription,
     externalUrl: item.externalUrl,
     coverMediaAssetId: item.coverMediaAssetId,
     status: item.status,
     publishedAt: item.publishedAt?.toISOString() ?? null,
     posseChannels: item.posseChannels,
+    primaryLanguage: item.primaryLanguage ?? "vi",
+    allowedLanguages: item.allowedLanguages ?? ["vi", "en", "zh"],
+    languageFallbacks: item.languageFallbacks ?? {},
+    translations: translations ? translations.map(serializeTranslation) : undefined,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
     tagNames: item.tagNames,
@@ -58,6 +77,8 @@ export function serializeAgentSearchHit(item: ContentItem) {
     bodyLength: fullLength,
     externalUrl: item.externalUrl,
     status: item.status,
+    primaryLanguage: item.primaryLanguage ?? "vi",
+    allowedLanguages: item.allowedLanguages ?? ["vi", "en", "zh"],
     tagNames: item.tagNames,
     publishedAt: item.publishedAt?.toISOString() ?? null,
     createdAt: item.createdAt.toISOString(),

@@ -150,10 +150,19 @@ function registerTools(server: McpServer, api: AgentClient): void {
     },
   )
 
+  const translationSchema = z.object({
+    locale: z.string().describe("Locale code, e.g. 'en', 'zh', 'vi'"),
+    title: z.string().min(1).describe("Translated title"),
+    summary: z.string().nullable().optional().describe("Translated summary"),
+    body: z.string().optional().describe("Translated Markdown body"),
+    seoTitle: z.string().nullable().optional(),
+    seoDescription: z.string().nullable().optional(),
+  })
+
   registerTool(
     server,
     "create_content",
-    'Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Body is Markdown. For link/video, pass externalUrl — the server fetches the page and fills empty title, summary, and cover image. Minimal link: { type:"link", externalUrl }.',
+    "Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Body is Markdown. Supports multilingual content via primaryLanguage and translations array.",
     {
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
       title: z
@@ -168,6 +177,8 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .string()
         .optional()
         .describe("Optional. For links, auto-fetched from the page if omitted."),
+      seoTitle: z.string().nullable().optional(),
+      seoDescription: z.string().nullable().optional(),
       slug: z.string().optional(),
       externalUrl: z
         .string()
@@ -184,6 +195,16 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .optional()
         .describe("Visibility status: draft | public | unlisted | protected (default: draft)"),
       password: z.string().optional().describe("Password for protected content"),
+      primaryLanguage: z.string().optional().describe("Primary content language (default: 'vi')."),
+      allowedLanguages: z.array(z.string()).optional().describe("Allowed display languages."),
+      languageFallbacks: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe("Per-language fallback mapping, e.g. { 'zh': 'en' }."),
+      translations: z
+        .array(translationSchema)
+        .optional()
+        .describe("Translations for other languages."),
     },
     async (args) => {
       try {
@@ -193,6 +214,8 @@ function registerTools(server: McpServer, api: AgentClient): void {
             title: str(args, "title"),
             body: str(args, "body"),
             summary: str(args, "summary"),
+            seoTitle: str(args, "seoTitle"),
+            seoDescription: str(args, "seoDescription"),
             slug: str(args, "slug"),
             externalUrl: str(args, "externalUrl"),
             coverMediaAssetId: str(args, "coverMediaAssetId"),
@@ -200,6 +223,13 @@ function registerTools(server: McpServer, api: AgentClient): void {
             publish: bool(args, "publish") ?? false,
             status: str(args, "status"),
             password: str(args, "password"),
+            primaryLanguage: str(args, "primaryLanguage"),
+            allowedLanguages: strArray(args, "allowedLanguages"),
+            languageFallbacks:
+              typeof args.languageFallbacks === "object" && args.languageFallbacks !== null
+                ? (args.languageFallbacks as Record<string, string>)
+                : undefined,
+            translations: Array.isArray(args.translations) ? args.translations : undefined,
           }),
         )
       } catch (error) {
@@ -211,12 +241,14 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "update_content",
-    "Update fields on an existing anh.pw content item. Setting externalUrl on link/video (or unfurl=true) re-fetches the page into empty title/summary/cover.",
+    "Update fields on an existing anh.pw content item. Supports multilingual content via primaryLanguage, allowedLanguages, languageFallbacks, and translations array.",
     {
       id: z.string().uuid(),
       title: z.string().optional(),
       body: z.string().optional(),
       summary: z.string().nullable().optional(),
+      seoTitle: z.string().nullable().optional(),
+      seoDescription: z.string().nullable().optional(),
       slug: z.string().optional(),
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
       status: z.enum(["draft", "public", "unlisted", "protected"]).optional(),
@@ -228,6 +260,16 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .boolean()
         .optional()
         .describe("Force re-fetch of externalUrl into empty title/summary/cover."),
+      primaryLanguage: z.string().optional().describe("Primary content language."),
+      allowedLanguages: z.array(z.string()).optional().describe("Allowed display languages."),
+      languageFallbacks: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe("Per-language fallback mapping."),
+      translations: z
+        .array(translationSchema)
+        .optional()
+        .describe("Translations for other languages."),
     },
     async (args) => {
       try {
@@ -238,6 +280,8 @@ function registerTools(server: McpServer, api: AgentClient): void {
           "title",
           "body",
           "summary",
+          "seoTitle",
+          "seoDescription",
           "slug",
           "type",
           "status",
@@ -246,6 +290,10 @@ function registerTools(server: McpServer, api: AgentClient): void {
           "coverMediaAssetId",
           "tagNames",
           "unfurl",
+          "primaryLanguage",
+          "allowedLanguages",
+          "languageFallbacks",
+          "translations",
         ] as const) {
           if (key in args) patch[key] = args[key]
         }

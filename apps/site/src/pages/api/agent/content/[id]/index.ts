@@ -26,7 +26,9 @@ export const GET: APIRoute = async ({ params, request }) => {
 
   const item = await getContentById(id)
   if (!item) return jsonError(404, "Content not found")
-  return jsonOk(serializeContent(item))
+  const { listTranslations } = await import("../../../../../lib/models/content")
+  const translations = await listTranslations(id)
+  return jsonOk(serializeContent(item, translations))
 }
 
 export const PATCH: APIRoute = async ({ params, request }) => {
@@ -43,6 +45,8 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     title?: string
     summary?: string | null
     body?: string
+    seoTitle?: string | null
+    seoDescription?: string | null
     externalUrl?: string | null
     coverMediaAssetId?: string | null
     slug?: string
@@ -50,6 +54,10 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     tagNames?: unknown
     status?: string
     password?: string
+    primaryLanguage?: string
+    allowedLanguages?: unknown
+    languageFallbacks?: unknown
+    translations?: unknown
     /** When true, re-fetch the page even if title/summary/cover are already set (still only fills empty fields unless forceReplace). */
     unfurl?: boolean
   }>(request)
@@ -89,6 +97,13 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     patch.summary = data.summary === null ? null : String(data.summary).trim() || null
   }
   if (data.body !== undefined) patch.body = String(data.body)
+  if (data.seoTitle !== undefined) {
+    patch.seoTitle = data.seoTitle === null ? null : String(data.seoTitle).trim() || null
+  }
+  if (data.seoDescription !== undefined) {
+    patch.seoDescription =
+      data.seoDescription === null ? null : String(data.seoDescription).trim() || null
+  }
   if (data.externalUrl !== undefined) {
     patch.externalUrl = data.externalUrl === null ? null : String(data.externalUrl).trim() || null
   }
@@ -120,6 +135,83 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       })
     }
     patch.slug = slugCheck.slug
+  }
+
+  if (data.primaryLanguage !== undefined) {
+    patch.primaryLanguage = String(data.primaryLanguage).trim() || "vi"
+  }
+  if (data.allowedLanguages !== undefined) {
+    const allowed = asStringArray(data.allowedLanguages)
+    if (!allowed) return jsonError(400, "allowedLanguages must be an array of strings")
+    patch.allowedLanguages = allowed
+  }
+  if (data.languageFallbacks !== undefined) {
+    if (
+      typeof data.languageFallbacks !== "object" ||
+      data.languageFallbacks === null ||
+      Array.isArray(data.languageFallbacks)
+    ) {
+      return jsonError(400, "languageFallbacks must be an object map of string to string")
+    }
+    const fallbacks: Record<string, string> = {}
+    for (const [k, v] of Object.entries(data.languageFallbacks)) {
+      if (typeof k === "string" && typeof v === "string" && v) {
+        fallbacks[k] = v
+      }
+    }
+    patch.languageFallbacks = fallbacks
+  }
+
+  type ParsedTranslation = {
+    locale: string
+    title: string
+    summary?: string | null
+    body: string
+    seoTitle?: string | null
+    seoDescription?: string | null
+  }
+  let translationsInput: ParsedTranslation[] | undefined
+  if (data.translations !== undefined) {
+    if (!Array.isArray(data.translations)) {
+      return jsonError(400, "translations must be an array of translation objects")
+    }
+    translationsInput = []
+    for (const [idx, tr] of data.translations.entries()) {
+      if (typeof tr !== "object" || tr === null) {
+        return jsonError(400, `translations[${idx}] must be an object`)
+      }
+      const locale = typeof tr.locale === "string" ? tr.locale.trim() : ""
+      const trTitle = typeof tr.title === "string" ? tr.title.trim() : ""
+      if (!locale) {
+        return jsonError(400, `translations[${idx}].locale is required`)
+      }
+      if (!trTitle) {
+        return jsonError(400, `translations[${idx}].title is required`)
+      }
+      translationsInput.push({
+        locale,
+        title: trTitle,
+        summary:
+          tr.summary === null
+            ? null
+            : typeof tr.summary === "string"
+              ? tr.summary.trim()
+              : undefined,
+        body: typeof tr.body === "string" ? tr.body : "",
+        seoTitle:
+          tr.seoTitle === null
+            ? null
+            : typeof tr.seoTitle === "string"
+              ? tr.seoTitle.trim()
+              : undefined,
+        seoDescription:
+          tr.seoDescription === null
+            ? null
+            : typeof tr.seoDescription === "string"
+              ? tr.seoDescription.trim()
+              : undefined,
+      })
+    }
   }
 
   const nextType = patch.type ?? existing.type
@@ -174,10 +266,46 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     return jsonError(400, "summary is required for link content")
   }
 
+  if (translationsInput !== undefined) {
+    const { deleteTranslation, listTranslations, upsertTranslation } = await import(
+      "../../../../../lib/models/content"
+    )
+    const existingTranslations = await listTranslations(id)
+    const incomingLocales = new Set(translationsInput.map((t) => t.locale))
+
+    for (const ex of existingTranslations) {
+      if (!incomingLocales.has(ex.locale)) {
+        await deleteTranslation(id, ex.locale)
+      }
+    }
+
+    for (const tr of translationsInput) {
+      await upsertTranslation({
+        contentItemId: id,
+        locale: tr.locale,
+        title: tr.title,
+        summary: tr.summary,
+        body: tr.body,
+        seoTitle: tr.seoTitle,
+        seoDescription: tr.seoDescription,
+      })
+    }
+
+    const nextAllowed = new Set(
+      patch.allowedLanguages ?? existing.allowedLanguages ?? ["vi", "en", "zh"],
+    )
+    for (const tr of translationsInput) {
+      nextAllowed.add(tr.locale)
+    }
+    patch.allowedLanguages = Array.from(nextAllowed)
+  }
+
   const updated = await updateContent(id, patch)
   if (!updated) return jsonError(404, "Content not found")
+  const { listTranslations } = await import("../../../../../lib/models/content")
+  const updatedTranslations = await listTranslations(id)
   return jsonOk({
-    ...serializeContent(updated),
+    ...serializeContent(updated, updatedTranslations),
     ...(unfurlWarnings.length > 0 ? { unfurlWarnings } : {}),
   })
 }

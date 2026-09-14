@@ -1,6 +1,6 @@
 /** Code-owned agent operating guide served by GET /api/agent/help */
 
-export const AGENT_HELP_VERSION = 2
+export const AGENT_HELP_VERSION = 3
 
 const CONTENT_TYPES = ["post", "article", "image", "link", "code", "video", "quote"] as const
 const PAGE_KEYS = ["about", "legal", "affiliate"] as const
@@ -67,7 +67,7 @@ export function buildAgentHelp(baseUrl?: string) {
       method: "GET",
       path: "/content/:id",
       mcpTool: "get_content",
-      summary: "Get one content item by UUID",
+      summary: "Get one content item by UUID (includes translations)",
       response: "Content",
       notes: ["IDs are UUIDs — resolve via search/list, never invent"],
     },
@@ -82,12 +82,19 @@ export function buildAgentHelp(baseUrl?: string) {
         slug: "optional; auto-derived from title if omitted",
         summary: "optional string — for link, auto-fetched from the page if omitted",
         body: "optional Markdown (default empty)",
+        seoTitle: "optional string|null",
+        seoDescription: "optional string|null",
         externalUrl: "required for link/video; page is fetched for title/summary/cover",
         coverMediaAssetId: "optional media asset UUID (auto-set from og:image for link/video)",
         tagNames: "optional string[]",
         publish: "optional boolean — if true, publish immediately after create",
         status: "optional: draft|public|unlisted|protected (default draft)",
         password: "optional string — required if status is protected",
+        primaryLanguage: "optional string — default 'vi'",
+        allowedLanguages: "optional string[] — default ['vi', 'en', 'zh']",
+        languageFallbacks: "optional object map — e.g. { 'zh': 'en' }",
+        translations:
+          "optional array of { locale, title, summary?, body?, seoTitle?, seoDescription? }",
       },
       required: [],
       defaults: { type: "post", body: "", publish: false },
@@ -96,6 +103,7 @@ export function buildAgentHelp(baseUrl?: string) {
         "409 on slug conflict: { error, conflict, slug }",
         "link/video: server fetches externalUrl (OG/meta) to fill empty title, summary, and cover",
         'Minimal link create: { type:"link", externalUrl:"https://…" }',
+        "Multilingual: supply primary language content in title/summary/body, translations in translations array",
       ],
     },
     {
@@ -107,6 +115,8 @@ export function buildAgentHelp(baseUrl?: string) {
         title: "optional non-empty string",
         summary: "optional string|null",
         body: "optional Markdown",
+        seoTitle: "optional string|null",
+        seoDescription: "optional string|null",
         externalUrl:
           "optional string|null — when set on link/video, page is re-fetched for empty fields",
         coverMediaAssetId: "optional string|null",
@@ -114,6 +124,11 @@ export function buildAgentHelp(baseUrl?: string) {
         type: `optional: ${CONTENT_TYPES.join("|")}`,
         tagNames: "optional string[]",
         unfurl: "optional boolean — force re-fetch of externalUrl into empty title/summary/cover",
+        primaryLanguage: "optional string",
+        allowedLanguages: "optional string[]",
+        languageFallbacks: "optional object map",
+        translations:
+          "optional array of { locale, title, summary?, body?, seoTitle?, seoDescription? }",
       },
       response: "Content (+ optional unfurlWarnings[])",
       notes: ["No publish via PATCH — use POST /content/:id/publish"],
@@ -280,15 +295,31 @@ export function buildAgentHelp(baseUrl?: string) {
       title: "string",
       summary: "string|null",
       body: "markdown string",
+      seoTitle: "string|null",
+      seoDescription: "string|null",
       externalUrl: "string|null",
       coverMediaAssetId: "uuid|null",
       status: "draft|published",
       publishedAt: "ISO string|null",
       posseChannels: "string[] (read-only)",
+      primaryLanguage: "string (e.g. 'vi')",
+      allowedLanguages: "string[]",
+      languageFallbacks: "Record<string, string>",
+      translations: "Translation[] (present on get/create/patch)",
       createdAt: "ISO string",
       updatedAt: "ISO string",
       tagNames: "string[]",
       url: "public URL",
+    },
+    Translation: {
+      locale: "string",
+      title: "string",
+      summary: "string|null",
+      body: "markdown string",
+      seoTitle: "string|null",
+      seoDescription: "string|null",
+      createdAt: "ISO string",
+      updatedAt: "ISO string",
     },
     SearchHit: {
       "...": "Content fields (no posseChannels)",
@@ -385,9 +416,18 @@ Do **not** use public \`/api/search.json\` for admin discovery.
 
 Types: \`${CONTENT_TYPES.join("`, `")}\`. Bodies are Markdown.
 
-Create: for most types \`title\` is required. Optional: \`type\` (default post), \`slug\`, \`summary\`, \`body\`, \`externalUrl\`, \`coverMediaAssetId\`, \`tagNames\`, \`publish\`.
+Create: for most types \`title\` is required. Optional: \`type\` (default post), \`slug\`, \`summary\`, \`body\`, \`seoTitle\`, \`seoDescription\`, \`externalUrl\`, \`coverMediaAssetId\`, \`tagNames\`, \`publish\`, \`primaryLanguage\`, \`allowedLanguages\`, \`languageFallbacks\`, \`translations\`.
 For \`type=link\` or \`video\`, \`externalUrl\` is required. The server **fetches the page** and fills empty title, summary, and cover (og:image). Minimal link: \`{ "type":"link", "externalUrl":"https://…" }\`.
 PATCH: sending \`externalUrl\` (or \`unfurl:true\`) re-fetches into empty fields only. No \`publish\` on PATCH — use the publish endpoint.
+
+## Multilingual Content
+
+Posts support multilingual translations:
+- \`primaryLanguage\`: Primary content language (default \`vi\`). The top-level \`title\`, \`summary\`, and \`body\` represent this language.
+- \`translations\`: Array of \`{ locale, title, summary?, body?, seoTitle?, seoDescription? }\` for additional languages (e.g. \`en\`, \`zh\`).
+- \`allowedLanguages\`: Permitted display languages (defaults to \`['vi', 'en', 'zh']\`).
+- \`languageFallbacks\`: Custom fallback map, e.g. \`{ "zh": "en" }\`.
+- Frontend reader interface provides automatic interactive language switching across available translations.
 
 ## Pages
 

@@ -66,8 +66,10 @@ export const POST: APIRoute = async ({ params, request }) => {
 
   const updated = await getContentById(id)
   if (!updated) return jsonError(404, "Content not found")
+  const { listTranslations } = await import("../../../../../lib/models/content")
+  const translations = await listTranslations(id)
   return jsonOk({
-    ...serializeContent(updated),
+    ...serializeContent(updated, translations),
     ...(posseMessage ? { posse: posseMessage } : {}),
   })
 }

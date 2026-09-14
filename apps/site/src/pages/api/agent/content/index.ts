@@ -42,7 +42,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     status: statusParam as ContentStatus | undefined,
   })
 
-  return jsonOk({ items: items.map(serializeContent) })
+  return jsonOk({ items: items.map((item) => serializeContent(item)) })
 }
 
 export const POST: APIRoute = async ({ request }) => {
@@ -55,12 +55,18 @@ export const POST: APIRoute = async ({ request }) => {
     slug?: string
     summary?: string
     body?: string
+    seoTitle?: string | null
+    seoDescription?: string | null
     externalUrl?: string
     coverMediaAssetId?: string | null
     tagNames?: unknown
     publish?: boolean
     status?: "draft" | "public" | "unlisted" | "protected" | "published"
     password?: string
+    primaryLanguage?: string
+    allowedLanguages?: unknown
+    languageFallbacks?: unknown
+    translations?: unknown
   }>(request)
   if (!body.ok) return body.response
 
@@ -146,6 +152,84 @@ export const POST: APIRoute = async ({ request }) => {
     passwordHash = await hashPostPassword(data.password.trim())
   }
 
+  const primaryLanguage =
+    typeof data.primaryLanguage === "string" && data.primaryLanguage.trim()
+      ? data.primaryLanguage.trim()
+      : "vi"
+
+  const allowedLanguages = asStringArray(data.allowedLanguages) ?? ["vi", "en", "zh"]
+  if (!allowedLanguages.includes(primaryLanguage)) {
+    allowedLanguages.unshift(primaryLanguage)
+  }
+
+  const languageFallbacks: Record<string, string> = {}
+  if (
+    data.languageFallbacks &&
+    typeof data.languageFallbacks === "object" &&
+    !Array.isArray(data.languageFallbacks)
+  ) {
+    for (const [k, v] of Object.entries(data.languageFallbacks)) {
+      if (typeof k === "string" && typeof v === "string" && v) {
+        languageFallbacks[k] = v
+      }
+    }
+  }
+
+  type ParsedTranslation = {
+    locale: string
+    title: string
+    summary?: string | null
+    body: string
+    seoTitle?: string | null
+    seoDescription?: string | null
+  }
+  let translationsInput: ParsedTranslation[] | undefined
+  if (data.translations !== undefined) {
+    if (!Array.isArray(data.translations)) {
+      return jsonError(400, "translations must be an array of translation objects")
+    }
+    translationsInput = []
+    for (const [idx, tr] of data.translations.entries()) {
+      if (typeof tr !== "object" || tr === null) {
+        return jsonError(400, `translations[${idx}] must be an object`)
+      }
+      const locale = typeof tr.locale === "string" ? tr.locale.trim() : ""
+      const trTitle = typeof tr.title === "string" ? tr.title.trim() : ""
+      if (!locale) {
+        return jsonError(400, `translations[${idx}].locale is required`)
+      }
+      if (!trTitle) {
+        return jsonError(400, `translations[${idx}].title is required`)
+      }
+      translationsInput.push({
+        locale,
+        title: trTitle,
+        summary:
+          tr.summary === null
+            ? null
+            : typeof tr.summary === "string"
+              ? tr.summary.trim()
+              : undefined,
+        body: typeof tr.body === "string" ? tr.body : "",
+        seoTitle:
+          tr.seoTitle === null
+            ? null
+            : typeof tr.seoTitle === "string"
+              ? tr.seoTitle.trim()
+              : undefined,
+        seoDescription:
+          tr.seoDescription === null
+            ? null
+            : typeof tr.seoDescription === "string"
+              ? tr.seoDescription.trim()
+              : undefined,
+      })
+      if (!allowedLanguages.includes(locale)) {
+        allowedLanguages.push(locale)
+      }
+    }
+  }
+
   const tagNames = asStringArray(data.tagNames) ?? []
   const item = await createContent({
     type,
@@ -153,12 +237,32 @@ export const POST: APIRoute = async ({ request }) => {
     title,
     summary,
     body: data.body ?? "",
+    seoTitle: data.seoTitle ?? null,
+    seoDescription: data.seoDescription ?? null,
     externalUrl,
     coverMediaAssetId,
     status,
     passwordHash,
+    primaryLanguage,
+    allowedLanguages,
+    languageFallbacks,
     tagNames,
   })
+
+  if (translationsInput?.length) {
+    const { upsertTranslation } = await import("../../../../lib/models/content")
+    for (const tr of translationsInput) {
+      await upsertTranslation({
+        contentItemId: item.id,
+        locale: tr.locale,
+        title: tr.title,
+        summary: tr.summary,
+        body: tr.body,
+        seoTitle: tr.seoTitle,
+        seoDescription: tr.seoDescription,
+      })
+    }
+  }
 
   let posseMessage: string | undefined
   if (status === "public" && item.posseChannels) {
@@ -168,9 +272,11 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const saved = (await getContentById(item.id)) ?? item
+  const { listTranslations } = await import("../../../../lib/models/content")
+  const translations = await listTranslations(item.id)
   return jsonOk(
     {
-      ...serializeContent(saved),
+      ...serializeContent(saved, translations),
       ...(enrich.warnings.length > 0 ? { unfurlWarnings: enrich.warnings } : {}),
       ...(posseMessage ? { posse: posseMessage } : {}),
     },
