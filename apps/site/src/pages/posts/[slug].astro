@@ -1,25 +1,25 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro"
-import CommentSection from "../components/CommentSection.svelte"
-import ImageGallery from "../components/ImageGallery.svelte"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import CommentSection from "../../components/CommentSection.svelte"
+import ImageGallery from "../../components/ImageGallery.svelte"
 import {
   createUnlockToken,
   getUnlockCookieName,
   verifyPostPassword,
   verifyUnlockToken,
-} from "../lib/auth/postPassword"
-import { verifyPreviewToken } from "../lib/auth/preview"
-import { getSocialProviders } from "../lib/auth/socialProviders"
-import { currentReturnTo } from "../lib/auth/returnTo"
-import { getBodyExcerpt, parseVideoEmbed } from "../lib/contentDisplay"
-import { getQuoteExcerpt } from "../lib/contentExcerpt"
-import { createTranslator, localeToDateLocale } from "../lib/i18n"
-import { getBySlugAnyStatus, getPublishedBySlug, listTranslations } from "../lib/models/content"
-import { getMediaAssetForCover, listContentMedia } from "../lib/models/contentMedia"
-import { resolveSlug } from "../lib/models/slug"
-import { renderMarkdown } from "../lib/renderMarkdown"
-import ArticleContent from "../components/ArticleContent.svelte"
-import ShareButton from "../components/ShareButton.svelte"
+} from "../../lib/auth/postPassword"
+import { verifyPreviewToken } from "../../lib/auth/preview"
+import { getSocialProviders } from "../../lib/auth/socialProviders"
+import { currentReturnTo } from "../../lib/auth/returnTo"
+import { getBodyExcerpt, parseVideoEmbed } from "../../lib/contentDisplay"
+import { getQuoteExcerpt } from "../../lib/contentExcerpt"
+import { createTranslator, localeToDateLocale } from "../../lib/i18n"
+import { getBySlugAnyStatus, getPublishedBySlug, listTranslations } from "../../lib/models/content"
+import { getMediaAssetForCover, listContentMedia } from "../../lib/models/contentMedia"
+import { resolveSlug } from "../../lib/models/slug"
+import { renderMarkdown } from "../../lib/renderMarkdown"
+import ArticleContent from "../../components/ArticleContent.svelte"
+import ShareButton from "../../components/ShareButton.svelte"
 
 const i18n = createTranslator(Astro.locals.locale)
 const { t, locale, messages } = i18n
