@@ -137,7 +137,7 @@
           {#each filteredArticles as art (art.slug)}
             <tr>
               <td>
-                <a href={`/${art.slug}`} target="_blank" class="article-title-link">
+                <a href={`/posts/${art.slug}`} target="_blank" class="article-title-link">
                   {art.title || art.slug} ↗
                 </a>
               </td>

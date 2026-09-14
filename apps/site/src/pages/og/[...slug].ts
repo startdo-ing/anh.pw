@@ -87,7 +87,8 @@ export const GET: APIRoute = async ({ params, locals }) => {
   }
 
   // 4. Content post / article / quote / note
-  const item = await getPublishedBySlug(cleanSlug)
+  const contentSlug = cleanSlug.replace(/^posts\//, "")
+  const item = await getPublishedBySlug(contentSlug)
   if (item) {
     const description =
       item.summary ||

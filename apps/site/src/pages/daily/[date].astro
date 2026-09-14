@@ -41,7 +41,7 @@ const TYPE_ICONS: Record<string, string> = {
           {items.map((item) => (
             <li class="plain-list__item hit-area-card">
               <span class="badge">{TYPE_ICONS[item.type] ?? ""} {item.type}</span>
-              <a class="plain-list__title hit-area-stretch" href={`/${item.slug}`}>
+              <a class="plain-list__title hit-area-stretch" href={`/posts/${item.slug}`}>
                 {item.title}
               </a>
               {item.summary && <p class="meta plain-list__summary">{item.summary}</p>}

@@ -1297,7 +1297,7 @@
           </button>
           {#if initialSlug}
             <a
-              href={`/${initialSlug}`}
+              href={`/posts/${initialSlug}`}
               target="_blank"
               rel="noopener noreferrer"
               class="btn"

@@ -3,7 +3,7 @@ import type { PosseItem } from "./types"
 
 export function buildCanonicalUrl(item: PosseItem): string {
   const base = getAppUrl()
-  return `${base}/${item.slug}`
+  return `${base}/posts/${item.slug}`
 }
 
 /** Plain-text body for social posts: title, optional summary, canonical URL. */

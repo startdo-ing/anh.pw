@@ -8,5 +8,5 @@ if (!item || item.type !== "quote") {
   return new Response(null, { status: 404 })
 }
 
-return Astro.redirect(`/${item.slug}`, 301)
+return Astro.redirect(`/posts/${item.slug}`, 301)
 ---

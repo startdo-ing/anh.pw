@@ -89,7 +89,7 @@ function getStatusBadgeClass(status: string) {
           <td class="meta">{item.updatedAt.toLocaleDateString("vi-VN")}</td>
           <td class="table-actions">
             <div class="table-actions__inner">
-              <a href={`/${item.slug}`} target="_blank" rel="noopener noreferrer" class="btn hit-area" data-variant="ghost" data-size="sm" title="Preview post">
+              <a href={`/posts/${item.slug}`} target="_blank" rel="noopener noreferrer" class="btn hit-area" data-variant="ghost" data-size="sm" title="Preview post">
                 Preview
               </a>
               <a href={`/dash/posts/${item.id}/edit`} class="btn hit-area" data-variant="ghost" data-size="sm">Edit</a>

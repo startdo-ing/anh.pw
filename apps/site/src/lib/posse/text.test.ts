@@ -12,7 +12,7 @@ describe("buildPostText", () => {
     })
     expect(text).toContain("Hello")
     expect(text).toContain("World")
-    expect(text).toContain("https://anh.pw/hello")
+    expect(text).toContain("https://anh.pw/posts/hello")
   })
 
   test("respects maxLen for X-sized posts", () => {
@@ -26,7 +26,7 @@ describe("buildPostText", () => {
       280,
     )
     expect(text.length).toBeLessThanOrEqual(280)
-    expect(text).toContain("https://anh.pw/long")
+    expect(text).toContain("https://anh.pw/posts/long")
   })
 })
 

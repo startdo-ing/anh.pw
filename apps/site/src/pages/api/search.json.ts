@@ -49,7 +49,7 @@ export const GET: APIRoute = async ({ url }) => {
     {
       results: rows.map((row) => ({
         ...row,
-        url: `/${row.slug}`,
+        url: `/posts/${row.slug}`,
       })),
       tags: tagRows.map((tag) => ({
         ...tag,

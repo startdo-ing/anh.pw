@@ -42,7 +42,7 @@
 
   const { item, onTagClick, locale, messages }: Props = $props()
 
-  const href = $derived(`/${item.slug}`)
+  const href = $derived(`/posts/${item.slug}`)
 
   const isExternal = $derived(item.type === "link" && !!item.externalUrl)
 

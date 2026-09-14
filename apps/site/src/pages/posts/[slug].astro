@@ -35,8 +35,8 @@ const resolved = await resolveSlug(slug)
 
 if (resolved?.isAlias) {
   const redirectUrl = previewToken
-    ? `/${resolved.canonicalSlug}?preview=${previewToken}`
-    : `/${resolved.canonicalSlug}`
+    ? `/posts/${resolved.canonicalSlug}?preview=${previewToken}`
+    : `/posts/${resolved.canonicalSlug}`
   return Astro.redirect(redirectUrl, 301)
 }
 
@@ -197,11 +197,11 @@ if (!resolvedOgImage && item.type === "video" && videoEmbed?.kind === "youtube" 
   if (ytId) resolvedOgImage = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`
 }
 if (!resolvedOgImage) {
-  resolvedOgImage = `/og/${canonicalSlug}.png`
+  resolvedOgImage = `/og/posts/${canonicalSlug}.png`
 }
 
 const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
-const postUrl = `${siteUrl}/${canonicalSlug}`
+const postUrl = `${siteUrl}/posts/${canonicalSlug}`
 const postOgAbsolute = new URL(resolvedOgImage, siteUrl).href
 
 const jsonLd = {

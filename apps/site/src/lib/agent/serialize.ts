@@ -9,7 +9,7 @@ export function appBaseUrl(): string {
 }
 
 export function contentPublicUrl(slug: string): string {
-  return `${appBaseUrl()}/${slug}`
+  return `${appBaseUrl()}/posts/${slug}`
 }
 
 export function contentPreviewUrl(item: ContentItem): string | null {

@@ -43,13 +43,13 @@ const isDifferentLang = requestedTab && requestedTab !== (item.primaryLanguage |
 const posseChannels = item.posseChannels ?? {}
 const isPublic = item.status === "public" || item.status === "published"
 const viewUrl = isDifferentLang
-  ? `/${item.slug}?lang=${encodeURIComponent(requestedTab)}`
-  : `/${item.slug}`
+  ? `/posts/${item.slug}?lang=${encodeURIComponent(requestedTab)}`
+  : `/posts/${item.slug}`
 const previewUrl = !isPublic
   ? new URL(
       isDifferentLang
-        ? `/${item.slug}?preview=${createPreviewToken(item.id)}&lang=${encodeURIComponent(requestedTab)}`
-        : `/${item.slug}?preview=${createPreviewToken(item.id)}`,
+        ? `/posts/${item.slug}?preview=${createPreviewToken(item.id)}&lang=${encodeURIComponent(requestedTab)}`
+        : `/posts/${item.slug}?preview=${createPreviewToken(item.id)}`,
       Astro.url,
     ).toString()
   : null

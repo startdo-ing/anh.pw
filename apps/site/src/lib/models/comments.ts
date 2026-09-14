@@ -6,6 +6,7 @@ import { TRUST_THRESHOLD } from "../auth/constants"
 export interface Comment {
   id: string
   contentItemId: string
+  contentSlug?: string
   commentorSub: string
   body: string
   status: "pending" | "approved" | "spam"
@@ -61,6 +62,7 @@ export async function getAllComments(status?: "pending" | "approved" | "spam"): 
     .select({
       id: comments.id,
       contentItemId: comments.contentItemId,
+      contentSlug: contentItems.slug,
       commentorSub: comments.commentorSub,
       body: comments.body,
       status: comments.status,
@@ -72,12 +74,14 @@ export async function getAllComments(status?: "pending" | "approved" | "spam"): 
     })
     .from(comments)
     .innerJoin(commentors, eq(comments.commentorSub, commentors.keycloakSub))
+    .leftJoin(contentItems, eq(comments.contentItemId, contentItems.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(comments.createdAt))
 
   return rows.map((r) => ({
     id: r.id,
     contentItemId: r.contentItemId,
+    contentSlug: r.contentSlug ?? undefined,
     commentorSub: r.commentorSub,
     body: r.body,
     status: r.status,
@@ -244,7 +248,7 @@ export async function getCommentsByCommentor(
       type: row.contentType,
       slug: row.contentSlug,
       title: row.contentTitle,
-      url: `/${row.contentSlug}`,
+      url: `/posts/${row.contentSlug}`,
     },
   }))
 }
@@ -275,7 +279,7 @@ export async function getCommentedPostsByCommentor(
     type: row.type,
     slug: row.slug,
     title: row.title,
-    url: `/${row.slug}`,
+    url: `/posts/${row.slug}`,
     commentCount: Number(row.commentCount),
     latestCommentedAt: new Date(row.latestCommentedAt),
   }))
