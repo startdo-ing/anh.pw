@@ -9,6 +9,8 @@ on:
       - "packages/db/**"
       - "deploy/**"
       - "scripts/deploy.mjs"
+      - "scripts/migrate-vps.mjs"
+      - "scripts/remote-migrate.sh"
       - "scripts/resolve-release-version.mjs"
       - "package.json"
       - "bun.lock"
@@ -59,57 +61,6 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile
 
-      - name: Apply Database Migrations
-        run: |
-          set -euo pipefail
-          ENV_FILE="${ANH_PW_ENV_FILE:-/etc/startdoing/anh.pw.env}"
-          # Home is the source of truth (root:startdoing 640). Prefer a direct
-          # read when the runner is in group startdoing; fall back to sudo -n.
-          if [ -r "${ENV_FILE}" ]; then
-            set -a
-            # shellcheck disable=SC1090
-            . "${ENV_FILE}"
-            set +a
-          elif sudo -n test -f "${ENV_FILE}"; then
-            set -a
-            # shellcheck disable=SC1090
-            . <(sudo -n cat "${ENV_FILE}")
-            set +a
-          else
-            echo "Missing env file: ${ENV_FILE}"
-            echo "Expected a readable home copy at ${ENV_FILE} (root:startdoing 640)."
-            exit 1
-          fi
-          if [ -z "${DATABASE_URL:-}" ]; then
-            echo "DATABASE_URL is required in ${ENV_FILE}"
-            exit 1
-          fi
-          bun run db:migrate
-          # Fail fast if core tables are still missing (stale schema_migrations row).
-          # Run from packages/db so the workspace `postgres` dependency resolves.
-          bun --cwd packages/db -e '
-            import postgres from "postgres"
-            const sql = postgres(process.env.DATABASE_URL, { max: 1 })
-            try {
-              const rows = await sql`
-                SELECT tablename FROM pg_tables
-                WHERE schemaname = '"'"'public'"'"'
-                  AND tablename = ANY(${["tags","content_items","users"]})
-              `
-              const have = new Set(rows.map((r) => r.tablename))
-              for (const t of ["tags", "content_items", "users"]) {
-                if (!have.has(t)) {
-                  console.error(`Missing required table: ${t}`)
-                  console.error("If schema_migrations already lists 0001_initial.sql from an older schema, reset the public schema then re-run migrate.")
-                  process.exit(1)
-                }
-              }
-              console.log("DB schema check OK:", [...have].sort().join(", "))
-            } finally {
-              await sql.end()
-            }
-          '
-
       - name: Resolve Release Version
         id: release
         env:
@@ -148,6 +99,7 @@ jobs:
             sudo -n cat "${ENV_FILE}" > "${TMP_ENV}"
           else
             echo "Missing env file: ${ENV_FILE}"
+            echo "Expected a readable home copy at ${ENV_FILE} (root:startdoing 640)."
             exit 1
           fi
 
@@ -169,6 +121,15 @@ jobs:
           rm -f "${incoming}"
           test -f "${dest}"
           EOF
+
+      - name: Apply Database Migrations
+        run: |
+          set -euo pipefail
+          # DATABASE_URL is 127.0.0.1 — correct on the VPS, not on home.
+          # Do not source the env file here (would leak secrets and hit home Postgres).
+          bun ./scripts/migrate-vps.mjs \
+            --remote-host "${VPS_SSH_HOST}" \
+            --env-file "${VPS_ANH_PW_ENV_FILE:-/etc/startdoing/anh.pw.env}"
 
       - name: Deploy release to VPS
         run: |
