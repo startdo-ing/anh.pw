@@ -32,6 +32,10 @@ jobs:
       DEPLOY_ENV: production
       DEPLOY_TARGET_PATH: ${{ secrets.VPS_DEPLOY_PATH_ANH_PW }}
       SYSTEMD_SERVICE: startdoing.anh.pw
+      # Home runner SSHs to the VPS as root via ~/.ssh/config alias.
+      VPS_SSH_HOST: bizchain
+      ANH_PW_ENV_FILE: /etc/startdoing/anh.pw.env
+      # These URLs are checked on the VPS loopback over SSH, not on the home runner.
       LOCAL_CHECK_URL: http://127.0.0.1:3512/
       APP_HEALTH_URL: http://127.0.0.1:3512/health
 
@@ -40,6 +44,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Check VPS SSH
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o ConnectTimeout=15 "${VPS_SSH_HOST}" \
+            'echo "VPS SSH OK: $(hostname) $(id -un) $(id -u)"'
 
       - name: Setup Bun Runtime
         uses: oven-sh/setup-bun@v2
@@ -53,16 +63,23 @@ jobs:
         run: |
           set -euo pipefail
           ENV_FILE="${ANH_PW_ENV_FILE:-/etc/startdoing/anh.pw.env}"
-          # File is root:root 0600 (systemd EnvironmentFile). The runner cannot
-          # even stat it without privileges — same pattern as systemctl restart.
-          if ! sudo -n test -f "${ENV_FILE}"; then
+          # Home is the source of truth (root:startdoing 640). Prefer a direct
+          # read when the runner is in group startdoing; fall back to sudo -n.
+          if [ -r "${ENV_FILE}" ]; then
+            set -a
+            # shellcheck disable=SC1090
+            . "${ENV_FILE}"
+            set +a
+          elif sudo -n test -f "${ENV_FILE}"; then
+            set -a
+            # shellcheck disable=SC1090
+            . <(sudo -n cat "${ENV_FILE}")
+            set +a
+          else
             echo "Missing env file: ${ENV_FILE}"
+            echo "Expected a readable home copy at ${ENV_FILE} (root:startdoing 640)."
             exit 1
           fi
-          set -a
-          # shellcheck disable=SC1090
-          . <(sudo -n cat "${ENV_FILE}")
-          set +a
           if [ -z "${DATABASE_URL:-}" ]; then
             echo "DATABASE_URL is required in ${ENV_FILE}"
             exit 1
@@ -113,77 +130,128 @@ jobs:
           PUBLIC_APP_SHA: ${{ github.sha }}
         run: bun run build
 
-      - name: Deploy to Production Path
+      - name: Sync env file to VPS
+        run: |
+          set -euo pipefail
+          ENV_FILE="${ANH_PW_ENV_FILE:-/etc/startdoing/anh.pw.env}"
+          VPS_ENV_FILE="${VPS_ANH_PW_ENV_FILE:-/etc/startdoing/anh.pw.env}"
+          SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 "${VPS_SSH_HOST}")
+
+          TMP_ENV="$(mktemp)"
+          cleanup() { rm -f "${TMP_ENV}"; }
+          trap cleanup EXIT
+          chmod 600 "${TMP_ENV}"
+
+          if [ -r "${ENV_FILE}" ]; then
+            cat "${ENV_FILE}" > "${TMP_ENV}"
+          elif sudo -n test -f "${ENV_FILE}"; then
+            sudo -n cat "${ENV_FILE}" > "${TMP_ENV}"
+          else
+            echo "Missing env file: ${ENV_FILE}"
+            exit 1
+          fi
+
+          "${SSH[@]}" mkdir -p /etc/startdoing
+          rsync -az -e "ssh -o BatchMode=yes -o ConnectTimeout=15" \
+            "${TMP_ENV}" "${VPS_SSH_HOST}:${VPS_ENV_FILE}.incoming"
+
+          "${SSH[@]}" bash -s -- "${VPS_ENV_FILE}" <<'EOF'
+          set -euo pipefail
+          dest="$1"
+          incoming="${dest}.incoming"
+          if getent group startdoing >/dev/null 2>&1; then
+            install -o root -g startdoing -m 640 "${incoming}" "${dest}"
+            echo "Wrote ${dest} (root:startdoing 640)"
+          else
+            install -o root -g root -m 600 "${incoming}" "${dest}"
+            echo "Wrote ${dest} (root:root 600; startdoing group missing on VPS)"
+          fi
+          rm -f "${incoming}"
+          test -f "${dest}"
+          EOF
+
+      - name: Deploy release to VPS
         run: |
           if [ -z "${DEPLOY_TARGET_PATH}" ]; then
             echo "VPS_DEPLOY_PATH_ANH_PW is required."
             exit 1
           fi
-          df -h "${DEPLOY_TARGET_PATH}" 2>/dev/null || df -h
+          ssh -o BatchMode=yes -o ConnectTimeout=15 "${VPS_SSH_HOST}" \
+            "df -h $(printf '%q' "${DEPLOY_TARGET_PATH}") 2>/dev/null || df -h"
           bun ./scripts/deploy.mjs \
             --source apps/site/dist \
             --target-path "${DEPLOY_TARGET_PATH}" \
             --sha "${GITHUB_SHA}" \
             --version "${{ steps.release.outputs.version }}" \
             --env "${DEPLOY_ENV}" \
-            --keep 3
+            --keep 3 \
+            --remote-host "${VPS_SSH_HOST}"
 
-      - name: Sync Caddy Site Config
+      - name: Sync Caddy site config on VPS
         run: |
           set -euo pipefail
           CADDY_SITE="${CADDY_SITE_CONFIG:-/etc/caddy/sites-available/startdoing.anh.pw.caddy}"
           CADDY_MAIN="${CADDY_MAIN_CONFIG:-/etc/caddy/Caddyfile}"
           SRC="deploy/caddy/Caddyfile"
+          SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 "${VPS_SSH_HOST}")
+
           if [ ! -f "${SRC}" ]; then
             echo "Missing ${SRC}"
             exit 1
           fi
-          if ! sudo -n test -f "${CADDY_SITE}"; then
-            echo "Caddy site config not found at ${CADDY_SITE}"
+          if ! "${SSH[@]}" test -f "${CADDY_SITE}"; then
+            echo "Caddy site config not found on VPS at ${CADDY_SITE}"
             exit 1
           fi
-          if sudo -n cmp -s "${SRC}" "${CADDY_SITE}"; then
+          if "${SSH[@]}" "cmp -s - $(printf '%q' "${CADDY_SITE}")" < "${SRC}"; then
             echo "Caddy site config unchanged: ${CADDY_SITE}"
           else
-            echo "Updating Caddy site config: ${CADDY_SITE}"
-            sudo -n cp "${SRC}" "${CADDY_SITE}"
-            if sudo -n test -f "${CADDY_MAIN}"; then
-              sudo -n caddy validate --config "${CADDY_MAIN}"
+            echo "Updating Caddy site config on VPS: ${CADDY_SITE}"
+            rsync -az -e "ssh -o BatchMode=yes -o ConnectTimeout=15" \
+              "${SRC}" "${VPS_SSH_HOST}:${CADDY_SITE}"
+            if "${SSH[@]}" test -f "${CADDY_MAIN}"; then
+              "${SSH[@]}" caddy validate --config "${CADDY_MAIN}"
             fi
-            sudo -n systemctl reload caddy
-            echo "Caddy reloaded"
+            "${SSH[@]}" systemctl reload caddy
+            echo "Caddy reloaded on VPS"
           fi
-          # Confirm the on-disk site config includes the WASM CSP keyword.
-          if ! sudo -n grep -q "wasm-unsafe-eval" "${CADDY_SITE}"; then
-            echo "Expected wasm-unsafe-eval in ${CADDY_SITE}"
+          if ! "${SSH[@]}" grep -q "wasm-unsafe-eval" "${CADDY_SITE}"; then
+            echo "Expected wasm-unsafe-eval in ${CADDY_SITE} on VPS"
             exit 1
           fi
           echo "Caddy CSP keyword check OK"
 
-      - name: Restart Production Service
+      - name: Restart production service on VPS
         run: |
-          sudo -n systemctl restart "${SYSTEMD_SERVICE}"
-          sudo -n systemctl --no-pager --full status "${SYSTEMD_SERVICE}" | sed -n '1,20p'
+          set -euo pipefail
+          SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 "${VPS_SSH_HOST}")
+          "${SSH[@]}" systemctl restart "${SYSTEMD_SERVICE}"
+          "${SSH[@]}" systemctl --no-pager --full status "${SYSTEMD_SERVICE}" | sed -n '1,20p'
 
-      - name: Verify Health Endpoints
+      - name: Verify health endpoints on VPS
         run: |
           set -euo pipefail
           ABOUT_CHECK_URL="http://127.0.0.1:3512/about"
+          SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 "${VPS_SSH_HOST}")
+          vps_curl() {
+            "${SSH[@]}" curl -sS -o /dev/null -w '%{http_code}' --max-redirs 0 "$1" || true
+          }
           for attempt in $(seq 1 30); do
-            home_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-redirs 0 "${LOCAL_CHECK_URL}" || true)"
-            health_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-redirs 0 "${APP_HEALTH_URL}" || true)"
-            about_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-redirs 0 "${ABOUT_CHECK_URL}" || true)"
+            home_code="$(vps_curl "${LOCAL_CHECK_URL}")"
+            health_code="$(vps_curl "${APP_HEALTH_URL}")"
+            about_code="$(vps_curl "${ABOUT_CHECK_URL}")"
             if [ "${home_code}" = "200" ] && [ "${health_code}" = "200" ] && [ "${about_code}" = "200" ]; then
-              echo "Health check OK: home=${home_code} health=${health_code} about=${about_code}"
+              echo "Health check OK on VPS: home=${home_code} health=${health_code} about=${about_code}"
               exit 0
             fi
             echo "Health check retry ${attempt}/30 (home=${home_code} health=${health_code} about=${about_code})"
             sleep 1
           done
-          echo "Health check failed: expected HTTP 200 from ${LOCAL_CHECK_URL}, ${APP_HEALTH_URL}, and ${ABOUT_CHECK_URL}"
+          echo "Health check failed on VPS: expected HTTP 200 from ${LOCAL_CHECK_URL}, ${APP_HEALTH_URL}, and ${ABOUT_CHECK_URL}"
           exit 1
 
       - name: Print Deployment Status
         run: |
           echo "anh.pw ${DEPLOY_ENV} Astro SSR deployment succeeded."
           echo "Release: v${{ steps.release.outputs.version }} · ${GITHUB_SHA:0:7}"
+          echo "Runner: home → VPS via ssh ${VPS_SSH_HOST}"

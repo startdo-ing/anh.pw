@@ -9,7 +9,7 @@
  *       deploy-meta.json   ← audit trail
  *     current -> releases/<sha>   ← atomic symlink, what systemd points to
  *
- * Usage:
+ * Usage (on the VPS):
  *   bun ./scripts/deploy.mjs \
  *     --source apps/site/dist \
  *     --target-path /srv/startdoing/anh.pw \
@@ -18,9 +18,20 @@
  *     [--version 1.2.3] \
  *     [--keep 3]
  *
+ * Usage (from the home runner, over SSH):
+ *   bun ./scripts/deploy.mjs \
+ *     --source apps/site/dist \
+ *     --target-path /srv/startdoing/anh.pw \
+ *     --sha <git-sha> \
+ *     --remote-host bizchain \
+ *     [--env production] \
+ *     [--version 1.2.3] \
+ *     [--keep 3]
+ *
  * Requires:
  *   - 'bun run build' already run (apps/site/dist must exist)
  *   - postgres/drizzle/marked/shiki bundled via vite.ssr.noExternal (no node_modules shipped)
+ *   - with --remote-host: working `ssh <host>` (CI uses the `bizchain` alias) and rsync
  */
 
 import { execFileSync } from "node:child_process"
@@ -29,6 +40,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -39,6 +51,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import process from "node:process"
 
@@ -59,7 +72,10 @@ const source = requireArg(args, "source")
 const basePath = requireArg(args, "target-path")
 const sha = requireArg(args, "sha").slice(0, 40)
 const envName = args.get("env") ?? "unknown"
+const remoteHost = args.get("remote-host") ?? ""
 const keep = Number.parseInt(args.get("keep") ?? String(DEFAULT_KEEP), 10)
+
+if (remoteHost) assertSafeSshHost(remoteHost)
 
 if (!Number.isFinite(keep) || keep < 1) fail("--keep must be a positive integer.")
 
@@ -95,12 +111,58 @@ if (!existsSync(serverEntry)) {
 const releasesPath = path.join(deployBasePath, "releases")
 const releasePath = path.join(releasesPath, sha)
 const currentPath = path.join(deployBasePath, "current")
+const version = resolveReleaseVersion(args.get("version"), projectRoot)
 
 // ---------------------------------------------------------------------------
 // Deploy
 // ---------------------------------------------------------------------------
 
 try {
+  if (remoteHost) {
+    deployViaSsh({
+      remoteHost,
+      sourcePath,
+      deployBasePath,
+      releasesPath,
+      releasePath,
+      currentPath,
+      sha,
+      envName,
+      version,
+      keep,
+    })
+  } else {
+    deployLocally({
+      sourcePath,
+      deployBasePath,
+      releasesPath,
+      releasePath,
+      currentPath,
+      sha,
+      envName,
+      version,
+      keep,
+    })
+  }
+} catch (error) {
+  fail(formatFsError(error, deployBasePath))
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function deployLocally({
+  sourcePath,
+  deployBasePath,
+  releasesPath,
+  releasePath,
+  currentPath,
+  sha,
+  envName,
+  version,
+  keep,
+}) {
   mkdirSync(releasesPath, { recursive: true })
 
   // Reclaim space before staging (handles same-sha retry + old releases).
@@ -113,11 +175,60 @@ try {
   // Production artifact is dist/ only.
   // postgres + drizzle-orm are bundled via vite.ssr.noExternal — no node_modules needed.
   copyTree(sourcePath, path.join(releasePath, "dist"))
+  writeReleaseMeta(releasePath, { envName, version, sha })
 
-  // Write audit trail.
-  const version = resolveReleaseVersion(args.get("version"), projectRoot)
+  // Atomically flip the `current` symlink.
+  flipCurrentSymlink(currentPath, releasePath)
+
+  // Trim old releases now that `current` is updated.
+  cleanupOldReleases(releasesPath, currentPath, keep, releasePath)
+
+  printDeploySuccess({ releasePath, envName, version, sha, remoteHost: "" })
+  logDiskSpace(deployBasePath)
+}
+
+/**
+ * Stage the release locally, rsync it to the VPS, then flip `current` over SSH.
+ * Home never writes `/srv/startdoing/anh.pw` or talks to local systemd.
+ */
+function deployViaSsh({
+  remoteHost,
+  sourcePath,
+  deployBasePath,
+  releasesPath,
+  releasePath,
+  currentPath,
+  sha,
+  envName,
+  version,
+  keep,
+}) {
+  const stageRoot = mkdtempSync(path.join(tmpdir(), "anh-pw-deploy-"))
+  const stagedRelease = path.join(stageRoot, sha)
+
+  try {
+    mkdirSync(stagedRelease, { recursive: true })
+    copyTree(sourcePath, path.join(stagedRelease, "dist"))
+    writeReleaseMeta(stagedRelease, { envName, version, sha })
+
+    sshRun(remoteHost, `mkdir -p ${shellQuote(releasesPath)}`)
+    rsyncToRemote(remoteHost, stagedRelease, releasePath)
+    sshRun(
+      remoteHost,
+      remoteFlipAndCleanupScript(),
+      [currentPath, releasePath, String(keep), releasesPath, String(MIN_FREE_BYTES)],
+    )
+
+    printDeploySuccess({ releasePath, envName, version, sha, remoteHost })
+    sshRun(remoteHost, `df -h ${shellQuote(deployBasePath)} || true`)
+  } finally {
+    removePath(stageRoot)
+  }
+}
+
+function writeReleaseMeta(releaseDir, { envName, version, sha }) {
   writeFileSync(
-    path.join(releasePath, "deploy-meta.json"),
+    path.join(releaseDir, "deploy-meta.json"),
     `${JSON.stringify(
       {
         env: envName,
@@ -131,26 +242,110 @@ try {
       2,
     )}\n`,
   )
-
-  // Atomically flip the `current` symlink.
-  flipCurrentSymlink(currentPath, releasePath)
-
-  // Trim old releases now that `current` is updated.
-  cleanupOldReleases(releasesPath, currentPath, keep, releasePath)
-
-  const shortSha = sha.slice(0, 7)
-  console.log(`✓ Deployed anh.pw → ${releasePath} (${envName}, v${version}, ${shortSha})`)
-  console.log(`✓ current → ${releasePath}`)
-  console.log(`\nRestart the service:`)
-  console.log(`  sudo systemctl restart startdoing.anh-pw`)
-  logDiskSpace(deployBasePath)
-} catch (error) {
-  fail(formatFsError(error, deployBasePath))
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+function printDeploySuccess({ releasePath, envName, version, sha, remoteHost }) {
+  const shortSha = sha.slice(0, 7)
+  const where = remoteHost ? `${remoteHost}:${releasePath}` : releasePath
+  console.log(`✓ Deployed anh.pw → ${where} (${envName}, v${version}, ${shortSha})`)
+  console.log(`✓ current → ${releasePath}`)
+  console.log(`\nRestart the service:`)
+  if (remoteHost) {
+    console.log(`  ssh ${remoteHost} 'systemctl restart startdoing.anh.pw'`)
+  } else {
+    console.log(`  sudo systemctl restart startdoing.anh.pw`)
+  }
+}
+
+function assertSafeSshHost(host) {
+  if (!/^[A-Za-z0-9._@-]+$/.test(host)) {
+    fail(`Invalid --remote-host (expected an SSH alias or user@host): ${host}`)
+  }
+}
+
+function sshArgs(host) {
+  return ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", host]
+}
+
+function sshRun(host, command, positionalArgs = []) {
+  const args = [...sshArgs(host)]
+  if (positionalArgs.length > 0) {
+    args.push("bash", "-s", "--", ...positionalArgs)
+    execFileSync("ssh", args, { input: `${command}\n`, stdio: ["pipe", "inherit", "inherit"] })
+    return
+  }
+  args.push(command)
+  execFileSync("ssh", args, { stdio: "inherit" })
+}
+
+function rsyncToRemote(host, localDir, remoteDir) {
+  execFileSync(
+    "rsync",
+    [
+      "-az",
+      "--delete",
+      "-e",
+      "ssh -o BatchMode=yes -o ConnectTimeout=15",
+      `${localDir}/`,
+      `${host}:${remoteDir}/`,
+    ],
+    { stdio: "inherit" },
+  )
+}
+
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`
+}
+
+function remoteFlipAndCleanupScript() {
+  return `set -euo pipefail
+current="$1"
+release="$2"
+keep="$3"
+releases="$4"
+min_free="$5"
+
+if [ ! -d "$release/dist/server" ]; then
+  echo "Remote release is missing dist/server: $release" >&2
+  exit 1
+fi
+
+avail="$(df -B1 --output=avail "$releases" | tail -n 1 | tr -d ' ')"
+if [ -n "$avail" ] && [ "$avail" -lt "$min_free" ]; then
+  echo "Not enough free disk space under $releases: \${avail} bytes free" >&2
+  exit 1
+fi
+
+tmp="\${current}.next"
+rm -rf "$tmp"
+ln -s "$release" "$tmp"
+mv -Tf "$tmp" "$current"
+
+current_target="$(readlink -f "$current" 2>/dev/null || true)"
+mapfile -t all < <(ls -1dt "$releases"/*/ 2>/dev/null | sed 's:/$::' || true)
+declare -A keep_set=()
+idx=0
+for candidate in "\${all[@]}"; do
+  [ -d "$candidate" ] || continue
+  if [ "$idx" -lt "$keep" ]; then
+    keep_set["$candidate"]=1
+  fi
+  idx=$((idx + 1))
+done
+keep_set["$release"]=1
+if [ -n "$current_target" ]; then
+  keep_set["$current_target"]=1
+fi
+
+for candidate in "\${all[@]}"; do
+  [ -d "$candidate" ] || continue
+  if [ -z "\${keep_set[$candidate]+x}" ]; then
+    echo "Removing old release: $candidate"
+    rm -rf "$candidate"
+  fi
+done
+`
+}
 
 /**
  * Atomically swap the `current` symlink using a temp path + rename.
