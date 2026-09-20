@@ -45,7 +45,9 @@ docs/
   README.md      # Product vision & technical reference
   guides/        # Keycloak setup, design tokens, backup
 scripts/
-  deploy.mjs     # Manual deploy helper
+  deploy.mjs         # Release rsync + symlink flip (home → VPS)
+  migrate-vps.mjs    # Orchestrate DB migrate on the VPS over SSH
+  remote-migrate.sh  # Sourced-env migrate runner (executes on the VPS)
 ```
 
 ## Deploy
@@ -56,10 +58,11 @@ See [deploy/caddy/Caddyfile](deploy/caddy/Caddyfile) and [deploy/systemd/](deplo
 
 **GitHub Actions** (push to `main`): [`.github/workflows/deploy-site.yml`](.github/workflows/deploy-site.yml)
 
-1. Build and migrate on home, reading `/etc/startdoing/anh.pw.env` (source of truth, `root:startdoing` 640).
+1. Build on home. `/etc/startdoing/anh.pw.env` stays the source of truth (`root:startdoing` 640); keep `DATABASE_URL` on `127.0.0.1`.
 2. Overwrite that env file on the VPS.
-3. Rsync the release into `/srv/startdoing/anh.pw` on the VPS and flip `current`.
-4. Sync Caddy if needed, then `systemctl restart startdoing.anh.pw` on the VPS.
+3. Apply migrations **on the VPS** via `ssh bizchain` (`bun ./scripts/migrate-vps.mjs`). Postgres is localhost-only there; do not migrate from home.
+4. Rsync the release into `/srv/startdoing/anh.pw` on the VPS and flip `current`.
+5. Sync Caddy if needed, then `systemctl restart startdoing.anh.pw` on the VPS.
 
 SSH from the runner: host alias `bizchain` → `root@103.77.160.220` using `~/.ssh/vps_deploy`.
 
@@ -73,6 +76,7 @@ VPS prerequisites: systemd unit `startdoing.anh.pw`, Caddy site config, deploy p
 **Manual deploy from home:**
 
 ```bash
+bun ./scripts/migrate-vps.mjs --remote-host bizchain
 bun ./scripts/deploy.mjs \
   --source apps/site/dist \
   --target-path /srv/startdoing/anh.pw \
