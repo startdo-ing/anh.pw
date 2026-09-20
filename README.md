@@ -50,24 +50,36 @@ scripts/
 
 ## Deploy
 
-Self-hosted: Caddy reverse proxy + systemd. See [deploy/caddy/Caddyfile](deploy/caddy/Caddyfile) and [deploy/systemd/](deploy/systemd/).
+Self-hosted: Caddy reverse proxy + systemd on the VPS. The GitHub Actions runner lives on the home server (`runs-on: [self-hosted, home]`) and syncs to production over SSH.
 
-**Manual deploy:**
-
-```bash
-DEPLOY_ROOT=/srv/startdoing/anh.pw bun ./scripts/deploy.mjs
-sudo systemctl restart startdoing.anh-pw
-```
+See [deploy/caddy/Caddyfile](deploy/caddy/Caddyfile) and [deploy/systemd/](deploy/systemd/).
 
 **GitHub Actions** (push to `main`): [`.github/workflows/deploy-site.yml`](.github/workflows/deploy-site.yml)
 
-Uses shared home-server secrets (`HOME_SERVER_HOST`, `HOME_SERVER_USER`, `HOME_SERVER_SSH_KEY`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`) plus:
+1. Build and migrate on home, reading `/etc/startdoing/anh.pw.env` (source of truth, `root:startdoing` 640).
+2. Overwrite that env file on the VPS.
+3. Rsync the release into `/srv/startdoing/anh.pw` on the VPS and flip `current`.
+4. Sync Caddy if needed, then `systemctl restart startdoing.anh.pw` on the VPS.
 
-| Secret | Value |
+SSH from the runner: host alias `bizchain` → `root@103.77.160.220` using `~/.ssh/vps_deploy`.
+
+| Secret / env | Value |
 |---|---|
-| `HOME_SERVER_ANH_PW_PATH` | Git clone path on the server, e.g. `/home/you/startdoing/anh.pw` |
+| `VPS_DEPLOY_PATH_ANH_PW` | Deploy root on the VPS, e.g. `/srv/startdoing/anh.pw` |
 
-Server prerequisites: Bun, `/etc/startdoing/anh.pw.env`, systemd unit installed, Caddy configured.
+Home prerequisites: Bun, `/etc/startdoing/anh.pw.env`, working `ssh bizchain`.
+VPS prerequisites: systemd unit `startdoing.anh.pw`, Caddy site config, deploy path writable by root.
+
+**Manual deploy from home:**
+
+```bash
+bun ./scripts/deploy.mjs \
+  --source apps/site/dist \
+  --target-path /srv/startdoing/anh.pw \
+  --sha "$(git rev-parse HEAD)" \
+  --remote-host bizchain
+ssh bizchain 'systemctl restart startdoing.anh.pw'
+```
 
 Backups: [docs/guides/BACKUP.md](docs/guides/BACKUP.md)
 

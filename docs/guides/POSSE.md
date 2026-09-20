@@ -4,7 +4,7 @@ Publish on [anh.pw](https://anh.pw), syndicate elsewhere. The dash composer chec
 
 ## Quick verify
 
-1. Fill the `POSSE_*` vars you need in `.env.local` (local) or `/etc/startdoing/anh.pw.env` (VPS), then restart the site.
+1. Fill the `POSSE_*` vars you need in `.env.local` (local) or `/etc/startdoing/anh.pw.env` on home (synced to the VPS on deploy), then restart the site.
 2. Open **New post** (or edit) → sidebar **POSSE**. Configured channels show **ready**.
 3. Click **Test credentials** (calls `POST /api/dash/posse/verify.json` with `mode: "check"`). Fix any failures before publishing.
 4. Optional live smoke test (posts a short public message):
