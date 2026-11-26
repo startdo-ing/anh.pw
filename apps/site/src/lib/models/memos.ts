@@ -1,6 +1,7 @@
 import { db } from "@anh-pw/db"
 import { memos } from "@anh-pw/db/schema"
 import { and, desc, eq, ilike, sql } from "drizzle-orm"
+import { getSetting, setSetting } from "./siteSettings"
 
 export interface MemoMetadata {
   tags?: string[]
@@ -239,13 +240,21 @@ export async function getMemosStats(): Promise<MemosStats> {
     heatmap[dateStr] = (heatmap[dateStr] || 0) + 1
   }
 
+  // Include registered custom spaces even if count is 0
+  const registered = await getRegisteredSpaces()
+  for (const s of registered) {
+    if (!spacesCount.has(s)) {
+      spacesCount.set(s, 0)
+    }
+  }
+
   const sortedTags = Array.from(tagsCount.entries())
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count)
 
   const sortedSpaces = Array.from(spacesCount.entries())
     .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 
   return {
     total: allMemos.length,
@@ -254,4 +263,96 @@ export async function getMemosStats(): Promise<MemosStats> {
     spaces: sortedSpaces,
     heatmap,
   }
+}
+
+// ─── Spaces Management Functions ──────────────────────────────────────────────
+
+export const MEMO_SPACES_SETTING_KEY = "memo_spaces"
+
+export async function getRegisteredSpaces(): Promise<string[]> {
+  try {
+    const raw = await getSetting(MEMO_SPACES_SETTING_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string") : []
+  } catch {
+    return []
+  }
+}
+
+export async function saveRegisteredSpaces(spacesList: string[]): Promise<void> {
+  const unique = Array.from(new Set(spacesList.map((s) => s.trim()).filter(Boolean)))
+  await setSetting(MEMO_SPACES_SETTING_KEY, JSON.stringify(unique))
+}
+
+export async function createSpace(name: string): Promise<string> {
+  const trimmed = name.trim()
+  if (!trimmed) throw new Error("Space name cannot be empty.")
+  const current = await getRegisteredSpaces()
+  if (!current.includes(trimmed)) {
+    await saveRegisteredSpaces([...current, trimmed])
+  }
+  return trimmed
+}
+
+export async function renameSpace(oldName: string, newName: string): Promise<void> {
+  const trimmedOld = oldName.trim()
+  const trimmedNew = newName.trim()
+  if (!trimmedOld || !trimmedNew) throw new Error("Space names cannot be empty.")
+  if (trimmedOld === trimmedNew) return
+
+  // 1. Update in memos
+  await db
+    .update(memos)
+    .set({ space: trimmedNew, updatedAt: new Date() })
+    .where(eq(memos.space, trimmedOld))
+
+  // 2. Update in registered spaces list
+  const current = await getRegisteredSpaces()
+  const updated = current.map((s) => (s === trimmedOld ? trimmedNew : s))
+  if (!updated.includes(trimmedNew)) {
+    updated.push(trimmedNew)
+  }
+  await saveRegisteredSpaces(updated)
+}
+
+export async function mergeSpaces(sourceName: string, targetName: string): Promise<void> {
+  const trimmedSource = sourceName.trim()
+  const trimmedTarget = targetName.trim()
+  if (!trimmedSource || !trimmedTarget) throw new Error("Space names cannot be empty.")
+  if (trimmedSource === trimmedTarget) return
+
+  // 1. Move all memos from source to target
+  await db
+    .update(memos)
+    .set({ space: trimmedTarget, updatedAt: new Date() })
+    .where(eq(memos.space, trimmedSource))
+
+  // 2. Remove source space from registered list
+  const current = await getRegisteredSpaces()
+  const updated = current.filter((s) => s !== trimmedSource)
+  if (!updated.includes(trimmedTarget)) {
+    updated.push(trimmedTarget)
+  }
+  await saveRegisteredSpaces(updated)
+}
+
+export async function deleteSpace(spaceName: string, deleteNotes = false): Promise<void> {
+  const trimmed = spaceName.trim()
+  if (!trimmed) throw new Error("Space name cannot be empty.")
+
+  if (deleteNotes) {
+    // Delete all notes in this space
+    await db.delete(memos).where(eq(memos.space, trimmed))
+  } else {
+    // Unassign space from memos (keep notes intact in All Notes)
+    await db
+      .update(memos)
+      .set({ space: null, updatedAt: new Date() })
+      .where(eq(memos.space, trimmed))
+  }
+
+  // Remove from registered spaces list
+  const current = await getRegisteredSpaces()
+  await saveRegisteredSpaces(current.filter((s) => s !== trimmed))
 }

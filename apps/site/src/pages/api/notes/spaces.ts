@@ -1,0 +1,75 @@
+import type { APIRoute } from "astro"
+import { jsonError } from "../../../lib/api/jsonResponse"
+import {
+  createSpace,
+  deleteSpace,
+  getMemosStats,
+  mergeSpaces,
+  renameSpace,
+} from "../../../lib/models/memos"
+
+export const GET: APIRoute = async ({ locals }) => {
+  if (!locals.isAdmin) {
+    return jsonError("Unauthorized", { status: 401 })
+  }
+
+  const stats = await getMemosStats()
+  return Response.json({
+    ok: true,
+    spaces: stats.spaces,
+  })
+}
+
+export const POST: APIRoute = async ({ request, locals }) => {
+  if (!locals.isAdmin) {
+    return jsonError("Unauthorized", { status: 401 })
+  }
+
+  try {
+    const body = (await request.json()) as {
+      action?: unknown
+      name?: unknown
+      oldName?: unknown
+      newName?: unknown
+      sourceName?: unknown
+      targetName?: unknown
+      spaceName?: unknown
+      deleteNotes?: unknown
+    }
+
+    const action = typeof body.action === "string" ? body.action.toLowerCase() : ""
+
+    if (action === "create") {
+      const name = typeof body.name === "string" ? body.name.trim() : ""
+      if (!name) return jsonError("Space name cannot be empty.")
+      await createSpace(name)
+    } else if (action === "rename") {
+      const oldName = typeof body.oldName === "string" ? body.oldName.trim() : ""
+      const newName = typeof body.newName === "string" ? body.newName.trim() : ""
+      if (!oldName || !newName) return jsonError("Both old and new space names are required.")
+      await renameSpace(oldName, newName)
+    } else if (action === "merge") {
+      const sourceName = typeof body.sourceName === "string" ? body.sourceName.trim() : ""
+      const targetName = typeof body.targetName === "string" ? body.targetName.trim() : ""
+      if (!sourceName || !targetName)
+        return jsonError("Both source and target space names are required.")
+      await mergeSpaces(sourceName, targetName)
+    } else if (action === "delete") {
+      const spaceName = typeof body.spaceName === "string" ? body.spaceName.trim() : ""
+      if (!spaceName) return jsonError("Space name is required.")
+      const deleteNotes = Boolean(body.deleteNotes)
+      await deleteSpace(spaceName, deleteNotes)
+    } else {
+      return jsonError("Invalid space action.")
+    }
+
+    const stats = await getMemosStats()
+    return Response.json({
+      ok: true,
+      spaces: stats.spaces,
+    })
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to process space action."
+    return jsonError(msg, { status: 500 })
+  }
+}

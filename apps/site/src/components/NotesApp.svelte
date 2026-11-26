@@ -47,9 +47,19 @@
   let modalMemoId = $state<string | null>(null)
   let modalContent = $state("")
   let modalVisibility = $state<"PRIVATE" | "PROTECTED" | "PUBLIC">("PRIVATE")
+  let modalSpace = $state<string>("")
   let modalTextarea = $state<HTMLTextAreaElement | null>(null)
   let modalFileInput = $state<HTMLInputElement | null>(null)
   let isSaving = $state(false)
+
+  // Spaces Manager Modal
+  let isSpaceManagerOpen = $state(false)
+  let newSpaceInput = $state("")
+  let editingSpaceName = $state<string | null>(null)
+  let renameSpaceInput = $state("")
+  let mergingSpaceName = $state<string | null>(null)
+  let mergeTargetSpace = $state("")
+  let isSpaceActionLoading = $state(false)
 
   // Mobile sidebar drawer state
   let isMobileSidebarOpen = $state(false)
@@ -100,6 +110,10 @@
 
     // 3. Escape: Close modal if open; blur search if focused
     if (e.key === "Escape") {
+      if (isSpaceManagerOpen) {
+        isSpaceManagerOpen = false
+        return
+      }
       if (isNoteModalOpen) {
         closeNoteModal()
         return
@@ -882,6 +896,7 @@
     modalMemoId = null
     modalContent = newContent || ""
     modalVisibility = selectedVisibility || "PRIVATE"
+    modalSpace = activeSpace || ""
     isNoteModalOpen = true
     setTimeout(() => {
       if (modalTextarea) {
@@ -896,6 +911,7 @@
     modalMemoId = memo.id
     modalContent = memo.content
     modalVisibility = (memo.visibility as any) || "PRIVATE"
+    modalSpace = memo.space || ""
     isNoteModalOpen = true
     setTimeout(() => {
       if (modalTextarea) {
@@ -922,6 +938,7 @@
           body: JSON.stringify({
             content: modalContent.trim(),
             visibility: modalVisibility,
+            space: modalSpace.trim() || null,
           }),
         })
         if (res.ok) {
@@ -948,6 +965,7 @@
           body: JSON.stringify({
             content: modalContent.trim(),
             visibility: modalVisibility,
+            space: modalSpace.trim() || null,
           }),
         })
         if (res.ok) {
@@ -965,6 +983,146 @@
       } finally {
         isSaving = false
       }
+    }
+  }
+
+  async function handleQuickCreateSpace(name: string) {
+    try {
+      const res = await fetch("/api/notes/spaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", name }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        stats = { ...stats, spaces: data.spaces }
+        toast.success(`Space "${name}" created!`)
+      }
+    } catch {
+      toast.error("Failed to create space")
+    }
+  }
+
+  async function handleCreateSpace() {
+    const name = newSpaceInput.trim()
+    if (!name) return
+    isSpaceActionLoading = true
+    try {
+      const res = await fetch("/api/notes/spaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", name }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        stats = { ...stats, spaces: data.spaces }
+        newSpaceInput = ""
+        toast.success(`Space "${name}" created!`)
+      } else {
+        toast.error("Failed to create space")
+      }
+    } catch {
+      toast.error("Error creating space")
+    } finally {
+      isSpaceActionLoading = false
+    }
+  }
+
+  async function handleRenameSpace(oldName: string) {
+    const newName = renameSpaceInput.trim()
+    if (!newName || newName === oldName) {
+      editingSpaceName = null
+      return
+    }
+    isSpaceActionLoading = true
+    try {
+      const res = await fetch("/api/notes/spaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "rename", oldName, newName }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        stats = { ...stats, spaces: data.spaces }
+        if (activeSpace === oldName) activeSpace = newName
+        editingSpaceName = null
+        renameSpaceInput = ""
+        toast.success(`Renamed to "${newName}"`)
+        fetchMemos()
+      } else {
+        toast.error("Failed to rename space")
+      }
+    } catch {
+      toast.error("Error renaming space")
+    } finally {
+      isSpaceActionLoading = false
+    }
+  }
+
+  async function handleMergeSpaces(sourceName: string) {
+    const targetName = mergeTargetSpace.trim()
+    if (!targetName || targetName === sourceName) {
+      mergingSpaceName = null
+      return
+    }
+    if (!confirm(`Merge all notes from "${sourceName}" into "${targetName}"?`)) return
+    isSpaceActionLoading = true
+    try {
+      const res = await fetch("/api/notes/spaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "merge", sourceName, targetName }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        stats = { ...stats, spaces: data.spaces }
+        if (activeSpace === sourceName) activeSpace = targetName
+        mergingSpaceName = null
+        mergeTargetSpace = ""
+        toast.success(`Merged "${sourceName}" into "${targetName}"`)
+        fetchMemos()
+      } else {
+        toast.error("Failed to merge spaces")
+      }
+    } catch {
+      toast.error("Error merging spaces")
+    } finally {
+      isSpaceActionLoading = false
+    }
+  }
+
+  async function handleDeleteSpace(spaceName: string, count: number) {
+    let deleteNotes = false
+    if (count > 0) {
+      const choice = confirm(
+        `Space "${spaceName}" has ${count} note(s).\n\nClick OK to KEEP all notes (unassign from space).\nClick Cancel to abort.`,
+      )
+      if (!choice) return
+      deleteNotes = false
+    } else {
+      if (!confirm(`Delete empty space "${spaceName}"?`)) return
+    }
+
+    isSpaceActionLoading = true
+    try {
+      const res = await fetch("/api/notes/spaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", spaceName, deleteNotes }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        stats = { ...stats, spaces: data.spaces }
+        if (activeSpace === spaceName) activeSpace = null
+        toast.success(`Space "${spaceName}" removed`)
+        fetchMemos()
+      } else {
+        toast.error("Failed to remove space")
+      }
+    } catch {
+      toast.error("Error removing space")
+    } finally {
+      isSpaceActionLoading = false
     }
   }
 
@@ -1362,29 +1520,38 @@
         </div>
       </div>
 
-      <!-- Spaces Dropdown -->
-      {#if stats.spaces.length > 0}
-        <div class="sidebar-card space-card">
+      <!-- Spaces Dropdown with Management Trigger -->
+      <div class="sidebar-card space-card">
+        <div class="space-card-header">
           <label for="space-select" class="sidebar-title">Spaces</label>
-          <div class="space-select-wrapper">
-            <select
-              id="space-select"
-              class="space-dropdown"
-              value={activeSpace || ""}
-              onchange={(e) => {
-                const val = (e.target as HTMLSelectElement).value
-                activeSpace = val ? val : null
-                if (isMobileSidebarOpen) isMobileSidebarOpen = false
-              }}
-            >
-              <option value="">All Spaces ({memos.length})</option>
-              {#each stats.spaces as sp}
-                <option value={sp.name}>{sp.name} ({sp.count})</option>
-              {/each}
-            </select>
-          </div>
+          <button
+            type="button"
+            class="manage-spaces-btn"
+            title="Manage Spaces (Add, Rename, Merge, Delete)"
+            aria-label="Manage Spaces"
+            onclick={() => (isSpaceManagerOpen = true)}
+          >
+            ⚙️ Manage
+          </button>
         </div>
-      {/if}
+        <div class="space-select-wrapper">
+          <select
+            id="space-select"
+            class="space-dropdown"
+            value={activeSpace || ""}
+            onchange={(e) => {
+              const val = (e.target as HTMLSelectElement).value
+              activeSpace = val ? val : null
+              if (isMobileSidebarOpen) isMobileSidebarOpen = false
+            }}
+          >
+            <option value="">All Spaces ({memos.length})</option>
+            {#each stats.spaces as sp}
+              <option value={sp.name}>{sp.name} ({sp.count})</option>
+            {/each}
+          </select>
+        </div>
+      </div>
 
       <!-- Tags Cloud (Scrollable) -->
       <div class="sidebar-card tags-card">
@@ -1693,6 +1860,33 @@
               <option value="PROTECTED">🛡️ Protected</option>
               <option value="PUBLIC">🌐 Public</option>
             </select>
+
+            <!-- Space Selector -->
+            <select
+              class="visibility-select modal-space-select"
+              aria-label="Note Space"
+              value={modalSpace}
+              onchange={async (e) => {
+                const val = (e.target as HTMLSelectElement).value
+                if (val === "__NEW_SPACE__") {
+                  const input = prompt("Enter new space name:")?.trim()
+                  if (input) {
+                    await handleQuickCreateSpace(input)
+                    modalSpace = input
+                  } else {
+                    modalSpace = ""
+                  }
+                } else {
+                  modalSpace = val
+                }
+              }}
+            >
+              <option value="">📂 No Space</option>
+              {#each stats.spaces as sp}
+                <option value={sp.name}>📂 {sp.name}</option>
+              {/each}
+              <option value="__NEW_SPACE__">➕ New Space...</option>
+            </select>
           </div>
 
           <div class="dialog-actions">
@@ -1713,6 +1907,191 @@
               {isSaving ? "Saving..." : modalMode === "create" ? "Save Note" : "Update Note"}
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Spaces Manager Modal (Add, Rename, Merge, Delete) -->
+  {#if isSpaceManagerOpen}
+    <div
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="space-manager-title"
+      tabindex="-1"
+      onclick={(e) => {
+        if (e.target === e.currentTarget) isSpaceManagerOpen = false
+      }}
+      onkeydown={(e) => {
+        if (e.key === "Escape") isSpaceManagerOpen = false
+      }}
+    >
+      <div class="note-dialog space-manager-dialog">
+        <div class="dialog-header">
+          <h2 id="space-manager-title" class="dialog-title">
+            <span>📂 Manage Spaces</span>
+          </h2>
+          <button
+            type="button"
+            class="dialog-close-btn"
+            aria-label="Close dialog"
+            onclick={() => (isSpaceManagerOpen = false)}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="dialog-body space-manager-body">
+          <!-- Create New Space Input Row -->
+          <div class="create-space-row">
+            <input
+              type="text"
+              class="space-name-input"
+              placeholder="New space name (e.g. work, projects, travel)..."
+              aria-label="New space name"
+              bind:value={newSpaceInput}
+              onkeydown={(e) => {
+                if (e.key === "Enter") handleCreateSpace()
+              }}
+            />
+            <button
+              type="button"
+              class="space-add-btn"
+              disabled={!newSpaceInput.trim() || isSpaceActionLoading}
+              onclick={handleCreateSpace}
+            >
+              ➕ Add Space
+            </button>
+          </div>
+
+          <!-- Spaces List with Rename, Merge, Delete Actions -->
+          <div class="spaces-list-manager">
+            {#if stats.spaces.length === 0}
+              <div class="empty-spaces-state">
+                No spaces created yet. Type a name above to create your first space!
+              </div>
+            {:else}
+              {#each stats.spaces as sp (sp.name)}
+                <div class="space-manager-item">
+                  {#if editingSpaceName === sp.name}
+                    <!-- Inline Rename Row -->
+                    <div class="space-inline-edit">
+                      <input
+                        type="text"
+                        class="space-rename-input"
+                        bind:value={renameSpaceInput}
+                        aria-label="Rename space"
+                        onkeydown={(e) => {
+                          if (e.key === "Enter") handleRenameSpace(sp.name)
+                          if (e.key === "Escape") editingSpaceName = null
+                        }}
+                      />
+                      <button
+                        type="button"
+                        class="space-action-small save"
+                        onclick={() => handleRenameSpace(sp.name)}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        class="space-action-small cancel"
+                        onclick={() => (editingSpaceName = null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  {:else if mergingSpaceName === sp.name}
+                    <!-- Inline Merge Row -->
+                    <div class="space-inline-merge">
+                      <span class="merge-hint">Merge into:</span>
+                      <select class="merge-select" bind:value={mergeTargetSpace}>
+                        <option value="">Target space...</option>
+                        {#each stats.spaces.filter((s) => s.name !== sp.name) as targetSp}
+                          <option value={targetSp.name}>{targetSp.name}</option>
+                        {/each}
+                      </select>
+                      <button
+                        type="button"
+                        class="space-action-small save"
+                        disabled={!mergeTargetSpace}
+                        onclick={() => handleMergeSpaces(sp.name)}
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        class="space-action-small cancel"
+                        onclick={() => {
+                          mergingSpaceName = null
+                          mergeTargetSpace = ""
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  {:else}
+                    <!-- Normal Space Item Row -->
+                    <div class="space-info">
+                      <span class="space-name-text">📂 {sp.name}</span>
+                      <span class="space-note-count">{sp.count} note{sp.count === 1 ? "" : "s"}</span>
+                    </div>
+
+                    <div class="space-actions-group">
+                      <button
+                        type="button"
+                        class="space-btn-action"
+                        title="Rename space"
+                        aria-label="Rename space"
+                        onclick={() => {
+                          editingSpaceName = sp.name
+                          renameSpaceInput = sp.name
+                          mergingSpaceName = null
+                        }}
+                      >
+                        ✏️ Rename
+                      </button>
+                      <button
+                        type="button"
+                        class="space-btn-action"
+                        title="Merge notes into another space"
+                        aria-label="Merge space"
+                        disabled={stats.spaces.length < 2}
+                        onclick={() => {
+                          mergingSpaceName = sp.name
+                          mergeTargetSpace = ""
+                          editingSpaceName = null
+                        }}
+                      >
+                        🔀 Merge
+                      </button>
+                      <button
+                        type="button"
+                        class="space-btn-action delete"
+                        title="Remove space"
+                        aria-label="Remove space"
+                        onclick={() => handleDeleteSpace(sp.name, sp.count)}
+                      >
+                        🗑️ Remove
+                      </button>
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            {/if}
+          </div>
+        </div>
+
+        <div class="dialog-footer space-manager-footer">
+          <span class="hint">Removing a space preserves all notes safely in All Notes.</span>
+          <button
+            type="button"
+            class="dialog-cancel-btn"
+            onclick={() => (isSpaceManagerOpen = false)}
+          >
+            Done
+          </button>
         </div>
       </div>
     </div>
@@ -2976,10 +3355,48 @@
   .space-card {
     padding: 0.75rem !important;
   }
-  .space-card .sidebar-title {
-    display: block;
+  .space-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     margin-bottom: 0.4rem;
   }
+  .space-card-header .sidebar-title {
+    margin-bottom: 0;
+  }
+  .manage-spaces-btn,
+  button.manage-spaces-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.2rem !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0.15rem 0.4rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 600 !important;
+    color: #0284c7 !important;
+    cursor: pointer !important;
+    border-radius: 4px !important;
+    transition: all 0.15s ease !important;
+  }
+  .manage-spaces-btn:hover,
+  button.manage-spaces-btn:hover {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+  }
+  :global(html[data-theme="dark"]) .manage-spaces-btn,
+  :global(html[data-theme="dark"]) button.manage-spaces-btn,
+  :global(html.dark) .manage-spaces-btn,
+  :global(html.dark) button.manage-spaces-btn {
+    color: #38bdf8 !important;
+  }
+  :global(html[data-theme="dark"]) .manage-spaces-btn:hover,
+  :global(html[data-theme="dark"]) button.manage-spaces-btn:hover,
+  :global(html.dark) .manage-spaces-btn:hover,
+  :global(html.dark) button.manage-spaces-btn:hover {
+    background: #0c4a6e !important;
+  }
+
   .space-select-wrapper {
     position: relative;
     width: 100%;
@@ -3006,6 +3423,214 @@
     background: #18181b;
     color: #f1f5f9;
     border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  /* Space Manager Dialog & Components */
+  .space-manager-dialog {
+    max-width: 540px !important;
+  }
+  .space-manager-body {
+    gap: 1rem;
+    padding: 1rem 1.25rem !important;
+  }
+  .create-space-row {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .space-name-input {
+    flex: 1;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.85rem;
+    font-family: inherit;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 8px;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    outline: none;
+  }
+  .space-name-input:focus {
+    border-color: #0284c7;
+    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+  }
+  :global(html[data-theme="dark"]) .space-name-input,
+  :global(html.dark) .space-name-input {
+    background: #09090b;
+    color: #f1f5f9;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+  .space-add-btn,
+  button.space-add-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.25rem !important;
+    padding: 0.45rem 0.85rem !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    background: #0284c7 !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 8px !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    transition: all 0.15s ease !important;
+  }
+  .space-add-btn:hover,
+  button.space-add-btn:hover {
+    background: #0369a1 !important;
+  }
+  .space-add-btn:disabled,
+  button.space-add-btn:disabled {
+    opacity: 0.5 !important;
+    cursor: not-allowed !important;
+  }
+
+  .spaces-list-manager {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-height: 320px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding-right: 2px;
+  }
+  .empty-spaces-state {
+    padding: 1.5rem 1rem;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--color-secondary, #64748b);
+    border: 1px dashed var(--color-border, #cbd5e1);
+    border-radius: 8px;
+  }
+  .space-manager-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0.75rem;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, transparent);
+    border: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 8px;
+    gap: 0.5rem;
+  }
+  :global(html[data-theme="dark"]) .space-manager-item,
+  :global(html.dark) .space-manager-item {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  .space-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .space-name-text {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-primary, #0f172a);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :global(html[data-theme="dark"]) .space-name-text,
+  :global(html.dark) .space-name-text {
+    color: #f1f5f9;
+  }
+  .space-note-count {
+    font-size: 0.75rem;
+    color: var(--color-secondary, #64748b);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    padding: 0.1rem 0.4rem;
+    border-radius: 9999px;
+    white-space: nowrap;
+  }
+  .space-actions-group {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+  }
+  .space-btn-action,
+  button.space-btn-action {
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 0.25rem 0.45rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 600 !important;
+    border-radius: 6px !important;
+    border: 1px solid var(--color-border, #cbd5e1) !important;
+    background: var(--color-surface, #ffffff) !important;
+    color: var(--color-primary, #1e293b) !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+  }
+  .space-btn-action:hover,
+  button.space-btn-action:hover {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+    border-color: #0284c7 !important;
+  }
+  .space-btn-action.delete:hover,
+  button.space-btn-action.delete:hover {
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+    border-color: #ef4444 !important;
+  }
+  :global(html[data-theme="dark"]) .space-btn-action,
+  :global(html.dark) .space-btn-action {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    color: #e2e8f0 !important;
+  }
+
+  .space-inline-edit,
+  .space-inline-merge {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: 100%;
+  }
+  .space-rename-input,
+  .merge-select {
+    flex: 1;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.8rem;
+    border: 1px solid #0284c7;
+    border-radius: 6px;
+    background: var(--color-surface, #ffffff);
+    color: inherit;
+    outline: none;
+  }
+  :global(html[data-theme="dark"]) .space-rename-input,
+  :global(html.dark) .space-rename-input,
+  :global(html[data-theme="dark"]) .merge-select,
+  :global(html.dark) .merge-select {
+    background: #09090b;
+    color: #f1f5f9;
+  }
+  .merge-hint {
+    font-size: 0.75rem;
+    color: var(--color-secondary, #64748b);
+    white-space: nowrap;
+  }
+  .space-action-small,
+  button.space-action-small {
+    padding: 0.25rem 0.5rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 600 !important;
+    border-radius: 6px !important;
+    cursor: pointer !important;
+    border: none !important;
+    white-space: nowrap !important;
+  }
+  .space-action-small.save {
+    background: #0284c7 !important;
+    color: #ffffff !important;
+  }
+  .space-action-small.save:hover {
+    background: #0369a1 !important;
+  }
+  .space-action-small.cancel {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    color: var(--color-secondary, #475569) !important;
   }
 
   /* Scrollable Tags Cloud */
