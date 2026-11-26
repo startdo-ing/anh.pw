@@ -15,6 +15,17 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    optimizeDeps: {
+      include: [
+        "carta-md",
+        "@cartamd/plugin-attachment",
+        "@cartamd/plugin-code",
+        "@cartamd/plugin-emoji",
+        "@cartamd/plugin-slash",
+        "isomorphic-dompurify",
+        "marked",
+      ],
+    },
     ssr: {
       // Deploy ships dist/ only (no node_modules). Bundle runtime deps that
       // SSR pages import so they resolve without a node_modules tree.
