@@ -4,6 +4,7 @@ import PostComposer from "../../../components/PostComposer.svelte"
 import { popSlugConflict } from "../../../lib/auth/session"
 import { parseContentType } from "../../../lib/contentTypes"
 import { getTagsWithCounts } from "../../../lib/models/tags"
+import { getMemoById } from "../../../lib/models/memos"
 
 const session = Astro.locals.session
 const slugConflict = popSlugConflict(session)
@@ -12,6 +13,30 @@ const tags = await getTagsWithCounts()
 const tagNames = tags.map((t) => t.name)
 
 const selectedType = parseContentType(Astro.url.searchParams.get("type") ?? undefined) ?? "post"
+
+const memoSourceId = Astro.url.searchParams.get("memo_source")
+let initialBody: string | undefined
+let initialTitle: string | undefined
+let initialTags: string | undefined
+
+if (memoSourceId) {
+  const memo = await getMemoById(memoSourceId)
+  if (memo) {
+    initialBody = memo.content
+    // Extract first line as tentative title
+    const lines = memo.content
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+    if (lines.length > 0) {
+      initialTitle = lines[0].replace(/^[#\s*->]+/, "").slice(0, 100)
+    }
+    const meta = memo.metadata as { tags?: string[] } | null
+    if (meta?.tags && meta.tags.length > 0) {
+      initialTags = meta.tags.join(", ")
+    }
+  }
+}
 ---
 
 <DashLayout title="New Post — anh.pw">
@@ -20,6 +45,9 @@ const selectedType = parseContentType(Astro.url.searchParams.get("type") ?? unde
     mode="create"
     action="/api/dash/content/create"
     initialType={selectedType}
+    initialTitle={initialTitle}
+    initialBody={initialBody}
+    initialTags={initialTags}
     tagSuggestions={tagNames}
     slugConflict={slugConflict}
   />

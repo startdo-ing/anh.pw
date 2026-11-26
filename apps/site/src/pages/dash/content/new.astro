@@ -1,0 +1,5 @@
+---
+const url = new URL(Astro.request.url)
+url.pathname = "/dash/posts/new"
+return Astro.redirect(url.toString(), 302)
+---

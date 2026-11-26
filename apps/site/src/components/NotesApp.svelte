@@ -89,10 +89,26 @@
     ],
   })
 
+  // Quick Navigation Filters
+  let filterOnlyPinned = $state(false)
+  let filterOnlyTasks = $state(false)
+
+  // Safe keyword search highlighter (matches outside HTML tags)
+  function highlightSearchText(html: string, query: string): string {
+    if (!query.trim()) return html
+    const escaped = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    const regex = new RegExp(`(?![^<]*>)(${escaped})`, "gi")
+    return html.replace(regex, `<mark class="search-highlight">$1</mark>`)
+  }
+
   function renderMemoHtml(content: string): string {
     if (!content) return ""
     try {
-      return memoMarked.parse(content) as string
+      let html = memoMarked.parse(content) as string
+      if (searchQuery.trim()) {
+        html = highlightSearchText(html, searchQuery.trim())
+      }
+      return html
     } catch {
       return content
     }
@@ -101,6 +117,8 @@
   // Filtered memos derived
   let filteredMemos = $derived(() => {
     return memos.filter((m) => {
+      if (filterOnlyPinned && !m.isPinned) return false
+      if (filterOnlyTasks && !m.content.includes("- [ ]") && !m.content.includes("- [x]")) return false
       if (activeTag) {
         const meta = (m.metadata || {}) as { tags?: string[] }
         const tags = meta.tags || []
@@ -681,9 +699,9 @@
     })
   }
 
-  // Draft Article with Lily helper
+  // Draft Article with Lily helper (connects note to long-form post composer)
   function triggerDraftWithLily(memo: MemoItem) {
-    const url = `/dash/content/new?type=article&memo_source=${memo.id}`
+    const url = `/dash/posts/new?type=article&memo_source=${memo.id}`
     window.open(url, "_blank")
   }
 </script>
@@ -774,40 +792,126 @@
     </div>
   </header>
 
-  <!-- Heatmap Strip -->
-  {#if Object.keys(stats.heatmap).length > 0}
-    <div class="heatmap-section">
-      <div class="heatmap-header">
-        <span>Activity & Streaks</span>
-        {#if activeDate}
-          <button
-            class="filter-chip active"
-            aria-label="Remove date filter {activeDate}"
-            onclick={() => (activeDate = null)}
-          >
-            <span>Date: {activeDate}</span>
-            <span class="chip-remove" aria-hidden="true">✕</span>
-          </button>
-        {/if}
-      </div>
-      <div class="heatmap-grid" role="region" aria-label="Activity heatmap">
-        {#each Object.entries(stats.heatmap).slice(-45) as [date, count]}
-          <button
-            class="heatmap-cell"
-            class:selected={activeDate === date}
-            data-count={count}
-            aria-label="{date}: {count} notes"
-            title="{date}: {count} notes"
-            onclick={() => (activeDate = activeDate === date ? null : date)}
-          ></button>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  <!-- Main 2-Column Layout -->
+  <!-- Main Layout: Left Sidebar + Content Feed -->
   <div class="notes-layout">
-    <!-- Left / Center: Composer & Feed -->
+    <!-- Left Sidebar: Navigation, Heatmap, Spaces, Tags (Sticky with independent scroll) -->
+    <aside class="sidebar-column" aria-label="Sidebar navigation and filters">
+      <!-- Quick Navigation -->
+      <div class="sidebar-card nav-card">
+        <div class="nav-list">
+          <button
+            class="nav-item"
+            class:active={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
+            onclick={() => {
+              filterOnlyPinned = false
+              filterOnlyTasks = false
+              activeTag = null
+              activeSpace = null
+              activeDate = null
+            }}
+          >
+            <span class="nav-icon">📝</span>
+            <span class="nav-label">All Notes</span>
+            <span class="count">{memos.length}</span>
+          </button>
+          <button
+            class="nav-item"
+            class:active={filterOnlyPinned}
+            onclick={() => (filterOnlyPinned = !filterOnlyPinned)}
+          >
+            <span class="nav-icon">📌</span>
+            <span class="nav-label">Pinned</span>
+            <span class="count">{memos.filter((m) => m.isPinned).length}</span>
+          </button>
+          <button
+            class="nav-item"
+            class:active={filterOnlyTasks}
+            onclick={() => (filterOnlyTasks = !filterOnlyTasks)}
+          >
+            <span class="nav-icon">☑️</span>
+            <span class="nav-label">Tasks</span>
+            <span class="count">{memos.filter((m) => m.content.includes("- [ ]") || m.content.includes("- [x]")).length}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Activity Heatmap in Sidebar -->
+      {#if Object.keys(stats.heatmap).length > 0}
+        <div class="sidebar-card">
+          <div class="sidebar-card-header">
+            <h2 class="sidebar-title">Activity</h2>
+            {#if activeDate}
+              <button
+                class="filter-chip active mini"
+                aria-label="Remove date filter {activeDate}"
+                onclick={() => (activeDate = null)}
+              >
+                <span>{activeDate}</span>
+                <span class="chip-remove" aria-hidden="true">✕</span>
+              </button>
+            {/if}
+          </div>
+          <div class="sidebar-heatmap" role="region" aria-label="Activity heatmap">
+            {#each Object.entries(stats.heatmap).slice(-49) as [date, count]}
+              <button
+                class="heatmap-cell"
+                class:selected={activeDate === date}
+                data-count={count}
+                aria-label="{date}: {count} notes"
+                title="{date}: {count} notes"
+                onclick={() => (activeDate = activeDate === date ? null : date)}
+              ></button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      <!-- Spaces -->
+      {#if stats.spaces.length > 0}
+        <div class="sidebar-card">
+          <h2 class="sidebar-title">Spaces</h2>
+          <div class="space-list">
+            <button
+              class="space-item"
+              class:active={activeSpace === null}
+              onclick={() => (activeSpace = null)}
+            >
+              All Spaces
+            </button>
+            {#each stats.spaces as sp}
+              <button
+                class="space-item"
+                class:active={activeSpace === sp.name}
+                onclick={() => (activeSpace = activeSpace === sp.name ? null : sp.name)}
+              >
+                <span>{sp.name}</span>
+                <span class="count">{sp.count}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      <!-- Tags Cloud -->
+      <div class="sidebar-card">
+        <h2 class="sidebar-title">Tags ({stats.tags.length})</h2>
+        <div class="tags-cloud">
+          {#each stats.tags as t}
+            <button
+              class="tag-badge"
+              class:active={activeTag === t.name}
+              aria-label="Filter by tag #{t.name} ({t.count})"
+              onclick={() => (activeTag = activeTag === t.name ? null : t.name)}
+            >
+              <span>#{t.name}</span>
+              <span class="tag-count">{t.count}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center / Main: Composer & Feed (Scrolls naturally) -->
     <main class="feed-column">
       <!-- Composer Box with Smart Markdown, Paste/Drop Image, and Auto-Resize -->
       <div
@@ -1075,53 +1179,6 @@
         </div>
       {/if}
     </main>
-
-    <!-- Right Sidebar: Tags & Spaces -->
-    <aside class="sidebar-column">
-      <!-- Spaces -->
-      {#if stats.spaces.length > 0}
-        <div class="sidebar-card">
-          <h2 class="sidebar-title">Spaces</h2>
-          <div class="space-list">
-            <button
-              class="space-item"
-              class:active={activeSpace === null}
-              onclick={() => (activeSpace = null)}
-            >
-              All Spaces
-            </button>
-            {#each stats.spaces as sp}
-              <button
-                class="space-item"
-                class:active={activeSpace === sp.name}
-                onclick={() => (activeSpace = activeSpace === sp.name ? null : sp.name)}
-              >
-                <span>{sp.name}</span>
-                <span class="count">{sp.count}</span>
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/if}
-
-      <!-- Tags Cloud -->
-      <div class="sidebar-card">
-        <h2 class="sidebar-title">Tags ({stats.tags.length})</h2>
-        <div class="tags-cloud">
-          {#each stats.tags as t}
-            <button
-              class="tag-badge"
-              class:active={activeTag === t.name}
-              aria-label="Filter by tag #{t.name} ({t.count})"
-              onclick={() => (activeTag = activeTag === t.name ? null : t.name)}
-            >
-              <span>#{t.name}</span>
-              <span class="tag-count">{t.count}</span>
-            </button>
-          {/each}
-        </div>
-      </div>
-    </aside>
   </div>
 </div>
 
@@ -1134,14 +1191,27 @@
     color: var(--color-primary, #0f172a);
   }
 
-  /* Header */
+  /* Header: Sticky at top with blur backdrop */
   .notes-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: color-mix(in srgb, var(--color-surface, #ffffff) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    padding: 0.85rem 0;
+    margin-bottom: 1.5rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 1rem;
-    margin-bottom: 1.5rem;
+  }
+  :global(html[data-theme="dark"]) .notes-header,
+  :global(html.dark) .notes-header {
+    background: color-mix(in srgb, #1a1917 88%, transparent);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
   }
 
   .header-left {
@@ -1277,42 +1347,128 @@
     color: var(--color-secondary, #64748b);
   }
 
-  /* Heatmap */
-  .heatmap-section {
-    background: var(--color-surface, #ffffff);
-    border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 12px;
-    padding: 0.75rem 1rem;
-    margin-bottom: 1.5rem;
+  /* Layout: Left Sidebar + Main Content Feed */
+  .notes-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
   }
 
-  .heatmap-header {
+  @media (min-width: 900px) {
+    .notes-layout {
+      grid-template-columns: 280px 1fr;
+    }
+  }
+
+  /* Left Sidebar: Sticky on desktop with independent scroll */
+  .sidebar-column {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    width: 100%;
+  }
+
+  @media (min-width: 900px) {
+    .sidebar-column {
+      position: sticky;
+      top: 4.5rem;
+      align-self: flex-start;
+      max-height: calc(100vh - 5.5rem);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      padding-right: 0.25rem;
+    }
+  }
+
+  /* Quick Navigation Card in Sidebar */
+  .nav-card {
+    padding: 0.5rem;
+  }
+  .nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .nav-item,
+  button.nav-item {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.6rem !important;
+    width: 100% !important;
+    padding: 0.5rem 0.75rem !important;
+    font-size: 0.875rem !important;
+    font-weight: 500 !important;
+    font-family: inherit !important;
+    border-radius: 8px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--color-primary, #0f172a) !important;
+    cursor: pointer !important;
+    text-align: left !important;
+    transition: all 0.15s ease !important;
+  }
+  .nav-item:hover,
+  button.nav-item:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+  }
+  .nav-item.active,
+  button.nav-item.active {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+    font-weight: 600 !important;
+  }
+  :global(html[data-theme="dark"]) .nav-item.active,
+  :global(html[data-theme="dark"]) button.nav-item.active,
+  :global(html.dark) .nav-item.active,
+  :global(html.dark) button.nav-item.active {
+    background: #0c4a6e !important;
+    color: #38bdf8 !important;
+  }
+  .nav-icon {
+    font-size: 1rem;
+  }
+  .nav-label {
+    flex: 1;
+  }
+  .nav-item .count {
+    font-size: 0.75rem;
+    color: var(--color-secondary, #64748b);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    padding: 0.1rem 0.45rem;
+    border-radius: 9999px;
+  }
+  .nav-item.active .count {
+    background: rgba(2, 132, 199, 0.2);
+    color: inherit;
+  }
+
+  /* Heatmap in Sidebar */
+  .sidebar-card-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--color-secondary, #64748b);
     margin-bottom: 0.5rem;
   }
-
-  .heatmap-grid {
+  .sidebar-heatmap {
     display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    padding-bottom: 4px;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 0.25rem 0;
   }
-
+  .filter-chip.mini {
+    font-size: 0.7rem !important;
+    padding: 0.1rem 0.45rem !important;
+  }
   .heatmap-cell {
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
     border: 1px solid rgba(0, 0, 0, 0.05);
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent);
     cursor: pointer;
     flex-shrink: 0;
   }
-
   .heatmap-cell[data-count="1"] { background: #bbf7d0; }
   .heatmap-cell[data-count="2"] { background: #86efac; }
   .heatmap-cell[data-count="3"] { background: #4ade80; }
@@ -1322,17 +1478,18 @@
     outline: 2px solid #0284c7;
   }
 
-  /* Layout */
-  .notes-layout {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
+  /* Keyword Search Highlighting */
+  :global(.memo-html-content mark.search-highlight) {
+    background: #fef08a !important;
+    color: #854d0e !important;
+    padding: 0.05rem 0.25rem !important;
+    border-radius: 3px !important;
+    font-weight: 600 !important;
   }
-
-  @media (min-width: 960px) {
-    .notes-layout {
-      grid-template-columns: 1fr 280px;
-    }
+  :global(html[data-theme="dark"]) :global(.memo-html-content mark.search-highlight),
+  :global(html.dark) :global(.memo-html-content mark.search-highlight) {
+    background: #ca8a04 !important;
+    color: #fef9c3 !important;
   }
 
   /* Composer */
@@ -1935,12 +2092,6 @@
   }
 
   /* Sidebar */
-  .sidebar-column {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-  }
-
   .sidebar-card {
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
