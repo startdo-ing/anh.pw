@@ -3,6 +3,7 @@
   import { Marked } from "marked"
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
+  import MarkdownEditor from "./MarkdownEditor.svelte"
 
   interface Props {
     initialMemos: MemoItem[]
@@ -48,6 +49,8 @@
   let modalContent = $state("")
   let modalVisibility = $state<"PRIVATE" | "PROTECTED" | "PUBLIC">("PRIVATE")
   let modalSpace = $state<string>("")
+  let modalIsPinned = $state(false)
+  let modalEditor = $state<any>(null)
   let modalTextarea = $state<HTMLTextAreaElement | null>(null)
   let modalFileInput = $state<HTMLInputElement | null>(null)
   let isSaving = $state(false)
@@ -127,7 +130,37 @@
       return
     }
 
-    // 4. Escape: Close modal if open; blur search if focused
+    // 4. Shortcut "n" or "N": Create new note when not typing in an input/textarea and no modal open
+    if (
+      (e.key === "n" || e.key === "N") &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !isNoteModalOpen &&
+      !isSpaceManagerOpen
+    ) {
+      const activeEl = document.activeElement
+      const isInput =
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          activeEl.tagName === "SELECT" ||
+          activeEl.getAttribute("contenteditable") === "true")
+      if (!isInput) {
+        e.preventDefault()
+        openNewNoteModal()
+        return
+      }
+    }
+
+    // 5. Ctrl+Enter / Cmd+Enter: Save note if modal is open
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && isNoteModalOpen) {
+      e.preventDefault()
+      handleModalSave()
+      return
+    }
+
+    // 6. Escape: Close modal if open; blur search if focused
     if (e.key === "Escape") {
       if (isSpaceManagerOpen) {
         isSpaceManagerOpen = false
@@ -533,27 +566,10 @@
       const data = await res.json()
       if (data.ok && data.url) return data.url
 
-      // Fallback to Data URL for local storage if upload endpoint is unreachable
-      if (file.size < 3 * 1024 * 1024) {
-        return await new Promise((resolve) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result as string)
-          reader.onerror = () => resolve(null)
-          reader.readAsDataURL(file)
-        })
-      }
       toast.error(data.error || "Upload failed")
       return null
-    } catch {
-      if (file.size < 3 * 1024 * 1024) {
-        return await new Promise((resolve) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result as string)
-          reader.onerror = () => resolve(null)
-          reader.readAsDataURL(file)
-        })
-      }
-      toast.error("Upload error")
+    } catch (err: any) {
+      toast.error(err?.message || "Upload error")
       return null
     } finally {
       isUploadingImage = false
@@ -924,13 +940,14 @@
     modalContent = newContent || ""
     modalVisibility = selectedVisibility || "PRIVATE"
     modalSpace = activeSpace || ""
+    modalIsPinned = false
     isNoteModalOpen = true
     setTimeout(() => {
-      if (modalTextarea) {
-        modalTextarea.focus()
-        autoResize(modalTextarea)
-      }
-    }, 50)
+      const textarea = document.querySelector<HTMLTextAreaElement>(
+        ".note-dialog .carta-input textarea",
+      )
+      textarea?.focus()
+    }, 80)
   }
 
   function startEdit(memo: MemoItem) {
@@ -939,13 +956,14 @@
     modalContent = memo.content
     modalVisibility = (memo.visibility as any) || "PRIVATE"
     modalSpace = memo.space || ""
+    modalIsPinned = Boolean(memo.pinned || memo.isPinned)
     isNoteModalOpen = true
     setTimeout(() => {
-      if (modalTextarea) {
-        modalTextarea.focus()
-        autoResize(modalTextarea)
-      }
-    }, 50)
+      const textarea = document.querySelector<HTMLTextAreaElement>(
+        ".note-dialog .carta-input textarea",
+      )
+      textarea?.focus()
+    }, 80)
   }
 
   function closeNoteModal() {
@@ -966,6 +984,7 @@
             content: modalContent.trim(),
             visibility: modalVisibility,
             space: modalSpace.trim() || null,
+            isPinned: modalIsPinned,
           }),
         })
         if (res.ok) {
@@ -993,6 +1012,7 @@
             content: modalContent.trim(),
             visibility: modalVisibility,
             space: modalSpace.trim() || null,
+            isPinned: modalIsPinned,
           }),
         })
         if (res.ok) {
@@ -1154,23 +1174,15 @@
   }
 
   async function insertModalImageFile(file: File) {
-    if (!modalTextarea) return
-    const placeholder = `![Uploading ${file.name}...]()\n`
-    const { selectionStart: start, selectionEnd: end } = modalTextarea
-    modalTextarea.setRangeText(placeholder, start, end, "end")
-    modalContent = modalTextarea.value
-    autoResize(modalTextarea)
-
     const url = await uploadImageFile(file)
     if (url) {
-      modalTextarea.value = modalTextarea.value.replace(placeholder, `![${file.name || "image"}](${url})\n`)
-      modalContent = modalTextarea.value
-      autoResize(modalTextarea)
+      if (modalEditor?.appendMarkdown) {
+        modalEditor.appendMarkdown(`![${file.name || "image"}](${url})`)
+      } else {
+        const pad = modalContent.length > 0 && !modalContent.endsWith("\n") ? "\n" : ""
+        modalContent = `${modalContent}${pad}![${file.name || "image"}](${url})\n`
+      }
       toast.success("Image embedded!")
-    } else {
-      modalTextarea.value = modalTextarea.value.replace(placeholder, "")
-      modalContent = modalTextarea.value
-      autoResize(modalTextarea)
     }
   }
 
@@ -1356,6 +1368,7 @@
         type="button"
         class="new-note-btn"
         aria-label="Create new note"
+        title="Create new note (N)"
         onclick={openNewNoteModal}
       >
         <span class="plus-icon">+</span> New
@@ -1799,96 +1812,17 @@
         </div>
 
         <div class="dialog-body">
-          <textarea
-            bind:this={modalTextarea}
-            class="dialog-textarea"
-            placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
-            aria-label="Note content"
-            rows="8"
+          <MarkdownEditor
+            bind:this={modalEditor}
             bind:value={modalContent}
-            onkeydown={(e) =>
-              handleGenericEditorKeydown(
-                e,
-                modalTextarea,
-                (val) => {
-                  modalContent = val
-                },
-                handleModalSave,
-              )
-            }
-            onpaste={handleModalPaste}
-          ></textarea>
-
-          <!-- Hidden file input for modal image uploads -->
-          <input
-            bind:this={modalFileInput}
-            type="file"
-            accept="image/*"
-            class="hidden-file-input"
-            onchange={handleModalFileSelect}
+            placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
+            minHeight="280px"
+            listenForMediaPick={false}
           />
         </div>
 
         <div class="dialog-footer">
           <div class="dialog-toolbar">
-            <button
-              type="button"
-              class="tool-btn"
-              title="Add Task Checkbox (- [ ] )"
-              aria-label="Add task checkbox"
-              onclick={insertModalChecklist}
-            >
-              ☑️ Task
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              title="Upload or Paste Image"
-              aria-label="Upload image"
-              disabled={isUploadingImage}
-              onclick={() => modalFileInput?.click()}
-            >
-              🖼️ {isUploadingImage ? "Uploading..." : "Image"}
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              title="Add Code Block"
-              aria-label="Add code block"
-              onclick={insertModalCodeBlock}
-            >
-              {`</>`} Code
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              title="Add Link [title](url)"
-              aria-label="Add link"
-              onclick={insertModalLink}
-            >
-              🔗 Link
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              title="Add Hashtag"
-              aria-label="Add hashtag"
-              onclick={insertModalTagPrefix}
-            >
-              # Tag
-            </button>
-
-            <!-- Visibility Selector -->
-            <select
-              class="visibility-select"
-              aria-label="Note Visibility"
-              bind:value={modalVisibility}
-            >
-              <option value="PRIVATE">🔒 Private</option>
-              <option value="PROTECTED">🛡️ Protected</option>
-              <option value="PUBLIC">🌐 Public</option>
-            </select>
-
             <!-- Space Selector -->
             <select
               class="visibility-select modal-space-select"
@@ -1915,6 +1849,29 @@
               {/each}
               <option value="__NEW_SPACE__">➕ New Space...</option>
             </select>
+
+            <!-- Visibility Selector -->
+            <select
+              class="visibility-select"
+              aria-label="Note Visibility"
+              bind:value={modalVisibility}
+            >
+              <option value="PRIVATE">🔒 Private</option>
+              <option value="PROTECTED">🛡️ Protected</option>
+              <option value="PUBLIC">🌐 Public</option>
+            </select>
+
+            <!-- Pinned Toggle -->
+            <button
+              type="button"
+              class="tool-btn modal-pin-btn"
+              class:active={modalIsPinned}
+              aria-label="Toggle pin"
+              title="Pin note to top"
+              onclick={() => (modalIsPinned = !modalIsPinned)}
+            >
+              📌 {modalIsPinned ? "Pinned" : "Pin"}
+            </button>
           </div>
 
           <div class="dialog-actions">
@@ -3797,7 +3754,7 @@
 
   .note-dialog {
     width: 100%;
-    max-width: 680px;
+    max-width: min(840px, 94vw);
     max-height: 90vh;
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #cbd5e1);
@@ -3932,8 +3889,41 @@
   .dialog-toolbar {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.5rem;
     flex-wrap: wrap;
+  }
+
+  .modal-pin-btn {
+    border-radius: 8px;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--color-border, #cbd5e1);
+    color: var(--color-secondary, #64748b);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    transition: all 0.15s ease;
+  }
+
+  .modal-pin-btn:hover {
+    background: rgba(0, 0, 0, 0.04);
+    color: var(--color-primary, #0f172a);
+  }
+
+  .modal-pin-btn.active {
+    background: #eff6ff;
+    border-color: #3b82f6;
+    color: #1d4ed8;
+    font-weight: 600;
+  }
+
+  :global(html[data-theme="dark"]) .modal-pin-btn.active,
+  :global(html.dark) .modal-pin-btn.active {
+    background: rgba(59, 130, 246, 0.2);
+    border-color: #3b82f6;
+    color: #93c5fd;
   }
 
   .dialog-actions {
