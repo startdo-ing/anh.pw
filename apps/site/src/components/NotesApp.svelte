@@ -20,10 +20,16 @@
   let newSpace = $state("")
   let newIsPinned = $state(false)
   let isSubmitting = $state(false)
+  let isUploadingImage = $state(false)
 
   // Layout Views: single | 2-col | 3-col | auto
   type ViewMode = "single" | "2-col" | "3-col" | "auto"
   let viewMode = $state<ViewMode>("auto")
+  let windowWidth = $state(typeof window !== "undefined" ? window.innerWidth : 1200)
+
+  // Composer DOM references
+  let composerTextarea = $state<HTMLTextAreaElement | null>(null)
+  let fileInputEl = $state<HTMLInputElement | null>(null)
 
   // Filters
   let activeTag = $state<string | null>(null)
@@ -114,7 +120,40 @@
     })
   })
 
+  // Derived Column Count & Left-to-Right Fluid Masonry Data
+  let columnCount = $derived(() => {
+    if (viewMode === "single") return 1
+    if (viewMode === "2-col") return windowWidth < 680 ? 1 : 2
+    if (viewMode === "3-col") {
+      if (windowWidth < 680) return 1
+      if (windowWidth < 1050) return 2
+      return 3
+    }
+    // "auto" dynamic masonry
+    if (windowWidth < 680) return 1
+    if (windowWidth < 1050) return 2
+    if (windowWidth < 1440) return 3
+    return 4
+  })
+
+  let columnsData = $derived(() => {
+    const count = columnCount()
+    const cols: MemoItem[][] = Array.from({ length: count }, () => [])
+    const list = filteredMemos()
+    list.forEach((memo, index) => {
+      cols[index % count].push(memo)
+    })
+    return cols
+  })
+
   onMount(() => {
+    // Window width tracking
+    windowWidth = window.innerWidth
+    const handleResize = () => {
+      windowWidth = window.innerWidth
+    }
+    window.addEventListener("resize", handleResize)
+
     // Layout view recovery
     const savedView = localStorage.getItem("notes_view_mode") as ViewMode | null
     if (savedView && ["single", "2-col", "3-col", "auto"].includes(savedView)) {
@@ -123,7 +162,10 @@
 
     // Draft recovery
     const savedDraft = localStorage.getItem("notes_draft_content")
-    if (savedDraft) newContent = savedDraft
+    if (savedDraft) {
+      newContent = savedDraft
+      if (composerTextarea) autoResize(composerTextarea)
+    }
 
     // PWA Install Event Listener
     window.addEventListener("beforeinstallprompt", (e) => {
@@ -135,6 +177,10 @@
     // Register Service Worker for PWA
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {})
+    }
+
+    return () => {
+      window.removeEventListener("resize", handleResize)
     }
   })
 
@@ -200,6 +246,9 @@
       memos = [data.memo, ...memos]
       newContent = ""
       localStorage.removeItem("notes_draft_content")
+      if (composerTextarea) {
+        composerTextarea.style.height = "80px"
+      }
       toast.success("Note saved!")
       fetchMemos()
     } catch {
@@ -209,11 +258,295 @@
     }
   }
 
-  function handleKeydown(e: KeyboardEvent) {
+  function autoResize(el: HTMLTextAreaElement | null) {
+    if (!el) return
+    el.style.height = "auto"
+    el.style.height = `${Math.max(80, el.scrollHeight)}px`
+  }
+
+  async function uploadImageFile(file: File): Promise<string | null> {
+    isUploadingImage = true
+    try {
+      const fd = new FormData()
+      fd.append("file", file)
+      const res = await fetch("/api/dash/media/upload.json", {
+        method: "POST",
+        body: fd,
+      })
+      const data = await res.json()
+      if (data.ok && data.url) return data.url
+
+      // Fallback to Data URL for local storage if upload endpoint is unreachable
+      if (file.size < 3 * 1024 * 1024) {
+        return await new Promise((resolve) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result as string)
+          reader.onerror = () => resolve(null)
+          reader.readAsDataURL(file)
+        })
+      }
+      toast.error(data.error || "Upload failed")
+      return null
+    } catch {
+      if (file.size < 3 * 1024 * 1024) {
+        return await new Promise((resolve) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result as string)
+          reader.onerror = () => resolve(null)
+          reader.readAsDataURL(file)
+        })
+      }
+      toast.error("Upload error")
+      return null
+    } finally {
+      isUploadingImage = false
+    }
+  }
+
+  async function insertImageFile(file: File) {
+    if (!composerTextarea) return
+    const placeholder = `![Uploading ${file.name || "image"}...]()\n`
+    const start = composerTextarea.selectionStart
+    const end = composerTextarea.selectionEnd
+    composerTextarea.setRangeText(placeholder, start, end, "end")
+    handleDraftChange(composerTextarea.value)
+    autoResize(composerTextarea)
+
+    const url = await uploadImageFile(file)
+    if (url) {
+      const currentVal = composerTextarea.value
+      const replacement = `![${file.name || "image"}](${url})\n`
+      composerTextarea.value = currentVal.replace(placeholder, replacement)
+      handleDraftChange(composerTextarea.value)
+      autoResize(composerTextarea)
+      toast.success("Image embedded!")
+    } else {
+      composerTextarea.value = composerTextarea.value.replace(placeholder, "")
+      handleDraftChange(composerTextarea.value)
+      autoResize(composerTextarea)
+    }
+  }
+
+  async function handlePaste(e: ClipboardEvent) {
+    const items = e.clipboardData?.items
+    if (!items) return
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile()
+        if (!file) continue
+        e.preventDefault()
+        await insertImageFile(file)
+        return
+      }
+    }
+  }
+
+  function handleDrop(e: DragEvent) {
+    if (!e.dataTransfer?.files?.length) return
+    const file = e.dataTransfer.files[0]
+    if (file.type.startsWith("image/")) {
+      e.preventDefault()
+      insertImageFile(file)
+    }
+  }
+
+  async function handleFileSelect(e: Event) {
+    const input = e.target as HTMLInputElement
+    if (!input.files || input.files.length === 0) return
+    const file = input.files[0]
+    await insertImageFile(file)
+    input.value = ""
+  }
+
+  function handleEditorKeydown(e: KeyboardEvent) {
+    if (!composerTextarea) return
+    const textarea = composerTextarea
+
+    // 1. Submit on Cmd/Ctrl + Enter
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault()
       handleCreate()
+      return
     }
+
+    // 2. Tab / Shift+Tab indent & outdent
+    if (e.key === "Tab") {
+      e.preventDefault()
+      const { selectionStart: start, selectionEnd: end, value } = textarea
+      const lineStart = value.lastIndexOf("\n", start - 1) + 1
+
+      if (e.shiftKey) {
+        // Outdent: Remove up to 2 leading spaces on the current line
+        if (value.slice(lineStart, lineStart + 2) === "  ") {
+          textarea.setRangeText("", lineStart, lineStart + 2, "end")
+        } else if (value.slice(lineStart, lineStart + 1) === " ") {
+          textarea.setRangeText("", lineStart, lineStart + 1, "end")
+        }
+      } else {
+        // Indent: Insert 2 spaces
+        if (start === end) {
+          textarea.setRangeText("  ", start, start, "end")
+        } else {
+          textarea.setRangeText("  ", lineStart, lineStart, "end")
+        }
+      }
+      handleDraftChange(textarea.value)
+      return
+    }
+
+    // 3. Smart Enter (List continuation, task continuation, quote continuation)
+    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      const { selectionStart: start, selectionEnd: end, value } = textarea
+      if (start !== end) return
+
+      const lineStart = value.lastIndexOf("\n", start - 1) + 1
+      const currentLine = value.slice(lineStart, start)
+
+      // Task List: e.g. "- [ ] item" or "* [ ] item" or "  - [x] item"
+      const taskMatch = currentLine.match(/^(\s*[-*]\s+\[[ xX]\]\s+)(.*)$/)
+      if (taskMatch) {
+        e.preventDefault()
+        const [_, prefix, rest] = taskMatch
+        if (!rest.trim()) {
+          // Empty task item: user pressed enter on "- [ ] " -> exit list
+          textarea.setRangeText("", lineStart, start, "end")
+        } else {
+          // Continue task item with "- [ ] "
+          const indentMatch = prefix.match(/^(\s*)/)
+          const indent = indentMatch ? indentMatch[1] : ""
+          const nextPrefix = `\n${indent}- [ ] `
+          textarea.setRangeText(nextPrefix, start, start, "end")
+        }
+        handleDraftChange(textarea.value)
+        autoResize(textarea)
+        return
+      }
+
+      // Unordered List: e.g. "- item" or "* item" or "  - item"
+      const unorderedMatch = currentLine.match(/^(\s*[-*]\s+)(.*)$/)
+      if (unorderedMatch) {
+        e.preventDefault()
+        const [_, prefix, rest] = unorderedMatch
+        if (!rest.trim()) {
+          // Empty list item: exit list
+          textarea.setRangeText("", lineStart, start, "end")
+        } else {
+          // Continue list with same bullet and indentation
+          textarea.setRangeText(`\n${prefix}`, start, start, "end")
+        }
+        handleDraftChange(textarea.value)
+        autoResize(textarea)
+        return
+      }
+
+      // Numbered List: e.g. "1. item" or "  2. item"
+      const numberedMatch = currentLine.match(/^(\s*)(\d+)\.\s+(.*)$/)
+      if (numberedMatch) {
+        e.preventDefault()
+        const [_, indent, numStr, rest] = numberedMatch
+        if (!rest.trim()) {
+          // Empty numbered item: exit list
+          textarea.setRangeText("", lineStart, start, "end")
+        } else {
+          const nextNum = Number(numStr) + 1
+          textarea.setRangeText(`\n${indent}${nextNum}. `, start, start, "end")
+        }
+        handleDraftChange(textarea.value)
+        autoResize(textarea)
+        return
+      }
+
+      // Blockquote: e.g. "> quote"
+      const quoteMatch = currentLine.match(/^(\s*>\s*)(.*)$/)
+      if (quoteMatch) {
+        e.preventDefault()
+        const [_, prefix, rest] = quoteMatch
+        if (!rest.trim()) {
+          textarea.setRangeText("", lineStart, start, "end")
+        } else {
+          textarea.setRangeText(`\n${prefix}`, start, start, "end")
+        }
+        handleDraftChange(textarea.value)
+        autoResize(textarea)
+        return
+      }
+
+      // Preserve leading whitespace indentation for normal lines
+      const indentMatch = currentLine.match(/^(\s+)/)
+      if (indentMatch) {
+        e.preventDefault()
+        textarea.setRangeText(`\n${indentMatch[1]}`, start, start, "end")
+        handleDraftChange(textarea.value)
+        autoResize(textarea)
+        return
+      }
+    }
+
+    // 4. Auto-closing pairs and wrapping
+    const pairs: Record<string, string> = {
+      "(": ")",
+      "[": "]",
+      "{": "}",
+      '"': '"',
+      "'": "'",
+      "`": "`",
+      "*": "*",
+    }
+    if (pairs[e.key]) {
+      const { selectionStart: start, selectionEnd: end, value } = textarea
+      if (start !== end) {
+        e.preventDefault()
+        const selected = value.slice(start, end)
+        const open = e.key
+        const close = pairs[e.key]
+        textarea.setRangeText(`${open}${selected}${close}`, start, end, "select")
+        handleDraftChange(textarea.value)
+        return
+      }
+    }
+  }
+
+  // Quick toolbar helpers
+  function insertChecklist() {
+    if (!composerTextarea) return
+    const { selectionStart: start, selectionEnd: end, value } = composerTextarea
+    const lineStart = value.lastIndexOf("\n", start - 1) + 1
+    composerTextarea.setRangeText("- [ ] ", lineStart, lineStart, "end")
+    handleDraftChange(composerTextarea.value)
+    composerTextarea.focus()
+    autoResize(composerTextarea)
+  }
+
+  function insertCodeBlock() {
+    if (!composerTextarea) return
+    const { selectionStart: start, selectionEnd: end, value } = composerTextarea
+    const selected = value.slice(start, end)
+    const block = `\n\`\`\`\n${selected}\n\`\`\`\n`
+    composerTextarea.setRangeText(block, start, end, "end")
+    handleDraftChange(composerTextarea.value)
+    composerTextarea.focus()
+    autoResize(composerTextarea)
+  }
+
+  function insertLink() {
+    if (!composerTextarea) return
+    const { selectionStart: start, selectionEnd: end, value } = composerTextarea
+    const selected = value.slice(start, end)
+    if (selected) {
+      composerTextarea.setRangeText(`[${selected}](https://)`, start, end, "end")
+    } else {
+      composerTextarea.setRangeText("[title](https://)", start, end, "end")
+    }
+    handleDraftChange(composerTextarea.value)
+    composerTextarea.focus()
+  }
+
+  function insertTagPrefix() {
+    if (!composerTextarea) return
+    const { selectionStart: start, selectionEnd: end } = composerTextarea
+    composerTextarea.setRangeText("#", start, end, "end")
+    handleDraftChange(composerTextarea.value)
+    composerTextarea.focus()
   }
 
   // Handle in-content clicks (interactive tasks & inline tags)
@@ -331,19 +664,6 @@
     }
   }
 
-  // Quick toolbar helpers
-  function insertTag(tag: string) {
-    newContent = newContent + (newContent.endsWith(" ") || !newContent ? "" : " ") + `#${tag} `
-  }
-
-  function insertChecklist() {
-    newContent = newContent + (newContent.endsWith("\n") || !newContent ? "" : "\n") + "- [ ] "
-  }
-
-  function insertCodeBlock() {
-    newContent = newContent + "\n```\n\n```\n"
-  }
-
   function formatRelativeDate(isoStr: string | Date): string {
     const d = new Date(isoStr)
     const now = new Date()
@@ -359,13 +679,6 @@
       day: "numeric",
       year: d.getFullYear() !== now.getFullYear() ? "numeric" : undefined,
     })
-  }
-
-  // Extract URLs for link preview cards
-  function extractUrls(text: string): string[] {
-    const urlRegex = /(https?:\/\/[^\s<]+)/g
-    const matches = text.match(urlRegex)
-    return matches ? Array.from(new Set(matches)) : []
   }
 
   // Draft Article with Lily helper
@@ -496,28 +809,57 @@
   <div class="notes-layout">
     <!-- Left / Center: Composer & Feed -->
     <main class="feed-column">
-      <!-- Composer Box -->
-      <div class="composer-card">
+      <!-- Composer Box with Smart Markdown, Paste/Drop Image, and Auto-Resize -->
+      <div
+        class="composer-card"
+        ondrop={handleDrop}
+        ondragover={(e) => e.preventDefault()}
+      >
         <textarea
+          bind:this={composerTextarea}
           class="composer-input"
-          placeholder="What's on your mind? (Markdown, #tags, links...)"
+          placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
           aria-label="Write a note"
           rows="3"
           value={newContent}
-          oninput={(e) => handleDraftChange((e.target as HTMLTextAreaElement).value)}
-          onkeydown={handleKeydown}
+          oninput={(e) => {
+            const target = e.target as HTMLTextAreaElement
+            handleDraftChange(target.value)
+            autoResize(target)
+          }}
+          onkeydown={handleEditorKeydown}
+          onpaste={handlePaste}
         ></textarea>
+
+        <!-- Hidden file input for image uploads -->
+        <input
+          bind:this={fileInputEl}
+          type="file"
+          accept="image/*"
+          class="hidden-file-input"
+          onchange={handleFileSelect}
+        />
 
         <div class="composer-footer">
           <div class="composer-toolbar">
             <button
               type="button"
               class="tool-btn"
-              title="Add Task Checkbox"
+              title="Add Task Checkbox (- [ ] )"
               aria-label="Add task checkbox"
               onclick={insertChecklist}
             >
               ☑️ Task
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              title="Upload or Paste Image"
+              aria-label="Upload image"
+              disabled={isUploadingImage}
+              onclick={() => fileInputEl?.click()}
+            >
+              🖼️ {isUploadingImage ? "Uploading..." : "Image"}
             </button>
             <button
               type="button"
@@ -531,20 +873,40 @@
             <button
               type="button"
               class="tool-btn"
+              title="Add Link [title](url)"
+              aria-label="Add link"
+              onclick={insertLink}
+            >
+              🔗 Link
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
               title="Add Hashtag"
-              aria-label="Add hashtag idea"
-              onclick={() => insertTag("idea")}
+              aria-label="Add hashtag"
+              onclick={insertTagPrefix}
             >
               # Tag
             </button>
+
+            <!-- Visibility Selector -->
+            <select
+              class="visibility-select"
+              aria-label="Note Visibility"
+              bind:value={newVisibility}
+            >
+              <option value="private">🔒 Private</option>
+              <option value="protected">🛡️ Protected</option>
+              <option value="public">🌐 Public</option>
+            </select>
           </div>
 
           <div class="composer-actions">
-            <span class="hint">⌘+Enter</span>
+            <span class="hint">⌘+Enter to save</span>
             <button
               type="button"
               class="submit-btn"
-              disabled={!newContent.trim() || isSubmitting}
+              disabled={!newContent.trim() || isSubmitting || isUploadingImage}
               onclick={handleCreate}
             >
               {isSubmitting ? "Saving..." : "Save Note"}
@@ -612,110 +974,106 @@
         </div>
       {/if}
 
-      <!-- Feed List with Dynamic View Modes -->
-      <div class="notes-feed view-{viewMode}">
-        {#if isLoading}
-          <div class="empty-state">Loading notes...</div>
-        {:else if filteredMemos().length === 0}
-          <div class="empty-state">No notes found. Create your first note above! 🌸</div>
-        {:else}
-          {#each filteredMemos() as memo (memo.id)}
-            <article class="memo-card" class:pinned={memo.isPinned}>
-              <!-- Header -->
-              <div class="memo-header">
-                <div class="memo-meta">
-                  <span class="memo-time">{formatRelativeDate(memo.createdAt)}</span>
-                  {#if memo.space}
-                    <span class="space-badge">{memo.space}</span>
-                  {/if}
-                  {#if memo.isPinned}
-                    <span class="pin-badge">📌 Pinned</span>
-                  {/if}
-                </div>
+      <!-- Feed List with Left-to-Right Fluid Masonry -->
+      {#if isLoading}
+        <div class="empty-state">Loading notes...</div>
+      {:else if filteredMemos().length === 0}
+        <div class="empty-state">No notes found. Create your first note above! 🌸</div>
+      {:else}
+        <div class="masonry-grid" class:view-single={viewMode === "single"}>
+          {#each columnsData() as columnMemos, colIndex (colIndex)}
+            <div class="masonry-col">
+              {#each columnMemos as memo (memo.id)}
+                <article class="memo-card" class:pinned={memo.isPinned}>
+                  <!-- Header -->
+                  <div class="memo-header">
+                    <div class="memo-meta">
+                      <span class="memo-time">{formatRelativeDate(memo.createdAt)}</span>
+                      {#if memo.space}
+                        <span class="space-badge">{memo.space}</span>
+                      {/if}
+                      {#if memo.isPinned}
+                        <span class="pin-badge">📌 Pinned</span>
+                      {/if}
+                    </div>
 
-                <div class="memo-menu">
-                  <button
-                    class="action-btn"
-                    title={memo.isPinned ? "Unpin note" : "Pin note to top"}
-                    aria-label={memo.isPinned ? "Unpin" : "Pin"}
-                    onclick={() => handleTogglePin(memo)}
-                  >
-                    📌
-                  </button>
-                  <button
-                    class="action-btn article-btn"
-                    title="Draft Article with Lily"
-                    aria-label="Draft Article with Lily"
-                    onclick={() => triggerDraftWithLily(memo)}
-                  >
-                    🌸 Article
-                  </button>
-                  <button
-                    class="action-btn"
-                    title="Edit Note"
-                    aria-label="Edit note"
-                    onclick={() => startEdit(memo)}
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    class="action-btn delete"
-                    title="Delete Note"
-                    aria-label="Delete note"
-                    onclick={() => handleDelete(memo.id)}
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </div>
-
-              <!-- Body / Content (Full Markdown Rendering) -->
-              {#if editingId === memo.id}
-                <div class="edit-area">
-                  <textarea bind:value={editContent} rows="5" aria-label="Edit note content"></textarea>
-                  <div class="edit-actions">
-                    <button class="cancel-btn" onclick={() => (editingId = null)}>Cancel</button>
-                    <button class="save-btn" onclick={() => saveEdit(memo.id)}>Save</button>
-                  </div>
-                </div>
-              {:else}
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div
-                  class="memo-html-content"
-                  onclick={(e) => handleContentClick(e, memo)}
-                >
-                  {@html renderMemoHtml(memo.content)}
-                </div>
-
-                <!-- URL link cards preview if any -->
-                {#each extractUrls(memo.content) as url}
-                  <a href={url} target="_blank" rel="noopener noreferrer" class="link-card">
-                    <span class="link-icon" aria-hidden="true">🔗</span>
-                    <span class="link-url">{url}</span>
-                  </a>
-                {/each}
-
-                <!-- Tags footer -->
-                {#if (memo.metadata as any)?.tags && (memo.metadata as any).tags.length > 0}
-                  <div class="memo-tags">
-                    {#each (memo.metadata as any).tags as tag}
+                    <div class="memo-menu">
                       <button
-                        class="tag-pill"
-                        class:selected={activeTag === tag}
-                        aria-label="Filter by #{tag}"
-                        onclick={() => (activeTag = activeTag === tag ? null : tag)}
+                        class="action-btn"
+                        title={memo.isPinned ? "Unpin note" : "Pin note to top"}
+                        aria-label={memo.isPinned ? "Unpin" : "Pin"}
+                        onclick={() => handleTogglePin(memo)}
                       >
-                        #{tag}
+                        📌
                       </button>
-                    {/each}
+                      <button
+                        class="action-btn article-btn"
+                        title="Draft Article with Lily"
+                        aria-label="Draft Article with Lily"
+                        onclick={() => triggerDraftWithLily(memo)}
+                      >
+                        🌸 Article
+                      </button>
+                      <button
+                        class="action-btn"
+                        title="Edit Note"
+                        aria-label="Edit note"
+                        onclick={() => startEdit(memo)}
+                      >
+                        ✏️
+                      </button>
+                      <button
+                        class="action-btn delete"
+                        title="Delete Note"
+                        aria-label="Delete note"
+                        onclick={() => handleDelete(memo.id)}
+                      >
+                        🗑️
+                      </button>
+                    </div>
                   </div>
-                {/if}
-              {/if}
-            </article>
+
+                  <!-- Body / Content (Full Markdown Rendering) -->
+                  {#if editingId === memo.id}
+                    <div class="edit-area">
+                      <textarea bind:value={editContent} rows="5" aria-label="Edit note content"></textarea>
+                      <div class="edit-actions">
+                        <button class="cancel-btn" onclick={() => (editingId = null)}>Cancel</button>
+                        <button class="save-btn" onclick={() => saveEdit(memo.id)}>Save</button>
+                      </div>
+                    </div>
+                  {:else}
+                    <!-- svelte-ignore a11y_click_events_have_key_events -->
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
+                    <div
+                      class="memo-html-content"
+                      onclick={(e) => handleContentClick(e, memo)}
+                    >
+                      {@html renderMemoHtml(memo.content)}
+                    </div>
+
+                    <!-- Tags footer -->
+                    {#if (memo.metadata as any)?.tags && (memo.metadata as any).tags.length > 0}
+                      <div class="memo-tags">
+                        {#each (memo.metadata as any).tags as tag}
+                          <button
+                            class="tag-pill"
+                            class:selected={activeTag === tag}
+                            aria-label="Filter by #{tag}"
+                            onclick={() => (activeTag = activeTag === tag ? null : tag)}
+                          >
+                            #{tag}
+                          </button>
+                        {/each}
+                      </div>
+                    {/if}
+                  {/if}
+                </article>
+              {/each}
+            </div>
           {/each}
-        {/if}
-      </div>
+        </div>
+      {/if}
     </main>
 
     <!-- Right Sidebar: Tags & Spaces -->
@@ -1166,60 +1524,64 @@
     color: #fca5a5 !important;
   }
 
-  /* Feed Layouts (Multiple Views with CSS Column Masonry) */
-  .notes-feed {
+  /* Hidden file input for image uploads */
+  .hidden-file-input {
+    display: none;
+  }
+
+  /* Visibility selector */
+  .visibility-select {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-family: inherit;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #475569);
+    cursor: pointer;
+    outline: none;
+    transition: all 0.15s ease;
+  }
+  :global(html[data-theme="dark"]) .visibility-select,
+  :global(html.dark) .visibility-select {
+    background: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+  }
+
+  /* Feed Layouts: True Left-to-Right Fluid Masonry Grid */
+  .masonry-grid {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
     width: 100%;
   }
 
-  .notes-feed.view-single {
-    column-count: 1;
+  .masonry-grid.view-single {
     max-width: 720px;
     margin: 0 auto;
   }
 
-  .notes-feed.view-2-col {
-    column-count: 1;
-    column-gap: 1rem;
-  }
-  @media (min-width: 680px) {
-    .notes-feed.view-2-col {
-      column-count: 2;
-    }
-  }
-
-  .notes-feed.view-3-col {
-    column-count: 1;
-    column-gap: 1rem;
-  }
-  @media (min-width: 680px) {
-    .notes-feed.view-3-col {
-      column-count: 2;
-    }
-  }
-  @media (min-width: 1100px) {
-    .notes-feed.view-3-col {
-      column-count: 3;
-    }
-  }
-
-  .notes-feed.view-auto {
-    column-width: 320px;
-    column-gap: 1rem;
+  .masonry-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    flex: 1;
+    min-width: 0;
   }
 
   /* Memo Card */
   .memo-card {
-    display: inline-block;
-    width: 100%;
-    margin-bottom: 1rem;
-    break-inside: avoid;
-    box-sizing: border-box;
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 12px;
     padding: 1.15rem;
     transition: box-shadow 0.2s, transform 0.15s;
-    vertical-align: top;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    box-sizing: border-box;
   }
   .memo-card:hover {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
@@ -1494,28 +1856,6 @@
     background: #1e293b !important;
     border-color: #334155 !important;
     color: #38bdf8 !important;
-  }
-
-  /* Link Preview Cards */
-  .link-card {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0.5rem 0;
-    padding: 0.45rem 0.75rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, transparent);
-    border: 1px solid var(--color-border, #e2e8f0);
-    text-decoration: none;
-    color: #0284c7;
-    font-size: 0.85rem;
-    overflow: hidden;
-  }
-  .link-url {
-    text-overflow: ellipsis;
-    overflow: hidden;
-    white-space: nowrap;
-    font-weight: 500;
   }
 
   /* Tags in Footer */
