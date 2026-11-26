@@ -38,9 +38,18 @@
   let searchQuery = $state("")
   let isLoading = $state(false)
 
-  // Edit modal / inline editing
-  let editingId = $state<string | null>(null)
-  let editContent = $state("")
+  // Search input element reference for keyboard shortcuts (Ctrl+F, /)
+  let searchInputEl = $state<HTMLInputElement | null>(null)
+
+  // Note Dialog Modal (Create & Edit)
+  let isNoteModalOpen = $state(false)
+  let modalMode = $state<"create" | "edit">("create")
+  let modalMemoId = $state<string | null>(null)
+  let modalContent = $state("")
+  let modalVisibility = $state<"PRIVATE" | "PROTECTED" | "PUBLIC">("PRIVATE")
+  let modalTextarea = $state<HTMLTextAreaElement | null>(null)
+  let modalFileInput = $state<HTMLInputElement | null>(null)
+  let isSaving = $state(false)
 
   // Mobile sidebar drawer state
   let isMobileSidebarOpen = $state(false)
@@ -60,6 +69,48 @@
     const target = e.target as HTMLElement
     if (!target.closest(".memo-card")) {
       activeCardMenuId = null
+    }
+  }
+
+  function handleWindowKeydown(e: KeyboardEvent) {
+    // 1. Ctrl+F / Cmd+F: Focus search input
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      e.preventDefault()
+      searchInputEl?.focus()
+      searchInputEl?.select()
+      return
+    }
+
+    // 2. Slash (/): Focus search input when not typing in an input/textarea
+    if (e.key === "/") {
+      const activeEl = document.activeElement
+      const isInput =
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          activeEl.tagName === "SELECT" ||
+          activeEl.getAttribute("contenteditable") === "true")
+      if (!isInput) {
+        e.preventDefault()
+        searchInputEl?.focus()
+        searchInputEl?.select()
+        return
+      }
+    }
+
+    // 3. Escape: Close modal if open; blur search if focused
+    if (e.key === "Escape") {
+      if (isNoteModalOpen) {
+        closeNoteModal()
+        return
+      }
+      if (document.activeElement === searchInputEl) {
+        if (searchQuery) {
+          searchQuery = ""
+        } else {
+          searchInputEl?.blur()
+        }
+      }
     }
   }
 
@@ -523,14 +574,18 @@
     input.value = ""
   }
 
-  function handleEditorKeydown(e: KeyboardEvent) {
-    if (!composerTextarea) return
-    const textarea = composerTextarea
+  function handleGenericEditorKeydown(
+    e: KeyboardEvent,
+    textarea: HTMLTextAreaElement | null,
+    onDraft: (val: string) => void,
+    onSubmit: () => void,
+  ) {
+    if (!textarea) return
 
     // 1. Submit on Cmd/Ctrl + Enter
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault()
-      handleCreate()
+      onSubmit()
       return
     }
 
@@ -555,7 +610,7 @@
           textarea.setRangeText("  ", lineStart, lineStart, "end")
         }
       }
-      handleDraftChange(textarea.value)
+      onDraft(textarea.value)
       return
     }
 
@@ -582,7 +637,7 @@
           const nextPrefix = `\n${indent}- [ ] `
           textarea.setRangeText(nextPrefix, start, start, "end")
         }
-        handleDraftChange(textarea.value)
+        onDraft(textarea.value)
         autoResize(textarea)
         return
       }
@@ -599,7 +654,7 @@
           // Continue list with same bullet and indentation
           textarea.setRangeText(`\n${prefix}`, start, start, "end")
         }
-        handleDraftChange(textarea.value)
+        onDraft(textarea.value)
         autoResize(textarea)
         return
       }
@@ -616,7 +671,7 @@
           const nextNum = Number(numStr) + 1
           textarea.setRangeText(`\n${indent}${nextNum}. `, start, start, "end")
         }
-        handleDraftChange(textarea.value)
+        onDraft(textarea.value)
         autoResize(textarea)
         return
       }
@@ -631,7 +686,7 @@
         } else {
           textarea.setRangeText(`\n${prefix}`, start, start, "end")
         }
-        handleDraftChange(textarea.value)
+        onDraft(textarea.value)
         autoResize(textarea)
         return
       }
@@ -641,7 +696,7 @@
       if (indentMatch) {
         e.preventDefault()
         textarea.setRangeText(`\n${indentMatch[1]}`, start, start, "end")
-        handleDraftChange(textarea.value)
+        onDraft(textarea.value)
         autoResize(textarea)
         return
       }
@@ -665,10 +720,26 @@
         const open = e.key
         const close = pairs[e.key]
         textarea.setRangeText(`${open}${selected}${close}`, start, end, "select")
-        handleDraftChange(textarea.value)
+        onDraft(textarea.value)
         return
       }
     }
+  }
+
+  function handleEditorKeydown(e: KeyboardEvent) {
+    handleGenericEditorKeydown(e, composerTextarea, handleDraftChange, handleCreate)
+  }
+
+  function handleModalKeydown(e: KeyboardEvent) {
+    handleGenericEditorKeydown(
+      e,
+      modalTextarea,
+      (val) => {
+        modalContent = val
+        if (modalMode === "create") handleDraftChange(val)
+      },
+      handleModalSave,
+    )
   }
 
   // Quick toolbar helpers
@@ -806,27 +877,189 @@
     }
   }
 
-  function startEdit(memo: MemoItem) {
-    editingId = memo.id
-    editContent = memo.content
+  function openNewNoteModal() {
+    modalMode = "create"
+    modalMemoId = null
+    modalContent = newContent || ""
+    modalVisibility = selectedVisibility || "PRIVATE"
+    isNoteModalOpen = true
+    setTimeout(() => {
+      if (modalTextarea) {
+        modalTextarea.focus()
+        autoResize(modalTextarea)
+      }
+    }, 50)
   }
 
-  async function saveEdit(id: string) {
-    if (!editContent.trim()) return
-    try {
-      const res = await fetch(`/api/notes/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: editContent.trim() }),
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
-      memos = memos.map((m) => (m.id === id ? data.memo : m))
-      editingId = null
-      toast.success("Updated!")
-    } catch {
-      toast.error("Failed to update")
+  function startEdit(memo: MemoItem) {
+    modalMode = "edit"
+    modalMemoId = memo.id
+    modalContent = memo.content
+    modalVisibility = (memo.visibility as any) || "PRIVATE"
+    isNoteModalOpen = true
+    setTimeout(() => {
+      if (modalTextarea) {
+        modalTextarea.focus()
+        autoResize(modalTextarea)
+      }
+    }, 50)
+  }
+
+  function closeNoteModal() {
+    isNoteModalOpen = false
+    modalMemoId = null
+  }
+
+  async function handleModalSave() {
+    if (!modalContent.trim()) return
+    isSaving = true
+
+    if (modalMode === "create") {
+      try {
+        const res = await fetch("/api/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: modalContent.trim(),
+            visibility: modalVisibility,
+          }),
+        })
+        if (res.ok) {
+          const created = await res.json()
+          memos = [created, ...memos]
+          newContent = ""
+          clearDraft()
+          closeNoteModal()
+          toast.success("Note saved!")
+          fetchStats()
+        } else {
+          toast.error("Failed to save note")
+        }
+      } catch {
+        toast.error("Network error saving note")
+      } finally {
+        isSaving = false
+      }
+    } else if (modalMode === "edit" && modalMemoId) {
+      try {
+        const res = await fetch(`/api/notes/${modalMemoId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: modalContent.trim(),
+            visibility: modalVisibility,
+          }),
+        })
+        if (res.ok) {
+          const data = await res.json()
+          const updated = data.memo || data
+          memos = memos.map((m) => (m.id === modalMemoId ? updated : m))
+          closeNoteModal()
+          toast.success("Note updated!")
+          fetchStats()
+        } else {
+          toast.error("Failed to update note")
+        }
+      } catch {
+        toast.error("Failed to update note")
+      } finally {
+        isSaving = false
+      }
     }
+  }
+
+  async function insertModalImageFile(file: File) {
+    if (!modalTextarea) return
+    const placeholder = `![Uploading ${file.name}...]()\n`
+    const { selectionStart: start, selectionEnd: end } = modalTextarea
+    modalTextarea.setRangeText(placeholder, start, end, "end")
+    modalContent = modalTextarea.value
+    autoResize(modalTextarea)
+
+    const url = await uploadImageFile(file)
+    if (url) {
+      modalTextarea.value = modalTextarea.value.replace(placeholder, `![${file.name || "image"}](${url})\n`)
+      modalContent = modalTextarea.value
+      autoResize(modalTextarea)
+      toast.success("Image embedded!")
+    } else {
+      modalTextarea.value = modalTextarea.value.replace(placeholder, "")
+      modalContent = modalTextarea.value
+      autoResize(modalTextarea)
+    }
+  }
+
+  async function handleModalPaste(e: ClipboardEvent) {
+    const items = e.clipboardData?.items
+    if (!items) return
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile()
+        if (!file) continue
+        e.preventDefault()
+        await insertModalImageFile(file)
+        return
+      }
+    }
+  }
+
+  function handleModalDrop(e: DragEvent) {
+    if (!e.dataTransfer?.files?.length) return
+    const file = e.dataTransfer.files[0]
+    if (file.type.startsWith("image/")) {
+      e.preventDefault()
+      insertModalImageFile(file)
+    }
+  }
+
+  async function handleModalFileSelect(e: Event) {
+    const input = e.target as HTMLInputElement
+    if (!input.files || input.files.length === 0) return
+    const file = input.files[0]
+    await insertModalImageFile(file)
+    input.value = ""
+  }
+
+  function insertModalChecklist() {
+    if (!modalTextarea) return
+    const { selectionStart: start } = modalTextarea
+    const lineStart = modalTextarea.value.lastIndexOf("\n", start - 1) + 1
+    modalTextarea.setRangeText("- [ ] ", lineStart, lineStart, "end")
+    modalContent = modalTextarea.value
+    modalTextarea.focus()
+    autoResize(modalTextarea)
+  }
+
+  function insertModalCodeBlock() {
+    if (!modalTextarea) return
+    const { selectionStart: start, selectionEnd: end } = modalTextarea
+    const selected = modalTextarea.value.slice(start, end)
+    const block = `\n\`\`\`\n${selected}\n\`\`\`\n`
+    modalTextarea.setRangeText(block, start, end, "end")
+    modalContent = modalTextarea.value
+    modalTextarea.focus()
+    autoResize(modalTextarea)
+  }
+
+  function insertModalLink() {
+    if (!modalTextarea) return
+    const { selectionStart: start, selectionEnd: end } = modalTextarea
+    const selected = modalTextarea.value.slice(start, end)
+    if (selected) {
+      modalTextarea.setRangeText(`[${selected}](https://)`, start, end, "end")
+    } else {
+      modalTextarea.setRangeText("[title](https://)", start, end, "end")
+    }
+    modalContent = modalTextarea.value
+    modalTextarea.focus()
+  }
+
+  function insertModalTagPrefix() {
+    if (!modalTextarea) return
+    const { selectionStart: start, selectionEnd: end } = modalTextarea
+    modalTextarea.setRangeText("#", start, end, "end")
+    modalContent = modalTextarea.value
+    modalTextarea.focus()
   }
 
   function formatRelativeDate(isoStr: string | Date): string {
@@ -853,7 +1086,7 @@
   }
 </script>
 
-<svelte:window onclick={handleWindowClick} />
+<svelte:window onkeydown={handleWindowKeydown} onclick={handleWindowClick} />
 
 <div class="notes-container">
   <!-- Top App Bar -->
@@ -874,7 +1107,6 @@
       </button>
 
       <h1 class="header-title">Notes <span>{memos.length}</span></h1>
-      <span class="private-badge" aria-label="100% Private Notes">🔒 Private</span>
 
       <!-- View Switcher Controls -->
       <div class="view-switcher" role="radiogroup" aria-label="View Layout">
@@ -935,10 +1167,19 @@
           📲 Install App
         </button>
       {/if}
+      <button
+        type="button"
+        class="new-note-btn"
+        aria-label="Create new note"
+        onclick={openNewNoteModal}
+      >
+        <span class="plus-icon">+</span> New
+      </button>
       <div class="search-box">
         <input
+          bind:this={searchInputEl}
           type="text"
-          placeholder="Search notes..."
+          placeholder="Search notes... ( / or ⌘F )"
           aria-label="Search notes"
           bind:value={searchQuery}
         />
@@ -972,12 +1213,15 @@
       class:mobile-open={isMobileSidebarOpen}
       aria-label="Sidebar navigation and filters"
     >
-      <!-- Quick Navigation -->
-      <div class="sidebar-card nav-card">
-        <div class="nav-list">
+      <!-- Segmented Navigation: All Notes | Pinned | Tasks -->
+      <div class="sidebar-card nav-segmented-card">
+        <div class="segmented-control" role="tablist" aria-label="Filter notes category">
           <button
-            class="nav-item"
+            type="button"
+            class="segmented-btn"
             class:active={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
+            role="tab"
+            aria-selected={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
             onclick={() => {
               filterOnlyPinned = false
               filterOnlyTasks = false
@@ -987,33 +1231,41 @@
               isMobileSidebarOpen = false
             }}
           >
-            <span class="nav-icon">📝</span>
-            <span class="nav-label">All Notes</span>
-            <span class="count">{memos.length}</span>
+            <span class="seg-icon">📝</span>
+            <span class="seg-label">All</span>
+            <span class="seg-badge">{memos.length}</span>
           </button>
           <button
-            class="nav-item"
+            type="button"
+            class="segmented-btn"
             class:active={filterOnlyPinned}
+            role="tab"
+            aria-selected={filterOnlyPinned}
             onclick={() => {
               filterOnlyPinned = !filterOnlyPinned
+              filterOnlyTasks = false
               isMobileSidebarOpen = false
             }}
           >
-            <span class="nav-icon">📌</span>
-            <span class="nav-label">Pinned</span>
-            <span class="count">{memos.filter((m) => m.isPinned).length}</span>
+            <span class="seg-icon">📌</span>
+            <span class="seg-label">Pinned</span>
+            <span class="seg-badge">{memos.filter((m) => m.isPinned).length}</span>
           </button>
           <button
-            class="nav-item"
+            type="button"
+            class="segmented-btn"
             class:active={filterOnlyTasks}
+            role="tab"
+            aria-selected={filterOnlyTasks}
             onclick={() => {
               filterOnlyTasks = !filterOnlyTasks
+              filterOnlyPinned = false
               isMobileSidebarOpen = false
             }}
           >
-            <span class="nav-icon">☑️</span>
-            <span class="nav-label">Tasks</span>
-            <span class="count">{memos.filter((m) => m.content.includes("- [ ]") || m.content.includes("- [x]")).length}</span>
+            <span class="seg-icon">☑️</span>
+            <span class="seg-label">Tasks</span>
+            <span class="seg-badge">{memos.filter((m) => m.content.includes("- [ ]") || m.content.includes("- [x]")).length}</span>
           </button>
         </div>
       </div>
@@ -1110,40 +1362,32 @@
         </div>
       </div>
 
-      <!-- Spaces -->
+      <!-- Spaces Dropdown -->
       {#if stats.spaces.length > 0}
-        <div class="sidebar-card">
-          <h2 class="sidebar-title">Spaces</h2>
-          <div class="space-list">
-            <button
-              class="space-item"
-              class:active={activeSpace === null}
-              onclick={() => {
-                activeSpace = null
-                isMobileSidebarOpen = false
+        <div class="sidebar-card space-card">
+          <label for="space-select" class="sidebar-title">Spaces</label>
+          <div class="space-select-wrapper">
+            <select
+              id="space-select"
+              class="space-dropdown"
+              value={activeSpace || ""}
+              onchange={(e) => {
+                const val = (e.target as HTMLSelectElement).value
+                activeSpace = val ? val : null
+                if (isMobileSidebarOpen) isMobileSidebarOpen = false
               }}
             >
-              All Spaces
-            </button>
-            {#each stats.spaces as sp}
-              <button
-                class="space-item"
-                class:active={activeSpace === sp.name}
-                onclick={() => {
-                  activeSpace = activeSpace === sp.name ? null : sp.name
-                  isMobileSidebarOpen = false
-                }}
-              >
-                <span>{sp.name}</span>
-                <span class="count">{sp.count}</span>
-              </button>
-            {/each}
+              <option value="">All Spaces ({memos.length})</option>
+              {#each stats.spaces as sp}
+                <option value={sp.name}>{sp.name} ({sp.count})</option>
+              {/each}
+            </select>
           </div>
         </div>
       {/if}
 
-      <!-- Tags Cloud -->
-      <div class="sidebar-card">
+      <!-- Tags Cloud (Scrollable) -->
+      <div class="sidebar-card tags-card">
         <h2 class="sidebar-title">Tags ({stats.tags.length})</h2>
         <div class="tags-cloud">
           {#each stats.tags as t}
@@ -1153,10 +1397,10 @@
               aria-label="Filter by tag #{t.name} ({t.count})"
               onclick={() => {
                 activeTag = activeTag === t.name ? null : t.name
-                isMobileSidebarOpen = false
+                if (isMobileSidebarOpen) isMobileSidebarOpen = false
               }}
             >
-              <span>#{t.name}</span>
+              <span class="tag-hash">#</span><span class="tag-name">{t.name}</span>
               <span class="tag-count">{t.count}</span>
             </button>
           {/each}
@@ -1164,113 +1408,8 @@
       </div>
     </aside>
 
-    <!-- Center / Main: Composer & Feed (The ONLY element that scrolls!) -->
+    <!-- Center / Main: Feed (The ONLY element that scrolls!) -->
     <main class="feed-column" class:view-single={viewMode === "single"}>
-      <!-- Composer Box with Smart Markdown, Paste/Drop Image, and Auto-Resize -->
-      <div
-        class="composer-card"
-        ondrop={handleDrop}
-        ondragover={(e) => e.preventDefault()}
-      >
-        <textarea
-          bind:this={composerTextarea}
-          class="composer-input"
-          placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
-          aria-label="Write a note"
-          rows="3"
-          value={newContent}
-          oninput={(e) => {
-            const target = e.target as HTMLTextAreaElement
-            handleDraftChange(target.value)
-            autoResize(target)
-          }}
-          onkeydown={handleEditorKeydown}
-          onpaste={handlePaste}
-        ></textarea>
-
-        <!-- Hidden file input for image uploads -->
-        <input
-          bind:this={fileInputEl}
-          type="file"
-          accept="image/*"
-          class="hidden-file-input"
-          onchange={handleFileSelect}
-        />
-
-        <div class="composer-footer">
-          <div class="composer-toolbar">
-            <button
-              type="button"
-              class="tool-btn"
-              title="Add Task Checkbox (- [ ] )"
-              aria-label="Add task checkbox"
-              onclick={insertChecklist}
-            >
-              ☑️ Task
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              title="Upload or Paste Image"
-              aria-label="Upload image"
-              disabled={isUploadingImage}
-              onclick={() => fileInputEl?.click()}
-            >
-              🖼️ {isUploadingImage ? "Uploading..." : "Image"}
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              title="Add Code Block"
-              aria-label="Add code block"
-              onclick={insertCodeBlock}
-            >
-              {`</>`} Code
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              title="Add Link [title](url)"
-              aria-label="Add link"
-              onclick={insertLink}
-            >
-              🔗 Link
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              title="Add Hashtag"
-              aria-label="Add hashtag"
-              onclick={insertTagPrefix}
-            >
-              # Tag
-            </button>
-
-            <!-- Visibility Selector -->
-            <select
-              class="visibility-select"
-              aria-label="Note Visibility"
-              bind:value={newVisibility}
-            >
-              <option value="private">🔒 Private</option>
-              <option value="protected">🛡️ Protected</option>
-              <option value="public">🌐 Public</option>
-            </select>
-          </div>
-
-          <div class="composer-actions">
-            <span class="hint">⌘+Enter to save</span>
-            <button
-              type="button"
-              class="submit-btn"
-              disabled={!newContent.trim() || isSubmitting || isUploadingImage}
-              onclick={handleCreate}
-            >
-              {isSubmitting ? "Saving..." : "Save Note"}
-            </button>
-          </div>
-        </div>
-      </div>
 
       <!-- Active Filters Bar (High Contrast Accessible Styling) -->
       {#if activeTag || activeSpace || activeDate || searchQuery}
@@ -1335,7 +1474,7 @@
       {#if isLoading}
         <div class="empty-state">Loading notes...</div>
       {:else if filteredMemos().length === 0}
-        <div class="empty-state">No notes found. Create your first note above! 🌸</div>
+        <div class="empty-state">No notes found. Click "+ New" above to write your first note! 🌸</div>
       {:else}
         <div class="masonry-grid" class:view-single={viewMode === "single"}>
           {#each columnsData() as columnMemos, colIndex (colIndex)}
@@ -1374,7 +1513,7 @@
                     <button
                       class="action-btn"
                       title="Edit Note"
-                      aria-label="Edit note"
+                      aria-label="Edit note in dialog"
                       onclick={(e) => {
                         e.stopPropagation()
                         startEdit(memo)
@@ -1403,30 +1542,20 @@
                         <span class="space-badge">{memo.space}</span>
                       {/if}
                       {#if memo.isPinned}
-                        <span class="pin-badge">📌 Pinned</span>
+                        <span class="pin-badge" title="Pinned note">📌</span>
                       {/if}
                     </div>
                   </div>
 
                   <!-- Body / Content (Full Markdown Rendering, tags rendered naturally in-place) -->
-                  {#if editingId === memo.id}
-                    <div class="edit-area">
-                      <textarea bind:value={editContent} rows="5" aria-label="Edit note content"></textarea>
-                      <div class="edit-actions">
-                        <button class="cancel-btn" onclick={() => (editingId = null)}>Cancel</button>
-                        <button class="save-btn" onclick={() => saveEdit(memo.id)}>Save</button>
-                      </div>
-                    </div>
-                  {:else}
-                    <!-- svelte-ignore a11y_click_events_have_key_events -->
-                    <!-- svelte-ignore a11y_no_static_element_interactions -->
-                    <div
-                      class="memo-html-content"
-                      onclick={(e) => handleContentClick(e, memo)}
-                    >
-                      {@html renderMemoHtml(memo.content)}
-                    </div>
-                  {/if}
+                  <!-- svelte-ignore a11y_click_events_have_key_events -->
+                  <!-- svelte-ignore a11y_no_static_element_interactions -->
+                  <div
+                    class="memo-html-content"
+                    onclick={(e) => handleContentClick(e, memo)}
+                  >
+                    {@html renderMemoHtml(memo.content)}
+                  </div>
                 </article>
               {/each}
             </div>
@@ -1435,6 +1564,159 @@
       {/if}
     </main>
   </div>
+
+  <!-- New Note & Edit Note Modal Dialog -->
+  {#if isNoteModalOpen}
+    <div
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-dialog-title"
+      tabindex="-1"
+      onclick={(e) => {
+        if (e.target === e.currentTarget) closeNoteModal()
+      }}
+      onkeydown={(e) => {
+        if (e.key === "Escape") closeNoteModal()
+      }}
+    >
+      <div
+        class="note-dialog"
+        ondrop={handleModalDrop}
+        ondragover={(e) => e.preventDefault()}
+      >
+        <div class="dialog-header">
+          <h2 id="modal-dialog-title" class="dialog-title">
+            {#if modalMode === "create"}
+              <span>📝 New Note</span>
+            {:else}
+              <span>✏️ Edit Note</span>
+            {/if}
+          </h2>
+          <button
+            type="button"
+            class="dialog-close-btn"
+            aria-label="Close dialog"
+            onclick={closeNoteModal}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="dialog-body">
+          <textarea
+            bind:this={modalTextarea}
+            class="dialog-textarea"
+            placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
+            aria-label="Note content"
+            rows="8"
+            bind:value={modalContent}
+            onkeydown={(e) =>
+              handleGenericEditorKeydown(
+                e,
+                modalTextarea,
+                (val) => {
+                  modalContent = val
+                },
+                handleModalSave,
+              )
+            }
+            onpaste={handleModalPaste}
+          ></textarea>
+
+          <!-- Hidden file input for modal image uploads -->
+          <input
+            bind:this={modalFileInput}
+            type="file"
+            accept="image/*"
+            class="hidden-file-input"
+            onchange={handleModalFileSelect}
+          />
+        </div>
+
+        <div class="dialog-footer">
+          <div class="dialog-toolbar">
+            <button
+              type="button"
+              class="tool-btn"
+              title="Add Task Checkbox (- [ ] )"
+              aria-label="Add task checkbox"
+              onclick={insertModalChecklist}
+            >
+              ☑️ Task
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              title="Upload or Paste Image"
+              aria-label="Upload image"
+              disabled={isUploadingImage}
+              onclick={() => modalFileInput?.click()}
+            >
+              🖼️ {isUploadingImage ? "Uploading..." : "Image"}
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              title="Add Code Block"
+              aria-label="Add code block"
+              onclick={insertModalCodeBlock}
+            >
+              {`</>`} Code
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              title="Add Link [title](url)"
+              aria-label="Add link"
+              onclick={insertModalLink}
+            >
+              🔗 Link
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              title="Add Hashtag"
+              aria-label="Add hashtag"
+              onclick={insertModalTagPrefix}
+            >
+              # Tag
+            </button>
+
+            <!-- Visibility Selector -->
+            <select
+              class="visibility-select"
+              aria-label="Note Visibility"
+              bind:value={modalVisibility}
+            >
+              <option value="PRIVATE">🔒 Private</option>
+              <option value="PROTECTED">🛡️ Protected</option>
+              <option value="PUBLIC">🌐 Public</option>
+            </select>
+          </div>
+
+          <div class="dialog-actions">
+            <span class="hint">⌘+Enter to save</span>
+            <button
+              type="button"
+              class="dialog-cancel-btn"
+              onclick={closeNoteModal}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="dialog-save-btn"
+              disabled={!modalContent.trim() || isSaving || isUploadingImage}
+              onclick={handleModalSave}
+            >
+              {isSaving ? "Saving..." : modalMode === "create" ? "Save Note" : "Update Note"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -1569,6 +1851,36 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
+  }
+
+  .new-note-btn,
+  button.new-note-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.35rem !important;
+    padding: 0.4rem 0.85rem !important;
+    background: #0284c7 !important;
+    color: #ffffff !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+    font-family: inherit !important;
+    border-radius: 8px !important;
+    border: none !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    white-space: nowrap !important;
+    box-shadow: 0 1px 2px rgba(2, 132, 199, 0.3) !important;
+  }
+  .new-note-btn:hover,
+  button.new-note-btn:hover {
+    background: #0369a1 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 6px rgba(2, 132, 199, 0.4) !important;
+  }
+  .plus-icon {
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1;
   }
 
   .install-btn {
@@ -1716,66 +2028,74 @@
     }
   }
 
-  /* Quick Navigation Card in Sidebar */
-  .nav-card {
-    padding: 0.5rem;
+  /* Segmented Navigation Control in Sidebar */
+  .nav-segmented-card {
+    padding: 0.35rem !important;
   }
-  .nav-list {
+  .segmented-control {
     display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
   }
-  .nav-item,
-  button.nav-item {
-    display: flex !important;
+  :global(html[data-theme="dark"]) .segmented-control,
+  :global(html.dark) .segmented-control {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .segmented-btn,
+  button.segmented-btn {
+    flex: 1 !important;
+    display: inline-flex !important;
     align-items: center !important;
-    gap: 0.6rem !important;
-    width: 100% !important;
-    padding: 0.5rem 0.75rem !important;
-    font-size: 0.875rem !important;
-    font-weight: 500 !important;
+    justify-content: center !important;
+    gap: 0.3rem !important;
+    padding: 0.45rem 0.3rem !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
     font-family: inherit !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     border: none !important;
     background: transparent !important;
-    color: var(--color-primary, #0f172a) !important;
+    color: var(--color-secondary, #64748b) !important;
     cursor: pointer !important;
-    text-align: left !important;
     transition: all 0.15s ease !important;
+    white-space: nowrap !important;
   }
-  .nav-item:hover,
-  button.nav-item:hover {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+  .segmented-btn:hover,
+  button.segmented-btn:hover {
+    color: var(--color-primary, #0f172a) !important;
+    background: rgba(0, 0, 0, 0.04) !important;
   }
-  .nav-item.active,
-  button.nav-item.active {
-    background: #e0f2fe !important;
-    color: #0369a1 !important;
-    font-weight: 600 !important;
+  .segmented-btn.active,
+  button.segmented-btn.active {
+    background: var(--color-surface, #ffffff) !important;
+    color: #0284c7 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
   }
-  :global(html[data-theme="dark"]) .nav-item.active,
-  :global(html[data-theme="dark"]) button.nav-item.active,
-  :global(html.dark) .nav-item.active,
-  :global(html.dark) button.nav-item.active {
-    background: #0c4a6e !important;
+  :global(html[data-theme="dark"]) .segmented-btn.active,
+  :global(html[data-theme="dark"]) button.segmented-btn.active,
+  :global(html.dark) .segmented-btn.active,
+  :global(html.dark) button.segmented-btn.active {
+    background: #1e293b !important;
     color: #38bdf8 !important;
   }
-  .nav-icon {
-    font-size: 1rem;
+  .seg-icon {
+    font-size: 0.85rem;
   }
-  .nav-label {
-    flex: 1;
+  .seg-label {
+    font-weight: 600;
   }
-  .nav-item .count {
-    font-size: 0.75rem;
-    color: var(--color-secondary, #64748b);
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
-    padding: 0.1rem 0.45rem;
+  .seg-badge {
+    font-size: 0.7rem;
+    padding: 0.05rem 0.35rem;
     border-radius: 9999px;
-  }
-  .nav-item.active .count {
-    background: rgba(2, 132, 199, 0.2);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: inherit;
+    line-height: 1.2;
+  }
+  .segmented-btn.active .seg-badge {
+    background: rgba(2, 132, 199, 0.15);
   }
 
   /* Calendar Widget in Sidebar */
@@ -2150,25 +2470,25 @@
     border-color: #0284c7 !important;
   }
 
-  .filter-chip.active,
-  button.filter-chip.active {
-    background: #0284c7 !important;
-    color: #ffffff !important;
-    border-color: #0369a1 !important;
+  .filter-chip .chip-text,
+  .filter-chip .chip-remove,
+  button.filter-chip .chip-text,
+  button.filter-chip .chip-remove {
+    color: #0369a1 !important;
+    font-weight: 600 !important;
   }
 
-  .chip-text,
-  .filter-chip span,
-  button.filter-chip span {
-    color: currentColor !important;
-    font-weight: 600 !important;
+  .filter-chip:hover .chip-text,
+  .filter-chip:hover .chip-remove,
+  button.filter-chip:hover .chip-text,
+  button.filter-chip:hover .chip-remove {
+    color: #0c4a6e !important;
   }
 
   .chip-remove {
     font-size: 0.8rem !important;
     font-weight: 700 !important;
-    color: currentColor !important;
-    opacity: 0.85 !important;
+    opacity: 0.9 !important;
   }
 
   .clear-all-btn,
@@ -2178,7 +2498,7 @@
     background: transparent !important;
     border: none !important;
     padding: 0.25rem 0.5rem !important;
-    color: #b91c1c !important;
+    color: #dc2626 !important;
     font-weight: 600 !important;
     font-size: 0.85rem !important;
     cursor: pointer !important;
@@ -2188,7 +2508,7 @@
 
   .clear-all-btn:hover,
   button.clear-all-btn:hover {
-    color: #7f1d1d !important;
+    color: #991b1b !important;
     background: transparent !important;
   }
 
@@ -2200,6 +2520,13 @@
     background: #0c4a6e !important;
     color: #e0f2fe !important;
     border-color: #38bdf8 !important;
+  }
+
+  :global(html[data-theme="dark"]) .filter-chip .chip-text,
+  :global(html[data-theme="dark"]) .filter-chip .chip-remove,
+  :global(html.dark) .filter-chip .chip-text,
+  :global(html.dark) .filter-chip .chip-remove {
+    color: #e0f2fe !important;
   }
 
   :global(html[data-theme="dark"]) .filter-chip:hover,
@@ -2630,7 +2957,7 @@
     font-weight: 600 !important;
   }
 
-  /* Sidebar */
+  /* Sidebar Cards */
   .sidebar-card {
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
@@ -2645,56 +2972,66 @@
     color: var(--color-primary, #0f172a);
   }
 
-  .space-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+  /* Spaces Dropdown */
+  .space-card {
+    padding: 0.75rem !important;
+  }
+  .space-card .sidebar-title {
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+  .space-select-wrapper {
+    position: relative;
+    width: 100%;
+  }
+  .space-dropdown {
+    width: 100%;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+    font-family: inherit;
+    color: var(--color-primary, #0f172a);
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 8px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+  .space-dropdown:focus {
+    border-color: #0284c7;
+  }
+  :global(html[data-theme="dark"]) .space-dropdown,
+  :global(html.dark) .space-dropdown {
+    background: #18181b;
+    color: #f1f5f9;
+    border-color: rgba(255, 255, 255, 0.12);
   }
 
-  .space-item,
-  button.space-item {
-    display: flex !important;
-    justify-content: space-between !important;
-    align-items: center !important;
-    width: 100% !important;
-    padding: 0.4rem 0.6rem !important;
-    border-radius: 6px !important;
-    border: none !important;
-    background: transparent !important;
-    cursor: pointer !important;
-    font-size: 0.85rem !important;
-    font-family: inherit !important;
-    color: var(--color-primary, #0f172a) !important;
-    text-align: left !important;
-    transition: background 0.15s ease !important;
+  /* Scrollable Tags Cloud */
+  .tags-card {
+    padding: 0.75rem !important;
   }
-  .space-item:hover,
-  button.space-item:hover,
-  .space-item.active,
-  button.space-item.active {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
-    font-weight: 600 !important;
-  }
-  .space-item .count {
-    font-size: 0.75rem !important;
-    color: var(--color-secondary, #64748b) !important;
-  }
-
   .tags-cloud {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+    max-height: 180px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    padding-right: 2px;
   }
 
   .tag-badge,
   button.tag-badge {
     display: inline-flex !important;
     align-items: center !important;
-    gap: 0.3rem !important;
+    gap: 0.25rem !important;
     font-size: 0.8rem !important;
     font-weight: 500 !important;
     font-family: inherit !important;
-    padding: 0.25rem 0.55rem !important;
+    padding: 0.2rem 0.5rem !important;
     border-radius: 8px !important;
     border: 1px solid var(--color-border, #e2e8f0) !important;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, transparent) !important;
@@ -2704,17 +3041,245 @@
     transition: all 0.15s ease !important;
   }
   .tag-badge:hover,
-  button.tag-badge:hover,
+  button.tag-badge:hover {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+    border-color: #0284c7 !important;
+  }
   .tag-badge.active,
   button.tag-badge.active {
     background: #0284c7 !important;
     color: #ffffff !important;
     border-color: #0284c7 !important;
+    font-weight: 600 !important;
+  }
+  :global(html[data-theme="dark"]) .tag-badge.active,
+  :global(html[data-theme="dark"]) button.tag-badge.active,
+  :global(html.dark) .tag-badge.active,
+  :global(html.dark) button.tag-badge.active {
+    background: #0c4a6e !important;
+    color: #38bdf8 !important;
+    border-color: #38bdf8 !important;
+  }
+  .tag-hash {
+    opacity: 0.7;
+    font-weight: 600;
   }
   .tag-count {
     font-size: 0.7rem !important;
     opacity: 0.8 !important;
     color: inherit !important;
+  }
+
+  /* Note Dialog Modal (Create & Edit) */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    box-sizing: border-box;
+    animation: fadeIn 0.15s ease-out;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .note-dialog {
+    width: 100%;
+    max-width: 680px;
+    max-height: 90vh;
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 14px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.22);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: slideUp 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes slideUp {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  :global(html[data-theme="dark"]) .note-dialog,
+  :global(html.dark) .note-dialog {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .dialog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.85rem 1.25rem;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  :global(html[data-theme="dark"]) .dialog-header,
+  :global(html.dark) .dialog-header {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .dialog-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin: 0;
+    color: var(--color-primary, #0f172a);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  :global(html[data-theme="dark"]) .dialog-title,
+  :global(html.dark) .dialog-title {
+    color: #f8fafc;
+  }
+
+  .dialog-close-btn,
+  button.dialog-close-btn {
+    background: transparent !important;
+    border: none !important;
+    font-size: 1.1rem !important;
+    cursor: pointer !important;
+    color: var(--color-secondary, #64748b) !important;
+    padding: 0.2rem 0.5rem !important;
+    border-radius: 6px !important;
+    line-height: 1 !important;
+    transition: all 0.15s ease !important;
+  }
+
+  .dialog-close-btn:hover,
+  button.dialog-close-btn:hover {
+    color: var(--color-primary, #0f172a) !important;
+    background: rgba(0, 0, 0, 0.06) !important;
+  }
+
+  .dialog-body {
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .dialog-textarea {
+    width: 100%;
+    min-height: 220px;
+    max-height: 480px;
+    box-sizing: border-box;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 8px;
+    padding: 0.85rem;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    font-family: inherit;
+    resize: vertical;
+    outline: none;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    transition: border-color 0.15s ease;
+  }
+
+  .dialog-textarea:focus {
+    border-color: #0284c7;
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+  }
+
+  :global(html[data-theme="dark"]) .dialog-textarea,
+  :global(html.dark) .dialog-textarea {
+    background: #09090b;
+    color: #f1f5f9;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .dialog-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--color-border, #e2e8f0);
+    background: color-mix(in srgb, var(--color-neutral, #f8fafc) 60%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .dialog-footer,
+  :global(html.dark) .dialog-footer {
+    border-top-color: rgba(255, 255, 255, 0.08);
+    background: rgba(0, 0, 0, 0.2);
+  }
+
+  .dialog-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .dialog-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .dialog-cancel-btn,
+  button.dialog-cancel-btn {
+    background: transparent !important;
+    border: 1px solid var(--color-border, #cbd5e1) !important;
+    border-radius: 8px !important;
+    padding: 0.4rem 0.85rem !important;
+    font-size: 0.85rem !important;
+    font-weight: 500 !important;
+    color: var(--color-secondary, #475569) !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+  }
+
+  .dialog-cancel-btn:hover,
+  button.dialog-cancel-btn:hover {
+    color: var(--color-primary, #0f172a) !important;
+    background: rgba(0, 0, 0, 0.05) !important;
+  }
+
+  .dialog-save-btn,
+  button.dialog-save-btn {
+    background: #0284c7 !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 8px !important;
+    padding: 0.45rem 1.15rem !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    box-shadow: 0 1px 2px rgba(2, 132, 199, 0.3) !important;
+  }
+
+  .dialog-save-btn:hover,
+  button.dialog-save-btn:hover {
+    background: #0369a1 !important;
+  }
+
+  .dialog-save-btn:disabled,
+  button.dialog-save-btn:disabled {
+    opacity: 0.5 !important;
+    cursor: not-allowed !important;
   }
 
   .empty-state {
