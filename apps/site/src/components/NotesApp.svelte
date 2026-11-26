@@ -61,8 +61,20 @@
   let mergeTargetSpace = $state("")
   let isSpaceActionLoading = $state(false)
 
-  // Mobile sidebar drawer state
+  // Sidebar state (Responsive & Collapsible on desktop)
   let isMobileSidebarOpen = $state(false)
+  let isSidebarCollapsed = $state(false)
+
+  function toggleSidebar() {
+    if (typeof window !== "undefined" && window.innerWidth <= 899) {
+      isMobileSidebarOpen = !isMobileSidebarOpen
+    } else {
+      isSidebarCollapsed = !isSidebarCollapsed
+      try {
+        localStorage.setItem("notes_sidebar_collapsed", String(isSidebarCollapsed))
+      } catch {}
+    }
+  }
 
   // Active card for mobile tap-to-show floating action menu
   let activeCardMenuId = $state<string | null>(null)
@@ -108,7 +120,14 @@
       }
     }
 
-    // 3. Escape: Close modal if open; blur search if focused
+    // 3. Ctrl+B / Cmd+B: Toggle Sidebar collapse/expand
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+      e.preventDefault()
+      toggleSidebar()
+      return
+    }
+
+    // 4. Escape: Close modal if open; blur search if focused
     if (e.key === "Escape") {
       if (isSpaceManagerOpen) {
         isSpaceManagerOpen = false
@@ -389,6 +408,14 @@
     if (savedView && ["single", "2-col", "3-col", "auto"].includes(savedView)) {
       viewMode = savedView
     }
+
+    // Sidebar collapse state recovery
+    try {
+      const savedSidebar = localStorage.getItem("notes_sidebar_collapsed")
+      if (savedSidebar === "true" && window.innerWidth > 899) {
+        isSidebarCollapsed = true
+      }
+    } catch {}
 
     // Draft recovery
     const savedDraft = localStorage.getItem("notes_draft_content")
@@ -1252,15 +1279,15 @@
     <div class="header-left">
       <button
         type="button"
-        class="mobile-sidebar-toggle"
-        aria-label="Toggle navigation and filters"
-        title="Toggle sidebar"
-        onclick={() => (isMobileSidebarOpen = !isMobileSidebarOpen)}
+        class="sidebar-toggle-btn"
+        class:active={!isSidebarCollapsed}
+        aria-label="Toggle sidebar"
+        title="Toggle sidebar (Ctrl+B / ⌘B)"
+        onclick={toggleSidebar}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="3" y1="12" x2="21" y2="12"></line>
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <line x1="3" y1="18" x2="21" y2="18"></line>
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="9" y1="3" x2="9" y2="21"></line>
         </svg>
       </button>
 
@@ -1365,9 +1392,10 @@
       ></button>
     {/if}
 
-    <!-- Left Sidebar: Navigation, Heatmap, Spaces, Tags (Independent scroll) -->
+    <!-- Left Sidebar: Navigation, Spaces, Calendar, Tags (Independent scroll, Collapsible) -->
     <aside
       class="sidebar-column"
+      class:collapsed={isSidebarCollapsed}
       class:mobile-open={isMobileSidebarOpen}
       aria-label="Sidebar navigation and filters"
     >
@@ -1425,6 +1453,39 @@
             <span class="seg-label">Tasks</span>
             <span class="seg-badge">{memos.filter((m) => m.content.includes("- [ ]") || m.content.includes("- [x]")).length}</span>
           </button>
+        </div>
+      </div>
+
+      <!-- Spaces Dropdown with Management Trigger (Prominently above Calendar) -->
+      <div class="sidebar-card space-card">
+        <div class="space-card-header">
+          <label for="space-select" class="sidebar-title">Spaces</label>
+          <button
+            type="button"
+            class="manage-spaces-btn"
+            title="Manage Spaces (Add, Rename, Merge, Delete)"
+            aria-label="Manage Spaces"
+            onclick={() => (isSpaceManagerOpen = true)}
+          >
+            ⚙️ Manage
+          </button>
+        </div>
+        <div class="space-select-wrapper">
+          <select
+            id="space-select"
+            class="space-dropdown"
+            value={activeSpace || ""}
+            onchange={(e) => {
+              const val = (e.target as HTMLSelectElement).value
+              activeSpace = val ? val : null
+              if (isMobileSidebarOpen) isMobileSidebarOpen = false
+            }}
+          >
+            <option value="">All Spaces ({memos.length})</option>
+            {#each stats.spaces as sp}
+              <option value={sp.name}>{sp.name} ({sp.count})</option>
+            {/each}
+          </select>
         </div>
       </div>
 
@@ -1517,39 +1578,6 @@
               </button>
             {/each}
           </div>
-        </div>
-      </div>
-
-      <!-- Spaces Dropdown with Management Trigger -->
-      <div class="sidebar-card space-card">
-        <div class="space-card-header">
-          <label for="space-select" class="sidebar-title">Spaces</label>
-          <button
-            type="button"
-            class="manage-spaces-btn"
-            title="Manage Spaces (Add, Rename, Merge, Delete)"
-            aria-label="Manage Spaces"
-            onclick={() => (isSpaceManagerOpen = true)}
-          >
-            ⚙️ Manage
-          </button>
-        </div>
-        <div class="space-select-wrapper">
-          <select
-            id="space-select"
-            class="space-dropdown"
-            value={activeSpace || ""}
-            onchange={(e) => {
-              const val = (e.target as HTMLSelectElement).value
-              activeSpace = val ? val : null
-              if (isMobileSidebarOpen) isMobileSidebarOpen = false
-            }}
-          >
-            <option value="">All Spaces ({memos.length})</option>
-            {#each stats.spaces as sp}
-              <option value={sp.name}>{sp.name} ({sp.count})</option>
-            {/each}
-          </select>
         </div>
       </div>
 
@@ -2313,9 +2341,50 @@
     position: relative;
   }
 
-  /* Left Sidebar: Fixed dock on desktop with independent scroll */
+  /* Sidebar Toggle Button (Visible on both desktop & mobile) */
+  .sidebar-toggle-btn,
+  button.sidebar-toggle-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: transparent !important;
+    border: 1px solid var(--color-border, #e2e8f0) !important;
+    border-radius: 8px !important;
+    padding: 0.35rem !important;
+    color: var(--color-secondary, #64748b) !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+  }
+
+  .sidebar-toggle-btn:hover,
+  button.sidebar-toggle-btn:hover {
+    color: var(--color-primary, #0f172a) !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+  }
+
+  .sidebar-toggle-btn.active,
+  button.sidebar-toggle-btn.active {
+    color: #0284c7 !important;
+    border-color: #0284c7 !important;
+    background: #e0f2fe !important;
+  }
+
+  :global(html[data-theme="dark"]) .sidebar-toggle-btn,
+  :global(html.dark) .sidebar-toggle-btn {
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #94a3b8 !important;
+  }
+
+  :global(html[data-theme="dark"]) .sidebar-toggle-btn.active,
+  :global(html.dark) .sidebar-toggle-btn.active {
+    color: #38bdf8 !important;
+    border-color: #38bdf8 !important;
+    background: #0c4a6e !important;
+  }
+
+  /* Left Sidebar: Wider dock on desktop (340px) with independent scroll & smooth collapse */
   .sidebar-column {
-    width: 280px;
+    width: 340px;
     flex-shrink: 0;
     height: 100%;
     overflow-y: auto;
@@ -2329,7 +2398,25 @@
     gap: 1rem;
     box-sizing: border-box;
     z-index: 20;
+    transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+                padding 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+                opacity 0.2s ease,
+                transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }
+
+  /* Desktop Collapsed State */
+  .sidebar-column.collapsed {
+    width: 0 !important;
+    min-width: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    border-right: none !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+  }
+
   :global(html[data-theme="dark"]) .sidebar-column,
   :global(html.dark) .sidebar-column {
     background: #18181b;
@@ -2350,6 +2437,7 @@
     gap: 1.25rem;
     box-sizing: border-box;
     background: color-mix(in srgb, var(--color-neutral, #f8fafc) 60%, transparent);
+    transition: padding 0.2s ease;
   }
   :global(html[data-theme="dark"]) .feed-column,
   :global(html.dark) .feed-column {
@@ -2364,24 +2452,12 @@
   }
 
   @media (max-width: 899px) {
-    .mobile-sidebar-toggle {
-      display: inline-flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      background: transparent !important;
-      border: 1px solid var(--color-border, #e2e8f0) !important;
-      border-radius: 6px !important;
-      padding: 0.35rem !important;
-      color: var(--color-primary, #0f172a) !important;
-      cursor: pointer !important;
-    }
-
     .sidebar-column {
       position: absolute;
       top: 0;
       left: 0;
       bottom: 0;
-      width: 280px;
+      width: 320px;
       z-index: 50;
       transform: translateX(-100%);
       transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -2390,6 +2466,9 @@
 
     .sidebar-column.mobile-open {
       transform: translateX(0);
+      opacity: 1 !important;
+      visibility: visible !important;
+      pointer-events: auto !important;
     }
 
     .mobile-backdrop {
