@@ -114,6 +114,132 @@
   let filterOnlyPinned = $state(false)
   let filterOnlyTasks = $state(false)
 
+  // Date counts mapping (derived from memos + stats.heatmap)
+  const memoCountByDate = $derived(() => {
+    const map: Record<string, number> = {}
+    for (const m of memos) {
+      if (m.isArchived) continue
+      const d = new Date(m.createdAt)
+      const yyyy = d.getFullYear()
+      const mm = String(d.getMonth() + 1).padStart(2, "0")
+      const dd = String(d.getDate()).padStart(2, "0")
+      const key = `${yyyy}-${mm}-${dd}`
+      map[key] = (map[key] || 0) + 1
+    }
+    for (const [key, count] of Object.entries(stats.heatmap)) {
+      if (!map[key]) {
+        map[key] = count
+      }
+    }
+    return map
+  })
+
+  // Calendar Navigation State
+  const calendarNow = new Date()
+  let calendarYear = $state(calendarNow.getFullYear())
+  let calendarMonth = $state(calendarNow.getMonth()) // 0 = Jan, 11 = Dec
+
+  const calendarMonthLabel = $derived(() => {
+    return new Date(calendarYear, calendarMonth, 1).toLocaleDateString("en-US", {
+      month: "short",
+      year: "numeric",
+    })
+  })
+
+  function prevMonth() {
+    if (calendarMonth === 0) {
+      calendarMonth = 11
+      calendarYear -= 1
+    } else {
+      calendarMonth -= 1
+    }
+  }
+
+  function nextMonth() {
+    if (calendarMonth === 11) {
+      calendarMonth = 0
+      calendarYear += 1
+    } else {
+      calendarMonth += 1
+    }
+  }
+
+  function goToToday() {
+    calendarYear = calendarNow.getFullYear()
+    calendarMonth = calendarNow.getMonth()
+  }
+
+  function getHeatLevel(count: number): number {
+    if (count <= 0) return 0
+    if (count === 1) return 1
+    if (count <= 3) return 2
+    if (count <= 6) return 3
+    return 4
+  }
+
+  interface CalendarDay {
+    day: number
+    dateStr: string
+    isCurrentMonth: boolean
+    isToday: boolean
+    count: number
+  }
+
+  const calendarDays = $derived(() => {
+    const todayStr = `${calendarNow.getFullYear()}-${String(calendarNow.getMonth() + 1).padStart(2, "0")}-${String(calendarNow.getDate()).padStart(2, "0")}`
+    const counts = memoCountByDate()
+
+    const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay()
+    const daysInCurrentMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate()
+    const daysInPrevMonth = new Date(calendarYear, calendarMonth, 0).getDate()
+
+    const days: CalendarDay[] = []
+
+    // Previous month padding
+    for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+      const d = daysInPrevMonth - i
+      const prevMonthIdx = calendarMonth === 0 ? 11 : calendarMonth - 1
+      const prevYear = calendarMonth === 0 ? calendarYear - 1 : calendarYear
+      const dateStr = `${prevYear}-${String(prevMonthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+      days.push({
+        day: d,
+        dateStr,
+        isCurrentMonth: false,
+        isToday: dateStr === todayStr,
+        count: counts[dateStr] || 0,
+      })
+    }
+
+    // Current month days
+    for (let d = 1; d <= daysInCurrentMonth; d++) {
+      const dateStr = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+      days.push({
+        day: d,
+        dateStr,
+        isCurrentMonth: true,
+        isToday: dateStr === todayStr,
+        count: counts[dateStr] || 0,
+      })
+    }
+
+    // Next month padding to fill rows
+    const remaining = (7 - (days.length % 7)) % 7
+    for (let d = 1; d <= remaining; d++) {
+      const nextMonthIdx = calendarMonth === 11 ? 0 : calendarMonth + 1
+      const nextYear = calendarMonth === 11 ? calendarYear + 1 : calendarYear
+      const dateStr = `${nextYear}-${String(nextMonthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+      days.push({
+        day: d,
+        dateStr,
+        isCurrentMonth: false,
+        isToday: dateStr === todayStr,
+        count: counts[dateStr] || 0,
+      })
+    }
+
+    return days
+  })
+
   // Safe keyword search highlighter (matches outside HTML tags)
   function highlightSearchText(html: string, query: string): string {
     if (!query.trim()) return html
@@ -892,36 +1018,97 @@
         </div>
       </div>
 
-      <!-- Activity Heatmap in Sidebar -->
-      {#if Object.keys(stats.heatmap).length > 0}
-        <div class="sidebar-card">
-          <div class="sidebar-card-header">
-            <h2 class="sidebar-title">Activity</h2>
-            {#if activeDate}
+      <!-- Monthly Calendar in Sidebar -->
+      <div class="sidebar-card calendar-card">
+        <div class="calendar-header">
+          <div class="cal-title-wrap">
+            <span class="cal-month-name">{calendarMonthLabel()}</span>
+            {#if calendarYear !== calendarNow.getFullYear() || calendarMonth !== calendarNow.getMonth()}
               <button
-                class="filter-chip active mini"
-                aria-label="Remove date filter {activeDate}"
-                onclick={() => (activeDate = null)}
+                type="button"
+                class="cal-today-pill"
+                title="Jump to current month"
+                onclick={goToToday}
               >
-                <span class="chip-text">{activeDate}</span>
-                <span class="chip-remove" aria-hidden="true">✕</span>
+                Today
               </button>
             {/if}
           </div>
-          <div class="sidebar-heatmap" role="region" aria-label="Activity heatmap">
-            {#each Object.entries(stats.heatmap).slice(-49) as [date, count]}
+          <div class="cal-nav-group">
+            <button
+              type="button"
+              class="cal-nav-btn"
+              title="Previous month"
+              aria-label="Previous month"
+              onclick={prevMonth}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              class="cal-nav-btn"
+              title="Next month"
+              aria-label="Next month"
+              onclick={nextMonth}
+            >
+              ›
+            </button>
+          </div>
+        </div>
+
+        {#if activeDate}
+          <div class="cal-active-banner">
+            <span class="cal-active-text">📅 {activeDate}</span>
+            <button
+              type="button"
+              class="cal-clear-chip"
+              title="Clear date filter"
+              aria-label="Clear date filter"
+              onclick={() => (activeDate = null)}
+            >
+              ✕
+            </button>
+          </div>
+        {/if}
+
+        <div class="calendar-table">
+          <div class="cal-weekdays">
+            <span>Su</span>
+            <span>Mo</span>
+            <span>Tu</span>
+            <span>We</span>
+            <span>Th</span>
+            <span>Fr</span>
+            <span>Sa</span>
+          </div>
+
+          <div class="cal-days-grid" role="grid" aria-label="Monthly notes calendar">
+            {#each calendarDays() as cd (cd.dateStr)}
               <button
-                class="heatmap-cell"
-                class:selected={activeDate === date}
-                data-count={count}
-                aria-label="{date}: {count} notes"
-                title="{date}: {count} notes"
-                onclick={() => (activeDate = activeDate === date ? null : date)}
-              ></button>
+                type="button"
+                class="cal-day-cell"
+                class:other-month={!cd.isCurrentMonth}
+                class:today={cd.isToday}
+                class:selected={activeDate === cd.dateStr}
+                class:has-notes={cd.count > 0}
+                data-level={getHeatLevel(cd.count)}
+                title="{cd.dateStr}: {cd.count} note{cd.count === 1 ? '' : 's'}"
+                aria-label="{cd.dateStr}, {cd.count} notes"
+                aria-pressed={activeDate === cd.dateStr}
+                onclick={() => {
+                  activeDate = activeDate === cd.dateStr ? null : cd.dateStr
+                  if (isMobileSidebarOpen) isMobileSidebarOpen = false
+                }}
+              >
+                <span class="cal-num">{cd.day}</span>
+                {#if cd.count > 0}
+                  <span class="cal-counter">{cd.count}</span>
+                {/if}
+              </button>
             {/each}
           </div>
         </div>
-      {/if}
+      </div>
 
       <!-- Spaces -->
       {#if stats.spaces.length > 0}
@@ -1481,10 +1668,8 @@
   .feed-column.view-single .composer-card,
   .feed-column.view-single .active-filters,
   .feed-column.view-single .masonry-grid {
-    max-width: 840px;
-    margin-left: auto;
-    margin-right: auto;
     width: 100%;
+    max-width: none;
   }
 
   @media (max-width: 899px) {
@@ -1593,39 +1778,244 @@
     color: inherit;
   }
 
-  /* Heatmap in Sidebar */
-  .sidebar-card-header {
+  /* Calendar Widget in Sidebar */
+  .calendar-card {
+    padding: 0.85rem !important;
+  }
+
+  .calendar-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.65rem;
   }
-  .sidebar-heatmap {
+
+  .cal-title-wrap {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .cal-month-name {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--color-primary, #0f172a);
+  }
+
+  .cal-today-pill,
+  button.cal-today-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 0.1rem 0.4rem !important;
+    font-size: 0.68rem !important;
+    font-weight: 600 !important;
+    border-radius: 9999px !important;
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+    border: 1px solid #bae6fd !important;
+    cursor: pointer !important;
+  }
+
+  .cal-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+  }
+
+  .cal-nav-btn,
+  button.cal-nav-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 22px !important;
+    height: 22px !important;
+    padding: 0 !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    border: 1px solid var(--color-border, #e2e8f0) !important;
+    color: var(--color-secondary, #64748b) !important;
+    cursor: pointer !important;
+    font-size: 1.1rem !important;
+    line-height: 1 !important;
+    transition: all 0.15s ease !important;
+  }
+  .cal-nav-btn:hover,
+  button.cal-nav-btn:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
+  }
+
+  .cal-active-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #e0f2fe;
+    border: 1px solid #0284c7;
+    border-radius: 6px;
+    padding: 0.2rem 0.5rem;
+    margin-bottom: 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #0369a1;
+  }
+
+  .cal-clear-chip,
+  button.cal-clear-chip {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: transparent !important;
+    border: none !important;
+    color: inherit !important;
+    cursor: pointer !important;
+    font-size: 0.75rem !important;
+    padding: 0 0.2rem !important;
+  }
+
+  .calendar-table {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    text-align: center;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--color-secondary, #64748b);
+    padding-bottom: 0.15rem;
+  }
+
+  .cal-days-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
     gap: 3px;
-    padding: 0.25rem 0;
   }
-  .filter-chip.mini {
-    font-size: 0.7rem !important;
-    padding: 0.1rem 0.45rem !important;
+
+  .cal-day-cell,
+  button.cal-day-cell {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    aspect-ratio: 1 !important;
+    padding: 2px !important;
+    border-radius: 6px !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    color: var(--color-primary, #0f172a) !important;
+    font-size: 0.72rem !important;
+    font-family: inherit !important;
+    font-weight: 500 !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
   }
-  .heatmap-cell {
-    width: 12px;
-    height: 12px;
-    border-radius: 2px;
-    border: 1px solid rgba(0, 0, 0, 0.05);
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent);
-    cursor: pointer;
-    flex-shrink: 0;
+
+  .cal-day-cell.other-month {
+    opacity: 0.35;
   }
-  .heatmap-cell[data-count="1"] { background: #bbf7d0; }
-  .heatmap-cell[data-count="2"] { background: #86efac; }
-  .heatmap-cell[data-count="3"] { background: #4ade80; }
-  .heatmap-cell[data-count="4"], .heatmap-cell[data-count="5"] { background: #22c55e; }
-  .heatmap-cell[data-count="6"], .heatmap-cell[data-count="7"], .heatmap-cell[data-count="8"] { background: #15803d; }
-  .heatmap-cell.selected {
-    outline: 2px solid #0284c7;
+
+  .cal-day-cell.today {
+    font-weight: 700 !important;
+    border-color: #0284c7 !important;
+  }
+
+  /* Darken the days that have notes + contrast text */
+  .cal-day-cell.has-notes[data-level="1"],
+  button.cal-day-cell.has-notes[data-level="1"] {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+    border-color: #bae6fd !important;
+    font-weight: 600 !important;
+  }
+  .cal-day-cell.has-notes[data-level="2"],
+  button.cal-day-cell.has-notes[data-level="2"] {
+    background: #bae6fd !important;
+    color: #0c4a6e !important;
+    border-color: #7dd3fc !important;
+    font-weight: 600 !important;
+  }
+  .cal-day-cell.has-notes[data-level="3"],
+  button.cal-day-cell.has-notes[data-level="3"] {
+    background: #38bdf8 !important;
+    color: #082f49 !important;
+    border-color: #0284c7 !important;
+    font-weight: 700 !important;
+  }
+  .cal-day-cell.has-notes[data-level="4"],
+  button.cal-day-cell.has-notes[data-level="4"] {
+    background: #0284c7 !important;
+    color: #ffffff !important;
+    border-color: #0369a1 !important;
+    font-weight: 700 !important;
+  }
+
+  /* Dark mode overrides for calendar */
+  :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="1"],
+  :global(html.dark) .cal-day-cell.has-notes[data-level="1"] {
+    background: #0c4a6e !important;
+    color: #e0f2fe !important;
+    border-color: #075985 !important;
+  }
+  :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="2"],
+  :global(html.dark) .cal-day-cell.has-notes[data-level="2"] {
+    background: #0369a1 !important;
+    color: #ffffff !important;
+    border-color: #0284c7 !important;
+  }
+  :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="3"],
+  :global(html.dark) .cal-day-cell.has-notes[data-level="3"] {
+    background: #0284c7 !important;
+    color: #ffffff !important;
+    border-color: #38bdf8 !important;
+  }
+  :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="4"],
+  :global(html.dark) .cal-day-cell.has-notes[data-level="4"] {
+    background: #38bdf8 !important;
+    color: #0c4a6e !important;
+    border-color: #7dd3fc !important;
+  }
+
+  /* Selected day state */
+  .cal-day-cell.selected,
+  button.cal-day-cell.selected {
+    outline: 2px solid #0284c7 !important;
+    outline-offset: -1px !important;
+    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.4) !important;
+    z-index: 2;
+  }
+
+  .cal-day-cell:hover,
+  button.cal-day-cell:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent) !important;
+  }
+
+  .cal-num {
+    line-height: 1;
+    font-size: 0.72rem;
+  }
+
+  /* Counter badge on days with notes */
+  .cal-counter {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    font-size: 0.55rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 1px 2px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.12);
+    color: inherit;
+  }
+  :global(html[data-theme="dark"]) .cal-counter,
+  :global(html.dark) .cal-counter {
+    background: rgba(255, 255, 255, 0.2);
   }
 
   /* Keyword Search Highlighting */
@@ -1868,9 +2258,8 @@
   }
 
   .masonry-grid.view-single {
-    max-width: 840px;
-    margin: 0 auto;
     width: 100%;
+    max-width: none;
   }
 
   .masonry-col {
