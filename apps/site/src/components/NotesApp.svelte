@@ -1456,7 +1456,7 @@
       aria-label="Sidebar navigation and filters"
     >
       <!-- Segmented Navigation: All Notes | Pinned | Tasks -->
-      <div class="sidebar-card nav-segmented-card">
+      <div class="sidebar-section nav-section">
         <div class="segmented-control" role="tablist" aria-label="Filter notes category">
           <button
             type="button"
@@ -1513,9 +1513,9 @@
       </div>
 
       <!-- Spaces Dropdown with Management Trigger (Prominently above Calendar) -->
-      <div class="sidebar-card space-card">
-        <div class="space-card-header">
-          <label for="space-select" class="sidebar-title">Spaces</label>
+      <div class="sidebar-section space-section">
+        <div class="section-header">
+          <label for="space-select" class="section-title">Spaces</label>
           <button
             type="button"
             class="manage-spaces-btn"
@@ -1546,7 +1546,7 @@
       </div>
 
       <!-- Monthly Calendar in Sidebar -->
-      <div class="sidebar-card calendar-card">
+      <div class="sidebar-section calendar-section">
         <div class="calendar-header">
           <div class="cal-title-wrap">
             <span class="cal-month-name">{calendarMonthLabel()}</span>
@@ -1643,9 +1643,11 @@
         </div>
       </div>
 
-      <!-- Tags Cloud (Scrollable) -->
-      <div class="sidebar-card tags-card">
-        <h2 class="sidebar-title">Tags ({stats.tags.length})</h2>
+      <!-- Tags Cloud (Dynamic Remaining Height, Independent Scroll) -->
+      <div class="sidebar-section tags-section">
+        <div class="section-header">
+          <h2 class="section-title">Tags ({stats.tags.length})</h2>
+        </div>
         <div class="tags-cloud">
           {#each stats.tags as t}
             <button
@@ -2407,20 +2409,18 @@
     background: #0c4a6e !important;
   }
 
-  /* Left Sidebar: Wider dock on desktop (340px) with independent scroll & smooth collapse */
+  /* Left Sidebar: Wider dock on desktop (340px) with dynamic tags and no outer scrollbar */
   .sidebar-column {
     width: 340px;
     flex-shrink: 0;
     height: 100%;
-    overflow-y: auto;
-    overflow-x: hidden;
-    scrollbar-width: thin;
-    padding: 1.25rem 1rem;
+    overflow: hidden;
+    padding: 1.15rem 1rem;
     border-right: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.1rem;
     box-sizing: border-box;
     z-index: 20;
     transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
@@ -2512,9 +2512,6 @@
   }
 
   /* Segmented Navigation Control in Sidebar */
-  .nav-segmented-card {
-    padding: 0.35rem !important;
-  }
   .segmented-control {
     display: flex;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
@@ -2582,10 +2579,6 @@
   }
 
   /* Calendar Widget in Sidebar */
-  .calendar-card {
-    padding: 0.85rem !important;
-  }
-
   .calendar-header {
     display: flex;
     justify-content: space-between;
@@ -3590,34 +3583,31 @@
     font-weight: 600 !important;
   }
 
-  /* Sidebar Cards */
-  .sidebar-card {
-    background: var(--color-surface, #ffffff);
-    border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 12px;
-    padding: 1rem;
+  /* Sidebar Sections (Clean, borderless, seamless — wrappers removed) */
+  .sidebar-section {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex-shrink: 0;
   }
 
-  .sidebar-title {
-    font-size: 0.9rem;
-    font-weight: 700;
-    margin: 0 0 0.75rem;
-    color: var(--color-primary, #0f172a);
-  }
-
-  /* Spaces Dropdown */
-  .space-card {
-    padding: 0.75rem !important;
-  }
-  .space-card-header {
+  .section-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.45rem;
   }
-  .space-card-header .sidebar-title {
-    margin-bottom: 0;
+
+  .section-title {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-secondary, #64748b);
+    margin: 0;
   }
+
+  /* Spaces Section */
   .manage-spaces-btn,
   button.manage-spaces-btn {
     display: inline-flex !important;
@@ -3887,19 +3877,35 @@
     color: var(--color-secondary, #475569) !important;
   }
 
-  /* Scrollable Tags Cloud */
-  .tags-card {
-    padding: 0.75rem !important;
+  /* Dynamic Remaining Height Tags Cloud */
+  .tags-section {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
   .tags-cloud {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-wrap: wrap;
+    align-content: flex-start;
     gap: 0.4rem;
-    max-height: 180px;
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
-    padding-right: 2px;
+    padding-right: 4px;
+  }
+  .tags-cloud::-webkit-scrollbar {
+    width: 4px;
+  }
+  .tags-cloud::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.25);
+    border-radius: 4px;
+  }
+  .tags-cloud::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.45);
   }
 
   .tag-badge,
