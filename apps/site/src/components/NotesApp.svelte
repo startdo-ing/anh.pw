@@ -82,9 +82,18 @@
   // Active card for mobile tap-to-show floating action menu
   let activeCardMenuId = $state<string | null>(null)
 
+  function escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;")
+  }
+
   function handleCardClick(e: MouseEvent, id: string) {
     const target = e.target as HTMLElement
-    if (target.closest("button, a, input, textarea, .memo-menu")) {
+    if (target.closest("button, a, input, textarea, .memo-menu, .copy-code-btn")) {
       return
     }
     activeCardMenuId = activeCardMenuId === id ? null : id
@@ -92,6 +101,34 @@
 
   function handleWindowClick(e: MouseEvent) {
     const target = e.target as HTMLElement
+
+    // Handle code block copy button clicks
+    const copyBtn = target.closest<HTMLButtonElement>(".copy-code-btn")
+    if (copyBtn) {
+      e.stopPropagation()
+      e.preventDefault()
+      const codeWrapper = copyBtn.closest(".code-block-wrapper")
+      const codeEl = codeWrapper?.querySelector("code")
+      const textToCopy = codeEl?.textContent || ""
+      if (textToCopy) {
+        navigator.clipboard
+          .writeText(textToCopy)
+          .then(() => {
+            copyBtn.classList.add("copied")
+            const textSpan = copyBtn.querySelector(".copy-text")
+            if (textSpan) textSpan.textContent = "Copied!"
+            setTimeout(() => {
+              copyBtn.classList.remove("copied")
+              if (textSpan) textSpan.textContent = "Copy"
+            }, 2000)
+          })
+          .catch(() => {
+            toast.error("Failed to copy code")
+          })
+      }
+      return
+    }
+
     if (!target.closest(".memo-card")) {
       activeCardMenuId = null
     }
@@ -195,6 +232,12 @@
       link({ href, title, text }) {
         const titleAttr = title ? ` title="${title}"` : ""
         return `<a href="${href}"${titleAttr} target="_blank" rel="noopener noreferrer" class="memo-link">${text}</a>`
+      },
+      code({ text, lang, escaped }: { text: string; lang?: string; escaped?: boolean }) {
+        const cleanLang = lang ? escapeHtml(lang) : ""
+        const langLabel = cleanLang ? `<span class="code-lang">${cleanLang}</span>` : ""
+        const codeContent = escaped ? text : escapeHtml(text)
+        return `<div class="code-block-wrapper"><div class="code-header">${langLabel}<button type="button" class="copy-code-btn" aria-label="Copy code" title="Copy code to clipboard"><svg class="copy-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-text">Copy</span></button></div><pre><code${cleanLang ? ` class="language-${cleanLang}"` : ""}>${codeContent}</code></pre></div>`
       },
     },
   })
@@ -1584,9 +1627,15 @@
                   if (isMobileSidebarOpen) isMobileSidebarOpen = false
                 }}
               >
-                <span class="cal-num">{cd.day}</span>
                 {#if cd.count > 0}
-                  <span class="cal-counter">{cd.count}</span>
+                  <span class="cal-day-part" aria-hidden="true">
+                    <span class="cal-num">{cd.day}</span>
+                  </span>
+                  <span class="cal-counter-part" aria-hidden="true">
+                    <span class="cal-counter">{cd.count}</span>
+                  </span>
+                {:else}
+                  <span class="cal-num">{cd.day}</span>
                 {/if}
               </button>
             {/each}
@@ -2160,24 +2209,28 @@
     white-space: nowrap;
   }
 
-  /* View Switcher */
+  /* View Switcher: Same height (36px) as right controls */
   .view-switcher {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
+    height: 36px;
+    box-sizing: border-box;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
-    padding: 2px;
+    padding: 3px;
     border-radius: 8px;
-    margin-left: 0.25rem;
+    margin-left: 0.5rem;
   }
 
   .view-btn,
   button.view-btn {
     display: inline-flex !important;
     align-items: center !important;
-    gap: 0.25rem !important;
-    padding: 0.25rem 0.5rem !important;
-    font-size: 0.75rem !important;
+    justify-content: center !important;
+    gap: 0.35rem !important;
+    height: 100% !important;
+    padding: 0 0.65rem !important;
+    font-size: 0.8rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
     line-height: 1 !important;
@@ -2188,6 +2241,7 @@
     cursor: pointer !important;
     transition: all 0.15s ease !important;
     white-space: nowrap !important;
+    box-sizing: border-box !important;
   }
 
   .view-btn:hover,
@@ -2214,15 +2268,18 @@
   .header-right {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.65rem;
   }
 
   .new-note-btn,
   button.new-note-btn {
     display: inline-flex !important;
     align-items: center !important;
+    justify-content: center !important;
     gap: 0.35rem !important;
-    padding: 0.4rem 0.85rem !important;
+    height: 36px !important;
+    box-sizing: border-box !important;
+    padding: 0 0.95rem !important;
     background: #0284c7 !important;
     color: #ffffff !important;
     font-size: 0.85rem !important;
@@ -2248,7 +2305,12 @@
   }
 
   .install-btn {
-    padding: 0.35rem 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 0.75rem;
     background: #0284c7;
     color: white;
     font-size: 0.8rem;
@@ -2265,16 +2327,22 @@
 
   .search-box {
     position: relative;
+    display: flex;
+    align-items: center;
   }
 
   .search-box input {
-    padding: 0.4rem 1.75rem 0.4rem 0.85rem;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 1.85rem 0 0.85rem;
     font-size: 0.85rem;
     border-radius: 8px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: inherit;
     outline: none;
+    transition: all 0.15s ease;
+    width: 220px;
   }
 
   .clear-search {
@@ -2632,88 +2700,165 @@
   .cal-day-cell,
   button.cal-day-cell {
     position: relative !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
     aspect-ratio: 1 !important;
-    padding: 2px !important;
-    border-radius: 6px !important;
+    padding: 0 !important;
+    border-radius: 7px !important;
     border: 1px solid transparent !important;
     background: transparent !important;
     color: var(--color-primary, #0f172a) !important;
-    font-size: 0.72rem !important;
     font-family: inherit !important;
-    font-weight: 500 !important;
     cursor: pointer !important;
     transition: all 0.15s ease !important;
     min-width: 0 !important;
     box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  .cal-day-cell:not(.has-notes) {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .cal-day-cell:not(.has-notes) .cal-num {
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: var(--color-primary, #0f172a);
+    line-height: 1;
   }
 
   .cal-day-cell.other-month {
-    opacity: 0.35;
+    opacity: 0.3;
   }
 
   .cal-day-cell.today {
     font-weight: 700 !important;
-    border-color: #0284c7 !important;
+    box-shadow: inset 0 0 0 2px #0284c7 !important;
   }
 
-  /* Darken the days that have notes + contrast text */
+  /* Redesigned Day Block: Diagonal split from top-left to bottom-right (45deg gradient) */
+  .cal-day-cell.has-notes,
+  button.cal-day-cell.has-notes {
+    background: linear-gradient(
+      45deg,
+      var(--cal-day-bg) 0%,
+      var(--cal-day-bg) calc(50% - 0.75px),
+      var(--cal-divider) calc(50% - 0.75px),
+      var(--cal-divider) calc(50% + 0.75px),
+      var(--cal-counter-bg) calc(50% + 0.75px),
+      var(--cal-counter-bg) 100%
+    ) !important;
+    border-color: var(--cal-border, rgba(2, 132, 199, 0.2)) !important;
+  }
+
+  .cal-day-cell.has-notes .cal-day-part {
+    position: absolute;
+    bottom: 2px;
+    left: 4px;
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    z-index: 1;
+  }
+
+  .cal-day-cell.has-notes .cal-day-part .cal-num {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--cal-day-color);
+    line-height: 1;
+  }
+
+  .cal-day-cell.has-notes .cal-counter-part {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    z-index: 1;
+  }
+
+  .cal-day-cell.has-notes .cal-counter-part .cal-counter {
+    font-size: 0.64rem;
+    font-weight: 800;
+    color: var(--cal-counter-color);
+    line-height: 1;
+  }
+
+  /* Contrast heat-level palettes (Light Mode) */
   .cal-day-cell.has-notes[data-level="1"],
   button.cal-day-cell.has-notes[data-level="1"] {
-    background: #e0f2fe !important;
-    color: #0369a1 !important;
-    border-color: #bae6fd !important;
-    font-weight: 600 !important;
+    --cal-day-bg: #f0f9ff;
+    --cal-day-color: #0369a1;
+    --cal-counter-bg: #bae6fd;
+    --cal-counter-color: #0c4a6e;
+    --cal-divider: #7dd3fc;
+    --cal-border: #bae6fd;
   }
   .cal-day-cell.has-notes[data-level="2"],
   button.cal-day-cell.has-notes[data-level="2"] {
-    background: #bae6fd !important;
-    color: #0c4a6e !important;
-    border-color: #7dd3fc !important;
-    font-weight: 600 !important;
+    --cal-day-bg: #e0f2fe;
+    --cal-day-color: #0369a1;
+    --cal-counter-bg: #38bdf8;
+    --cal-counter-color: #082f49;
+    --cal-divider: #0284c7;
+    --cal-border: #7dd3fc;
   }
   .cal-day-cell.has-notes[data-level="3"],
   button.cal-day-cell.has-notes[data-level="3"] {
-    background: #38bdf8 !important;
-    color: #082f49 !important;
-    border-color: #0284c7 !important;
-    font-weight: 700 !important;
+    --cal-day-bg: #bae6fd;
+    --cal-day-color: #0c4a6e;
+    --cal-counter-bg: #0284c7;
+    --cal-counter-color: #ffffff;
+    --cal-divider: #0369a1;
+    --cal-border: #38bdf8;
   }
   .cal-day-cell.has-notes[data-level="4"],
   button.cal-day-cell.has-notes[data-level="4"] {
-    background: #0284c7 !important;
-    color: #ffffff !important;
-    border-color: #0369a1 !important;
-    font-weight: 700 !important;
+    --cal-day-bg: #7dd3fc;
+    --cal-day-color: #082f49;
+    --cal-counter-bg: #0369a1;
+    --cal-counter-color: #ffffff;
+    --cal-divider: #075985;
+    --cal-border: #0284c7;
   }
 
   /* Dark mode overrides for calendar */
   :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="1"],
   :global(html.dark) .cal-day-cell.has-notes[data-level="1"] {
-    background: #0c4a6e !important;
-    color: #e0f2fe !important;
-    border-color: #075985 !important;
+    --cal-day-bg: #082f49;
+    --cal-day-color: #bae6fd;
+    --cal-counter-bg: #0369a1;
+    --cal-counter-color: #f0f9ff;
+    --cal-divider: #0284c7;
+    --cal-border: #0c4a6e;
   }
   :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="2"],
   :global(html.dark) .cal-day-cell.has-notes[data-level="2"] {
-    background: #0369a1 !important;
-    color: #ffffff !important;
-    border-color: #0284c7 !important;
+    --cal-day-bg: #0c4a6e;
+    --cal-day-color: #e0f2fe;
+    --cal-counter-bg: #0284c7;
+    --cal-counter-color: #ffffff;
+    --cal-divider: #38bdf8;
+    --cal-border: #075985;
   }
   :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="3"],
   :global(html.dark) .cal-day-cell.has-notes[data-level="3"] {
-    background: #0284c7 !important;
-    color: #ffffff !important;
-    border-color: #38bdf8 !important;
+    --cal-day-bg: #075985;
+    --cal-day-color: #ffffff;
+    --cal-counter-bg: #38bdf8;
+    --cal-counter-color: #082f49;
+    --cal-divider: #7dd3fc;
+    --cal-border: #0284c7;
   }
   :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="4"],
   :global(html.dark) .cal-day-cell.has-notes[data-level="4"] {
-    background: #38bdf8 !important;
-    color: #0c4a6e !important;
-    border-color: #7dd3fc !important;
+    --cal-day-bg: #0369a1;
+    --cal-day-color: #ffffff;
+    --cal-counter-bg: #7dd3fc;
+    --cal-counter-color: #082f49;
+    --cal-divider: #bae6fd;
+    --cal-border: #38bdf8;
   }
 
   /* Selected day state */
@@ -2721,36 +2866,17 @@
   button.cal-day-cell.selected {
     outline: 2px solid #0284c7 !important;
     outline-offset: -1px !important;
-    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.4) !important;
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.45) !important;
     z-index: 2;
   }
 
   .cal-day-cell:hover,
   button.cal-day-cell:hover {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent) !important;
+    filter: brightness(0.95);
   }
-
-  .cal-num {
-    line-height: 1;
-    font-size: 0.72rem;
-  }
-
-  /* Counter badge on days with notes */
-  .cal-counter {
-    position: absolute;
-    top: 1px;
-    right: 1px;
-    font-size: 0.55rem;
-    font-weight: 700;
-    line-height: 1;
-    padding: 1px 2px;
-    border-radius: 3px;
-    background: rgba(0, 0, 0, 0.12);
-    color: inherit;
-  }
-  :global(html[data-theme="dark"]) .cal-counter,
-  :global(html.dark) .cal-counter {
-    background: rgba(255, 255, 255, 0.2);
+  :global(html[data-theme="dark"]) .cal-day-cell:hover,
+  :global(html.dark) .cal-day-cell:hover {
+    filter: brightness(1.15);
   }
 
   /* Keyword Search Highlighting */
@@ -3235,7 +3361,7 @@
   }
 
   /* Code block & Inline code */
-  :global(.memo-html-content code) {
+  :global(.memo-html-content code:not(.code-block-wrapper code)) {
     font-family: var(--font-mono, "SFMono-Regular", Consolas, monospace);
     font-size: 0.85em;
     padding: 0.15rem 0.4rem;
@@ -3243,7 +3369,100 @@
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
   }
 
-  :global(.memo-html-content pre) {
+  /* Code block wrapper with copy button */
+  :global(.memo-html-content .code-block-wrapper) {
+    position: relative;
+    margin: 0.65rem 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  :global(html[data-theme="dark"]) :global(.memo-html-content .code-block-wrapper),
+  :global(html.dark) :global(.memo-html-content .code-block-wrapper) {
+    background: #020617;
+    border-color: #1e293b;
+  }
+
+  :global(.memo-html-content .code-header) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.35rem 0.65rem;
+    background: rgba(255, 255, 255, 0.05);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    user-select: none;
+    font-size: 0.72rem;
+  }
+
+  :global(.memo-html-content .code-lang) {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 600;
+    text-transform: lowercase;
+    color: #94a3b8;
+    letter-spacing: 0.03em;
+  }
+
+  :global(.memo-html-content .copy-code-btn),
+  :global(.memo-html-content button.copy-code-btn) {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.3rem !important;
+    padding: 0.2rem 0.5rem !important;
+    font-size: 0.7rem !important;
+    font-weight: 500 !important;
+    font-family: inherit !important;
+    line-height: 1 !important;
+    color: #cbd5e1 !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    border-radius: 4px !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    margin-left: auto !important;
+  }
+
+  :global(.memo-html-content .copy-code-btn:hover),
+  :global(.memo-html-content button.copy-code-btn:hover) {
+    background: rgba(255, 255, 255, 0.18) !important;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.3) !important;
+  }
+
+  :global(.memo-html-content .copy-code-btn.copied),
+  :global(.memo-html-content button.copy-code-btn.copied) {
+    background: #059669 !important;
+    color: #ffffff !important;
+    border-color: #10b981 !important;
+  }
+
+  :global(.memo-html-content .copy-icon) {
+    flex-shrink: 0;
+  }
+
+  :global(.memo-html-content .code-block-wrapper pre) {
+    margin: 0 !important;
+    padding: 0.75rem 1rem !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    overflow-x: auto;
+    font-size: 0.85rem;
+    line-height: 1.55;
+  }
+
+  :global(.memo-html-content .code-block-wrapper pre code) {
+    background: transparent !important;
+    padding: 0 !important;
+    color: #f8fafc !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: inherit;
+    line-height: inherit;
+    display: block;
+  }
+
+  :global(.memo-html-content pre:not(.code-block-wrapper pre)) {
     margin: 0.6rem 0;
     padding: 0.85rem 1rem;
     border-radius: 8px;
@@ -3253,16 +3472,11 @@
     font-size: 0.85rem;
     line-height: 1.5;
   }
-  :global(.memo-html-content pre code) {
+  :global(.memo-html-content pre:not(.code-block-wrapper pre) code) {
     background: transparent;
     padding: 0;
     color: inherit;
     font-size: inherit;
-  }
-  :global(html[data-theme="dark"]) :global(.memo-html-content pre),
-  :global(html.dark) :global(.memo-html-content pre) {
-    background: #020617;
-    border: 1px solid #1e293b;
   }
 
   /* Strikethrough */
