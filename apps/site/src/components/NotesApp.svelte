@@ -2753,16 +2753,18 @@
 
   .cal-day-cell.has-notes .cal-day-part {
     position: absolute;
-    bottom: 2px;
-    left: 4px;
+    left: 33%;
+    top: 67%;
+    transform: translate(-50%, -50%);
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     line-height: 1;
     z-index: 1;
   }
 
   .cal-day-cell.has-notes .cal-day-part .cal-num {
-    font-size: 0.72rem;
+    font-size: 0.76rem;
     font-weight: 700;
     color: var(--cal-day-color);
     line-height: 1;
@@ -2770,16 +2772,18 @@
 
   .cal-day-cell.has-notes .cal-counter-part {
     position: absolute;
-    top: 2px;
-    right: 4px;
+    left: 67%;
+    top: 33%;
+    transform: translate(-50%, -50%);
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     line-height: 1;
     z-index: 1;
   }
 
   .cal-day-cell.has-notes .cal-counter-part .cal-counter {
-    font-size: 0.64rem;
+    font-size: 0.7rem;
     font-weight: 800;
     color: var(--cal-counter-color);
     line-height: 1;
