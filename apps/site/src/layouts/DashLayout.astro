@@ -193,6 +193,9 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
           </a>
 
           <div class="dash-nav-section">Content</div>
+          <a href="/notes" data-active={path.startsWith("/notes") ? "true" : undefined}>
+            📝 Notes (Memos)
+          </a>
           <a href="/dash/posts" data-active={path.startsWith("/dash/posts") ? "true" : undefined}>
             ✏️ Posts
           </a>

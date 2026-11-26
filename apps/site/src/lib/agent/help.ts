@@ -251,6 +251,33 @@ export function buildAgentHelp(baseUrl?: string) {
       response: "{ items: [{ id, name, createdAt }] }",
     },
     {
+      method: "GET",
+      path: "/memos",
+      mcpTool: "list_memos",
+      summary: "List personal notes & fleeting memos with tags/date filters",
+      query: {
+        tag: "optional tag filter",
+        space: "optional space filter",
+        search: "optional search term",
+        date: "optional date in YYYY-MM-DD",
+      },
+      response: "{ total, memos: MemoItem[], stats }",
+    },
+    {
+      method: "POST",
+      path: "/memos",
+      mcpTool: "create_memo",
+      summary: "Create a new private or public note/memo",
+      body: {
+        content: "required Markdown content with inline #tags",
+        visibility: "optional: private|protected|public (default: private)",
+        isPinned: "optional boolean",
+        space: "optional string",
+      },
+      required: ["content"],
+      response: "201 { memo: MemoItem }",
+    },
+    {
       method: "POST",
       path: "/tags",
       mcpTool: "create_tag",

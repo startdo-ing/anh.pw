@@ -1,0 +1,23 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import NotesApp from "../../components/NotesApp.svelte"
+import { getMemosStats, listMemos } from "../../lib/models/memos"
+
+const [initialMemos, initialStats] = await Promise.all([
+  listMemos({ limit: 50 }),
+  getMemosStats(),
+])
+---
+
+<BaseLayout
+  title="Notes — anh.pw"
+  description="Personal fleeting notes & micro-publishing"
+  ogType="website"
+>
+  <NotesApp
+    initialMemos={initialMemos}
+    initialStats={initialStats}
+    locale={Astro.locals.locale}
+    client:load
+  />
+</BaseLayout>

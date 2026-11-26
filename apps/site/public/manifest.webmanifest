@@ -1,0 +1,18 @@
+{
+  "name": "anh.pw Notes",
+  "short_name": "Notes",
+  "description": "Personal fleeting notes & micro-publishing by Brian Cao",
+  "icons": [
+    {
+      "src": "/images/brian-avatar.jpg",
+      "sizes": "192x192 512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ],
+  "display": "standalone",
+  "scope": "/",
+  "start_url": "/notes",
+  "theme_color": "#191918",
+  "background_color": "#191918"
+}

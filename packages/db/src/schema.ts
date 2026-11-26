@@ -38,6 +38,8 @@ export const contentStatus = pgEnum("content_status", [
 
 export const commentStatus = pgEnum("comment_status", ["pending", "approved", "spam"])
 
+export const memoVisibility = pgEnum("memo_visibility", ["private", "protected", "public"])
+
 // ─── Users (admin only — Keycloak-backed) ─────────────────────────────────────
 
 export const users = pgTable(
@@ -302,6 +304,39 @@ export const comments = pgTable(
   (t) => [
     index("comments_content_item_status_idx").on(t.contentItemId, t.status),
     index("comments_status_created_idx").on(t.status, t.createdAt),
+  ],
+)
+
+// ─── Memos (Personal Fleeting Notes & Memos Subsystem) ─────────────────────────
+
+export const memos = pgTable(
+  "memos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    content: text("content").notNull().default(""),
+    visibility: memoVisibility("visibility").notNull().default("private"),
+    isPinned: boolean("is_pinned").notNull().default(false),
+    isArchived: boolean("is_archived").notNull().default(false),
+    space: text("space"),
+    metadata: jsonb("metadata").$type<{
+      tags?: string[]
+      links?: Array<{
+        url: string
+        title?: string
+        description?: string
+        image?: string
+        icon?: string
+      }>
+    }>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("memos_created_at_idx").on(t.createdAt),
+    index("memos_visibility_idx").on(t.visibility),
+    index("memos_is_pinned_idx").on(t.isPinned),
+    index("memos_is_archived_idx").on(t.isArchived),
+    index("memos_space_idx").on(t.space),
   ],
 )
 

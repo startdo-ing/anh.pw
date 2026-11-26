@@ -61,7 +61,12 @@ const authRateLimiter = (() => {
 })()
 
 function isAdminProtectedPath(pathname: string): boolean {
-  return pathname.startsWith("/dash") || pathname.startsWith("/api/dash")
+  return (
+    pathname.startsWith("/dash") ||
+    pathname.startsWith("/api/dash") ||
+    pathname.startsWith("/notes") ||
+    pathname.startsWith("/api/notes")
+  )
 }
 
 function isLogoutPath(pathname: string): boolean {

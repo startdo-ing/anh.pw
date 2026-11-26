@@ -82,9 +82,10 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
     <meta name="description" content={pageDescription} />
     <title>{pageTitle}</title>
 
-    <!-- Favicon & Touch Icon -->
+    <!-- Favicon & Touch Icon & PWA Manifest -->
     <link rel="icon" href="/images/brian-avatar.jpg" type="image/jpeg" />
     <link rel="apple-touch-icon" href="/images/brian-avatar.jpg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
 
     <!-- Canonical -->
     <link rel="canonical" href={canonicalUrl} />

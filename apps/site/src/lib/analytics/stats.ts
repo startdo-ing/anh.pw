@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import path from "node:path"
 import { BetaAnalyticsDataClient } from "@google-analytics/data"
 
@@ -47,6 +48,7 @@ function getGaClient(): { client: BetaAnalyticsDataClient | null; propertyId: st
   ].filter((p): p is string => typeof p === "string" && p.trim().length > 0)
 
   for (const keyPath of possibleKeyFiles) {
+    if (!existsSync(keyPath)) continue
     try {
       const client = new BetaAnalyticsDataClient({ keyFilename: keyPath })
       return { client, propertyId }

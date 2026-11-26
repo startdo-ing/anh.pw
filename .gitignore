@@ -16,4 +16,6 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+# Credentials & Local Backups
 .credentials/
+scripts/*.json
