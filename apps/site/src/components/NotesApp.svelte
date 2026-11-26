@@ -42,6 +42,24 @@
   let editingId = $state<string | null>(null)
   let editContent = $state("")
 
+  // Active card for mobile tap-to-show floating action menu
+  let activeCardMenuId = $state<string | null>(null)
+
+  function handleCardClick(e: MouseEvent, id: string) {
+    const target = e.target as HTMLElement
+    if (target.closest("button, a, input, textarea, .memo-menu")) {
+      return
+    }
+    activeCardMenuId = activeCardMenuId === id ? null : id
+  }
+
+  function handleWindowClick(e: MouseEvent) {
+    const target = e.target as HTMLElement
+    if (!target.closest(".memo-card")) {
+      activeCardMenuId = null
+    }
+  }
+
   // PWA Install Prompt
   let deferredPrompt = $state<any>(null)
   let canInstall = $state(false)
@@ -706,6 +724,8 @@
   }
 </script>
 
+<svelte:window onclick={handleWindowClick} />
+
 <div class="notes-container">
   <!-- Top App Bar -->
   <header class="notes-header">
@@ -1088,8 +1108,61 @@
           {#each columnsData() as columnMemos, colIndex (colIndex)}
             <div class="masonry-col">
               {#each columnMemos as memo (memo.id)}
-                <article class="memo-card" class:pinned={memo.isPinned}>
-                  <!-- Header -->
+                <article
+                  class="memo-card"
+                  class:pinned={memo.isPinned}
+                  class:show-actions={activeCardMenuId === memo.id}
+                  onclick={(e) => handleCardClick(e, memo.id)}
+                >
+                  <!-- Floating Action Toolbar (does not occupy cell spacing; shows on hover or mobile tap) -->
+                  <div class="memo-menu" role="toolbar" aria-label="Note actions">
+                    <button
+                      class="action-btn"
+                      title={memo.isPinned ? "Unpin note" : "Pin note to top"}
+                      aria-label={memo.isPinned ? "Unpin" : "Pin"}
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        handleTogglePin(memo)
+                      }}
+                    >
+                      📌
+                    </button>
+                    <button
+                      class="action-btn article-btn"
+                      title="Draft Article with Lily"
+                      aria-label="Draft Article with Lily"
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        triggerDraftWithLily(memo)
+                      }}
+                    >
+                      🌸 Article
+                    </button>
+                    <button
+                      class="action-btn"
+                      title="Edit Note"
+                      aria-label="Edit note"
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        startEdit(memo)
+                      }}
+                    >
+                      ✏️
+                    </button>
+                    <button
+                      class="action-btn delete"
+                      title="Delete Note"
+                      aria-label="Delete note"
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        handleDelete(memo.id)
+                      }}
+                    >
+                      🗑️
+                    </button>
+                  </div>
+
+                  <!-- Header: Relative timestamp and badges -->
                   <div class="memo-header">
                     <div class="memo-meta">
                       <span class="memo-time">{formatRelativeDate(memo.createdAt)}</span>
@@ -1100,44 +1173,9 @@
                         <span class="pin-badge">📌 Pinned</span>
                       {/if}
                     </div>
-
-                    <div class="memo-menu">
-                      <button
-                        class="action-btn"
-                        title={memo.isPinned ? "Unpin note" : "Pin note to top"}
-                        aria-label={memo.isPinned ? "Unpin" : "Pin"}
-                        onclick={() => handleTogglePin(memo)}
-                      >
-                        📌
-                      </button>
-                      <button
-                        class="action-btn article-btn"
-                        title="Draft Article with Lily"
-                        aria-label="Draft Article with Lily"
-                        onclick={() => triggerDraftWithLily(memo)}
-                      >
-                        🌸 Article
-                      </button>
-                      <button
-                        class="action-btn"
-                        title="Edit Note"
-                        aria-label="Edit note"
-                        onclick={() => startEdit(memo)}
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        class="action-btn delete"
-                        title="Delete Note"
-                        aria-label="Delete note"
-                        onclick={() => handleDelete(memo.id)}
-                      >
-                        🗑️
-                      </button>
-                    </div>
                   </div>
 
-                  <!-- Body / Content (Full Markdown Rendering) -->
+                  <!-- Body / Content (Full Markdown Rendering, tags rendered naturally in-place) -->
                   {#if editingId === memo.id}
                     <div class="edit-area">
                       <textarea bind:value={editContent} rows="5" aria-label="Edit note content"></textarea>
@@ -1155,22 +1193,6 @@
                     >
                       {@html renderMemoHtml(memo.content)}
                     </div>
-
-                    <!-- Tags footer -->
-                    {#if (memo.metadata as any)?.tags && (memo.metadata as any).tags.length > 0}
-                      <div class="memo-tags">
-                        {#each (memo.metadata as any).tags as tag}
-                          <button
-                            class="tag-pill"
-                            class:selected={activeTag === tag}
-                            aria-label="Filter by #{tag}"
-                            onclick={() => (activeTag = activeTag === tag ? null : tag)}
-                          >
-                            #{tag}
-                          </button>
-                        {/each}
-                      </div>
-                    {/if}
                   {/if}
                 </article>
               {/each}
@@ -1732,11 +1754,12 @@
 
   /* Memo Card */
   .memo-card {
+    position: relative;
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 12px;
-    padding: 1.15rem;
-    transition: box-shadow 0.2s, transform 0.15s;
+    padding: 0.9rem 1.1rem 1.1rem;
+    transition: box-shadow 0.2s, transform 0.15s, border-color 0.15s;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -1752,9 +1775,10 @@
 
   .memo-header {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.4rem;
+    padding-right: 7.5rem; /* Reserve room so timestamp/badges never collide with floating actions */
+    min-height: 1.4rem;
   }
 
   .memo-meta {
@@ -1780,15 +1804,42 @@
     font-weight: 700;
   }
 
+  /* Floating Action Toolbar - Does NOT occupy cell layout spacing */
   .memo-menu {
-    display: flex;
+    position: absolute;
+    top: 0.45rem;
+    right: 0.45rem;
+    display: inline-flex;
     align-items: center;
     gap: 0.2rem;
-    opacity: 0.7;
-    transition: opacity 0.2s;
+    padding: 0.15rem 0.35rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-surface, #ffffff) 94%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--color-border, #e2e8f0);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    z-index: 10;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-2px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
   }
-  .memo-card:hover .memo-menu {
+
+  :global(html[data-theme="dark"]) .memo-menu,
+  :global(html.dark) .memo-menu {
+    background: color-mix(in srgb, #1e293b 94%, transparent);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Desktop hover / keyboard focus, and mobile tap/show-actions */
+  .memo-card:hover .memo-menu,
+  .memo-card:focus-within .memo-menu,
+  .memo-card.show-actions .memo-menu {
     opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
   }
 
   .action-btn,
@@ -1803,11 +1854,15 @@
     font-size: 0.85rem !important;
     border-radius: 6px !important;
     color: inherit !important;
-    transition: background 0.15s ease !important;
+    transition: background 0.15s ease, transform 0.1s ease !important;
   }
   .action-btn:hover,
   button.action-btn:hover {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+  }
+  .action-btn:active,
+  button.action-btn:active {
+    transform: scale(0.95);
   }
 
   .article-btn,
@@ -2015,42 +2070,6 @@
     background: #1e293b !important;
     border-color: #334155 !important;
     color: #38bdf8 !important;
-  }
-
-  /* Tags in Footer */
-  .memo-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    margin-top: 0.75rem;
-  }
-
-  .tag-pill,
-  button.tag-pill {
-    display: inline-flex !important;
-    align-items: center !important;
-    font-size: 0.75rem !important;
-    font-weight: 600 !important;
-    font-family: inherit !important;
-    padding: 0.15rem 0.5rem !important;
-    background: #f1f5f9 !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 9999px !important;
-    color: #334155 !important;
-    cursor: pointer !important;
-    line-height: 1.3 !important;
-    transition: all 0.15s ease !important;
-  }
-  .tag-pill:hover,
-  button.tag-pill:hover {
-    background: #e2e8f0 !important;
-    color: #0f172a !important;
-  }
-  .tag-pill.selected,
-  button.tag-pill.selected {
-    background: #0284c7 !important;
-    color: #ffffff !important;
-    border-color: #0284c7 !important;
   }
 
   /* Edit Area */
