@@ -846,7 +846,7 @@
                 aria-label="Remove date filter {activeDate}"
                 onclick={() => (activeDate = null)}
               >
-                <span>{activeDate}</span>
+                <span class="chip-text">{activeDate}</span>
                 <span class="chip-remove" aria-hidden="true">✕</span>
               </button>
             {/if}
@@ -1617,15 +1617,17 @@
     border-color: #0369a1 !important;
   }
 
-  .chip-text {
-    color: inherit !important;
+  .chip-text,
+  .filter-chip span,
+  button.filter-chip span {
+    color: currentColor !important;
     font-weight: 600 !important;
   }
 
   .chip-remove {
     font-size: 0.8rem !important;
     font-weight: 700 !important;
-    color: inherit !important;
+    color: currentColor !important;
     opacity: 0.85 !important;
   }
 
