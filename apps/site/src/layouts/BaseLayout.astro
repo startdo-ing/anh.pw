@@ -23,6 +23,8 @@ interface Props {
   tags?: string[]
   author?: string
   jsonLd?: Record<string, unknown> | Record<string, unknown>[]
+  noFooter?: boolean
+  fullHeight?: boolean
 }
 
 const {
@@ -39,6 +41,8 @@ const {
   tags = [],
   author = "Brian Cao (Cao Hồng Anh)",
   jsonLd,
+  noFooter = false,
+  fullHeight = false,
 } = Astro.props
 
 const i18n = createTranslator(Astro.locals.locale)
@@ -170,7 +174,7 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
       })()
     </script>
   </head>
-  <body class="site-body">
+  <body class="site-body" class:list={{ "site-body--app": fullHeight || noFooter }}>
     {analyticsBody && <Fragment set:html={analyticsBody} />}
     <a
       href="#main-content"
@@ -206,7 +210,7 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
       <slot />
     </main>
 
-    <SiteFooter messages={i18n.messages} {isAdmin} path={path} />
+    {!noFooter && <SiteFooter messages={i18n.messages} {isAdmin} path={path} />}
     <CommandPanel
       client:load
       messages={i18n.messages}

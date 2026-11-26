@@ -225,6 +225,25 @@ h3 {
   flex: 1;
 }
 
+/* Full-height app shell (e.g. /notes workspace: page doesn't scroll, content scrolls) */
+.site-body--app {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+.site-body--app > .site-header {
+  flex-shrink: 0;
+}
+
+.site-body--app > #main-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 /* ── Layout Shells ── */
 .shell {
   max-width: var(--content-width);

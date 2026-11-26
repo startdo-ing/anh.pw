@@ -42,6 +42,9 @@
   let editingId = $state<string | null>(null)
   let editContent = $state("")
 
+  // Mobile sidebar drawer state
+  let isMobileSidebarOpen = $state(false)
+
   // Active card for mobile tap-to-show floating action menu
   let activeCardMenuId = $state<string | null>(null)
 
@@ -730,6 +733,20 @@
   <!-- Top App Bar -->
   <header class="notes-header">
     <div class="header-left">
+      <button
+        type="button"
+        class="mobile-sidebar-toggle"
+        aria-label="Toggle navigation and filters"
+        title="Toggle sidebar"
+        onclick={() => (isMobileSidebarOpen = !isMobileSidebarOpen)}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+
       <h1 class="header-title">Notes <span>{memos.length}</span></h1>
       <span class="private-badge" aria-label="100% Private Notes">🔒 Private</span>
 
@@ -814,8 +831,21 @@
 
   <!-- Main Layout: Left Sidebar + Content Feed -->
   <div class="notes-layout">
-    <!-- Left Sidebar: Navigation, Heatmap, Spaces, Tags (Sticky with independent scroll) -->
-    <aside class="sidebar-column" aria-label="Sidebar navigation and filters">
+    {#if isMobileSidebarOpen}
+      <button
+        type="button"
+        class="mobile-backdrop"
+        aria-label="Close sidebar overlay"
+        onclick={() => (isMobileSidebarOpen = false)}
+      ></button>
+    {/if}
+
+    <!-- Left Sidebar: Navigation, Heatmap, Spaces, Tags (Independent scroll) -->
+    <aside
+      class="sidebar-column"
+      class:mobile-open={isMobileSidebarOpen}
+      aria-label="Sidebar navigation and filters"
+    >
       <!-- Quick Navigation -->
       <div class="sidebar-card nav-card">
         <div class="nav-list">
@@ -828,6 +858,7 @@
               activeTag = null
               activeSpace = null
               activeDate = null
+              isMobileSidebarOpen = false
             }}
           >
             <span class="nav-icon">📝</span>
@@ -837,7 +868,10 @@
           <button
             class="nav-item"
             class:active={filterOnlyPinned}
-            onclick={() => (filterOnlyPinned = !filterOnlyPinned)}
+            onclick={() => {
+              filterOnlyPinned = !filterOnlyPinned
+              isMobileSidebarOpen = false
+            }}
           >
             <span class="nav-icon">📌</span>
             <span class="nav-label">Pinned</span>
@@ -846,7 +880,10 @@
           <button
             class="nav-item"
             class:active={filterOnlyTasks}
-            onclick={() => (filterOnlyTasks = !filterOnlyTasks)}
+            onclick={() => {
+              filterOnlyTasks = !filterOnlyTasks
+              isMobileSidebarOpen = false
+            }}
           >
             <span class="nav-icon">☑️</span>
             <span class="nav-label">Tasks</span>
@@ -894,7 +931,10 @@
             <button
               class="space-item"
               class:active={activeSpace === null}
-              onclick={() => (activeSpace = null)}
+              onclick={() => {
+                activeSpace = null
+                isMobileSidebarOpen = false
+              }}
             >
               All Spaces
             </button>
@@ -902,7 +942,10 @@
               <button
                 class="space-item"
                 class:active={activeSpace === sp.name}
-                onclick={() => (activeSpace = activeSpace === sp.name ? null : sp.name)}
+                onclick={() => {
+                  activeSpace = activeSpace === sp.name ? null : sp.name
+                  isMobileSidebarOpen = false
+                }}
               >
                 <span>{sp.name}</span>
                 <span class="count">{sp.count}</span>
@@ -921,7 +964,10 @@
               class="tag-badge"
               class:active={activeTag === t.name}
               aria-label="Filter by tag #{t.name} ({t.count})"
-              onclick={() => (activeTag = activeTag === t.name ? null : t.name)}
+              onclick={() => {
+                activeTag = activeTag === t.name ? null : t.name
+                isMobileSidebarOpen = false
+              }}
             >
               <span>#{t.name}</span>
               <span class="tag-count">{t.count}</span>
@@ -931,8 +977,8 @@
       </div>
     </aside>
 
-    <!-- Center / Main: Composer & Feed (Scrolls naturally) -->
-    <main class="feed-column">
+    <!-- Center / Main: Composer & Feed (The ONLY element that scrolls!) -->
+    <main class="feed-column" class:view-single={viewMode === "single"}>
       <!-- Composer Box with Smart Markdown, Paste/Drop Image, and Auto-Resize -->
       <div
         class="composer-card"
@@ -1206,55 +1252,63 @@
 
 <style>
   .notes-container {
-    max-width: 1300px;
-    margin: 0 auto;
-    padding: 1.5rem 1rem 4rem;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
     font-family: var(--font-sans, system-ui, sans-serif);
     color: var(--color-primary, #0f172a);
+    box-sizing: border-box;
   }
 
-  /* Header: Sticky at top with blur backdrop */
+  /* Header: Fixed at top of the notes workspace */
   .notes-header {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    background: color-mix(in srgb, var(--color-surface, #ffffff) 88%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    flex-shrink: 0;
+    background: var(--color-surface, #ffffff);
     border-bottom: 1px solid var(--color-border, #e2e8f0);
-    padding: 0.85rem 0;
-    margin-bottom: 1.5rem;
+    padding: 0.65rem 1.25rem;
+    margin-bottom: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 1rem;
+    z-index: 30;
   }
   :global(html[data-theme="dark"]) .notes-header,
   :global(html.dark) .notes-header {
-    background: color-mix(in srgb, #1a1917 88%, transparent);
+    background: #18181b;
     border-bottom-color: rgba(255, 255, 255, 0.08);
   }
 
   .header-left {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .mobile-sidebar-toggle {
+    display: none;
   }
 
   .header-title {
-    font-size: 1.75rem;
+    font-size: 1.4rem;
     font-weight: 700;
     margin: 0;
     display: flex;
     align-items: center;
     gap: 0.5rem;
     color: inherit;
+    white-space: nowrap;
   }
 
   .header-title span {
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     font-weight: 600;
     padding: 0.15rem 0.55rem;
     background: color-mix(in srgb, var(--color-primary, #0f172a) 8%, transparent);
@@ -1263,32 +1317,33 @@
   }
 
   .private-badge {
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     font-weight: 600;
-    padding: 0.2rem 0.65rem;
+    padding: 0.2rem 0.55rem;
     background: rgba(16, 185, 129, 0.15);
     color: #047857;
     border-radius: 9999px;
     border: 1px solid rgba(16, 185, 129, 0.3);
+    white-space: nowrap;
   }
 
   /* View Switcher */
   .view-switcher {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
-    padding: 3px;
+    padding: 2px;
     border-radius: 8px;
-    margin-left: 0.5rem;
+    margin-left: 0.25rem;
   }
 
   .view-btn,
   button.view-btn {
     display: inline-flex !important;
     align-items: center !important;
-    gap: 0.3rem !important;
-    padding: 0.25rem 0.55rem !important;
+    gap: 0.25rem !important;
+    padding: 0.25rem 0.5rem !important;
     font-size: 0.75rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
@@ -1330,15 +1385,16 @@
   }
 
   .install-btn {
-    padding: 0.4rem 0.85rem;
+    padding: 0.35rem 0.75rem;
     background: #0284c7;
     color: white;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     font-weight: 600;
     border-radius: 8px;
     border: none;
     cursor: pointer;
     transition: opacity 0.2s;
+    white-space: nowrap;
   }
   .install-btn:hover {
     opacity: 0.9;
@@ -1349,8 +1405,8 @@
   }
 
   .search-box input {
-    padding: 0.45rem 1.75rem 0.45rem 0.85rem;
-    font-size: 0.875rem;
+    padding: 0.4rem 1.75rem 0.4rem 0.85rem;
+    font-size: 0.85rem;
     border-radius: 8px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
@@ -1371,35 +1427,107 @@
 
   /* Layout: Left Sidebar + Main Content Feed */
   .notes-layout {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-    align-items: start;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+    position: relative;
   }
 
-  @media (min-width: 900px) {
-    .notes-layout {
-      grid-template-columns: 280px 1fr;
-    }
-  }
-
-  /* Left Sidebar: Sticky on desktop with independent scroll */
+  /* Left Sidebar: Fixed dock on desktop with independent scroll */
   .sidebar-column {
+    width: 280px;
+    flex-shrink: 0;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    padding: 1.25rem 1rem;
+    border-right: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, #ffffff);
     display: flex;
     flex-direction: column;
     gap: 1rem;
+    box-sizing: border-box;
+    z-index: 20;
+  }
+  :global(html[data-theme="dark"]) .sidebar-column,
+  :global(html.dark) .sidebar-column {
+    background: #18181b;
+    border-right-color: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Main Feed Column (Content Block): The ONLY element that scrolls! */
+  .feed-column {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    padding: 1.25rem 2rem 4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    box-sizing: border-box;
+    background: color-mix(in srgb, var(--color-neutral, #f8fafc) 60%, transparent);
+  }
+  :global(html[data-theme="dark"]) .feed-column,
+  :global(html.dark) .feed-column {
+    background: transparent;
+  }
+
+  .feed-column.view-single .composer-card,
+  .feed-column.view-single .active-filters,
+  .feed-column.view-single .masonry-grid {
+    max-width: 840px;
+    margin-left: auto;
+    margin-right: auto;
     width: 100%;
   }
 
-  @media (min-width: 900px) {
+  @media (max-width: 899px) {
+    .mobile-sidebar-toggle {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: transparent !important;
+      border: 1px solid var(--color-border, #e2e8f0) !important;
+      border-radius: 6px !important;
+      padding: 0.35rem !important;
+      color: var(--color-primary, #0f172a) !important;
+      cursor: pointer !important;
+    }
+
     .sidebar-column {
-      position: sticky;
-      top: 4.5rem;
-      align-self: flex-start;
-      max-height: calc(100vh - 5.5rem);
-      overflow-y: auto;
-      scrollbar-width: thin;
-      padding-right: 0.25rem;
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 280px;
+      z-index: 50;
+      transform: translateX(-100%);
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 4px 0 24px rgba(0, 0, 0, 0.2);
+    }
+
+    .sidebar-column.mobile-open {
+      transform: translateX(0);
+    }
+
+    .mobile-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 45;
+      backdrop-filter: blur(2px);
+      border: none;
+      cursor: pointer;
+    }
+
+    .feed-column {
+      padding: 1rem 0.75rem 3rem;
     }
   }
 
@@ -1740,8 +1868,9 @@
   }
 
   .masonry-grid.view-single {
-    max-width: 720px;
+    max-width: 840px;
     margin: 0 auto;
+    width: 100%;
   }
 
   .masonry-col {
