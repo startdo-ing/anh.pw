@@ -977,11 +977,21 @@
     }
   }
 
+  function clearDraft() {
+    try {
+      localStorage.removeItem("notes_draft_content")
+    } catch {}
+  }
+
+  function fetchStats() {
+    fetchMemos()
+  }
+
   function openNewNoteModal() {
     modalMode = "create"
     modalMemoId = null
     modalContent = newContent || ""
-    modalVisibility = selectedVisibility || "PRIVATE"
+    modalVisibility = newVisibility ? (newVisibility.toUpperCase() as "PRIVATE" | "PROTECTED" | "PUBLIC") : "PRIVATE"
     modalSpace = activeSpace || ""
     modalIsPinned = false
     isNoteModalOpen = true
@@ -997,9 +1007,9 @@
     modalMode = "edit"
     modalMemoId = memo.id
     modalContent = memo.content
-    modalVisibility = (memo.visibility as any) || "PRIVATE"
+    modalVisibility = memo.visibility ? (memo.visibility.toUpperCase() as "PRIVATE" | "PROTECTED" | "PUBLIC") : "PRIVATE"
     modalSpace = memo.space || ""
-    modalIsPinned = Boolean(memo.pinned || memo.isPinned)
+    modalIsPinned = Boolean(memo.isPinned)
     isNoteModalOpen = true
     setTimeout(() => {
       const textarea = document.querySelector<HTMLTextAreaElement>(

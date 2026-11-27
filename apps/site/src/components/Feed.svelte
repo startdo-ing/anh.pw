@@ -10,7 +10,7 @@
 
   interface FeedItemData {
     id: string
-    type: FilterType
+    type: Exclude<FilterType, "all">
     slug: string
     title: string
     summary: string | null
