@@ -12,6 +12,7 @@
   import { buildAiFilmCollection, type AiFilmItem } from "../lib/collections/aiFilms"
   import { adminLoginUrl } from "../lib/auth/returnTo"
   import type { Locale, Messages } from "../lib/i18n"
+  import { sortMemos } from "../lib/notes/listing"
   import { copyToClipboard } from "../lib/ui/overlay"
   import { toast } from "../lib/toast"
 
@@ -180,21 +181,23 @@
   const filteredNotes = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase()
     const tagSlug = activeTag?.toLowerCase()
-    return publicNotes.filter((n) => {
-      if (tagSlug) {
-        const matchesTag = n.tags.some(
-          (t) => t.toLowerCase().replace(/\s+/g, "-") === tagSlug,
+    return sortMemos(
+      publicNotes.filter((n) => {
+        if (tagSlug) {
+          const matchesTag = n.tags.some(
+            (t) => t.toLowerCase().replace(/\s+/g, "-") === tagSlug,
+          )
+          if (!matchesTag) return false
+        }
+        if (!q) return true
+        return (
+          n.title.toLowerCase().includes(q) ||
+          n.rawContent.toLowerCase().includes(q) ||
+          n.tags.some((t) => t.toLowerCase().includes(q)) ||
+          (n.space?.toLowerCase().includes(q) ?? false)
         )
-        if (!matchesTag) return false
-      }
-      if (!q) return true
-      return (
-        n.title.toLowerCase().includes(q) ||
-        n.rawContent.toLowerCase().includes(q) ||
-        n.tags.some((t) => t.toLowerCase().includes(q)) ||
-        (n.space?.toLowerCase().includes(q) ?? false)
-      )
-    })
+      }),
+    )
   })
 
   function noteToBentoItem(note: DrawerNoteDetail): BentoFeedItemData {

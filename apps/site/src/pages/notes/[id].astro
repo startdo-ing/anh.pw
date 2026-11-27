@@ -1,5 +1,5 @@
 ---
-import SharedViewActions from "../../components/SharedViewActions.svelte"
+import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import {
@@ -140,9 +140,19 @@ const noteUrl = `${siteUrl}/notes/${memo.id}`
               <span class="vis-chip vis-private">🔒 Private</span>
             )}
           </div>
-          <time datetime={createdAtDate.toISOString()} class="note-date">
-            {formattedDate}
-          </time>
+          <div class="note-solo-header__right">
+            <time datetime={createdAtDate.toISOString()} class="note-date">
+              {formattedDate}
+            </time>
+            <ShareButton
+              client:load
+              title={displayTitle}
+              text={displayTitle}
+              url={noteUrl}
+              shareLabel={messages["post.share"]}
+              copiedLabel={messages["toast.copiedNoteLink"]}
+            />
+          </div>
         </div>
 
         <div class="note-content-body prose">
@@ -162,14 +172,12 @@ const noteUrl = `${siteUrl}/notes/${memo.id}`
           </div>
         )}
 
-        <SharedViewActions
-          client:load
-          shareUrl={noteUrl}
-          copyLinkLabel={messages["home.shareLink"]}
-          linkCopiedToast={messages["toast.copiedNoteLink"]}
-          originHref={isAdmin ? "/notes" : "/?view=notes"}
-          originLabel={isAdmin ? messages["nav.notes"] : "anh.pw"}
-        />
+        <footer class="note-solo-footer">
+          <a href={isAdmin ? "/notes" : "/?view=notes"} class="note-solo-origin">
+            <span>{isAdmin ? messages["nav.notes"] : "anh.pw"}</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </footer>
       </article>
     )}
   </main>
@@ -235,6 +243,35 @@ const noteUrl = `${siteUrl}/notes/${memo.id}`
     gap: 10px;
     border-bottom: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
     padding-bottom: 0.9rem;
+  }
+
+  .note-solo-header__right {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  .note-solo-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 14px;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+  }
+
+  .note-solo-origin {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--color-secondary);
+    text-decoration: none;
+    transition: color var(--t-fast);
+  }
+
+  .note-solo-origin:hover {
+    color: var(--color-tertiary);
   }
 
   .note-badges {

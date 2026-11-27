@@ -29,7 +29,9 @@ function normalizeSpace(space: unknown): string | null {
 }
 
 async function main() {
-  const backupPath = resolve(__dirname, "memos-backup.json")
+  const backupPath = process.argv[2]
+    ? resolve(process.cwd(), process.argv[2])
+    : resolve(__dirname, "memos-backup.json")
   console.log(`📖 Reading backup from ${backupPath}...`)
   const raw = readFileSync(backupPath, "utf-8")
   const data = JSON.parse(raw)
@@ -37,9 +39,25 @@ async function main() {
 
   console.log(`Found ${items.length} memos to import.`)
 
+  const existingRows = await db.select({ metadata: memos.metadata }).from(memos)
+  const existingNames = new Set(
+    existingRows
+      .map((row) => {
+        const meta = row.metadata as { originalName?: unknown } | null
+        return typeof meta?.originalName === "string" ? meta.originalName : null
+      })
+      .filter((name): name is string => Boolean(name)),
+  )
+
   let importedCount = 0
+  let skippedCount = 0
 
   for (const m of items) {
+    if (m.name && existingNames.has(m.name)) {
+      skippedCount++
+      continue
+    }
+
     const content = m.content || ""
     const visibility = (m.visibility?.toLowerCase() || "private") as
       | "private"
@@ -72,10 +90,11 @@ async function main() {
       updatedAt,
     })
 
+    if (m.name) existingNames.add(m.name)
     importedCount++
   }
 
-  console.log(`✅ Successfully imported ${importedCount} memos into the database!`)
+  console.log(`✅ Imported ${importedCount} memos (${skippedCount} already existed).`)
   process.exit(0)
 }
 

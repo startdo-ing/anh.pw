@@ -16,6 +16,12 @@ on:
       - "bun.lock"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
+    inputs:
+      sync_env:
+        description: "Sync /etc/startdoing/anh.pw.env from home (keeps VPS DATABASE_URL intact)"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: anh-pw-production-deploy-${{ github.ref }}
@@ -86,7 +92,17 @@ jobs:
           set -euo pipefail
           ENV_FILE="${ANH_PW_ENV_FILE:-/etc/startdoing/anh.pw.env}"
           VPS_ENV_FILE="${VPS_ANH_PW_ENV_FILE:-/etc/startdoing/anh.pw.env}"
+          SYNC_ENV="${{ inputs.sync_env || false }}"
           SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 "${VPS_SSH_HOST}")
+
+          "${SSH[@]}" mkdir -p /etc/startdoing
+
+          # Never overwrite an existing VPS env file during normal deploys:
+          # swapping DATABASE_URL silently switches production to another/empty DB.
+          if "${SSH[@]}" test -f "${VPS_ENV_FILE}" && [ "${SYNC_ENV}" != "true" ]; then
+            echo "Preserving existing ${VPS_ENV_FILE} on VPS (secrets and DATABASE_URL untouched)."
+            exit 0
+          fi
 
           TMP_ENV="$(mktemp)"
           cleanup() { rm -f "${TMP_ENV}"; }
@@ -103,7 +119,6 @@ jobs:
             exit 1
           fi
 
-          "${SSH[@]}" mkdir -p /etc/startdoing
           rsync -az -e "ssh -o BatchMode=yes -o ConnectTimeout=15" \
             "${TMP_ENV}" "${VPS_SSH_HOST}:${VPS_ENV_FILE}.incoming"
 
@@ -111,6 +126,16 @@ jobs:
           set -euo pipefail
           dest="$1"
           incoming="${dest}.incoming"
+          if [ -f "${dest}" ]; then
+            old_db="$(grep -E '^DATABASE_URL=' "${dest}" | tail -n 1 || true)"
+            new_db="$(grep -E '^DATABASE_URL=' "${incoming}" | tail -n 1 || true)"
+            if [ -n "${old_db}" ] && [ "${old_db}" != "${new_db}" ]; then
+              rm -f "${incoming}"
+              echo "Refusing to overwrite ${dest}: home DATABASE_URL differs from VPS DATABASE_URL!" >&2
+              exit 1
+            fi
+            cp -a "${dest}" "${dest}.bak.$(date +%Y%m%d%H%M%S)"
+          fi
           if getent group startdoing >/dev/null 2>&1; then
             install -o root -g startdoing -m 640 "${incoming}" "${dest}"
             echo "Wrote ${dest} (root:startdoing 640)"

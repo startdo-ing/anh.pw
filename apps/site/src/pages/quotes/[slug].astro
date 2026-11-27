@@ -1,5 +1,5 @@
 ---
-import SharedViewActions from "../../components/SharedViewActions.svelte"
+import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { loadContentPageData } from "../../lib/contentPage"
@@ -86,22 +86,32 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
         <span class="quote-solo-watermark" aria-hidden="true">“</span>
 
         <div class="quote-solo-card__meta">
-          {formattedDate && (
-            <time datetime={publishedDate?.toISOString()}>{formattedDate}</time>
-          )}
-          {availableLocales.length > 1 && (
-            <nav class="quote-solo-langs" aria-label={t("post.availableIn")}>
-              {availableLocales.map((loc) => (
-                <a
-                  href={`?lang=${loc}`}
-                  class="quote-solo-lang"
-                  data-active={loc === activeLocale ? "true" : undefined}
-                >
-                  {loc.toUpperCase()}
-                </a>
-              ))}
-            </nav>
-          )}
+          <div class="quote-solo-card__meta-left">
+            {formattedDate && (
+              <time datetime={publishedDate?.toISOString()}>{formattedDate}</time>
+            )}
+            {availableLocales.length > 1 && (
+              <nav class="quote-solo-langs" aria-label={t("post.availableIn")}>
+                {availableLocales.map((loc) => (
+                  <a
+                    href={`?lang=${loc}`}
+                    class="quote-solo-lang"
+                    data-active={loc === activeLocale ? "true" : undefined}
+                  >
+                    {loc.toUpperCase()}
+                  </a>
+                ))}
+              </nav>
+            )}
+          </div>
+          <ShareButton
+            client:load
+            title={attribution}
+            text={quotePlain || attribution}
+            url={quoteUrl}
+            shareLabel={messages["post.share"]}
+            copiedLabel={messages["toast.copiedQuoteLink"]}
+          />
         </div>
 
         {bodyHtml ? (
@@ -131,14 +141,12 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
           </div>
         )}
 
-        <SharedViewActions
-          client:load
-          shareUrl={quoteUrl}
-          copyLinkLabel={messages["home.shareLink"]}
-          linkCopiedToast={messages["toast.copiedQuoteLink"]}
-          originHref={`/?type=quote&item=${encodeURIComponent(canonicalSlug)}`}
-          originLabel="anh.pw"
-        />
+        <footer class="quote-solo-footer">
+          <a href={`/?type=quote&item=${encodeURIComponent(canonicalSlug)}`} class="quote-solo-origin">
+            <span>anh.pw</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </footer>
       </article>
     )}
   </main>
@@ -208,6 +216,37 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
     margin-bottom: 18px;
     font-size: 0.78rem;
     color: var(--color-secondary);
+  }
+
+  .quote-solo-card__meta-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .quote-solo-footer {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 16px;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+  }
+
+  .quote-solo-origin {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--color-secondary);
+    text-decoration: none;
+    transition: color var(--t-fast);
+  }
+
+  .quote-solo-origin:hover {
+    color: var(--color-tertiary);
   }
 
   .quote-solo-langs {

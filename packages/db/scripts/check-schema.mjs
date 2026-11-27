@@ -19,13 +19,19 @@ try {
   for (const table of requiredTables) {
     if (!have.has(table)) {
       console.error(`Missing required table: ${table}`)
-      console.error(
-        "If schema_migrations already lists 0001_initial.sql from an older schema, reset the public schema then re-run migrate.",
-      )
       process.exit(1)
     }
   }
-  console.log("DB schema check OK:", [...have].sort().join(", "))
+
+  const [counts] = await sql`
+    SELECT
+      (SELECT count(*)::int FROM content_items) AS content_items,
+      (SELECT count(*)::int FROM users) AS users,
+      COALESCE((SELECT count(*)::int FROM memos), 0) AS memos
+  `
+  console.log(
+    `DB schema check OK: ${[...have].sort().join(", ")} (rows: content_items=${counts?.content_items ?? 0}, users=${counts?.users ?? 0}, memos=${counts?.memos ?? 0})`,
+  )
 } finally {
   await sql.end()
 }

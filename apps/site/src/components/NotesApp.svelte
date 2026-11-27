@@ -3,6 +3,12 @@
   import { Marked } from "marked"
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
+  import {
+    filterAndSortMemos,
+    mergeAndSortMemos,
+    sortMemos,
+    toLocalDateKey,
+  } from "../lib/notes/listing"
   import MarkdownEditor from "./MarkdownEditor.svelte"
 
   interface Props {
@@ -14,7 +20,7 @@
   const { initialMemos, initialStats }: Props = $props()
 
   // State
-  let memos = $state<MemoItem[]>(initialMemos)
+  let memos = $state<MemoItem[]>(sortMemos(initialMemos))
   let stats = $state<MemosStats>(initialStats)
   let newContent = $state("")
   let newVisibility = $state<"private" | "protected" | "public">("private")
@@ -22,6 +28,7 @@
   let newIsPinned = $state(false)
   let isSubmitting = $state(false)
   let isUploadingImage = $state(false)
+  let isLoadingMore = $state(false)
 
   // Layout Views: single | 2-col | 3-col | auto
   type ViewMode = "single" | "2-col" | "3-col" | "auto"
@@ -284,11 +291,8 @@
     const map: Record<string, number> = {}
     for (const m of memos) {
       if (m.isArchived) continue
-      const d = new Date(m.createdAt)
-      const yyyy = d.getFullYear()
-      const mm = String(d.getMonth() + 1).padStart(2, "0")
-      const dd = String(d.getDate()).padStart(2, "0")
-      const key = `${yyyy}-${mm}-${dd}`
+      const key = toLocalDateKey(m.createdAt)
+      if (!key) continue
       map[key] = (map[key] || 0) + 1
     }
     for (const [key, count] of Object.entries(stats.heatmap)) {
@@ -426,29 +430,37 @@
     }
   }
 
-  // Filtered memos derived
-  let filteredMemos = $derived.by(() => {
-    return memos.filter((m) => {
-      if (filterOnlyPinned && !m.isPinned) return false
-      if (filterOnlyTasks && !m.content.includes("- [ ]") && !m.content.includes("- [x]")) return false
-      if (activeTag) {
-        const meta = (m.metadata || {}) as { tags?: string[] }
-        const tags = meta.tags || []
-        if (!tags.includes(activeTag)) return false
-      }
-      if (activeSpace && m.space !== activeSpace) return false
-      if (activeDate) {
-        const d = new Date(m.createdAt)
-        const dateStr = d.toISOString().slice(0, 10)
-        if (dateStr !== activeDate) return false
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase()
-        if (!m.content.toLowerCase().includes(q)) return false
-      }
-      return true
-    })
-  })
+  const hasActiveFilters = $derived(
+    Boolean(
+      filterOnlyPinned ||
+        filterOnlyTasks ||
+        activeTag ||
+        activeSpace ||
+        activeDate ||
+        searchQuery.trim(),
+    ),
+  )
+
+  function clearAllFilters() {
+    filterOnlyPinned = false
+    filterOnlyTasks = false
+    activeTag = null
+    activeSpace = null
+    activeDate = null
+    searchQuery = ""
+  }
+
+  // Filtered memos derived (always kept in pinned-first, newest-first order)
+  const filteredMemos = $derived.by(() =>
+    filterAndSortMemos(memos, {
+      onlyPinned: filterOnlyPinned,
+      onlyTasks: filterOnlyTasks,
+      tag: activeTag,
+      space: activeSpace,
+      date: activeDate,
+      searchQuery,
+    }),
+  )
 
   // Derived Column Count & Left-to-Right Fluid Masonry Data
   let columnCount = $derived.by(() => {
@@ -542,24 +554,45 @@
     deferredPrompt = null
   }
 
-  async function fetchMemos() {
-    isLoading = true
+  async function fetchMemos(options: { silent?: boolean } = {}) {
+    if (!options.silent) {
+      isLoading = true
+    }
     try {
-      const params = new URLSearchParams()
-      if (activeTag) params.set("tag", activeTag)
-      if (activeSpace) params.set("space", activeSpace)
-      if (activeDate) params.set("date", activeDate)
-      if (searchQuery.trim()) params.set("search", searchQuery.trim())
+      const limit = Math.min(Math.max(memos.length, 50), 200)
+      const params = new URLSearchParams({ limit: String(limit) })
 
       const res = await fetch(`/api/notes?${params.toString()}`)
       if (!res.ok) throw new Error("Failed to load notes")
       const data = await res.json()
-      memos = data.memos
+      memos = sortMemos(data.memos)
       stats = data.stats
     } catch {
       toast.error("Could not refresh notes")
     } finally {
-      isLoading = false
+      if (!options.silent) {
+        isLoading = false
+      }
+    }
+  }
+
+  async function loadMoreMemos() {
+    if (isLoadingMore || memos.length >= stats.total) return
+    isLoadingMore = true
+    try {
+      const params = new URLSearchParams({
+        limit: "50",
+        offset: String(memos.length),
+      })
+      const res = await fetch(`/api/notes?${params.toString()}`)
+      if (!res.ok) throw new Error("Failed to load older notes")
+      const data = await res.json()
+      memos = mergeAndSortMemos(memos, data.memos)
+      stats = data.stats
+    } catch {
+      toast.error("Could not load older notes")
+    } finally {
+      isLoadingMore = false
     }
   }
 
@@ -581,14 +614,15 @@
 
       if (!res.ok) throw new Error("Failed to save note")
       const data = await res.json()
-      memos = [data.memo, ...memos]
+      const created = data.memo || data
+      memos = sortMemos([created, ...memos])
       newContent = ""
       localStorage.removeItem("notes_draft_content")
       if (composerTextarea) {
         composerTextarea.style.height = "80px"
       }
       toast.success("Note saved!")
-      fetchMemos()
+      void fetchMemos({ silent: true })
     } catch {
       toast.error("Failed to save note")
     } finally {
@@ -919,6 +953,7 @@
   }
 
   async function handleToggleTask(memoId: string, taskIndex: number, currentStatus: boolean) {
+    const previousMemos = memos
     // Optimistic UI update
     memos = memos.map((m) => {
       if (m.id !== memoId) return m
@@ -938,7 +973,7 @@
     })
 
     try {
-      await fetch(`/api/notes/${memoId}`, {
+      const res = await fetch(`/api/notes/${memoId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -946,39 +981,62 @@
           taskCompleted: !currentStatus,
         }),
       })
+      if (!res.ok) throw new Error("Failed to update task")
     } catch {
+      memos = previousMemos
       toast.error("Failed to update task")
-      fetchMemos()
     }
   }
 
   async function handleTogglePin(memo: MemoItem) {
     const updated = !memo.isPinned
-    memos = memos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m))
+    const previousMemos = memos
+    const previousStats = stats
+
+    memos = sortMemos(memos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m)))
+    stats = {
+      ...stats,
+      pinnedCount: Math.max(0, stats.pinnedCount + (updated ? 1 : -1)),
+    }
 
     try {
-      await fetch(`/api/notes/${memo.id}`, {
+      const res = await fetch(`/api/notes/${memo.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isPinned: updated }),
       })
+      if (!res.ok) throw new Error("Failed to update pin")
+      const data = (await res.json().catch(() => null)) as { memo?: MemoItem } | null
+      if (data?.memo) {
+        memos = sortMemos(memos.map((m) => (m.id === memo.id ? data.memo! : m)))
+      }
       toast.success(updated ? "Pinned to top" : "Unpinned")
     } catch {
+      memos = previousMemos
+      stats = previousStats
       toast.error("Failed to update pin")
-      fetchMemos()
     }
   }
 
   async function handleDelete(id: string) {
     if (!confirm("Are you sure you want to delete this note?")) return
+    const previousMemos = memos
+    const previousStats = stats
     memos = memos.filter((m) => m.id !== id)
+    stats = {
+      ...stats,
+      total: Math.max(0, stats.total - 1),
+    }
 
     try {
-      await fetch(`/api/notes/${id}`, { method: "DELETE" })
+      const res = await fetch(`/api/notes/${id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error("Failed to delete note")
       toast.success("Note deleted")
+      void fetchMemos({ silent: true })
     } catch {
+      memos = previousMemos
+      stats = previousStats
       toast.error("Failed to delete note")
-      fetchMemos()
     }
   }
 
@@ -989,7 +1047,7 @@
   }
 
   function fetchStats() {
-    fetchMemos()
+    void fetchMemos({ silent: true })
   }
 
   function copyPublicLink(id: string) {
@@ -1101,8 +1159,9 @@
           }),
         })
         if (res.ok) {
-          const created = await res.json()
-          memos = [created, ...memos]
+          const data = await res.json()
+          const created = data.memo || data
+          memos = sortMemos([created, ...memos])
           newContent = ""
           clearDraft()
           closeNoteModal()
@@ -1132,7 +1191,7 @@
         if (res.ok) {
           const data = await res.json()
           const updated = data.memo || data
-          memos = memos.map((m) => (m.id === modalMemoId ? updated : m))
+          memos = sortMemos(memos.map((m) => (m.id === modalMemoId ? updated : m)))
           closeNoteModal()
           toast.success("Note updated!")
           fetchStats()
@@ -1209,7 +1268,7 @@
         editingSpaceName = null
         renameSpaceInput = ""
         toast.success(`Renamed to "${newName}"`)
-        fetchMemos()
+        void fetchMemos({ silent: true })
       } else {
         toast.error("Failed to rename space")
       }
@@ -1241,7 +1300,7 @@
         mergingSpaceName = null
         mergeTargetSpace = ""
         toast.success(`Merged "${sourceName}" into "${targetName}"`)
-        fetchMemos()
+        void fetchMemos({ silent: true })
       } else {
         toast.error("Failed to merge spaces")
       }
@@ -1276,7 +1335,7 @@
         stats = { ...stats, spaces: data.spaces }
         if (activeSpace === spaceName) activeSpace = null
         toast.success(`Space "${spaceName}" removed`)
-        fetchMemos()
+        void fetchMemos({ silent: true })
       } else {
         toast.error("Failed to remove space")
       }
@@ -1727,9 +1786,29 @@
     <main class="feed-column" class:view-single={viewMode === "single"}>
 
       <!-- Active Filters Bar (High Contrast Accessible Styling) -->
-      {#if activeTag || activeSpace || activeDate || searchQuery}
+      {#if hasActiveFilters}
         <div class="active-filters" role="region" aria-label="Active filters">
           <span class="filter-label">Filtering by:</span>
+          {#if filterOnlyPinned}
+            <button
+              class="filter-chip"
+              aria-label="Remove pinned filter"
+              onclick={() => (filterOnlyPinned = false)}
+            >
+              <span class="chip-text">📌 Pinned only</span>
+              <span class="chip-remove" aria-hidden="true">✕</span>
+            </button>
+          {/if}
+          {#if filterOnlyTasks}
+            <button
+              class="filter-chip"
+              aria-label="Remove tasks filter"
+              onclick={() => (filterOnlyTasks = false)}
+            >
+              <span class="chip-text">☑️ Tasks only</span>
+              <span class="chip-remove" aria-hidden="true">✕</span>
+            </button>
+          {/if}
           {#if activeTag}
             <button
               class="filter-chip"
@@ -1773,12 +1852,7 @@
           <button
             class="clear-all-btn"
             aria-label="Clear all active filters"
-            onclick={() => {
-              activeTag = null
-              activeSpace = null
-              activeDate = null
-              searchQuery = ""
-            }}
+            onclick={clearAllFilters}
           >
             Clear all
           </button>
@@ -1788,8 +1862,15 @@
       <!-- Feed List with Left-to-Right Fluid Masonry -->
       {#if isLoading}
         <div class="empty-state">Loading notes...</div>
-      {:else if filteredMemos.length === 0}
+      {:else if memos.length === 0}
         <div class="empty-state">No notes found. Click "+ New" above to write your first note! 🌸</div>
+      {:else if filteredMemos.length === 0}
+        <div class="empty-state empty-state-filtered">
+          <p>No notes match the current filters.</p>
+          <button type="button" class="clear-filters-cta" onclick={clearAllFilters}>
+            Clear all filters
+          </button>
+        </div>
       {:else}
         <div class="masonry-grid" class:view-single={viewMode === "single"}>
           {#each columnsData as columnMemos, colIndex (colIndex)}
@@ -1804,7 +1885,9 @@
                   <!-- Floating Action Toolbar (does not occupy cell spacing; shows on hover or mobile tap) -->
                   <div class="memo-menu" role="toolbar" aria-label="Note actions">
                     <button
-                      class="action-btn"
+                      class="action-btn pin-action-btn"
+                      class:active={memo.isPinned}
+                      aria-pressed={Boolean(memo.isPinned)}
                       title={memo.isPinned ? "Unpin note" : "Pin note to top"}
                       aria-label={memo.isPinned ? "Unpin" : "Pin"}
                       onclick={(e) => {
@@ -1923,6 +2006,20 @@
             </div>
           {/each}
         </div>
+        {#if memos.length < stats.total}
+          <div class="load-more-row">
+            <button
+              type="button"
+              class="load-more-btn"
+              disabled={isLoadingMore}
+              onclick={loadMoreMemos}
+            >
+              {isLoadingMore
+                ? "Loading older notes..."
+                : `Load older notes (${memos.length} / ${stats.total})`}
+            </button>
+          </div>
+        {/if}
       {/if}
     </main>
   </div>
@@ -3651,11 +3748,35 @@
   :global(.memo-html-content ul),
   :global(.memo-html-content ol) {
     margin: 0.4rem 0;
-    padding-left: 1.3rem;
+    padding-left: 1.35rem;
+  }
+
+  :global(.memo-html-content ul) {
+    list-style-type: disc;
+  }
+
+  :global(.memo-html-content ol) {
+    list-style-type: decimal;
+  }
+
+  :global(.memo-html-content ul ul) {
+    list-style-type: circle;
+  }
+
+  :global(.memo-html-content ul ul ul) {
+    list-style-type: square;
+  }
+
+  :global(.memo-html-content ol ol) {
+    list-style-type: lower-alpha;
   }
 
   :global(.memo-html-content li) {
     margin: 0.2rem 0;
+  }
+
+  :global(.memo-html-content li::marker) {
+    color: var(--color-secondary, #64748b);
   }
 
   /* GFM Tables */
@@ -4732,5 +4853,99 @@
     color: var(--color-secondary, #64748b);
     font-size: 0.95rem;
     grid-column: 1 / -1;
+  }
+
+  .empty-state-filtered p {
+    margin: 0 0 0.85rem;
+  }
+
+  .clear-filters-cta,
+  button.clear-filters-cta {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0.45rem 0.95rem !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    border: 1px solid #bae6fd !important;
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+    cursor: pointer !important;
+    transition: background 0.15s ease, border-color 0.15s ease !important;
+  }
+  .clear-filters-cta:hover,
+  button.clear-filters-cta:hover {
+    background: #bae6fd !important;
+    border-color: #0284c7 !important;
+    color: #0c4a6e !important;
+  }
+  :global(html[data-theme="dark"]) .clear-filters-cta,
+  :global(html[data-theme="dark"]) button.clear-filters-cta,
+  :global(html.dark) .clear-filters-cta,
+  :global(html.dark) button.clear-filters-cta {
+    background: #0c4a6e !important;
+    border-color: #38bdf8 !important;
+    color: #e0f2fe !important;
+  }
+
+  .pin-action-btn.active,
+  button.pin-action-btn.active {
+    background: #e0f2fe !important;
+    box-shadow: inset 0 0 0 1px #7dd3fc !important;
+  }
+  :global(html[data-theme="dark"]) .pin-action-btn.active,
+  :global(html[data-theme="dark"]) button.pin-action-btn.active,
+  :global(html.dark) .pin-action-btn.active,
+  :global(html.dark) button.pin-action-btn.active {
+    background: rgba(2, 132, 199, 0.28) !important;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.55) !important;
+  }
+
+  :global(html[data-theme="dark"]) .memo-card.pinned,
+  :global(html.dark) .memo-card.pinned {
+    border-left-color: #38bdf8;
+    background: color-mix(in srgb, #38bdf8 8%, var(--color-surface, #18181b));
+  }
+
+  .load-more-row {
+    display: flex;
+    justify-content: center;
+    padding: 0.75rem 0 0.25rem;
+  }
+
+  .load-more-btn,
+  button.load-more-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0.5rem 1.1rem !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--color-border, #cbd5e1) !important;
+    background: var(--color-surface, #ffffff) !important;
+    color: var(--color-primary, #0f172a) !important;
+    cursor: pointer !important;
+    transition: background 0.15s ease, border-color 0.15s ease !important;
+  }
+  .load-more-btn:hover:not(:disabled),
+  button.load-more-btn:hover:not(:disabled) {
+    border-color: #0284c7 !important;
+    color: #0369a1 !important;
+    background: #f0f9ff !important;
+  }
+  .load-more-btn:disabled,
+  button.load-more-btn:disabled {
+    opacity: 0.6 !important;
+    cursor: wait !important;
+  }
+  :global(html[data-theme="dark"]) .load-more-btn,
+  :global(html[data-theme="dark"]) button.load-more-btn,
+  :global(html.dark) .load-more-btn,
+  :global(html.dark) button.load-more-btn {
+    background: #18181b !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #f1f5f9 !important;
   }
 </style>

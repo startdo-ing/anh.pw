@@ -18,6 +18,7 @@
     translations?: Record<string, ArticleTranslationData>
     unlocked?: boolean
     shareUrl?: string
+    showShareButton?: boolean
   }
 
   const {
@@ -29,6 +30,7 @@
     translations = {},
     unlocked = true,
     shareUrl,
+    showShareButton = true,
   }: Props = $props()
 
   let selectedLocale = $state<string | null>(null)
@@ -129,13 +131,15 @@
 
   <h1 class="article-heading">
     <span>{activeContent.title}</span>
-    <ShareButton
-      title={activeContent.title}
-      text={activeContent.summary || activeContent.title}
-      url={shareUrl}
-      {shareLabel}
-      {copiedLabel}
-    />
+    {#if showShareButton}
+      <ShareButton
+        title={activeContent.title}
+        text={activeContent.summary || activeContent.title}
+        url={shareUrl}
+        {shareLabel}
+        {copiedLabel}
+      />
+    {/if}
   </h1>
 
   {#if activeContent.summary}
@@ -221,5 +225,9 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
+  }
+
+  .article-heading :global(.share-button) {
+    margin-left: 10px;
   }
 </style>

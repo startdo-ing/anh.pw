@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte"
   import { toast } from "../lib/toast"
+  import { copyToClipboard } from "../lib/ui/overlay"
 
   interface Props {
     title: string
@@ -22,25 +23,6 @@
   let restoreTimer: ReturnType<typeof setTimeout> | undefined
 
   const ariaLabel = $derived(copied ? copiedLabel : shareLabel)
-
-  async function copyToClipboard(linkUrl: string) {
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(linkUrl)
-      return
-    }
-
-    if (typeof document !== "undefined") {
-      const textarea = document.createElement("textarea")
-      textarea.value = linkUrl
-      textarea.setAttribute("readonly", "")
-      textarea.style.position = "fixed"
-      textarea.style.left = "-9999px"
-      document.body.appendChild(textarea)
-      textarea.select()
-      document.execCommand("copy")
-      document.body.removeChild(textarea)
-    }
-  }
 
   function triggerCopiedFeedback() {
     copied = true
@@ -74,12 +56,9 @@
       }
     }
 
-    try {
-      await copyToClipboard(shareUrl)
+    if (await copyToClipboard(shareUrl)) {
       toast.success(copiedLabel)
       triggerCopiedFeedback()
-    } catch {
-      // Clipboard unavailable
     }
   }
 
@@ -145,7 +124,6 @@
     vertical-align: middle;
     width: var(--share-hit-size);
     height: var(--share-hit-size);
-    margin-left: 10px;
     padding: 0;
     border-radius: var(--radius-full, 9999px);
     border: 1px solid var(--color-border);

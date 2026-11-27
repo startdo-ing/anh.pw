@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test"
+import {
+  filterAndSortMemos,
+  type MemoFilterable,
+  mergeAndSortMemos,
+  sortMemos,
+  toLocalDateKey,
+} from "./listing"
+
+function makeMemo(overrides: Partial<MemoFilterable> & { id: string }): MemoFilterable {
+  return {
+    content: "note content",
+    isPinned: false,
+    space: null,
+    metadata: null,
+    createdAt: "2026-11-20T10:00:00.000Z",
+    ...overrides,
+  }
+}
+
+describe("notes listing helpers", () => {
+  test("sortMemos places pinned memos before unpinned, each newest-first", () => {
+    const olderUnpinned = makeMemo({ id: "a", createdAt: "2026-11-01T10:00:00.000Z" })
+    const newerUnpinned = makeMemo({ id: "b", createdAt: "2026-11-10T10:00:00.000Z" })
+    const olderPinned = makeMemo({
+      id: "c",
+      isPinned: true,
+      createdAt: "2026-11-02T10:00:00.000Z",
+    })
+    const newerPinned = makeMemo({
+      id: "d",
+      isPinned: true,
+      createdAt: "2026-11-08T10:00:00.000Z",
+    })
+
+    const sorted = sortMemos([olderUnpinned, newerUnpinned, olderPinned, newerPinned])
+    expect(sorted.map((m) => m.id)).toEqual(["d", "c", "b", "a"])
+  })
+
+  test("reorders list immediately when a note is pinned or unpinned", () => {
+    const list = sortMemos([
+      makeMemo({ id: "newest", createdAt: "2026-11-12T10:00:00.000Z" }),
+      makeMemo({ id: "middle", createdAt: "2026-11-06T10:00:00.000Z" }),
+      makeMemo({ id: "oldest", createdAt: "2026-11-01T10:00:00.000Z" }),
+    ])
+    expect(list.map((m) => m.id)).toEqual(["newest", "middle", "oldest"])
+
+    const afterPin = sortMemos(list.map((m) => (m.id === "oldest" ? { ...m, isPinned: true } : m)))
+    expect(afterPin.map((m) => m.id)).toEqual(["oldest", "newest", "middle"])
+
+    const afterUnpin = sortMemos(
+      afterPin.map((m) => (m.id === "oldest" ? { ...m, isPinned: false } : m)),
+    )
+    expect(afterUnpin.map((m) => m.id)).toEqual(["newest", "middle", "oldest"])
+  })
+
+  test("filterAndSortMemos filters by tags, space, tasks, search, local date and keeps pin order", () => {
+    const localMorning = new Date(2026, 10, 27, 0, 30, 0)
+    const dateKey = toLocalDateKey(localMorning)
+
+    const items: MemoFilterable[] = [
+      makeMemo({
+        id: "1",
+        content: "- [ ] buy milk #daily",
+        space: "life",
+        metadata: { tags: ["daily"] },
+        createdAt: localMorning,
+      }),
+      makeMemo({
+        id: "2",
+        content: "- [x] ship fix #daily",
+        isPinned: true,
+        space: "work",
+        metadata: { tags: ["daily"] },
+        createdAt: new Date(2026, 10, 26, 12, 0, 0),
+      }),
+      makeMemo({
+        id: "3",
+        content: "plain note #other",
+        space: "life",
+        metadata: { tags: ["other"] },
+        createdAt: localMorning,
+      }),
+    ]
+
+    expect(filterAndSortMemos(items, { tag: "daily" }).map((m) => m.id)).toEqual(["2", "1"])
+    expect(filterAndSortMemos(items, { onlyPinned: true }).map((m) => m.id)).toEqual(["2"])
+    expect(filterAndSortMemos(items, { onlyTasks: true }).map((m) => m.id)).toEqual(["2", "1"])
+    expect(filterAndSortMemos(items, { space: "life", date: dateKey }).map((m) => m.id)).toEqual([
+      "1",
+      "3",
+    ])
+    expect(filterAndSortMemos(items, { searchQuery: "MILK" }).map((m) => m.id)).toEqual(["1"])
+  })
+
+  test("mergeAndSortMemos deduplicates by id and preserves pinned-first order", () => {
+    const existing = [
+      makeMemo({ id: "1", content: "old", isPinned: false, createdAt: "2026-11-10T10:00:00.000Z" }),
+      makeMemo({ id: "2", content: "two", isPinned: false, createdAt: "2026-11-05T10:00:00.000Z" }),
+    ]
+    const incoming = [
+      makeMemo({
+        id: "1",
+        content: "updated",
+        isPinned: true,
+        createdAt: "2026-11-10T10:00:00.000Z",
+      }),
+      makeMemo({
+        id: "3",
+        content: "three",
+        isPinned: false,
+        createdAt: "2026-11-08T10:00:00.000Z",
+      }),
+    ]
+
+    const merged = mergeAndSortMemos(existing, incoming)
+    expect(merged.map((m) => m.id)).toEqual(["1", "3", "2"])
+    expect(merged[0]?.content).toBe("updated")
+    expect(merged[0]?.isPinned).toBe(true)
+  })
+})

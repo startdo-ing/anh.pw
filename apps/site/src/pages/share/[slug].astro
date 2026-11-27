@@ -1,7 +1,7 @@
 ---
 import ArticleContent from "../../components/ArticleContent.svelte"
 import ImageGallery from "../../components/ImageGallery.svelte"
-import SharedViewActions from "../../components/SharedViewActions.svelte"
+import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { loadContentPageData } from "../../lib/contentPage"
@@ -115,9 +115,19 @@ const TYPE_ICONS: Record<string, string> = {
           <span class="badge" data-type={item.type}>
             {TYPE_ICONS[item.type] ?? ""} {messages[`type.${item.type}` as keyof typeof messages] || item.type}
           </span>
-          {formattedDate && (
-            <time class="meta" datetime={item.publishedAt?.toISOString()}>{formattedDate}</time>
-          )}
+          <div class="shared-solo-meta__right">
+            {formattedDate && (
+              <time class="meta" datetime={item.publishedAt?.toISOString()}>{formattedDate}</time>
+            )}
+            <ShareButton
+              client:load
+              title={activeTitle}
+              text={description ?? activeTitle}
+              url={shareUrl}
+              shareLabel={messages["post.share"]}
+              copiedLabel={messages["toast.copiedPostLink"]}
+            />
+          </div>
         </div>
 
         {item.type === "article" || item.type === "post" ? (
@@ -144,6 +154,7 @@ const TYPE_ICONS: Record<string, string> = {
               translations={renderedTranslations}
               unlocked={true}
               shareUrl={shareUrl}
+              showShareButton={false}
             />
           </>
         ) : (
@@ -231,14 +242,12 @@ const TYPE_ICONS: Record<string, string> = {
           </div>
         )}
 
-        <SharedViewActions
-          client:load
-          shareUrl={shareUrl}
-          copyLinkLabel={messages["home.shareLink"]}
-          linkCopiedToast={messages["toast.copiedPostLink"]}
-          originHref={`/posts/${canonicalSlug}`}
-          originLabel="anh.pw"
-        />
+        <footer class="shared-solo-footer">
+          <a href={`/posts/${canonicalSlug}`} class="shared-solo-origin">
+            <span>anh.pw</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </footer>
       </article>
     )}
   </main>
@@ -295,6 +304,35 @@ const TYPE_ICONS: Record<string, string> = {
     justify-content: space-between;
     gap: 10px;
     flex-wrap: wrap;
+  }
+
+  .shared-solo-meta__right {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  .shared-solo-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 14px;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+  }
+
+  .shared-solo-origin {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--color-secondary);
+    text-decoration: none;
+    transition: color var(--t-fast);
+  }
+
+  .shared-solo-origin:hover {
+    color: var(--color-tertiary);
   }
 
   .shared-solo-title {

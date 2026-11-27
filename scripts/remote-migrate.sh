@@ -2,7 +2,8 @@
 # Runs on the VPS via `ssh bizchain` (see scripts/migrate-vps.mjs).
 # Args: <workdir> <env-file>
 # Sources the env file here so DATABASE_URL=127.0.0.1 reaches local Postgres.
-# Do not echo the env file or DATABASE_URL.
+# Takes a compressed pre-migration pg_dump backup before applying additive SQL migrations.
+# Never prunes, truncates, or exposes DATABASE_URL.
 set -euo pipefail
 set +x
 
@@ -42,6 +43,22 @@ fi
 if [ -z "$bun_bin" ]; then
   echo "bun is required on the VPS to apply migrations"
   exit 1
+fi
+
+# Best-effort safety snapshot before running migrations (retain newest 10).
+if command -v pg_dump >/dev/null 2>&1; then
+  backup_dir="/var/backups/anh-pw"
+  if mkdir -p "$backup_dir" 2>/dev/null; then
+    backup_file="${backup_dir}/pre-migrate-$(date +%Y%m%d%H%M%S).sql.gz"
+    if pg_dump --no-owner --no-acl "$DATABASE_URL" | gzip -c > "$backup_file"; then
+      chmod 600 "$backup_file" || true
+      echo "Created pre-migration DB snapshot: ${backup_file}"
+      ls -1t "${backup_dir}"/pre-migrate-*.sql.gz 2>/dev/null | tail -n +11 | xargs -r rm -f || true
+    else
+      rm -f "$backup_file" || true
+      echo "Warning: pre-migration pg_dump snapshot skipped (non-fatal)" >&2
+    fi
+  fi
 fi
 
 cd "$workdir"

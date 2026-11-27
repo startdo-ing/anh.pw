@@ -323,12 +323,20 @@ rm -rf "$tmp"
 ln -s "$release" "$tmp"
 mv -Tf "$tmp" "$current"
 
+if [ -z "$releases" ] || [[ "$releases" != */releases ]]; then
+  echo "Refusing unsafe releases path during cleanup: $releases" >&2
+  exit 1
+fi
+
 current_target="$(readlink -f "$current" 2>/dev/null || true)"
 mapfile -t all < <(ls -1dt "$releases"/*/ 2>/dev/null | sed 's:/$::' || true)
 declare -A keep_set=()
 idx=0
 for candidate in "\${all[@]}"; do
   [ -d "$candidate" ] || continue
+  if [ ! -f "$candidate/deploy-meta.json" ] && [ ! -d "$candidate/dist" ]; then
+    continue
+  fi
   if [ "$idx" -lt "$keep" ]; then
     keep_set["$candidate"]=1
   fi
@@ -341,6 +349,9 @@ fi
 
 for candidate in "\${all[@]}"; do
   [ -d "$candidate" ] || continue
+  if [ ! -f "$candidate/deploy-meta.json" ] && [ ! -d "$candidate/dist" ]; then
+    continue
+  fi
   if [ -z "\${keep_set[$candidate]+x}" ]; then
     echo "Removing old release: $candidate"
     rm -rf "$candidate"
@@ -384,7 +395,11 @@ function cleanupOldReleases(releasesPathValue, currentPathValue, keepCount, prot
     .map((release) => path.join(releasesPathValue, release))
     .filter((candidate) => {
       try {
-        return statSync(candidate).isDirectory()
+        return (
+          statSync(candidate).isDirectory() &&
+          (existsSync(path.join(candidate, "deploy-meta.json")) ||
+            existsSync(path.join(candidate, "dist")))
+        )
       } catch {
         return false
       }
