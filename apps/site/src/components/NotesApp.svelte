@@ -56,6 +56,10 @@
   let modalFileInput = $state<HTMLInputElement | null>(null)
   let isSaving = $state(false)
 
+  // Copy link feedback state
+  let copiedNoteId = $state<string | null>(null)
+  let copiedTimer: ReturnType<typeof setTimeout> | null = null
+
   // Spaces Manager Modal
   let isSpaceManagerOpen = $state(false)
   let newSpaceInput = $state("")
@@ -991,14 +995,47 @@
   function copyPublicLink(id: string) {
     if (typeof window === "undefined") return
     const url = `${window.location.origin}/notes/${id}`
-    navigator.clipboard
-      .writeText(url)
-      .then(() => {
-        toast.success("Copied public link to clipboard!")
-      })
-      .catch(() => {
+
+    const onSuccess = () => {
+      copiedNoteId = id
+      if (copiedTimer) clearTimeout(copiedTimer)
+      copiedTimer = setTimeout(() => {
+        copiedNoteId = null
+      }, 2000)
+      toast.success("Copied note link to clipboard!")
+    }
+
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(url)
+        .then(onSuccess)
+        .catch(() => {
+          fallbackCopyText(url, onSuccess)
+        })
+    } else {
+      fallbackCopyText(url, onSuccess)
+    }
+  }
+
+  function fallbackCopyText(text: string, onSuccess: () => void) {
+    try {
+      const textarea = document.createElement("textarea")
+      textarea.value = text
+      textarea.style.position = "fixed"
+      textarea.style.opacity = "0"
+      document.body.appendChild(textarea)
+      textarea.focus()
+      textarea.select()
+      const successful = document.execCommand("copy")
+      document.body.removeChild(textarea)
+      if (successful) {
+        onSuccess()
+      } else {
         toast.error("Failed to copy link")
-      })
+      }
+    } catch {
+      toast.error("Failed to copy link")
+    }
   }
 
   function openNewNoteModal() {
@@ -1788,6 +1825,20 @@
                     >
                       🌸 Article
                     </button>
+                    {#if memo.visibility === 'public' || memo.visibility === 'protected'}
+                      <button
+                        class="action-btn link-btn"
+                        class:copied={copiedNoteId === memo.id}
+                        title={copiedNoteId === memo.id ? "Link copied to clipboard!" : "Copy note's link"}
+                        aria-label="Copy note's link"
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          copyPublicLink(memo.id)
+                        }}
+                      >
+                        {copiedNoteId === memo.id ? "✓" : "🔗"}
+                      </button>
+                    {/if}
                     <button
                       class="action-btn"
                       title="Edit Note"
@@ -1810,19 +1861,6 @@
                     >
                       🗑️
                     </button>
-                    {#if memo.visibility === 'public' || memo.visibility === 'protected'}
-                      <button
-                        class="action-btn link-btn"
-                        title="Copy public link to note"
-                        aria-label="Copy public link"
-                        onclick={(e) => {
-                          e.stopPropagation()
-                          copyPublicLink(memo.id)
-                        }}
-                      >
-                        🔗
-                      </button>
-                    {/if}
                   </div>
 
                   <!-- Header: Relative timestamp and badges -->
@@ -1835,26 +1873,38 @@
                       {#if memo.isPinned}
                         <span class="pin-badge" title="Pinned note">📌</span>
                       {/if}
-                      {#if memo.visibility === 'public'}
-                        <a
-                          href="/notes/{memo.id}"
-                          target="_blank"
-                          class="vis-pill vis-public"
-                          title="Public Note — click to view public link"
-                          onclick={(e) => e.stopPropagation()}
-                        >
-                          🌐 Public
-                        </a>
-                      {:else if memo.visibility === 'protected'}
-                        <a
-                          href="/notes/{memo.id}"
-                          target="_blank"
-                          class="vis-pill vis-protected"
-                          title="Protected Note — password required to view"
-                          onclick={(e) => e.stopPropagation()}
-                        >
-                          🛡️ Protected
-                        </a>
+                      {#if memo.visibility === 'public' || memo.visibility === 'protected'}
+                        {@const isPub = memo.visibility === 'public'}
+                        <div class="note-link-group">
+                          <button
+                            type="button"
+                            class="vis-pill vis-{memo.visibility} copy-link-pill"
+                            class:copied={copiedNoteId === memo.id}
+                            title={copiedNoteId === memo.id ? "Link copied to clipboard!" : `Click to copy ${isPub ? 'public' : 'protected'} link`}
+                            aria-label={`Copy ${isPub ? 'public' : 'protected'} link to clipboard`}
+                            onclick={(e) => {
+                              e.stopPropagation()
+                              copyPublicLink(memo.id)
+                            }}
+                          >
+                            <span class="vis-icon" aria-hidden="true">{isPub ? '🌐' : '🛡️'}</span>
+                            <span class="vis-text">{isPub ? 'Public' : 'Protected'}</span>
+                            <span class="vis-action-hint" aria-hidden="true">
+                              {copiedNoteId === memo.id ? "✓" : "🔗"}
+                            </span>
+                          </button>
+                          <a
+                            href="/notes/{memo.id}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="vis-open-link"
+                            title="Open note in new tab"
+                            aria-label="Open note in new tab"
+                            onclick={(e) => e.stopPropagation()}
+                          >
+                            ↗
+                          </a>
+                        </div>
                       {/if}
                     </div>
                   </div>
@@ -1915,6 +1965,17 @@
           </div>
 
           <div class="dialog-header-actions">
+            {#if modalMode === "edit" && modalMemoId && (modalVisibility === "PUBLIC" || modalVisibility === "PROTECTED")}
+              <button
+                type="button"
+                class="dialog-copy-link-btn"
+                class:copied={copiedNoteId === modalMemoId}
+                title="Copy note's link to clipboard"
+                onclick={() => copyPublicLink(modalMemoId!)}
+              >
+                {copiedNoteId === modalMemoId ? "✓ Copied" : "🔗 Copy Link"}
+              </button>
+            {/if}
             <span class="hint">⌘+Enter to save</span>
             <button
               type="button"
@@ -3340,7 +3401,7 @@
     display: flex;
     align-items: center;
     margin-bottom: 0.4rem;
-    padding-right: 7.5rem; /* Reserve room so timestamp/badges never collide with floating actions */
+    padding-right: 8.8rem; /* Reserve room so timestamp/badges never collide with floating actions */
     min-height: 1.4rem;
   }
 
@@ -3362,44 +3423,124 @@
     font-size: 0.75rem;
   }
 
-  .vis-pill {
+  /* Note Link Group & Interactive Copy Pill */
+  .note-link-group {
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
-    padding: 0.1rem 0.45rem;
-    border-radius: 4px;
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-decoration: none;
-    transition: opacity 0.15s ease;
+    vertical-align: middle;
+  }
+
+  .vis-pill,
+  button.vis-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.25rem !important;
+    padding: 0.1rem 0.45rem !important;
+    border-radius: 4px !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    text-decoration: none !important;
+    cursor: pointer !important;
+    border: 1px solid transparent !important;
+    line-height: 1.25 !important;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
     transform: none !important;
   }
-  .vis-pill:hover,
-  .vis-pill:active {
-    opacity: 0.85;
-    transform: none !important;
-  }
+
   .vis-pill.vis-public {
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+    border-color: #a7f3d0 !important;
   }
+  .vis-pill.vis-public:hover {
+    background: #d1fae5 !important;
+    border-color: #6ee7b7 !important;
+  }
+
   .vis-pill.vis-protected {
-    background: #fffbeb;
-    color: #b45309;
-    border: 1px solid #fde68a;
+    background: #fffbeb !important;
+    color: #b45309 !important;
+    border-color: #fde68a !important;
   }
+  .vis-pill.vis-protected:hover {
+    background: #fef3c7 !important;
+    border-color: #fcd34d !important;
+  }
+
+  .vis-pill.copy-link-pill.copied {
+    background: #10b981 !important;
+    color: #ffffff !important;
+    border-color: #059669 !important;
+  }
+
   :global(html[data-theme="dark"]) .vis-pill.vis-public,
   :global(html.dark) .vis-pill.vis-public {
-    background: #064e3b;
-    color: #6ee7b7;
-    border-color: #047857;
+    background: rgba(6, 78, 59, 0.4) !important;
+    color: #6ee7b7 !important;
+    border-color: rgba(5, 150, 105, 0.45) !important;
   }
+  :global(html[data-theme="dark"]) .vis-pill.vis-public:hover,
+  :global(html.dark) .vis-pill.vis-public:hover {
+    background: rgba(6, 78, 59, 0.7) !important;
+    border-color: #10b981 !important;
+  }
+
   :global(html[data-theme="dark"]) .vis-pill.vis-protected,
   :global(html.dark) .vis-pill.vis-protected {
-    background: #78350f;
-    color: #fde68a;
-    border-color: #b45309;
+    background: rgba(120, 53, 15, 0.4) !important;
+    color: #fde68a !important;
+    border-color: rgba(180, 83, 9, 0.45) !important;
+  }
+  :global(html[data-theme="dark"]) .vis-pill.vis-protected:hover,
+  :global(html.dark) .vis-pill.vis-protected:hover {
+    background: rgba(120, 53, 15, 0.7) !important;
+    border-color: #f59e0b !important;
+  }
+
+  :global(html[data-theme="dark"]) .vis-pill.copy-link-pill.copied,
+  :global(html.dark) .vis-pill.copy-link-pill.copied {
+    background: #059669 !important;
+    color: #ffffff !important;
+    border-color: #10b981 !important;
+  }
+
+  .vis-action-hint {
+    font-size: 0.7rem;
+    opacity: 0.8;
+    margin-left: 0.1rem;
+  }
+
+  .vis-open-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 18px;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    color: var(--color-secondary, #64748b);
+    text-decoration: none;
+    background: transparent;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+    line-height: 1;
+  }
+  .vis-open-link:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    border-color: var(--color-border, #cbd5e1);
+    color: var(--color-primary, #0f172a);
+  }
+  :global(html[data-theme="dark"]) .vis-open-link:hover,
+  :global(html.dark) .vis-open-link:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f8fafc;
+  }
+
+  .action-btn.link-btn.copied {
+    color: #10b981 !important;
+    font-weight: 700 !important;
   }
 
   .pin-badge {
@@ -4385,6 +4526,39 @@
     font-size: 0.75rem;
     color: var(--color-secondary, #94a3b8);
     font-weight: 500;
+  }
+
+  .dialog-copy-link-btn,
+  button.dialog-copy-link-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.25rem !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    padding: 0.3rem 0.65rem !important;
+    border-radius: 6px !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
+    border: 1px solid var(--color-border, #cbd5e1) !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    transform: none !important;
+  }
+  .dialog-copy-link-btn:hover,
+  button.dialog-copy-link-btn:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent) !important;
+  }
+  .dialog-copy-link-btn.copied,
+  button.dialog-copy-link-btn.copied {
+    background: #10b981 !important;
+    color: #ffffff !important;
+    border-color: #059669 !important;
+  }
+  :global(html[data-theme="dark"]) .dialog-copy-link-btn,
+  :global(html.dark) .dialog-copy-link-btn {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #f1f5f9 !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
   }
 
   .dialog-close-btn,
