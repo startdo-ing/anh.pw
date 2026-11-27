@@ -1356,7 +1356,7 @@
         </svg>
       </button>
 
-      <h1 class="header-title">Notes <span>{memos.length}</span></h1>
+      <h1 class="header-title">Notes</h1>
 
       <!-- View Switcher Controls -->
       <div class="view-switcher" role="radiogroup" aria-label="View Layout">
@@ -2199,15 +2199,6 @@
     gap: 0.5rem;
     color: inherit;
     white-space: nowrap;
-  }
-
-  .header-title span {
-    font-size: 0.8rem;
-    font-weight: 600;
-    padding: 0.15rem 0.55rem;
-    background: color-mix(in srgb, var(--color-primary, #0f172a) 8%, transparent);
-    border-radius: 9999px;
-    color: var(--color-secondary, #475569);
   }
 
   .private-badge {
