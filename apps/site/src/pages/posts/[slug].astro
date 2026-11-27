@@ -354,7 +354,7 @@ const TYPE_ICONS: Record<string, string> = {
               />
             </div>
           )}
-          <ArticleContent
+            <ArticleContent
             client:load
             articleId={item.id}
             slug={canonicalSlug}
@@ -363,6 +363,7 @@ const TYPE_ICONS: Record<string, string> = {
             availableLocales={availableLocales}
             translations={renderedTranslations}
             unlocked={!isProtected || isUnlocked}
+            shareUrl={`${siteUrl}/share/${canonicalSlug}`}
           />
         </>
       ) : (
@@ -385,8 +386,9 @@ const TYPE_ICONS: Record<string, string> = {
               client:load
               title={activeTitle}
               text={activeContent.summary || item.summary}
+              url={`${siteUrl}/share/${canonicalSlug}`}
               shareLabel={messages["post.share"]}
-              copiedLabel={messages["post.shareSuccess"]}
+              copiedLabel={messages["toast.copiedSharedView"]}
             />
           </h1>
           {item.summary && item.type !== "image" && <p class="post-summary">{activeContent.summary || item.summary}</p>}

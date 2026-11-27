@@ -32,6 +32,7 @@ export interface Messages {
   "filter.quotes": string
   "filter.code": string
   "filter.videos": string
+  "filter.notes": string
   "filter.contentTypeAria": string
 
   "type.post": string
@@ -41,6 +42,7 @@ export interface Messages {
   "type.code": string
   "type.video": string
   "type.quote": string
+  "type.note": string
 
   "feed.filteringBy": string
   "feed.clear": string
@@ -192,6 +194,80 @@ export interface Messages {
   "post.edit": string
   "post.share": string
   "post.shareSuccess": string
+
+  "home.bioTagline": string
+  "home.sidebarToggle": string
+  "home.collections": string
+  "home.viewStream": string
+  "home.viewFilms": string
+  "home.viewNotes": string
+  "home.viewPlayground": string
+  "home.colsLabel": string
+  "home.colsAuto": string
+  "home.searchPlaceholder": string
+  "home.surpriseMe": string
+  "home.shareView": string
+  "home.shareLink": string
+  "home.copyQuickLink": string
+  "home.copySharedView": string
+  "home.copyCanonicalLink": string
+  "home.copyQuote": string
+  "home.copyExternal": string
+  "home.activityShow": string
+  "home.activityHide": string
+  "home.spotlightShow": string
+  "home.spotlightHide": string
+  "home.featuredFilm": string
+  "home.quoteSpark": string
+  "home.shuffle": string
+  "home.playgroundSpot": string
+  "home.openPlayground": string
+  "home.watchFilm": string
+  "home.quickRead": string
+  "home.openFullPage": string
+  "home.prevItem": string
+  "home.nextItem": string
+  "home.closeDrawer": string
+  "home.protectedNote": string
+  "home.commentsCount": string
+  "home.minRead": string
+  "home.filmsSubtitle": string
+  "home.allModels": string
+  "home.director": string
+  "home.notesSubtitle": string
+  "home.notesEmpty": string
+  "home.pinned": string
+  "home.playgroundTitle": string
+  "home.playgroundSubtitle": string
+  "home.quoteStudio": string
+  "home.quoteThemePaper": string
+  "home.quoteThemeInk": string
+  "home.quoteThemeCoral": string
+  "home.serendipityTitle": string
+  "home.serendipityDesc": string
+  "home.rollGem": string
+  "home.projectsTitle": string
+  "home.colophon": string
+  "home.shortcuts": string
+  "home.filterTags": string
+  "home.noMatchingTags": string
+  "home.loadingItem": string
+  "home.itemNotFound": string
+
+  "toast.copiedPageLink": string
+  "toast.copiedSiteLink": string
+  "toast.copiedPostLink": string
+  "toast.copiedNoteLink": string
+  "toast.copiedQuoteLink": string
+  "toast.copiedQuoteText": string
+  "toast.copiedExternalLink": string
+  "toast.copiedFilmLink": string
+  "toast.copiedQuickLink": string
+  "toast.copiedSharedView": string
+  "toast.copiedFullPageLink": string
+  "toast.copiedNoteText": string
+  "toast.copiedTitleAndLink": string
+  "toast.copiedProjectLink": string
 }
 
 const en: Messages = {
@@ -227,6 +303,7 @@ const en: Messages = {
   "filter.quotes": "Quotes",
   "filter.code": "Code",
   "filter.videos": "Videos",
+  "filter.notes": "Notes",
   "filter.contentTypeAria": "Content type filter",
 
   "type.post": "Post",
@@ -236,6 +313,7 @@ const en: Messages = {
   "type.code": "Code",
   "type.video": "Video",
   "type.quote": "Quote",
+  "type.note": "Note",
 
   "feed.filteringBy": "Filtering by:",
   "feed.clear": "Clear",
@@ -400,7 +478,85 @@ const en: Messages = {
   "post.backToFeed": "← Back to feed",
   "post.edit": "Edit post",
   "post.share": "Share article",
-  "post.shareSuccess": "Link copied!",
+  "post.shareSuccess": "Copied page link!",
+
+  "home.bioTagline":
+    "Builder, note-taker & AI cinema curator. Not famous yet — just shipping fun things.",
+  "home.sidebarToggle": "Toggle sidebar",
+  "home.collections": "Spaces",
+  "home.viewStream": "All Stream",
+  "home.viewFilms": "AI Films",
+  "home.viewNotes": "Public Notes",
+  "home.viewPlayground": "Playground",
+  "home.colsLabel": "Columns",
+  "home.colsAuto": "Auto",
+  "home.searchPlaceholder": "Filter feed, links, quotes…",
+  "home.surpriseMe": "Surprise me",
+  "home.shareView": "Share view",
+  "home.shareLink": "Copy link",
+  "home.copyQuickLink": "Copy drawer link",
+  "home.copySharedView": "Copy standalone SharedView",
+  "home.copyCanonicalLink": "Copy full page link",
+  "home.copyQuote": "Copy quote text",
+  "home.copyExternal": "Copy external URL",
+  "home.activityShow": "Show calendar",
+  "home.activityHide": "Hide calendar",
+  "home.spotlightShow": "Show spotlight",
+  "home.spotlightHide": "Hide spotlight",
+  "home.featuredFilm": "Featured AI Film",
+  "home.quoteSpark": "Quote Spark",
+  "home.shuffle": "Shuffle",
+  "home.playgroundSpot": "Interactive Corner",
+  "home.openPlayground": "Open Playground →",
+  "home.watchFilm": "Watch film",
+  "home.quickRead": "Quick read",
+  "home.openFullPage": "Open full page",
+  "home.prevItem": "Prev",
+  "home.nextItem": "Next",
+  "home.closeDrawer": "Close",
+  "home.protectedNote": "This item is password-protected. Open the full page to unlock it.",
+  "home.commentsCount": "{count} comments",
+  "home.minRead": "{min} min read",
+  "home.filmsSubtitle":
+    "A curated collection of cool AI short films shared from YouTube, Facebook, and across the web.",
+  "home.allModels": "All films",
+  "home.director": "Source",
+  "home.notesSubtitle": "Quick fleeting notes and digital garden sparks shared publicly.",
+  "home.notesEmpty": "No public notes shared yet. Check back soon!",
+  "home.pinned": "Pinned",
+  "home.playgroundTitle": "Playground & Labs",
+  "home.playgroundSubtitle":
+    "Interactive toys, quote card studio, and side projects built by Brian.",
+  "home.quoteStudio": "Shareable Quote Studio",
+  "home.quoteThemePaper": "Paper",
+  "home.quoteThemeInk": "Ink",
+  "home.quoteThemeCoral": "Coral",
+  "home.serendipityTitle": "Serendipity Picker",
+  "home.serendipityDesc":
+    "Bored? Roll the dice to uncover a random note, link, quote, or AI short film.",
+  "home.rollGem": "Roll a random gem",
+  "home.projectsTitle": "Side Projects & Links",
+  "home.colophon": "Colophon & Shortcuts",
+  "home.shortcuts": "Shortcuts",
+  "home.filterTags": "Filter tags…",
+  "home.noMatchingTags": "No matching tags",
+  "home.loadingItem": "Loading…",
+  "home.itemNotFound": "Could not load this item.",
+
+  "toast.copiedPageLink": "Copied page link!",
+  "toast.copiedSiteLink": "Copied homepage link!",
+  "toast.copiedPostLink": "Copied post link!",
+  "toast.copiedNoteLink": "Copied note link!",
+  "toast.copiedQuoteLink": "Copied quote link!",
+  "toast.copiedQuoteText": "Copied quote text!",
+  "toast.copiedExternalLink": "Copied external URL!",
+  "toast.copiedFilmLink": "Copied AI film link!",
+  "toast.copiedQuickLink": "Copied quick-read link!",
+  "toast.copiedSharedView": "Copied SharedView link!",
+  "toast.copiedFullPageLink": "Copied full page link!",
+  "toast.copiedNoteText": "Copied note content!",
+  "toast.copiedTitleAndLink": "Copied title & page link!",
+  "toast.copiedProjectLink": "Copied project link!",
 }
 
 const zh: Messages = {
@@ -435,6 +591,7 @@ const zh: Messages = {
   "filter.quotes": "摘录",
   "filter.code": "代码",
   "filter.videos": "视频",
+  "filter.notes": "笔记",
   "filter.contentTypeAria": "内容类型筛选",
 
   "type.post": "帖子",
@@ -444,6 +601,7 @@ const zh: Messages = {
   "type.code": "代码",
   "type.video": "视频",
   "type.quote": "摘录",
+  "type.note": "笔记",
 
   "feed.filteringBy": "筛选：",
   "feed.clear": "清除",
@@ -605,7 +763,81 @@ const zh: Messages = {
   "post.backToFeed": "← 返回动态",
   "post.edit": "编辑",
   "post.share": "分享文章",
-  "post.shareSuccess": "链接已复制！",
+  "post.shareSuccess": "已复制页面链接！",
+
+  "home.bioTagline": "创造者、笔记收集者与 AI 短片策展人。还没出名，只是认真做有趣的东西。",
+  "home.sidebarToggle": "切换侧边栏",
+  "home.collections": "空间",
+  "home.viewStream": "全部动态",
+  "home.viewFilms": "AI 电影",
+  "home.viewNotes": "公开笔记",
+  "home.viewPlayground": "游乐场",
+  "home.colsLabel": "列数",
+  "home.colsAuto": "自动",
+  "home.searchPlaceholder": "筛选文章、链接、摘录…",
+  "home.surpriseMe": "手气不错",
+  "home.shareView": "分享视图",
+  "home.shareLink": "复制链接",
+  "home.copyQuickLink": "复制抽屉链接",
+  "home.copySharedView": "复制独立分享页链接",
+  "home.copyCanonicalLink": "复制完整页面链接",
+  "home.copyQuote": "复制摘录文本",
+  "home.copyExternal": "复制外部链接",
+  "home.activityShow": "展开日历",
+  "home.activityHide": "收起日历",
+  "home.spotlightShow": "显示精选",
+  "home.spotlightHide": "隐藏精选",
+  "home.featuredFilm": "精选 AI 短片",
+  "home.quoteSpark": "每日灵感摘录",
+  "home.shuffle": "换一条",
+  "home.playgroundSpot": "互动实验角",
+  "home.openPlayground": "进入游乐场 →",
+  "home.watchFilm": "观看原片",
+  "home.quickRead": "快速阅读",
+  "home.openFullPage": "打开完整页面",
+  "home.prevItem": "上一条",
+  "home.nextItem": "下一条",
+  "home.closeDrawer": "关闭",
+  "home.protectedNote": "此内容受密码保护，请打开完整页面解锁。",
+  "home.commentsCount": "{count} 条评论",
+  "home.minRead": "约 {min} 分钟",
+  "home.filmsSubtitle": "收藏并分享来自 YouTube、Facebook 等全网精彩 AI 短片。",
+  "home.allModels": "全部影片",
+  "home.director": "来源",
+  "home.notesSubtitle": "公开发布的随手记与数字花园灵感片段。",
+  "home.notesEmpty": "暂无公开笔记，敬请期待！",
+  "home.pinned": "置顶",
+  "home.playgroundTitle": "游乐场与实验室",
+  "home.playgroundSubtitle": "互动小工具、摘录卡片工坊与 Brian 的个人项目。",
+  "home.quoteStudio": "可分享摘录卡片工坊",
+  "home.quoteThemePaper": "米纸",
+  "home.quoteThemeInk": "墨黑",
+  "home.quoteThemeCoral": "珊瑚",
+  "home.serendipityTitle": "随机灵感轮盘",
+  "home.serendipityDesc": "无聊了？摇一摇随机发现一篇笔记、好链接、摘录或 AI 短片。",
+  "home.rollGem": "随机发现一条",
+  "home.projectsTitle": "个人项目与链接",
+  "home.colophon": "关于本站与快捷键",
+  "home.shortcuts": "快捷键",
+  "home.filterTags": "筛选标签…",
+  "home.noMatchingTags": "没有匹配的标签",
+  "home.loadingItem": "加载中…",
+  "home.itemNotFound": "无法加载该内容。",
+
+  "toast.copiedPageLink": "已复制当前页面链接！",
+  "toast.copiedSiteLink": "已复制主页链接！",
+  "toast.copiedPostLink": "已复制文章链接！",
+  "toast.copiedNoteLink": "已复制笔记链接！",
+  "toast.copiedQuoteLink": "已复制摘录链接！",
+  "toast.copiedQuoteText": "已复制摘录文本！",
+  "toast.copiedExternalLink": "已复制外部链接！",
+  "toast.copiedFilmLink": "已复制 AI 短片链接！",
+  "toast.copiedQuickLink": "已复制快速阅读链接！",
+  "toast.copiedSharedView": "已复制独立分享页链接！",
+  "toast.copiedFullPageLink": "已复制完整页面链接！",
+  "toast.copiedNoteText": "已复制笔记内容！",
+  "toast.copiedTitleAndLink": "已复制标题与页面链接！",
+  "toast.copiedProjectLink": "已复制项目链接！",
 }
 
 const vi: Messages = {
@@ -641,6 +873,7 @@ const vi: Messages = {
   "filter.quotes": "Trích dẫn",
   "filter.code": "Code",
   "filter.videos": "Video",
+  "filter.notes": "Ghi chú",
   "filter.contentTypeAria": "Lọc loại nội dung",
 
   "type.post": "Bài ngắn",
@@ -650,6 +883,7 @@ const vi: Messages = {
   "type.code": "Code",
   "type.video": "Video",
   "type.quote": "Trích dẫn",
+  "type.note": "Ghi chú",
 
   "feed.filteringBy": "Đang lọc:",
   "feed.clear": "Xóa",
@@ -814,7 +1048,85 @@ const vi: Messages = {
   "post.backToFeed": "← Về bảng tin",
   "post.edit": "Chỉnh sửa",
   "post.share": "Chia sẻ bài viết",
-  "post.shareSuccess": "Đã sao chép liên kết!",
+  "post.shareSuccess": "Đã chép link trang!",
+
+  "home.bioTagline":
+    "Thích code, ghi chép & sưu tầm phim AI. Chưa nổi tiếng đâu, chỉ đang làm mấy thứ vui vui.",
+  "home.sidebarToggle": "Đóng/mở thanh bên",
+  "home.collections": "Không gian",
+  "home.viewStream": "Bảng tin",
+  "home.viewFilms": "Phim AI",
+  "home.viewNotes": "Ghi chú công khai",
+  "home.viewPlayground": "Góc nghịch ngợm",
+  "home.colsLabel": "Số cột",
+  "home.colsAuto": "Tự động",
+  "home.searchPlaceholder": "Lọc bài viết, liên kết, trích dẫn…",
+  "home.surpriseMe": "Ngẫu nhiên",
+  "home.shareView": "Chia sẻ góc nhìn",
+  "home.shareLink": "Chép link",
+  "home.copyQuickLink": "Chép link xem nhanh",
+  "home.copySharedView": "Chép link SharedView riêng",
+  "home.copyCanonicalLink": "Chép link bài đầy đủ",
+  "home.copyQuote": "Chép nội dung trích dẫn",
+  "home.copyExternal": "Chép liên kết ngoài",
+  "home.activityShow": "Xem lịch hoạt động",
+  "home.activityHide": "Thu gọn lịch",
+  "home.spotlightShow": "Hiện nổi bật",
+  "home.spotlightHide": "Ẩn nổi bật",
+  "home.featuredFilm": "Phim AI nổi bật",
+  "home.quoteSpark": "Trích dẫn ngẫu nhiên",
+  "home.shuffle": "Đổi câu",
+  "home.playgroundSpot": "Góc tương tác",
+  "home.openPlayground": "Mở góc nghịch →",
+  "home.watchFilm": "Xem phim",
+  "home.quickRead": "Đọc nhanh",
+  "home.openFullPage": "Mở trang đầy đủ",
+  "home.prevItem": "Trước",
+  "home.nextItem": "Tiếp",
+  "home.closeDrawer": "Đóng",
+  "home.protectedNote": "Nội dung này có mật khẩu. Hãy mở trang đầy đủ để nhập mật khẩu.",
+  "home.commentsCount": "{count} bình luận",
+  "home.minRead": "{min} phút đọc",
+  "home.filmsSubtitle":
+    "Bộ sưu tập và chia sẻ những phim ngắn AI hay từ YouTube, Facebook và khắp nơi.",
+  "home.allModels": "Tất cả",
+  "home.director": "Nguồn",
+  "home.notesSubtitle": "Những ghi chú nhanh và mảnh vườn số được chia sẻ công khai.",
+  "home.notesEmpty": "Chưa có ghi chú công khai nào. Ghé lại sau nhé!",
+  "home.pinned": "Đã ghim",
+  "home.playgroundTitle": "Góc nghịch & Thử nghiệm",
+  "home.playgroundSubtitle":
+    "Đồ chơi tương tác, tạo thẻ trích dẫn chia sẻ và các dự án nhỏ của Brian.",
+  "home.quoteStudio": "Studio Thẻ Trích Dẫn",
+  "home.quoteThemePaper": "Giấy ấm",
+  "home.quoteThemeInk": "Mực tối",
+  "home.quoteThemeCoral": "San hô",
+  "home.serendipityTitle": "Vòng quay khám phá",
+  "home.serendipityDesc":
+    "Đang chán? Thử vận may để mở ngẫu nhiên một bài viết, link hay, trích dẫn hoặc phim AI.",
+  "home.rollGem": "Quay ngay một món hay",
+  "home.projectsTitle": "Dự án & Góc hay",
+  "home.colophon": "Thông tin & Phím tắt",
+  "home.shortcuts": "Phím tắt",
+  "home.filterTags": "Lọc thẻ…",
+  "home.noMatchingTags": "Không thấy thẻ nào",
+  "home.loadingItem": "Đang tải…",
+  "home.itemNotFound": "Không tải được nội dung này.",
+
+  "toast.copiedPageLink": "Đã chép link trang!",
+  "toast.copiedSiteLink": "Đã chép link trang chủ!",
+  "toast.copiedPostLink": "Đã chép link bài viết!",
+  "toast.copiedNoteLink": "Đã chép link ghi chú!",
+  "toast.copiedQuoteLink": "Đã chép link trích dẫn!",
+  "toast.copiedQuoteText": "Đã chép nội dung trích dẫn!",
+  "toast.copiedExternalLink": "Đã chép liên kết ngoài!",
+  "toast.copiedFilmLink": "Đã chép link phim AI!",
+  "toast.copiedQuickLink": "Đã chép link xem nhanh!",
+  "toast.copiedSharedView": "Đã chép link SharedView!",
+  "toast.copiedFullPageLink": "Đã chép link trang đầy đủ!",
+  "toast.copiedNoteText": "Đã chép nội dung ghi chú!",
+  "toast.copiedTitleAndLink": "Đã chép tiêu đề & link bài!",
+  "toast.copiedProjectLink": "Đã chép link dự án!",
 }
 
 export const MESSAGES: Record<Locale, Messages> = { en, zh, vi }

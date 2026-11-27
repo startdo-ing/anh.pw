@@ -1,0 +1,437 @@
+---
+import ArticleContent from "../../components/ArticleContent.svelte"
+import ImageGallery from "../../components/ImageGallery.svelte"
+import SharedViewActions from "../../components/SharedViewActions.svelte"
+import ThemeToggle from "../../components/ThemeToggle.svelte"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import { loadContentPageData } from "../../lib/contentPage"
+import { createTranslator } from "../../lib/i18n"
+
+const i18n = createTranslator(Astro.locals.locale)
+const { t, messages } = i18n
+
+const result = await loadContentPageData({
+  slug: Astro.params.slug,
+  request: Astro.request,
+  cookies: Astro.cookies,
+  url: Astro.url,
+  locale: i18n.locale,
+  isAdmin: Astro.locals.isAdmin === true,
+  routePrefix: "/share",
+})
+
+if (result.kind === "redirect") {
+  return Astro.redirect(result.location, 301)
+}
+if (result.kind === "notFound") {
+  return new Response(null, { status: 404 })
+}
+
+// Quotes have their own dedicated parchment poster view at /quotes/[slug]
+if (result.item.type === "quote") {
+  return Astro.redirect(`/quotes/${result.canonicalSlug}`, 301)
+}
+
+const {
+  item,
+  canonicalSlug,
+  isPreview,
+  isProtected,
+  isUnlisted,
+  isUnlocked,
+  passwordError,
+  primaryLocale,
+  activeLocale,
+  availableLocales,
+  renderedTranslations,
+  activeContent,
+  coverAsset,
+  galleryImages,
+  videoEmbed,
+  activeTitle,
+  pageTitle,
+  description,
+  resolvedOgImage,
+  ogImageWidth,
+  ogImageHeight,
+  formattedDate,
+  canonicalUrl: shareUrl,
+  jsonLd,
+} = result
+
+const bodyHtml = activeContent.bodyHtml
+const TYPE_ICONS: Record<string, string> = {
+  post: "✏️",
+  article: "📰",
+  image: "📸",
+  link: "🔗",
+  code: "💻",
+  video: "🎥",
+}
+---
+
+<BaseLayout
+  noHeader={true}
+  noFooter={true}
+  title={pageTitle}
+  description={description}
+  canonical={shareUrl}
+  ogImage={resolvedOgImage}
+  ogImageWidth={ogImageWidth}
+  ogImageHeight={ogImageHeight}
+  ogType="article"
+  publishedTime={item.publishedAt}
+  modifiedTime={item.updatedAt}
+  tags={item.tagNames}
+  jsonLd={jsonLd}
+>
+  {(isPreview || isUnlisted || isProtected) && <meta slot="head" name="robots" content="noindex, nofollow" />}
+
+  <main class="shared-solo-viewport">
+    <div class="shared-solo-corner-theme">
+      <ThemeToggle client:load messages={messages} />
+    </div>
+
+    {isProtected && !isUnlocked ? (
+      <article class="shared-solo-card shared-solo-card--locked">
+        <div style="font-size:2.2rem; margin-bottom:8px;" aria-hidden="true">🔒</div>
+        <h1 class="shared-solo-lock-title">{t("post.protectedTitle")}</h1>
+        <p class="meta">{t("post.protectedDesc")}</p>
+        {passwordError && <p class="shared-solo-lock-error">{passwordError}</p>}
+        <form method="POST" class="shared-solo-lock-form">
+          <input
+            type="password"
+            name="post_password"
+            placeholder={t("post.protectedPlaceholder")}
+            required
+            autofocus
+          />
+          <button type="submit" data-variant="primary">{t("post.unlock")}</button>
+        </form>
+      </article>
+    ) : (
+      <article class="shared-solo-card" data-type={item.type}>
+        <div class="shared-solo-meta">
+          <span class="badge" data-type={item.type}>
+            {TYPE_ICONS[item.type] ?? ""} {messages[`type.${item.type}` as keyof typeof messages] || item.type}
+          </span>
+          {formattedDate && (
+            <time class="meta" datetime={item.publishedAt?.toISOString()}>{formattedDate}</time>
+          )}
+        </div>
+
+        {item.type === "article" || item.type === "post" ? (
+          <>
+            {coverAsset && (
+              <div class="shared-solo-cover">
+                <img
+                  src={coverAsset.cdnUrl}
+                  alt=""
+                  width={coverAsset.width ?? undefined}
+                  height={coverAsset.height ?? undefined}
+                  loading="eager"
+                  decoding="async"
+                />
+              </div>
+            )}
+            <ArticleContent
+              client:load
+              articleId={item.id}
+              slug={canonicalSlug}
+              primaryLocale={primaryLocale}
+              initialLocale={activeLocale}
+              availableLocales={availableLocales}
+              translations={renderedTranslations}
+              unlocked={true}
+              shareUrl={shareUrl}
+            />
+          </>
+        ) : (
+          <>
+            {coverAsset && (
+              <div class="shared-solo-cover">
+                <img
+                  src={coverAsset.cdnUrl}
+                  alt=""
+                  width={coverAsset.width ?? undefined}
+                  height={coverAsset.height ?? undefined}
+                  loading="eager"
+                  decoding="async"
+                />
+              </div>
+            )}
+            <h1 class="shared-solo-title">{activeTitle}</h1>
+            {item.summary && item.type !== "image" && (
+              <p class="shared-solo-summary">{activeContent.summary || item.summary}</p>
+            )}
+          </>
+        )}
+
+        {item.type === "link" && item.externalUrl && (
+          <a
+            href={item.externalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="shared-solo-link-card"
+          >
+            <span class="shared-solo-link-url">🔗 {item.externalUrl}</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        )}
+
+        {item.type === "video" && videoEmbed && (
+          <div class="shared-solo-video-block">
+            {(videoEmbed.kind === "youtube" || videoEmbed.kind === "vimeo") && videoEmbed.embedUrl ? (
+              <div class="shared-solo-video-embed">
+                <iframe
+                  src={videoEmbed.embedUrl}
+                  title={activeTitle}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowfullscreen
+                  loading="lazy"
+                />
+              </div>
+            ) : null}
+            <a
+              href={videoEmbed.watchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="shared-solo-link-card"
+            >
+              <span class="shared-solo-link-url">🎬 {videoEmbed.watchUrl}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        )}
+
+        {item.type === "image" && galleryImages.length > 0 && (
+          <div class="shared-solo-gallery">
+            <ImageGallery client:load images={galleryImages} variant="detail" />
+          </div>
+        )}
+
+        {item.type === "image" && bodyHtml ? (
+          <div class="prose shared-solo-caption" set:html={bodyHtml} />
+        ) : null}
+
+        {item.type !== "image" && item.type !== "article" && item.type !== "post" && bodyHtml ? (
+          <div class="prose shared-solo-body" set:html={bodyHtml} />
+        ) : null}
+
+        {item.tagNames.length > 0 && (
+          <div class="shared-solo-tags">
+            {item.tagNames.map((tag) => (
+              <a
+                href={`/?tag=${encodeURIComponent(tag.toLowerCase().replace(/\s+/g, "-"))}`}
+                class="shared-solo-tag"
+              >
+                #{tag}
+              </a>
+            ))}
+          </div>
+        )}
+
+        <SharedViewActions
+          client:load
+          shareUrl={shareUrl}
+          copyLinkLabel={messages["home.shareLink"]}
+          linkCopiedToast={messages["toast.copiedPostLink"]}
+          originHref={`/posts/${canonicalSlug}`}
+          originLabel="anh.pw"
+        />
+      </article>
+    )}
+  </main>
+</BaseLayout>
+
+<style>
+  .shared-solo-viewport {
+    position: relative;
+    min-height: 100dvh;
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: clamp(24px, 5vw, 56px) clamp(16px, 4vw, 32px);
+    background: var(--color-neutral);
+  }
+
+  .shared-solo-corner-theme {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 10;
+    opacity: 0.72;
+    transition: opacity var(--t-fast);
+  }
+
+  .shared-solo-corner-theme:hover {
+    opacity: 1;
+  }
+
+  .shared-solo-card {
+    width: min(760px, 100%);
+    margin: auto 0;
+    padding: clamp(24px, 4vw, 44px);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-modal);
+    color: var(--color-primary);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .shared-solo-card[data-type="code"] {
+    background: #1a1b1f;
+    border-color: #2f323b;
+    color: #eef1f7;
+  }
+
+  .shared-solo-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .shared-solo-title {
+    margin: 0;
+    font-size: clamp(1.45rem, 3vw, 2.05rem);
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .shared-solo-summary {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.6;
+    color: var(--color-secondary);
+  }
+
+  .shared-solo-cover {
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+  }
+
+  .shared-solo-cover img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 440px;
+    object-fit: cover;
+  }
+
+  .shared-solo-link-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-neutral);
+    color: var(--color-primary);
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 500;
+  }
+
+  .shared-solo-link-card:hover {
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
+  }
+
+  .shared-solo-link-url {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shared-solo-video-block {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .shared-solo-video-embed {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: #141413;
+  }
+
+  .shared-solo-video-embed iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+
+  .shared-solo-body,
+  .shared-solo-caption {
+    line-height: 1.7;
+  }
+
+  .shared-solo-card[data-type="code"] .shared-solo-summary,
+  .shared-solo-card[data-type="code"] .meta {
+    color: rgba(238, 241, 247, 0.72);
+  }
+
+  .shared-solo-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .shared-solo-tag {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-primary) 7%, transparent);
+    font-size: 0.74rem;
+    color: var(--color-secondary);
+    text-decoration: none;
+  }
+
+  .shared-solo-card[data-type="code"] .shared-solo-tag {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(238, 241, 247, 0.8);
+  }
+
+  .shared-solo-tag:hover {
+    color: var(--color-tertiary);
+  }
+
+  .shared-solo-card--locked {
+    max-width: 440px;
+    margin: auto;
+    text-align: center;
+  }
+
+  .shared-solo-lock-title {
+    margin: 0 0 6px;
+    font-size: 1.25rem;
+  }
+
+  .shared-solo-lock-error {
+    color: var(--color-tertiary);
+    font-size: 0.85rem;
+    margin: 4px 0;
+  }
+
+  .shared-solo-lock-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    justify-content: center;
+  }
+
+  .shared-solo-lock-form input {
+    max-width: 220px;
+  }
+</style>

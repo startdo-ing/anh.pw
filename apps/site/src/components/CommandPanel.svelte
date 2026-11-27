@@ -395,8 +395,17 @@
       if (next === "light" || next === "dark") theme = next
     }
 
+    const onOpenPanel = () => {
+      open = true
+      theme = readTheme()
+    }
+
     window.addEventListener(THEME_CHANGE_EVENT, onThemeChange)
-    return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
+    window.addEventListener("anh:open-command-panel", onOpenPanel)
+    return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
+      window.removeEventListener("anh:open-command-panel", onOpenPanel)
+    }
   })
 
   $effect(() => {

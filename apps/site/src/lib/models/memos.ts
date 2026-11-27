@@ -82,6 +82,51 @@ export async function listMemos(options: ListMemosOptions = {}): Promise<MemoIte
     .offset(offset)
 }
 
+export interface PublicMemoSummary {
+  id: string
+  content: string
+  isPinned: boolean
+  space: string | null
+  metadata: MemoMetadata | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+/** Public memos only — strictly visibility = 'public' and not archived. Never leaks passwordHash or private notes. */
+export async function listPublicMemos(options?: {
+  limit?: number
+  offset?: number
+}): Promise<{ notes: PublicMemoSummary[]; total: number }> {
+  const limit = Math.min(Math.max(options?.limit ?? 30, 1), 100)
+  const offset = Math.max(options?.offset ?? 0, 0)
+
+  const whereClause = and(eq(memos.visibility, "public"), eq(memos.isArchived, false))
+
+  const [rows, countRows] = await Promise.all([
+    db
+      .select({
+        id: memos.id,
+        content: memos.content,
+        isPinned: memos.isPinned,
+        space: memos.space,
+        metadata: memos.metadata,
+        createdAt: memos.createdAt,
+        updatedAt: memos.updatedAt,
+      })
+      .from(memos)
+      .where(whereClause)
+      .orderBy(desc(memos.isPinned), desc(memos.createdAt))
+      .limit(limit)
+      .offset(offset),
+    db.select({ count: sql<number>`COUNT(*)::int` }).from(memos).where(whereClause),
+  ])
+
+  return {
+    notes: rows as PublicMemoSummary[],
+    total: Number(countRows[0]?.count ?? 0),
+  }
+}
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export async function getMemoById(id: string): Promise<MemoItem | null> {

@@ -120,7 +120,8 @@
     }
   }
 
-  function onTypeChange(type: FilterType) {
+  function onTypeChange(type: FilterType | "note") {
+    if (type === "note") return
     activeType = type
     syncUrl()
     loadFeed(true)

@@ -1,0 +1,866 @@
+<script lang="ts">
+  import { onMount } from "svelte"
+  import ImageGallery from "./ImageGallery.svelte"
+  import type { LightboxImage } from "./ImageLightbox.svelte"
+  import { localeFlag, localeLabel, localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
+  import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
+  import { toast } from "../lib/toast"
+
+  export interface DrawerPostDetail {
+    id: string
+    type: "post" | "article" | "image" | "link" | "code" | "video" | "quote"
+    slug: string
+    title: string
+    summary: string | null
+    externalUrl: string | null
+    publishedAt: string | null
+    tagNames: string[]
+    locked?: boolean
+    readingMinutes?: number
+    primaryLocale?: string
+    activeLocale?: string
+    availableLocales?: string[]
+    translations?: Record<
+      string,
+      { title: string; summary: string | null; bodyHtml: string; rawBody: string }
+    >
+    coverImage?: {
+      url: string
+      thumbnailUrl: string | null
+      width?: number | null
+      height?: number | null
+      alt?: string
+    } | null
+    galleryImages?: LightboxImage[]
+    videoEmbed?: { kind: "youtube" | "vimeo" | "link"; embedUrl?: string; watchUrl: string } | null
+    commentCount?: number
+    fullUrl: string
+  }
+
+  export interface DrawerNoteDetail {
+    id: string
+    title: string
+    excerpt: string
+    rawContent: string
+    bodyHtml: string
+    isPinned: boolean
+    space: string | null
+    tags: string[]
+    links: Array<{ url: string; title?: string; description?: string }>
+    createdAt: string
+    fullUrl: string
+  }
+
+  interface Props {
+    open: boolean
+    mode: "post" | "note" | null
+    loading: boolean
+    error: string | null
+    postDetail: DrawerPostDetail | null
+    noteDetail: DrawerNoteDetail | null
+    hasPrev: boolean
+    hasNext: boolean
+    onPrev: () => void
+    onNext: () => void
+    onClose: () => void
+    onTagClick: (slug: string) => void
+    locale: Locale
+    messages: Messages
+  }
+
+  const {
+    open,
+    mode,
+    loading,
+    error,
+    postDetail,
+    noteDetail,
+    hasPrev,
+    hasNext,
+    onPrev,
+    onNext,
+    onClose,
+    onTagClick,
+    locale,
+    messages,
+  }: Props = $props()
+
+  let dialogEl = $state<HTMLDialogElement | null>(null)
+  let userLocaleChoice = $state<{ slug: string; locale: string } | null>(null)
+  let shareMenuOpen = $state(false)
+
+  const selectedPostLocale = $derived(
+    postDetail && userLocaleChoice?.slug === postDetail.slug
+      ? userLocaleChoice.locale
+      : postDetail?.activeLocale || postDetail?.primaryLocale || locale,
+  )
+
+  $effect(() => {
+    const el = dialogEl
+    if (!el) return
+    if (open && !el.open) {
+      el.showModal()
+    } else if (!open && el.open) {
+      void closeDialogSmoothly(el)
+    }
+  })
+
+  onMount(() => {
+    if (!dialogEl) return
+    return wireDialogDismiss(dialogEl, () => {
+      shareMenuOpen = false
+      onClose()
+    })
+  })
+
+  const activeTranslation = $derived.by(() => {
+    if (!postDetail?.translations) return null
+    return (
+      postDetail.translations[selectedPostLocale] ??
+      postDetail.translations[postDetail.primaryLocale || "vi"] ??
+      null
+    )
+  })
+
+  const displayTitle = $derived.by(() => {
+    if (mode === "note") return noteDetail?.title ?? ""
+    return activeTranslation?.title || postDetail?.title || ""
+  })
+
+  const displaySummary = $derived.by(() => {
+    if (mode === "note") return null
+    return activeTranslation?.summary ?? postDetail?.summary ?? null
+  })
+
+  const displayBodyHtml = $derived.by(() => {
+    if (mode === "note") return noteDetail?.bodyHtml ?? ""
+    return activeTranslation?.bodyHtml ?? ""
+  })
+
+  const formattedDate = $derived.by(() => {
+    const raw = mode === "note" ? noteDetail?.createdAt : postDetail?.publishedAt
+    if (!raw) return ""
+    return new Date(raw).toLocaleDateString(localeToDateLocale(locale), {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    })
+  })
+
+  function getDrawerShareUrl(): string {
+    if (typeof window === "undefined") return ""
+    if (mode === "note" && noteDetail) {
+      return `${window.location.origin}/?view=notes&note=${encodeURIComponent(noteDetail.id)}`
+    }
+    if (postDetail) {
+      return `${window.location.origin}/?item=${encodeURIComponent(postDetail.slug)}`
+    }
+    return window.location.href
+  }
+
+  function getCanonicalShareUrl(): string {
+    if (typeof window === "undefined") return ""
+    if (mode === "note" && noteDetail) {
+      return `${window.location.origin}${noteDetail.fullUrl}`
+    }
+    if (postDetail) {
+      return `${window.location.origin}${postDetail.fullUrl}`
+    }
+    return window.location.href
+  }
+
+  function getSharedViewUrl(): string {
+    if (typeof window === "undefined") return ""
+    if (mode === "note" && noteDetail) {
+      return `${window.location.origin}/notes/${encodeURIComponent(noteDetail.id)}`
+    }
+    if (postDetail) {
+      return postDetail.type === "quote"
+        ? `${window.location.origin}/quotes/${encodeURIComponent(postDetail.slug)}`
+        : `${window.location.origin}/share/${encodeURIComponent(postDetail.slug)}`
+    }
+    return window.location.href
+  }
+
+  async function copySharedViewUrl() {
+    const ok = await copyToClipboard(getSharedViewUrl())
+    if (ok) {
+      const msg =
+        mode === "note"
+          ? messages["toast.copiedNoteLink"]
+          : postDetail?.type === "quote"
+            ? messages["toast.copiedQuoteLink"]
+            : messages["toast.copiedSharedView"]
+      toast.success(msg)
+    }
+    shareMenuOpen = false
+  }
+
+  async function copyQuickUrl() {
+    const ok = await copyToClipboard(getDrawerShareUrl())
+    if (ok) toast.success(messages["toast.copiedQuickLink"])
+    shareMenuOpen = false
+  }
+
+  async function copyCanonicalUrl() {
+    const ok = await copyToClipboard(getCanonicalShareUrl())
+    if (ok) toast.success(messages["toast.copiedFullPageLink"])
+    shareMenuOpen = false
+  }
+
+  async function copyRawText() {
+    const text =
+      mode === "note"
+        ? noteDetail?.rawContent || ""
+        : postDetail?.type === "quote"
+          ? `“${activeTranslation?.rawBody || displaySummary || displayTitle}” — ${displayTitle}`
+          : `${displayTitle}\n${getCanonicalShareUrl()}`
+    const ok = await copyToClipboard(text)
+    if (ok) {
+      const msg =
+        mode === "note"
+          ? messages["toast.copiedNoteText"]
+          : postDetail?.type === "quote"
+            ? messages["toast.copiedQuoteText"]
+            : messages["toast.copiedTitleAndLink"]
+      toast.success(msg)
+    }
+    shareMenuOpen = false
+  }
+
+  async function triggerNativeShare() {
+    const url = getCanonicalShareUrl()
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: displayTitle, url })
+        shareMenuOpen = false
+        return
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return
+      }
+    }
+    await copyQuickUrl()
+  }
+
+  function requestClose() {
+    void closeDialogSmoothly(dialogEl)
+  }
+</script>
+
+<!-- Native modal drawer: no role="dialog" or aria-modal per native dialog guidance -->
+<dialog
+  bind:this={dialogEl}
+  class="reader-drawer"
+  closedby="any"
+  aria-labelledby="reader-drawer-title"
+>
+  <div class="reader-drawer__panel">
+    <!-- Top Header -->
+    <div class="reader-drawer__header">
+      <div class="reader-drawer__header-left">
+        {#if mode === "post" && postDetail}
+          <span class="badge" data-type={postDetail.type}>
+            {messages[`type.${postDetail.type}` as keyof Messages] || postDetail.type}
+          </span>
+        {:else if mode === "note"}
+          <span class="badge">📝 {messages["home.viewNotes"]}</span>
+        {/if}
+        {#if formattedDate}
+          <time class="meta">{formattedDate}</time>
+        {/if}
+      </div>
+
+      <div class="reader-drawer__header-actions">
+        <!-- Share Popover Trigger -->
+        <div class="share-menu-wrap">
+          <button
+            type="button"
+            class="drawer-icon-btn"
+            onclick={() => (shareMenuOpen = !shareMenuOpen)}
+            aria-expanded={shareMenuOpen}
+            title={messages["home.shareLink"]}
+          >
+            🔗 <span>{messages["home.shareLink"]}</span>
+          </button>
+
+          {#if shareMenuOpen}
+            <div class="share-popover" role="menu">
+              <button type="button" class="share-popover__item" onclick={copySharedViewUrl}>
+                ✨ {messages["home.copySharedView"]}
+              </button>
+              {#if mode === "post" && postDetail && postDetail.type !== "quote"}
+                <button type="button" class="share-popover__item" onclick={copyCanonicalUrl}>
+                  🌐 {messages["home.copyCanonicalLink"]}
+                </button>
+              {/if}
+              <button type="button" class="share-popover__item" onclick={copyQuickUrl}>
+                ⚡ {messages["home.copyQuickLink"]}
+              </button>
+              {#if postDetail?.externalUrl}
+                <button
+                  type="button"
+                  class="share-popover__item"
+                  onclick={async () => {
+                    if (postDetail?.externalUrl && (await copyToClipboard(postDetail.externalUrl))) {
+                      toast.success(messages["toast.copiedExternalLink"])
+                    }
+                    shareMenuOpen = false
+                  }}
+                >
+                  ↗ {messages["home.copyExternal"]}
+                </button>
+              {/if}
+              {#if postDetail?.type !== "quote"}
+                <button type="button" class="share-popover__item" onclick={copyRawText}>
+                  📋 {messages["copy.label"]}
+                </button>
+              {/if}
+              {#if typeof navigator !== "undefined" && typeof navigator.share === "function"}
+                <button type="button" class="share-popover__item" onclick={triggerNativeShare}>
+                  📤 {messages["post.share"]}
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        {#if (mode === "post" && postDetail) || (mode === "note" && noteDetail)}
+          <a
+            href={mode === "note" ? noteDetail?.fullUrl : postDetail?.fullUrl}
+            class="drawer-icon-btn"
+            title={messages["home.openFullPage"]}
+          >
+            ↗ <span class="hide-sm">{messages["home.openFullPage"]}</span>
+          </a>
+        {/if}
+
+        <button
+          type="button"
+          class="drawer-close-btn"
+          onclick={requestClose}
+          aria-label={messages["home.closeDrawer"]}
+          title={messages["home.closeDrawer"]}
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div class="reader-drawer__body box-scroll">
+      {#if loading}
+        <div class="drawer-loading">
+          <div class="skeleton" style="width: 45%; height: 26px; margin-bottom: 12px;"></div>
+          <div class="skeleton" style="width: 90%; height: 16px; margin-bottom: 8px;"></div>
+          <div class="skeleton" style="width: 80%; height: 16px; margin-bottom: 18px;"></div>
+          <div class="skeleton" style="width: 100%; height: 220px;"></div>
+        </div>
+      {:else if error}
+        <div class="banner banner--error">{error}</div>
+      {:else if mode === "post" && postDetail}
+        {#if postDetail.locked}
+          <h1 id="reader-drawer-title" class="drawer-title">{postDetail.title}</h1>
+          <div class="drawer-locked-box">
+            <p>🔒 {messages["home.protectedNote"]}</p>
+            <a class="btn" href={postDetail.fullUrl}>{messages["home.openFullPage"]} →</a>
+          </div>
+        {:else}
+          {#if (postDetail.availableLocales?.length ?? 0) > 1}
+            <div class="drawer-lang-row" role="tablist">
+              {#each postDetail.availableLocales ?? [] as loc (loc)}
+                <button
+                  type="button"
+                  role="tab"
+                  class="drawer-lang-pill"
+                  data-active={selectedPostLocale === loc ? "true" : undefined}
+                  aria-selected={selectedPostLocale === loc}
+                  onclick={() => {
+                    if (postDetail) {
+                      userLocaleChoice = { slug: postDetail.slug, locale: loc }
+                    }
+                  }}
+                >
+                  <span>{localeFlag(loc as Locale) || "🌐"}</span>
+                  <span>{localeLabel(loc as Locale) || loc.toUpperCase()}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+
+          <h1 id="reader-drawer-title" class="drawer-title">{displayTitle}</h1>
+
+          {#if displaySummary && postDetail.type !== "quote"}
+            <p class="drawer-summary">{displaySummary}</p>
+          {/if}
+
+          {#if postDetail.externalUrl && postDetail.type === "link"}
+            <div class="drawer-ext-card">
+              <a
+                href={postDetail.externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="drawer-ext-card__url"
+              >
+                🔗 {postDetail.externalUrl} ↗
+              </a>
+              <button
+                type="button"
+                data-variant="secondary"
+                data-size="sm"
+                onclick={async () => {
+                  if (postDetail?.externalUrl && (await copyToClipboard(postDetail.externalUrl))) {
+                    toast.success(messages["toast.copiedExternalLink"])
+                  }
+                }}
+              >
+                {messages["copy.label"]}
+              </button>
+            </div>
+          {/if}
+
+          {#if postDetail.videoEmbed && (postDetail.videoEmbed.kind === "youtube" || postDetail.videoEmbed.kind === "vimeo") && postDetail.videoEmbed.embedUrl}
+            <div class="drawer-video">
+              <iframe
+                src={postDetail.videoEmbed.embedUrl}
+                title={displayTitle}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen
+                loading="lazy"
+              ></iframe>
+            </div>
+          {/if}
+
+          {#if postDetail.coverImage && postDetail.type !== "image" && postDetail.type !== "quote"}
+            <figure class="drawer-cover">
+              <img src={postDetail.coverImage.url} alt={postDetail.coverImage.alt || displayTitle} />
+            </figure>
+          {/if}
+
+          {#if postDetail.type === "image" && (postDetail.galleryImages?.length ?? 0) > 0}
+            <div class="drawer-gallery">
+              <ImageGallery images={postDetail.galleryImages ?? []} variant="detail" />
+            </div>
+          {/if}
+
+          {#if displayBodyHtml}
+            <div class="prose drawer-prose">
+              {@html displayBodyHtml}
+            </div>
+          {/if}
+
+          {#if postDetail.tagNames.length > 0}
+            <div class="tag-list drawer-tags">
+              {#each postDetail.tagNames as tagName (tagName)}
+                <button
+                  type="button"
+                  class="tag"
+                  onclick={() => {
+                    onTagClick(tagName.toLowerCase().replace(/\s+/g, "-"))
+                    requestClose()
+                  }}
+                >
+                  #{tagName}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      {:else if mode === "note" && noteDetail}
+        <h1 id="reader-drawer-title" class="drawer-title">
+          {#if noteDetail.isPinned}<span aria-hidden="true">📌 </span>{/if}
+          {noteDetail.title}
+        </h1>
+
+        {#if noteDetail.space}
+          <p class="meta" style="margin: 0 0 12px;">📁 {noteDetail.space}</p>
+        {/if}
+
+        <div class="prose drawer-prose">
+          {@html displayBodyHtml}
+        </div>
+
+        {#if noteDetail.tags.length > 0}
+          <div class="tag-list drawer-tags">
+            {#each noteDetail.tags as tagName (tagName)}
+              <span class="tag">#{tagName}</span>
+            {/each}
+          </div>
+        {/if}
+      {/if}
+    </div>
+
+    <!-- Drawer Footer Navigation -->
+    <div class="reader-drawer__footer">
+      <div class="reader-drawer__nav-btns">
+        <button
+          type="button"
+          data-variant="secondary"
+          data-size="sm"
+          disabled={!hasPrev}
+          onclick={onPrev}
+        >
+          ← {messages["home.prevItem"]}
+        </button>
+        <button
+          type="button"
+          data-variant="secondary"
+          data-size="sm"
+          disabled={!hasNext}
+          onclick={onNext}
+        >
+          {messages["home.nextItem"]} →
+        </button>
+      </div>
+
+      {#if mode === "post" && postDetail}
+        <a href={`${postDetail.fullUrl}#comments`} class="drawer-comments-link">
+          💬 {messages["home.commentsCount"].replace("{count}", String(postDetail.commentCount ?? 0))}
+        </a>
+      {/if}
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .reader-drawer {
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: none;
+    border-left: 1px solid var(--color-border);
+    width: min(640px, 100vw);
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: var(--shadow-modal);
+    overflow: hidden;
+
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .reader-drawer {
+      transform: translateX(24px);
+    }
+  }
+
+  :is(.reader-drawer[open]):where(:not([data-closing])) {
+    opacity: 1;
+    transform: translateX(0);
+
+    @starting-style {
+      opacity: 0;
+      @media (prefers-reduced-motion: no-preference) {
+        transform: translateX(24px);
+      }
+    }
+  }
+
+  .reader-drawer::backdrop {
+    background-color: rgba(25, 25, 24, 0);
+    backdrop-filter: blur(0px);
+    transition-property: background-color, backdrop-filter, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  :is(.reader-drawer[open]):where(:not([data-closing]))::backdrop {
+    background-color: rgba(25, 25, 24, 0.42);
+    backdrop-filter: blur(3px);
+
+    @starting-style {
+      background-color: rgba(25, 25, 24, 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reader-drawer,
+    .reader-drawer::backdrop {
+      transition-duration: 0.1s;
+    }
+  }
+
+  .reader-drawer__panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .reader-drawer__header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  .reader-drawer__header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .reader-drawer__header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .share-menu-wrap {
+    position: relative;
+  }
+
+  .drawer-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-neutral);
+    color: var(--color-primary);
+    font-size: 0.78rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    transform: none;
+  }
+
+  .drawer-icon-btn:hover {
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
+    transform: none;
+    opacity: 1;
+  }
+
+  .drawer-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+
+  .drawer-close-btn:hover {
+    color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
+    transform: none;
+  }
+
+  .share-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    min-width: 210px;
+    padding: 6px;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-modal);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .share-popover__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 0.82rem;
+    font-weight: 500;
+  }
+
+  .share-popover__item:hover {
+    background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
+    color: var(--color-tertiary);
+    transform: none;
+    opacity: 1;
+  }
+
+  .reader-drawer__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 22px 24px 32px;
+  }
+
+  .drawer-lang-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    margin-bottom: 14px;
+    border-radius: 999px;
+    background: var(--color-neutral);
+    border: 1px solid var(--color-border);
+  }
+
+  .drawer-lang-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.76rem;
+    font-weight: 500;
+  }
+
+  .drawer-lang-pill[data-active="true"] {
+    background: var(--color-surface);
+    color: var(--color-tertiary);
+    font-weight: 700;
+    box-shadow: var(--shadow-card);
+  }
+
+  .drawer-title {
+    font-size: 1.55rem;
+    line-height: 1.25;
+    margin: 0 0 10px;
+    letter-spacing: -0.02em;
+  }
+
+  .drawer-summary {
+    margin: 0 0 18px;
+    color: var(--color-secondary);
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .drawer-ext-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+    border-radius: var(--radius-md);
+    background: var(--color-neutral);
+    border: 1px solid var(--color-border);
+  }
+
+  .drawer-ext-card__url {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+
+  .drawer-video {
+    margin: 0 0 18px;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: #000;
+    aspect-ratio: 16 / 9;
+  }
+
+  .drawer-video iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+
+  .drawer-cover {
+    margin: 0 0 18px;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+  }
+
+  .drawer-cover img {
+    display: block;
+    width: 100%;
+    max-height: 320px;
+    object-fit: cover;
+  }
+
+  .drawer-gallery {
+    margin-bottom: 18px;
+  }
+
+  .drawer-prose {
+    margin-top: 8px;
+  }
+
+  .drawer-tags {
+    margin-top: 22px;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .drawer-locked-box {
+    padding: 24px;
+    border-radius: var(--radius-lg);
+    background: var(--color-neutral);
+    border: 1px solid var(--color-border);
+    text-align: center;
+  }
+
+  .reader-drawer__footer {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 18px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-neutral);
+  }
+
+  .reader-drawer__nav-btns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .drawer-comments-link {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--color-secondary);
+  }
+
+  .drawer-comments-link:hover {
+    color: var(--color-tertiary);
+  }
+
+  @media (max-width: 640px) {
+    .hide-sm {
+      display: none;
+    }
+
+    .reader-drawer__body {
+      padding: 16px 16px 28px;
+    }
+  }
+</style>

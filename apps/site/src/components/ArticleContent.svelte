@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte"
-  import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
+  import { localeFlag, localeLabel, type Locale } from "../lib/i18n"
   import ShareButton from "./ShareButton.svelte"
 
   export interface ArticleTranslationData {
@@ -14,9 +14,10 @@
     slug: string
     primaryLocale: string
     initialLocale: string
-    availableLocales: string[]
-    translations: Record<string, ArticleTranslationData>
+    availableLocales?: string[]
+    translations?: Record<string, ArticleTranslationData>
     unlocked?: boolean
+    shareUrl?: string
   }
 
   const {
@@ -24,15 +25,18 @@
     slug,
     primaryLocale,
     initialLocale,
-    availableLocales,
-    translations,
+    availableLocales = [],
+    translations = {},
     unlocked = true,
+    shareUrl,
   }: Props = $props()
 
-  let currentLocale = $state(initialLocale)
+  let selectedLocale = $state<string | null>(null)
+  const currentLocale = $derived(selectedLocale ?? initialLocale)
 
   const activeContent = $derived<ArticleTranslationData>(
-    translations[currentLocale] ?? translations[primaryLocale] ?? { title: "", summary: null, bodyHtml: "" }
+    translations[currentLocale] ??
+      translations[primaryLocale] ?? { title: "", summary: null, bodyHtml: "" },
   )
 
   const shareLabel = $derived(
@@ -40,19 +44,20 @@
       ? "Chia sẻ bài viết"
       : currentLocale === "zh"
         ? "分享文章"
-        : "Share article"
+        : "Share article",
   )
   const copiedLabel = $derived(
     currentLocale === "vi"
-      ? "Đã sao chép liên kết!"
+      ? "Đã chép link SharedView!"
       : currentLocale === "zh"
-        ? "链接已复制！"
-        : "Link copied!"
+        ? "已复制独立分享页链接！"
+        : "Copied SharedView link!",
   )
 
   function trackArticleView(localeToTrack: string, titleToTrack: string) {
-    if (typeof window !== "undefined" && typeof (window as any).gtag === "function") {
-      (window as any).gtag("event", "article_view", {
+    const win = typeof window !== "undefined" ? (window as Window & { gtag?: (...args: unknown[]) => void }) : null
+    if (win && typeof win.gtag === "function") {
+      win.gtag("event", "article_view", {
         article_id: articleId,
         article_slug: slug,
         article_lang: localeToTrack,
@@ -75,16 +80,15 @@
         }
         link.href = u.pathname + u.search
       } catch {
-        // ignore
+        // ignore invalid href
       }
     }
   }
 
   function switchLanguage(targetLocale: string) {
     if (targetLocale === currentLocale) return
-    currentLocale = targetLocale
+    selectedLocale = targetLocale
 
-    // Update query string without reloading page, preserving scroll position
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href)
       url.searchParams.set("lang", targetLocale)
@@ -96,7 +100,6 @@
   }
 
   onMount(() => {
-    // Initial page view event tracking in GA
     trackArticleView(currentLocale, activeContent.title)
     updateEditLinks(currentLocale)
   })
@@ -129,6 +132,7 @@
     <ShareButton
       title={activeContent.title}
       text={activeContent.summary || activeContent.title}
+      url={shareUrl}
       {shareLabel}
       {copiedLabel}
     />
@@ -159,7 +163,7 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-full, 9999px);
-    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.04));
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.04));
   }
 
   .switcher-icon {
@@ -184,48 +188,38 @@
   .lang-pill {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 8px;
-    border-radius: var(--radius-full, 9999px);
-    border: 1px solid transparent;
-    background: transparent;
-    font-size: 0.78rem;
+    gap: 4px;
+    padding: 4px 10px;
+    font-size: 0.82rem;
     font-weight: 500;
+    border-radius: var(--radius-full, 9999px);
+    border: none;
+    background: transparent;
     color: var(--color-secondary);
     cursor: pointer;
     transition: all 0.15s ease;
   }
 
   .lang-pill:hover {
+    background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
     color: var(--color-primary);
-    background: var(--color-bg-subtle, rgba(0,0,0,0.04));
   }
 
   .lang-pill--active {
-    color: var(--color-primary);
-    background: var(--color-bg);
-    border-color: var(--color-border);
+    background: var(--color-primary);
+    color: var(--color-surface);
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
   }
 
-  .pill-flag {
-    font-size: 0.85rem;
-    line-height: 1;
+  .lang-pill--active:hover {
+    background: var(--color-primary);
+    color: var(--color-surface);
   }
 
   .article-heading {
-    margin-top: var(--spacing-sm);
-    margin-bottom: var(--spacing-sm);
-    font-size: 2.25rem;
-    font-weight: 700;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-  }
-
-  @media (max-width: 640px) {
-    .article-heading {
-      font-size: 1.75rem;
-    }
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
   }
 </style>

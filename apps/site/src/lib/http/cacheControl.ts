@@ -12,10 +12,11 @@ export function isPublicCacheableApi(pathname: string, method: string): boolean 
   if (
     pathname === "/api/feed.json" ||
     pathname === "/api/heatmap.json" ||
-    pathname === "/api/search.json"
+    pathname === "/api/search.json" ||
+    pathname === "/api/public-notes.json"
   ) {
     return true
   }
-  if (pathname.startsWith("/api/comments/")) return true
+  if (pathname.startsWith("/api/comments/") || pathname.startsWith("/api/post/")) return true
   return pathname.startsWith("/media/")
 }

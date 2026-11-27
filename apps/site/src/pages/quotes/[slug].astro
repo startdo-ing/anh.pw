@@ -1,12 +1,322 @@
 ---
-import { getPublishedBySlug } from "../../lib/models/content"
+import SharedViewActions from "../../components/SharedViewActions.svelte"
+import ThemeToggle from "../../components/ThemeToggle.svelte"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import { loadContentPageData } from "../../lib/contentPage"
+import { createTranslator } from "../../lib/i18n"
 
-const { slug } = Astro.params
-const item = slug ? await getPublishedBySlug(slug) : null
+const i18n = createTranslator(Astro.locals.locale)
+const { t, messages } = i18n
 
-if (!item || item.type !== "quote") {
+const result = await loadContentPageData({
+  slug: Astro.params.slug,
+  request: Astro.request,
+  cookies: Astro.cookies,
+  url: Astro.url,
+  locale: i18n.locale,
+  isAdmin: Astro.locals.isAdmin === true,
+  routePrefix: "/quotes",
+})
+
+if (result.kind === "redirect") {
+  return Astro.redirect(result.location, 301)
+}
+if (result.kind === "notFound" || result.item.type !== "quote") {
   return new Response(null, { status: 404 })
 }
 
-return Astro.redirect(`/posts/${item.slug}`, 301)
+const {
+  item,
+  canonicalSlug,
+  isProtected,
+  isUnlocked,
+  passwordError,
+  availableLocales,
+  activeLocale,
+  activeContent,
+  activeTitle: attribution,
+  resolvedOgImage,
+  formattedDate,
+  canonicalUrl: quoteUrl,
+  jsonLd,
+} = result
+
+const quotePlain = activeContent.rawQuote
+const bodyHtml = activeContent.bodyHtml
+const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
 ---
+
+<BaseLayout
+  noHeader={true}
+  noFooter={true}
+  title={`“${quotePlain.slice(0, 72)}${quotePlain.length > 72 ? "…" : ""}” — ${attribution}`}
+  description={quotePlain || attribution}
+  canonical={quoteUrl}
+  ogImage={resolvedOgImage}
+  ogType="article"
+  publishedTime={item.publishedAt}
+  modifiedTime={item.updatedAt}
+  tags={item.tagNames}
+  author={attribution}
+  jsonLd={jsonLd}
+>
+  <main class="quote-solo-viewport">
+    <div class="quote-solo-corner-theme">
+      <ThemeToggle client:load messages={messages} />
+    </div>
+
+    {isProtected && !isUnlocked ? (
+      <article class="quote-solo-card quote-solo-card--locked">
+        <h1 class="quote-solo-lock-title">{t("post.protectedTitle")}</h1>
+        <p class="meta">{t("post.protectedDesc")}</p>
+        {passwordError && <p class="quote-solo-lock-error">{passwordError}</p>}
+        <form method="POST" class="quote-solo-lock-form">
+          <input
+            type="password"
+            name="post_password"
+            placeholder={t("post.protectedPlaceholder")}
+            required
+            autofocus
+          />
+          <button type="submit" data-variant="primary">{t("post.unlock")}</button>
+        </form>
+      </article>
+    ) : (
+      <article class="quote-solo-card">
+        <span class="quote-solo-watermark" aria-hidden="true">“</span>
+
+        <div class="quote-solo-card__meta">
+          {formattedDate && (
+            <time datetime={publishedDate?.toISOString()}>{formattedDate}</time>
+          )}
+          {availableLocales.length > 1 && (
+            <nav class="quote-solo-langs" aria-label={t("post.availableIn")}>
+              {availableLocales.map((loc) => (
+                <a
+                  href={`?lang=${loc}`}
+                  class="quote-solo-lang"
+                  data-active={loc === activeLocale ? "true" : undefined}
+                >
+                  {loc.toUpperCase()}
+                </a>
+              ))}
+            </nav>
+          )}
+        </div>
+
+        {bodyHtml ? (
+          <blockquote class="quote-solo-blockquote" set:html={bodyHtml} />
+        ) : (
+          <blockquote class="quote-solo-blockquote">
+            <p>{quotePlain || attribution}</p>
+          </blockquote>
+        )}
+
+        <p class="quote-solo-attribution">— {attribution}</p>
+
+        {activeContent.summary && (
+          <p class="quote-solo-summary">{activeContent.summary}</p>
+        )}
+
+        {item.tagNames.length > 0 && (
+          <div class="quote-solo-tags">
+            {item.tagNames.map((tag) => (
+              <a
+                href={`/?tag=${encodeURIComponent(tag.toLowerCase().replace(/\s+/g, "-"))}`}
+                class="quote-solo-tag"
+              >
+                #{tag}
+              </a>
+            ))}
+          </div>
+        )}
+
+        <SharedViewActions
+          client:load
+          shareUrl={quoteUrl}
+          copyLinkLabel={messages["home.shareLink"]}
+          linkCopiedToast={messages["toast.copiedQuoteLink"]}
+          originHref={`/?type=quote&item=${encodeURIComponent(canonicalSlug)}`}
+          originLabel="anh.pw"
+        />
+      </article>
+    )}
+  </main>
+</BaseLayout>
+
+<style>
+  .quote-solo-viewport {
+    position: relative;
+    min-height: 100dvh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(20px, 5vw, 56px);
+    background: var(--color-neutral);
+  }
+
+  .quote-solo-corner-theme {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 10;
+    opacity: 0.72;
+    transition: opacity var(--t-fast);
+  }
+
+  .quote-solo-corner-theme:hover {
+    opacity: 1;
+  }
+
+  .quote-solo-card {
+    position: relative;
+    width: min(720px, 100%);
+    padding: clamp(28px, 5vw, 52px) clamp(24px, 5vw, 48px) clamp(22px, 4vw, 34px);
+    border-radius: var(--radius-xl);
+    background: #f5efe3;
+    border: 1px solid #e2d7c5;
+    box-shadow: var(--shadow-modal);
+    color: var(--color-primary);
+    overflow: hidden;
+  }
+
+  :global([data-theme="dark"]) .quote-solo-card {
+    background: #24201b;
+    border-color: #3a3229;
+  }
+
+  .quote-solo-watermark {
+    position: absolute;
+    top: 8px;
+    left: 20px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(4.5rem, 10vw, 7rem);
+    line-height: 1;
+    color: color-mix(in srgb, var(--color-tertiary) 18%, transparent);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .quote-solo-card__meta {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    font-size: 0.78rem;
+    color: var(--color-secondary);
+  }
+
+  .quote-solo-langs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .quote-solo-lang {
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+    text-decoration: none;
+  }
+
+  .quote-solo-lang[data-active="true"],
+  .quote-solo-lang:hover {
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
+  }
+
+  .quote-solo-blockquote {
+    position: relative;
+    z-index: 1;
+    margin: 0 0 22px;
+    padding: 0;
+    border: none;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(1.35rem, 2.8vw, 2.05rem);
+    line-height: 1.5;
+    font-style: italic;
+    color: var(--color-primary);
+  }
+
+  .quote-solo-blockquote :global(p) {
+    margin: 0 0 0.75em;
+  }
+
+  .quote-solo-blockquote :global(p:last-child) {
+    margin-bottom: 0;
+  }
+
+  .quote-solo-attribution {
+    position: relative;
+    z-index: 1;
+    margin: 0 0 14px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  .quote-solo-summary {
+    position: relative;
+    z-index: 1;
+    margin: 0 0 16px;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--color-secondary);
+  }
+
+  .quote-solo-tags {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+
+  .quote-solo-tag {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-primary) 7%, transparent);
+    font-size: 0.74rem;
+    color: var(--color-secondary);
+    text-decoration: none;
+  }
+
+  .quote-solo-tag:hover {
+    color: var(--color-tertiary);
+  }
+
+  .quote-solo-card--locked {
+    max-width: 440px;
+    text-align: center;
+  }
+
+  .quote-solo-lock-title {
+    margin: 0 0 8px;
+    font-size: 1.25rem;
+  }
+
+  .quote-solo-lock-error {
+    color: var(--color-tertiary);
+    font-size: 0.85rem;
+    margin: 8px 0;
+  }
+
+  .quote-solo-lock-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+    justify-content: center;
+  }
+
+  .quote-solo-lock-form input {
+    max-width: 220px;
+  }
+</style>

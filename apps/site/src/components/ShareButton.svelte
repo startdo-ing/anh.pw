@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte"
+  import { toast } from "../lib/toast"
 
   interface Props {
     title: string
@@ -14,7 +15,7 @@
     text = null,
     url,
     shareLabel = "Share",
-    copiedLabel = "Link copied!",
+    copiedLabel = "Copied page link!",
   }: Props = $props()
 
   let copied = $state(false)
@@ -75,6 +76,7 @@
 
     try {
       await copyToClipboard(shareUrl)
+      toast.success(copiedLabel)
       triggerCopiedFeedback()
     } catch {
       // Clipboard unavailable

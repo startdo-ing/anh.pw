@@ -46,7 +46,7 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
   },
   webServer: {
-    command: "bunx --bun astro dev --host --port 3512 --force --root apps/site",
+    command: "bunx --bun astro dev --port 3512 --force --root apps/site",
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

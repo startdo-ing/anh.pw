@@ -153,8 +153,8 @@
                 </a>
                 <CopyButton
                   value={item.externalUrl}
-                  copyLabel={messages["copy.label"]}
-                  copiedLabel={messages["copy.copied"]}
+                  copyLabel={messages["home.copyExternal"]}
+                  copiedLabel={messages["toast.copiedExternalLink"]}
                 />
               </div>
               <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>
@@ -195,8 +195,8 @@
             </a>
             <CopyButton
               value={item.externalUrl}
-              copyLabel={messages["copy.label"]}
-              copiedLabel={messages["copy.copied"]}
+              copyLabel={messages["home.copyExternal"]}
+              copiedLabel={messages["toast.copiedExternalLink"]}
             />
           </div>
           <time class="feed-item__date meta" datetime={item.publishedAt}>{formattedDate}</time>

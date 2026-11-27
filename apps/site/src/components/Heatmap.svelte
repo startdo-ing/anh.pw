@@ -9,11 +9,13 @@
 
   interface Props {
     onDateSelect?: (date: string) => void
+    onLoaded?: (totalPosts: number) => void
+    embedded?: boolean
     locale: Locale
     messages: Messages
   }
 
-  const { onDateSelect, locale, messages }: Props = $props()
+  const { onDateSelect, onLoaded, embedded = false, locale, messages }: Props = $props()
 
   const dateLocale = localeToDateLocale(locale)
 
@@ -286,6 +288,8 @@
       .then((d) => {
         data = d
         loading = false
+        const sum = Array.isArray(d) ? d.reduce((acc, item) => acc + (Number(item?.count) || 0), 0) : 0
+        onLoaded?.(sum)
       })
       .catch(() => {
         loading = false
@@ -311,13 +315,15 @@
   })
 </script>
 
-<div class="heatmap-wrapper" bind:this={wrapperEl}>
-  <div class="heatmap-header">
-    <h2 class="heatmap-title">{messages["heatmap.activity"]}</h2>
-    {#if !loading}
-      <span class="meta">{messages["heatmap.totalPosts"].replace("{count}", String(totalPosts))}</span>
-    {/if}
-  </div>
+<div class="heatmap-wrapper" class:heatmap-wrapper--embedded={embedded} bind:this={wrapperEl}>
+  {#if !embedded}
+    <div class="heatmap-header">
+      <h2 class="heatmap-title">{messages["heatmap.activity"]}</h2>
+      {#if !loading}
+        <span class="meta">{messages["heatmap.totalPosts"].replace("{count}", String(totalPosts))}</span>
+      {/if}
+    </div>
+  {/if}
 
   <div class="heatmap-body">
     <div class="heatmap-scroll" bind:this={scrollEl} class:heatmap-scroll--scrolling={isScrolling}>
@@ -411,6 +417,10 @@
     padding: 20px 0;
     max-width: 100%;
     min-width: 0;
+  }
+
+  .heatmap-wrapper--embedded {
+    padding: 6px 0 4px;
   }
 
   .heatmap-header {

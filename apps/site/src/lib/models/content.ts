@@ -73,9 +73,39 @@ export interface FeedItem {
   tagNames: string[]
   previewImages: FeedPreviewImage[]
   excerpt: string | null
+  readingMinutes: number
+  videoThumbnail: string | null
 }
 
 const PAGE_SIZE = 20
+
+function extractYoutubeThumb(url: string | null): string | null {
+  if (!url) return null
+  try {
+    const u = new URL(url)
+    const host = u.hostname.replace(/^www\./, "")
+    let videoId = ""
+    if (host === "youtu.be") {
+      videoId = u.pathname.slice(1).split("/")[0] ?? ""
+    } else if (host === "youtube.com" || host === "m.youtube.com") {
+      videoId =
+        u.searchParams.get("v") ||
+        u.pathname.split("/embed/")[1]?.split("/")[0] ||
+        u.pathname.split("/shorts/")[1]?.split("/")[0] ||
+        ""
+    }
+    return videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null
+  } catch {
+    return null
+  }
+}
+
+function estimateReadingMinutes(body: string, summary: string | null): number {
+  const text = `${summary ?? ""} ${body}`.trim()
+  if (!text) return 1
+  const words = text.split(/\s+/).filter(Boolean).length
+  return Math.max(1, Math.round(words / 200))
+}
 
 function toFeedItem(row: {
   id: string
@@ -92,12 +122,14 @@ function toFeedItem(row: {
   const summary =
     row.summary ??
     (row.type === "quote" ? quoteExcerpt : null) ??
-    (row.type === "article" || row.type === "post" ? getBodyExcerpt(row.body) || null : null)
+    (row.type === "article" || row.type === "post" || row.type === "code"
+      ? getBodyExcerpt(row.body) || null
+      : null)
 
   const excerpt =
     row.type === "quote"
       ? quoteExcerpt
-      : row.type === "article" || row.type === "post"
+      : row.type === "article" || row.type === "post" || row.type === "code"
         ? row.summary || getBodyExcerpt(row.body) || null
         : null
 
@@ -120,6 +152,8 @@ function toFeedItem(row: {
     tagNames: [],
     previewImages,
     excerpt,
+    readingMinutes: estimateReadingMinutes(row.body, row.summary),
+    videoThumbnail: row.type === "video" ? extractYoutubeThumb(row.externalUrl) : null,
   }
 }
 
@@ -191,17 +225,33 @@ async function enrichFeedItems(
 export async function getFeedPage(opts: {
   type?: ContentType
   tag?: string
+  q?: string
+  limit?: number
   before?: Date
   cursor?: string
 }): Promise<{ items: FeedItem[]; nextCursor: string | null }> {
+  const pageSize = Math.min(Math.max(opts.limit ?? PAGE_SIZE, 1), 50)
   const conditions = [inArray(contentItems.status, ["public", "published"])]
 
   if (opts.type) conditions.push(eq(contentItems.type, opts.type))
 
+  const searchQ = opts.q?.trim()
+  if (searchQ && searchQ.length >= 2) {
+    const pattern = `%${searchQ}%`
+    const searchCond = or(
+      ilike(contentItems.title, pattern),
+      ilike(contentItems.summary, pattern),
+      ilike(contentItems.body, pattern),
+    )
+    if (searchCond) conditions.push(searchCond)
+  }
+
   if (opts.cursor) {
     try {
       const cursorDate = new Date(opts.cursor)
-      conditions.push(lt(contentItems.publishedAt, cursorDate))
+      if (!Number.isNaN(cursorDate.getTime())) {
+        conditions.push(lt(contentItems.publishedAt, cursorDate))
+      }
     } catch {
       // ignore bad cursor
     }
@@ -209,7 +259,23 @@ export async function getFeedPage(opts: {
     conditions.push(lt(contentItems.publishedAt, opts.before))
   }
 
-  const query = db
+  if (opts.tag) {
+    const tagRow = await db
+      .select({ id: tags.id })
+      .from(tags)
+      .where(eq(tags.slug, opts.tag))
+      .limit(1)
+    if (!tagRow[0]) return { items: [], nextCursor: null }
+    const taggedIds = await db
+      .select({ contentItemId: contentTags.contentItemId })
+      .from(contentTags)
+      .where(eq(contentTags.tagId, tagRow[0].id))
+    const ids = taggedIds.map((r) => r.contentItemId)
+    if (ids.length === 0) return { items: [], nextCursor: null }
+    conditions.push(inArray(contentItems.id, ids))
+  }
+
+  const rows = await db
     .select({
       id: contentItems.id,
       type: contentItems.type,
@@ -224,40 +290,47 @@ export async function getFeedPage(opts: {
     .from(contentItems)
     .where(and(...conditions))
     .orderBy(desc(contentItems.publishedAt))
-    .limit(PAGE_SIZE + 1)
+    .limit(pageSize + 1)
 
-  // Tag filter — subquery join
-  if (opts.tag) {
-    const tagRow = await db
-      .select({ id: tags.id })
-      .from(tags)
-      .where(eq(tags.slug, opts.tag))
-      .limit(1)
-    if (!tagRow[0]) return { items: [], nextCursor: null }
-    const tagId = tagRow[0].id
-    const taggedIds = await db
-      .select({ contentItemId: contentTags.contentItemId })
-      .from(contentTags)
-      .where(eq(contentTags.tagId, tagId))
-    const idSet = new Set(taggedIds.map((r) => r.contentItemId))
-    const rows = await query
-    const filtered = rows.filter((r) => idSet.has(r.id))
-    const page = filtered.slice(0, PAGE_SIZE)
-    const hasMore = filtered.length > PAGE_SIZE
-    return {
-      items: await enrichFeedItems(page.map(toFeedItem)),
-      nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
-    }
-  }
-
-  const rows = await query
-  const hasMore = rows.length > PAGE_SIZE
-  const page = rows.slice(0, PAGE_SIZE)
+  const hasMore = rows.length > pageSize
+  const page = rows.slice(0, pageSize)
 
   return {
     items: await enrichFeedItems(page.map(toFeedItem)),
     nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
   }
+}
+
+/** Public counts by content type for homepage sidebar badges */
+export async function getPublicTypeCounts(): Promise<{
+  total: number
+  byType: Record<ContentType, number>
+}> {
+  const rows = await db
+    .select({
+      type: contentItems.type,
+      count: sql<number>`COUNT(*)::int`,
+    })
+    .from(contentItems)
+    .where(inArray(contentItems.status, ["public", "published"]))
+    .groupBy(contentItems.type)
+
+  const byType: Record<ContentType, number> = {
+    post: 0,
+    article: 0,
+    image: 0,
+    link: 0,
+    code: 0,
+    video: 0,
+    quote: 0,
+  }
+  let total = 0
+  for (const row of rows) {
+    const n = Number(row.count)
+    byType[row.type] = n
+    total += n
+  }
+  return { total, byType }
 }
 
 /** Heatmap data — count of published items grouped by date (past 3 months) */

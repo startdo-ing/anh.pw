@@ -4,7 +4,7 @@
   "type": "module",
   "version": "0.1.0",
   "scripts": {
-    "dev": "set -a; [ -f ../../.env.local ] && . ../../.env.local; [ -f ../../.env ] && . ../../.env; set +a; bunx --bun astro dev --host --port 3512",
+    "dev": "set -a; [ -f ../../.env.local ] && . ../../.env.local; [ -f ../../.env ] && . ../../.env; set +a; bunx --bun astro dev --port 3512",
     "build": "astro build",
     "start": "set -a; [ -f ../../.env.local ] && . ../../.env.local; [ -f ../../.env ] && . ../../.env; set +a; HOST=0.0.0.0 PORT=3512 bun ./dist/server/entry.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",

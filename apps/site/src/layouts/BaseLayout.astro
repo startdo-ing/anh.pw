@@ -1,10 +1,12 @@
 ---
 import "../styles/global.css"
 import CommandPanel from "../components/CommandPanel.svelte"
+import HeaderShareButton from "../components/HeaderShareButton.svelte"
 import LanguageSwitcher from "../components/LanguageSwitcher.svelte"
 import SiteFooter from "../components/SiteFooter.astro"
 import SiteHeader from "../components/SiteHeader.svelte"
 import ThemeToggle from "../components/ThemeToggle.svelte"
+import Toaster from "../components/Toaster.svelte"
 import { analyticsBodyHtml, analyticsHeadHtml } from "../lib/analytics"
 import { LOCALES, createTranslator, localeToHtmlLang, withLangParam } from "../lib/i18n"
 import { getGoogleAnalyticsTag } from "../lib/models/siteSettings"
@@ -23,6 +25,7 @@ interface Props {
   tags?: string[]
   author?: string
   jsonLd?: Record<string, unknown> | Record<string, unknown>[]
+  noHeader?: boolean
   noFooter?: boolean
   fullHeight?: boolean
 }
@@ -41,6 +44,7 @@ const {
   tags = [],
   author = "Brian Cao (Cao Hồng Anh)",
   jsonLd,
+  noHeader = false,
   noFooter = false,
   fullHeight = false,
 } = Astro.props
@@ -174,46 +178,55 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
       })()
     </script>
   </head>
-  <body class="site-body" class:list={{ "site-body--app": fullHeight || noFooter }}>
+  <body class="site-body" class:list={{ "site-body--app": fullHeight || (noFooter && !noHeader) }}>
     {analyticsBody && <Fragment set:html={analyticsBody} />}
-    <a
-      href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-100 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:shadow-modal focus:text-primary"
-    >
-      {i18n.t("a11y.skipToContent")}
-    </a>
-    <header class="site-header">
-      <SiteHeader client:load path={path} search={search} messages={i18n.messages} {isAdmin} />
-      <div class="row-actions" style="flex-shrink:0;">
-        {isAdmin && (
-          <a
-            href="/notes"
-            class="site-header__dash"
-            data-active={path.startsWith("/notes") ? "true" : undefined}
-          >
-            {i18n.messages["nav.notes"]}
-          </a>
-        )}
-        {isAdmin && (
-          <a
-            href="/dash"
-            class="site-header__dash"
-            data-active={path.startsWith("/dash") ? "true" : undefined}
-          >
-            {i18n.messages["nav.dash"]}
-          </a>
-        )}
-        <LanguageSwitcher
-          client:load
-          locale={i18n.locale}
-          path={path}
-          search={search}
-          messages={i18n.messages}
-        />
-        <ThemeToggle client:load messages={i18n.messages} />
-        <slot name="header-actions" />
-      </div>
-    </header>
+    {!noHeader && (
+      <>
+        <a
+          href="#main-content"
+          class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-100 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:shadow-modal focus:text-primary"
+        >
+          {i18n.t("a11y.skipToContent")}
+        </a>
+        <header class="site-header">
+          <SiteHeader client:load path={path} search={search} messages={i18n.messages} {isAdmin} />
+          <div class="row-actions" style="flex-shrink:0;">
+            {isAdmin && (
+              <a
+                href="/notes"
+                class="site-header__dash"
+                data-active={path.startsWith("/notes") ? "true" : undefined}
+              >
+                {i18n.messages["nav.notes"]}
+              </a>
+            )}
+            {isAdmin && (
+              <a
+                href="/dash"
+                class="site-header__dash"
+                data-active={path.startsWith("/dash") ? "true" : undefined}
+              >
+                {i18n.messages["nav.dash"]}
+              </a>
+            )}
+            <HeaderShareButton
+              client:load
+              label={i18n.messages["home.shareView"]}
+              copiedLabel={i18n.messages["toast.copiedPageLink"]}
+            />
+            <LanguageSwitcher
+              client:load
+              locale={i18n.locale}
+              path={path}
+              search={search}
+              messages={i18n.messages}
+            />
+            <ThemeToggle client:load messages={i18n.messages} />
+            <slot name="header-actions" />
+          </div>
+        </header>
+      </>
+    )}
 
     <main id="main-content">
       <slot />
@@ -229,6 +242,7 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
       {isAdmin}
       {isReader}
     />
+    <Toaster client:load />
 
     <script>
       import { initPressable } from "../scripts/pressable"
