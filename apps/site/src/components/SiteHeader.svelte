@@ -80,6 +80,16 @@
     },
   ])
 
+  const notesLink = $derived<NavLink | null>(
+    isAdmin
+      ? {
+          href: "/notes",
+          label: messages["nav.notes"],
+          isActive: isNavLinkActive("/notes", effectiveLocation.pathname, effectiveLocation.search),
+        }
+      : null,
+  )
+
   const dashLink = $derived<NavLink | null>(
     isAdmin
       ? {
@@ -101,6 +111,7 @@
       label: messages["nav.legal"],
       isActive: isNavLinkActive("/legal", effectiveLocation.pathname, effectiveLocation.search),
     },
+    ...(notesLink ? [notesLink] : []),
     dashLink ?? {
       href: adminLoginUrl(),
       label: messages["nav.login"],

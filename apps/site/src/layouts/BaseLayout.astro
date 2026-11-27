@@ -187,6 +187,15 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
       <div class="row-actions" style="flex-shrink:0;">
         {isAdmin && (
           <a
+            href="/notes"
+            class="site-header__dash"
+            data-active={path.startsWith("/notes") ? "true" : undefined}
+          >
+            {i18n.messages["nav.notes"]}
+          </a>
+        )}
+        {isAdmin && (
+          <a
             href="/dash"
             class="site-header__dash"
             data-active={path.startsWith("/dash") ? "true" : undefined}

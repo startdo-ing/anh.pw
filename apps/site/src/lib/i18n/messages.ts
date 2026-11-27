@@ -18,6 +18,7 @@ export interface Messages {
   "nav.login": string
   "nav.signOut": string
   "nav.signedInAs": string
+  "nav.notes": string
   "nav.dash": string
 
   "footer.tagline": string
@@ -212,6 +213,7 @@ const en: Messages = {
   "nav.login": "Login",
   "nav.signOut": "Sign out",
   "nav.signedInAs": "Signed in as",
+  "nav.notes": "Notes",
   "nav.dash": "Dashboard",
 
   "footer.tagline": "Brian Cao’s Online Corner",
@@ -419,6 +421,7 @@ const zh: Messages = {
   "nav.login": "登录",
   "nav.signOut": "退出",
   "nav.signedInAs": "登录身份",
+  "nav.notes": "笔记",
   "nav.dash": "管理后台",
 
   "footer.tagline": "Brian Cao 的网络角落",
@@ -624,6 +627,7 @@ const vi: Messages = {
   "nav.login": "Đăng nhập",
   "nav.signOut": "Đăng xuất",
   "nav.signedInAs": "Đăng nhập với tư cách",
+  "nav.notes": "Ghi chú",
   "nav.dash": "Quản trị",
 
   "footer.tagline": "Góc online của Brian Cao",

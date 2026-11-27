@@ -275,7 +275,7 @@
   let filterOnlyTasks = $state(false)
 
   // Date counts mapping (derived from memos + stats.heatmap)
-  const memoCountByDate = $derived(() => {
+  const memoCountByDate = $derived.by(() => {
     const map: Record<string, number> = {}
     for (const m of memos) {
       if (m.isArchived) continue
@@ -299,7 +299,7 @@
   let calendarYear = $state(calendarNow.getFullYear())
   let calendarMonth = $state(calendarNow.getMonth()) // 0 = Jan, 11 = Dec
 
-  const calendarMonthLabel = $derived(() => {
+  const calendarMonthLabel = $derived.by(() => {
     return new Date(calendarYear, calendarMonth, 1).toLocaleDateString("en-US", {
       month: "short",
       year: "numeric",
@@ -345,9 +345,9 @@
     count: number
   }
 
-  const calendarDays = $derived(() => {
+  const calendarDays = $derived.by(() => {
     const todayStr = `${calendarNow.getFullYear()}-${String(calendarNow.getMonth() + 1).padStart(2, "0")}-${String(calendarNow.getDate()).padStart(2, "0")}`
-    const counts = memoCountByDate()
+    const counts = memoCountByDate
 
     const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay()
     const daysInCurrentMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate()
@@ -422,7 +422,7 @@
   }
 
   // Filtered memos derived
-  let filteredMemos = $derived(() => {
+  let filteredMemos = $derived.by(() => {
     return memos.filter((m) => {
       if (filterOnlyPinned && !m.isPinned) return false
       if (filterOnlyTasks && !m.content.includes("- [ ]") && !m.content.includes("- [x]")) return false
@@ -446,7 +446,7 @@
   })
 
   // Derived Column Count & Left-to-Right Fluid Masonry Data
-  let columnCount = $derived(() => {
+  let columnCount = $derived.by(() => {
     if (viewMode === "single") return 1
     if (viewMode === "2-col") return windowWidth < 680 ? 1 : 2
     if (viewMode === "3-col") {
@@ -461,10 +461,10 @@
     return 4
   })
 
-  let columnsData = $derived(() => {
-    const count = columnCount()
+  let columnsData = $derived.by(() => {
+    const count = columnCount
     const cols: MemoItem[][] = Array.from({ length: count }, () => [])
-    const list = filteredMemos()
+    const list = filteredMemos
     list.forEach((memo, index) => {
       cols[index % count].push(memo)
     })
@@ -1549,7 +1549,7 @@
       <div class="sidebar-section calendar-section">
         <div class="calendar-header">
           <div class="cal-title-wrap">
-            <span class="cal-month-name">{calendarMonthLabel()}</span>
+            <span class="cal-month-name">{calendarMonthLabel}</span>
             {#if calendarYear !== calendarNow.getFullYear() || calendarMonth !== calendarNow.getMonth()}
               <button
                 type="button"
@@ -1610,7 +1610,7 @@
           </div>
 
           <div class="cal-days-grid" role="grid" aria-label="Monthly notes calendar">
-            {#each calendarDays() as cd (cd.dateStr)}
+            {#each calendarDays as cd (cd.dateStr)}
               <button
                 type="button"
                 class="cal-day-cell"
@@ -1732,11 +1732,11 @@
       <!-- Feed List with Left-to-Right Fluid Masonry -->
       {#if isLoading}
         <div class="empty-state">Loading notes...</div>
-      {:else if filteredMemos().length === 0}
+      {:else if filteredMemos.length === 0}
         <div class="empty-state">No notes found. Click "+ New" above to write your first note! 🌸</div>
       {:else}
         <div class="masonry-grid" class:view-single={viewMode === "single"}>
-          {#each columnsData() as columnMemos, colIndex (colIndex)}
+          {#each columnsData as columnMemos, colIndex (colIndex)}
             <div class="masonry-col">
               {#each columnMemos as memo (memo.id)}
                 <article
