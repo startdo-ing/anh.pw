@@ -386,15 +386,30 @@
 
   /* ── Toolbar shell ── */
   .markdown-editor :global(.carta-theme__github .carta-toolbar) {
-    height: 2.5rem;
-    padding: 0 0.5rem;
+    height: 2.5rem !important;
+    min-height: 2.5rem !important;
+    max-height: 2.5rem !important;
+    padding: 0;
     background: var(--carta-bg-toolbar);
-    border-bottom: 1px solid var(--carta-border);
+    border-bottom: none;
     border-top-left-radius: var(--radius-md);
     border-top-right-radius: var(--radius-md);
     color: var(--carta-text);
-    display: flex;
-    align-items: center;
+    box-sizing: border-box;
+    overflow-y: hidden;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-toolbar-left),
+  .markdown-editor :global(.carta-theme__github .carta-toolbar-right),
+  .markdown-editor :global(.carta-theme__github .carta-filler) {
+    height: 100% !important;
+    box-sizing: border-box;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-toolbar-left button),
+  .markdown-editor :global(.carta-theme__github .carta-toolbar-right),
+  .markdown-editor :global(.carta-theme__github .carta-filler) {
+    border-bottom: 1px solid var(--carta-border);
   }
 
   /*
@@ -436,72 +451,85 @@
     filter: none;
   }
 
-  /* ── Write / Preview tabs (Consistent Tab Head height & style) ── */
+  /* ── Write / Preview tabs ── */
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left) {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
+    display: flex;
+    align-items: stretch;
     height: 100%;
+    gap: 0;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-toolbar-left > *:first-child) {
+    border-top-left-radius: var(--radius-md);
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-toolbar-left > *) {
+    font-size: 0.95rem;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button) {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    height: 28px !important;
-    padding: 0 0.85rem !important;
-    font-size: 0.85rem !important;
-    font-weight: 500 !important;
-    border-radius: 6px !important;
-    border: 1px solid transparent !important;
-    background: transparent !important;
-    color: var(--carta-muted) !important;
-    line-height: 1 !important;
-    cursor: pointer !important;
-    transition: all 0.15s ease !important;
-    transform: none !important;
-    box-sizing: border-box !important;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 0 1rem;
+    /* Keep border widths stable so active state doesn't flash a closed box */
+    border: 1px solid transparent;
+    border-bottom-color: var(--carta-border);
+    background: transparent;
+    color: var(--carta-muted);
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.15s ease;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button:hover) {
-    color: var(--carta-text) !important;
-    background: color-mix(in srgb, var(--color-secondary) 10%, transparent) !important;
+    color: var(--carta-text);
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button:focus) {
-    outline: none !important;
+    outline: none;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button:focus-visible) {
-    outline: 2px solid var(--carta-accent) !important;
-    outline-offset: 1px !important;
+    outline: 2px solid var(--carta-accent);
+    outline-offset: -2px;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-toolbar-left button.carta-active) {
-    background: var(--carta-bg, #ffffff) !important;
-    color: var(--carta-text) !important;
-    font-weight: 600 !important;
-    border-color: var(--carta-border) !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+    background: var(--carta-bg);
+    color: var(--carta-text);
+    font-weight: 600;
+    border-color: var(--carta-border);
+    border-bottom-color: var(--carta-bg);
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-toolbar-left button.carta-active:hover),
-  .markdown-editor :global(.carta-theme__github .carta-toolbar-left button.carta-active:active),
-  .markdown-editor :global(.carta-theme__github .carta-toolbar-left button.carta-active.is-pressed) {
-    background: var(--carta-bg, #ffffff) !important;
-    border-color: var(--carta-border) !important;
-    color: var(--carta-text) !important;
-    transform: none !important;
-    filter: none !important;
-    opacity: 1 !important;
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:first-child) {
+    border-left-color: transparent;
   }
 
-  :global(html[data-theme="dark"]) .markdown-editor :global(.carta-theme__github .carta-toolbar-left button.carta-active),
-  :global(html.dark) .markdown-editor :global(.carta-theme__github .carta-toolbar-left button.carta-active) {
-    background: color-mix(in srgb, #1e293b 88%, #ffffff 12%) !important;
-    border-color: rgba(255, 255, 255, 0.15) !important;
-    color: #f8fafc !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3) !important;
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:hover),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:active),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active.is-pressed) {
+    background: var(--carta-bg);
+    border-color: var(--carta-border);
+    border-bottom-color: var(--carta-bg);
+    transform: none;
+    filter: none;
+    opacity: 1;
+  }
+
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:first-child:hover),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:first-child:active),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar-left button.carta-active:first-child.is-pressed) {
+    border-left-color: transparent;
   }
 
   /* ── Icon toolbar ── */
