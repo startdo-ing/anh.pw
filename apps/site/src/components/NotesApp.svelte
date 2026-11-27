@@ -3709,6 +3709,7 @@
 
   /* Inline Hashtag Pills */
   :global(.memo-html-content button.inline-tag-pill) {
+    position: relative !important;
     display: inline-flex !important;
     align-items: center !important;
     padding: 0.1rem 0.45rem !important;
@@ -3725,6 +3726,14 @@
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
     line-height: 1.3 !important;
     transform: none !important;
+  }
+
+  :global(.memo-html-content button.inline-tag-pill::before) {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: inherit;
+    pointer-events: auto;
   }
 
   :global(.memo-html-content button.inline-tag-pill:hover),
@@ -4094,7 +4103,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
-    padding-right: 4px;
+    padding: 0.2rem 6px 0.4rem 0.2rem;
   }
   .tags-cloud::-webkit-scrollbar {
     width: 4px;
@@ -4109,6 +4118,7 @@
 
   .tag-badge,
   button.tag-badge {
+    position: relative !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 0.25rem !important;
@@ -4125,6 +4135,17 @@
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
     transform: none !important;
   }
+
+  /* Seamless hit area: extends by half the gap (0.4rem / 2 = 0.2rem) to eliminate touching gaps */
+  .tag-badge::before,
+  button.tag-badge::before {
+    content: "";
+    position: absolute;
+    inset: -0.2rem;
+    border-radius: 10px;
+    pointer-events: auto;
+  }
+
   .tag-badge:hover,
   button.tag-badge:hover,
   .tag-badge:active,
@@ -4133,6 +4154,7 @@
     color: #0369a1 !important;
     border-color: #0284c7 !important;
     transform: none !important;
+    z-index: 2;
   }
   .tag-badge.active,
   button.tag-badge.active {
@@ -4141,6 +4163,7 @@
     border-color: #0284c7 !important;
     font-weight: 500 !important;
     transform: none !important;
+    z-index: 1;
   }
   :global(html[data-theme="dark"]) .tag-badge.active,
   :global(html[data-theme="dark"]) button.tag-badge.active,
