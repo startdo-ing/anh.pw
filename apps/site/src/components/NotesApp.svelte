@@ -1898,21 +1898,40 @@
         ondragover={(e) => e.preventDefault()}
       >
         <div class="dialog-header">
-          <h2 id="modal-dialog-title" class="dialog-title">
-            {#if modalMode === "create"}
-              <span>📝 New Note</span>
-            {:else}
-              <span>✏️ Edit Note</span>
-            {/if}
-          </h2>
-          <button
-            type="button"
-            class="dialog-close-btn"
-            aria-label="Close dialog"
-            onclick={closeNoteModal}
-          >
-            ✕
-          </button>
+          <div class="dialog-title-group">
+            <button
+              type="button"
+              class="dialog-icon-close-btn"
+              title="Close dialog (Esc)"
+              aria-label="Close dialog"
+              onclick={closeNoteModal}
+            >
+              <span class="mode-icon" aria-hidden="true">{modalMode === "create" ? "📝" : "✏️"}</span>
+              <span class="close-hover-icon" aria-hidden="true">✕</span>
+            </button>
+            <h2 id="modal-dialog-title" class="dialog-title">
+              {modalMode === "create" ? "New Note" : "Edit Note"}
+            </h2>
+          </div>
+
+          <div class="dialog-header-actions">
+            <span class="hint">⌘+Enter to save</span>
+            <button
+              type="button"
+              class="dialog-cancel-btn"
+              onclick={closeNoteModal}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="dialog-save-btn"
+              disabled={!modalContent.trim() || isSaving || isUploadingImage}
+              onclick={handleModalSave}
+            >
+              {isSaving ? "Saving..." : modalMode === "create" ? "Save Note" : "Update Note"}
+            </button>
+          </div>
         </div>
 
         <div class="dialog-body">
@@ -2016,25 +2035,6 @@
               onclick={() => (modalIsPinned = !modalIsPinned)}
             >
               📌 {modalIsPinned ? "Pinned" : "Pin"}
-            </button>
-          </div>
-
-          <div class="dialog-actions">
-            <span class="hint">⌘+Enter to save</span>
-            <button
-              type="button"
-              class="dialog-cancel-btn"
-              onclick={closeNoteModal}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              class="dialog-save-btn"
-              disabled={!modalContent.trim() || isSaving || isUploadingImage}
-              onclick={handleModalSave}
-            >
-              {isSaving ? "Saving..." : modalMode === "create" ? "Save Note" : "Update Note"}
             </button>
           </div>
         </div>
@@ -4262,13 +4262,100 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.85rem 1.25rem;
+    padding: 0.7rem 1.25rem;
     border-bottom: 1px solid var(--color-border, #e2e8f0);
+    gap: 1rem;
   }
 
   :global(html[data-theme="dark"]) .dialog-header,
   :global(html.dark) .dialog-header {
     border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .dialog-title-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  /* Left Icon that turns into Close Button on Hover */
+  .dialog-icon-close-btn,
+  button.dialog-icon-close-btn {
+    position: relative !important;
+    width: 32px !important;
+    height: 32px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    border-radius: 8px !important;
+    cursor: pointer !important;
+    padding: 0 !important;
+    line-height: 1 !important;
+    transition: background 0.15s ease, border-color 0.15s ease !important;
+    transform: none !important;
+    flex-shrink: 0 !important;
+  }
+
+  .dialog-icon-close-btn .mode-icon {
+    position: absolute;
+    font-size: 1.15rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: none;
+  }
+
+  .dialog-icon-close-btn .close-hover-icon {
+    position: absolute;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--color-secondary, #64748b);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    opacity: 0;
+    transform: scale(0.65);
+    pointer-events: none;
+  }
+
+  .dialog-icon-close-btn:hover,
+  button.dialog-icon-close-btn:hover,
+  .dialog-icon-close-btn:focus-visible,
+  button.dialog-icon-close-btn:focus-visible {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent) !important;
+    border-color: var(--color-border, #cbd5e1) !important;
+  }
+
+  .dialog-icon-close-btn:hover .mode-icon,
+  .dialog-icon-close-btn:focus-visible .mode-icon {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+
+  .dialog-icon-close-btn:hover .close-hover-icon,
+  .dialog-icon-close-btn:focus-visible .close-hover-icon {
+    opacity: 1;
+    transform: scale(1);
+    color: #dc2626 !important;
+  }
+
+  :global(html[data-theme="dark"]) .dialog-icon-close-btn:hover,
+  :global(html.dark) .dialog-icon-close-btn:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+  }
+  :global(html[data-theme="dark"]) .dialog-icon-close-btn:hover .close-hover-icon,
+  :global(html.dark) .dialog-icon-close-btn:hover .close-hover-icon {
+    color: #f87171 !important;
   }
 
   .dialog-title {
@@ -4284,6 +4371,20 @@
   :global(html[data-theme="dark"]) .dialog-title,
   :global(html.dark) .dialog-title {
     color: #f8fafc;
+  }
+
+  /* Header Actions on the Right of Title Row */
+  .dialog-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-shrink: 0;
+  }
+
+  .dialog-header-actions .hint {
+    font-size: 0.75rem;
+    color: var(--color-secondary, #94a3b8);
+    font-weight: 500;
   }
 
   .dialog-close-btn,
