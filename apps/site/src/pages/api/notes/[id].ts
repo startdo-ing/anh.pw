@@ -55,6 +55,9 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
     ) {
       updates.visibility = body.visibility
     }
+    if (typeof (body as Record<string, unknown>).password === "string") {
+      updates.password = ((body as Record<string, unknown>).password as string).trim() || null
+    }
     if (typeof body.isPinned === "boolean") {
       updates.isPinned = body.isPinned
     }

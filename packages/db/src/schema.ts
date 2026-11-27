@@ -315,6 +315,7 @@ export const memos = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     content: text("content").notNull().default(""),
     visibility: memoVisibility("visibility").notNull().default("private"),
+    passwordHash: text("password_hash"),
     isPinned: boolean("is_pinned").notNull().default(false),
     isArchived: boolean("is_archived").notNull().default(false),
     space: text("space"),

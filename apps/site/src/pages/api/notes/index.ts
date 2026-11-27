@@ -45,8 +45,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return jsonError("Content cannot be empty.")
     }
 
-    const visibility =
-      body.visibility === "public" || body.visibility === "protected" ? body.visibility : "private"
+    const rawVis = typeof body.visibility === "string" ? body.visibility.toLowerCase() : "private"
+    const visibility = rawVis === "public" || rawVis === "protected" ? rawVis : "private"
+    const password =
+      typeof (body as Record<string, unknown>).password === "string"
+        ? ((body as Record<string, unknown>).password as string)
+        : null
     const isPinned = Boolean(body.isPinned)
     const space = typeof body.space === "string" && body.space.trim() ? body.space.trim() : null
     const metadata =
@@ -57,6 +61,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const memo = await createMemo({
       content,
       visibility,
+      password,
       isPinned,
       space,
       metadata,

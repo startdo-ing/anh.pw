@@ -48,6 +48,7 @@
   let modalMemoId = $state<string | null>(null)
   let modalContent = $state("")
   let modalVisibility = $state<"PRIVATE" | "PROTECTED" | "PUBLIC">("PRIVATE")
+  let modalPassword = $state("")
   let modalSpace = $state<string>("")
   let modalIsPinned = $state(false)
   let modalEditor = $state<any>(null)
@@ -987,11 +988,25 @@
     fetchMemos()
   }
 
+  function copyPublicLink(id: string) {
+    if (typeof window === "undefined") return
+    const url = `${window.location.origin}/notes/${id}`
+    navigator.clipboard
+      .writeText(url)
+      .then(() => {
+        toast.success("Copied public link to clipboard!")
+      })
+      .catch(() => {
+        toast.error("Failed to copy link")
+      })
+  }
+
   function openNewNoteModal() {
     modalMode = "create"
     modalMemoId = null
     modalContent = newContent || ""
     modalVisibility = newVisibility ? (newVisibility.toUpperCase() as "PRIVATE" | "PROTECTED" | "PUBLIC") : "PRIVATE"
+    modalPassword = ""
     modalSpace = activeSpace || ""
     modalIsPinned = false
     isNoteModalOpen = true
@@ -1008,6 +1023,7 @@
     modalMemoId = memo.id
     modalContent = memo.content
     modalVisibility = memo.visibility ? (memo.visibility.toUpperCase() as "PRIVATE" | "PROTECTED" | "PUBLIC") : "PRIVATE"
+    modalPassword = ""
     modalSpace = memo.space || ""
     modalIsPinned = Boolean(memo.isPinned)
     isNoteModalOpen = true
@@ -1022,6 +1038,7 @@
   function closeNoteModal() {
     isNoteModalOpen = false
     modalMemoId = null
+    modalPassword = ""
   }
 
   async function handleModalSave() {
@@ -1029,13 +1046,19 @@
     isSaving = true
 
     if (modalMode === "create") {
+      if (modalVisibility === "PROTECTED" && !modalPassword.trim()) {
+        toast.error("Please enter a password for protected note")
+        isSaving = false
+        return
+      }
       try {
         const res = await fetch("/api/notes", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             content: modalContent.trim(),
-            visibility: modalVisibility,
+            visibility: modalVisibility.toLowerCase(),
+            password: modalVisibility === "PROTECTED" ? modalPassword.trim() : null,
             space: modalSpace.trim() || null,
             isPinned: modalIsPinned,
           }),
@@ -1063,7 +1086,8 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             content: modalContent.trim(),
-            visibility: modalVisibility,
+            visibility: modalVisibility.toLowerCase(),
+            password: modalVisibility === "PROTECTED" ? (modalPassword.trim() || undefined) : null,
             space: modalSpace.trim() || null,
             isPinned: modalIsPinned,
           }),
@@ -1801,6 +1825,19 @@
                     >
                       🗑️
                     </button>
+                    {#if memo.visibility === 'public' || memo.visibility === 'protected'}
+                      <button
+                        class="action-btn link-btn"
+                        title="Copy public link to note"
+                        aria-label="Copy public link"
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          copyPublicLink(memo.id)
+                        }}
+                      >
+                        🔗
+                      </button>
+                    {/if}
                   </div>
 
                   <!-- Header: Relative timestamp and badges -->
@@ -1812,6 +1849,27 @@
                       {/if}
                       {#if memo.isPinned}
                         <span class="pin-badge" title="Pinned note">📌</span>
+                      {/if}
+                      {#if memo.visibility === 'public'}
+                        <a
+                          href="/notes/{memo.id}"
+                          target="_blank"
+                          class="vis-pill vis-public"
+                          title="Public Note — click to view public link"
+                          onclick={(e) => e.stopPropagation()}
+                        >
+                          🌐 Public
+                        </a>
+                      {:else if memo.visibility === 'protected'}
+                        <a
+                          href="/notes/{memo.id}"
+                          target="_blank"
+                          class="vis-pill vis-protected"
+                          title="Protected Note — password required to view"
+                          onclick={(e) => e.stopPropagation()}
+                        >
+                          🛡️ Protected
+                        </a>
                       {/if}
                     </div>
                   </div>
@@ -1921,6 +1979,19 @@
               <option value="PROTECTED">🛡️ Protected</option>
               <option value="PUBLIC">🌐 Public</option>
             </select>
+
+            {#if modalVisibility === "PROTECTED"}
+              <div class="modal-password-wrap">
+                <input
+                  type="password"
+                  class="modal-password-input"
+                  placeholder={modalMode === "edit" ? "Password (blank to keep)..." : "Password to protect..."}
+                  bind:value={modalPassword}
+                  autocomplete="new-password"
+                  aria-label="Protection password"
+                />
+              </div>
+            {/if}
 
             <!-- Pinned Toggle -->
             <button
@@ -3115,6 +3186,34 @@
     color: #e2e8f0;
   }
 
+  .modal-password-wrap {
+    display: inline-flex;
+    align-items: center;
+  }
+  .modal-password-input {
+    height: 32px;
+    padding: 0 0.6rem;
+    font-size: 0.8rem;
+    font-family: inherit;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 6px;
+    background: var(--color-surface, #ffffff);
+    color: inherit;
+    outline: none;
+    width: 180px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .modal-password-input:focus {
+    border-color: #0284c7;
+    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+  }
+  :global(html[data-theme="dark"]) .modal-password-input,
+  :global(html.dark) .modal-password-input {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+  }
+
   /* Feed Layouts: True Left-to-Right Fluid Masonry Grid */
   .masonry-grid {
     display: flex;
@@ -3181,6 +3280,44 @@
     border-radius: 4px;
     font-weight: 600;
     font-size: 0.75rem;
+  }
+
+  .vis-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .vis-pill:hover {
+    opacity: 0.85;
+    transform: translateY(-0.5px);
+  }
+  .vis-pill.vis-public {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+  }
+  .vis-pill.vis-protected {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+  }
+  :global(html[data-theme="dark"]) .vis-pill.vis-public,
+  :global(html.dark) .vis-pill.vis-public {
+    background: #064e3b;
+    color: #6ee7b7;
+    border-color: #047857;
+  }
+  :global(html[data-theme="dark"]) .vis-pill.vis-protected,
+  :global(html.dark) .vis-pill.vis-protected {
+    background: #78350f;
+    color: #fde68a;
+    border-color: #b45309;
   }
 
   .pin-badge {

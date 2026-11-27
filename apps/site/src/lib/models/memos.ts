@@ -82,14 +82,22 @@ export async function listMemos(options: ListMemosOptions = {}): Promise<MemoIte
     .offset(offset)
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export async function getMemoById(id: string): Promise<MemoItem | null> {
-  const rows = await db.select().from(memos).where(eq(memos.id, id)).limit(1)
-  return rows[0] ?? null
+  if (!id || !UUID_REGEX.test(id)) return null
+  try {
+    const rows = await db.select().from(memos).where(eq(memos.id, id)).limit(1)
+    return rows[0] ?? null
+  } catch {
+    return null
+  }
 }
 
 export async function createMemo(input: {
   content: string
   visibility?: "private" | "protected" | "public"
+  password?: string | null
   isPinned?: boolean
   space?: string | null
   metadata?: MemoMetadata
@@ -100,11 +108,18 @@ export async function createMemo(input: {
     tags,
   }
 
+  let passwordHash: string | null = null
+  if (input.visibility === "protected" && input.password?.trim()) {
+    const { hashPostPassword } = await import("../auth/postPassword")
+    passwordHash = await hashPostPassword(input.password.trim())
+  }
+
   const [row] = await db
     .insert(memos)
     .values({
       content: input.content,
       visibility: input.visibility ?? "private",
+      passwordHash,
       isPinned: input.isPinned ?? false,
       space: input.space ?? null,
       metadata,
@@ -119,6 +134,7 @@ export async function updateMemo(
   input: {
     content?: string
     visibility?: "private" | "protected" | "public"
+    password?: string | null
     isPinned?: boolean
     isArchived?: boolean
     space?: string | null
@@ -139,11 +155,27 @@ export async function updateMemo(
     tags,
   }
 
+  const newVisibility = input.visibility !== undefined ? input.visibility : existing.visibility
+  let passwordHash = existing.passwordHash
+  if (newVisibility === "protected") {
+    if (input.password !== undefined) {
+      if (input.password?.trim()) {
+        const { hashPostPassword } = await import("../auth/postPassword")
+        passwordHash = await hashPostPassword(input.password.trim())
+      } else {
+        passwordHash = null
+      }
+    }
+  } else {
+    passwordHash = null
+  }
+
   const [row] = await db
     .update(memos)
     .set({
       content: newContent,
-      visibility: input.visibility !== undefined ? input.visibility : existing.visibility,
+      visibility: newVisibility,
+      passwordHash,
       isPinned: input.isPinned !== undefined ? input.isPinned : existing.isPinned,
       isArchived: input.isArchived !== undefined ? input.isArchived : existing.isArchived,
       space: input.space !== undefined ? input.space : existing.space,
