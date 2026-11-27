@@ -1969,16 +1969,44 @@
               <option value="__NEW_SPACE__">➕ New Space...</option>
             </select>
 
-            <!-- Visibility Selector -->
-            <select
-              class="visibility-select"
-              aria-label="Note Visibility"
-              bind:value={modalVisibility}
-            >
-              <option value="PRIVATE">🔒 Private</option>
-              <option value="PROTECTED">🛡️ Protected</option>
-              <option value="PUBLIC">🌐 Public</option>
-            </select>
+            <!-- Visibility Segmented Control: 1 click to choose note mode -->
+            <div class="vis-segmented-control" role="radiogroup" aria-label="Note Visibility">
+              <button
+                type="button"
+                class="vis-seg-btn"
+                class:active={modalVisibility === "PRIVATE"}
+                aria-pressed={modalVisibility === "PRIVATE"}
+                title="Private: Only visible to you in Notes"
+                onclick={() => (modalVisibility = "PRIVATE")}
+              >
+                🔒 Private
+              </button>
+              <button
+                type="button"
+                class="vis-seg-btn"
+                class:active={modalVisibility === "PROTECTED"}
+                aria-pressed={modalVisibility === "PROTECTED"}
+                title="Protected: Requires password to view"
+                onclick={() => {
+                  modalVisibility = "PROTECTED"
+                  setTimeout(() => {
+                    document.querySelector<HTMLInputElement>(".modal-password-input")?.focus()
+                  }, 50)
+                }}
+              >
+                🛡️ Protected
+              </button>
+              <button
+                type="button"
+                class="vis-seg-btn"
+                class:active={modalVisibility === "PUBLIC"}
+                aria-pressed={modalVisibility === "PUBLIC"}
+                title="Public: Accessible to anyone with the link"
+                onclick={() => (modalVisibility = "PUBLIC")}
+              >
+                🌐 Public
+              </button>
+            </div>
 
             {#if modalVisibility === "PROTECTED"}
               <div class="modal-password-wrap">
@@ -3184,6 +3212,72 @@
     background: #1e293b;
     border-color: #334155;
     color: #e2e8f0;
+  }
+
+  /* Visibility Segmented Control: 1-click mode switcher */
+  .vis-segmented-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 32px;
+    box-sizing: border-box;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    padding: 2px;
+    border-radius: 8px;
+  }
+  :global(html[data-theme="dark"]) .vis-segmented-control,
+  :global(html.dark) .vis-segmented-control {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .vis-seg-btn,
+  button.vis-seg-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.25rem !important;
+    height: 100% !important;
+    padding: 0 0.65rem !important;
+    font-size: 0.78rem !important;
+    font-weight: 500 !important;
+    font-family: inherit !important;
+    line-height: 1 !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    color: var(--color-secondary, #475569) !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    white-space: nowrap !important;
+    box-sizing: border-box !important;
+  }
+
+  .vis-seg-btn:hover,
+  button.vis-seg-btn:hover {
+    color: var(--color-primary, #0f172a) !important;
+    background: rgba(0, 0, 0, 0.04) !important;
+  }
+  :global(html[data-theme="dark"]) .vis-seg-btn:hover,
+  :global(html.dark) .vis-seg-btn:hover {
+    color: #f8fafc !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+  }
+
+  .vis-seg-btn.active,
+  button.vis-seg-btn.active {
+    background: var(--color-surface, #ffffff) !important;
+    color: var(--color-primary, #0f172a) !important;
+    font-weight: 600 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+  }
+
+  :global(html[data-theme="dark"]) .vis-seg-btn.active,
+  :global(html[data-theme="dark"]) button.vis-seg-btn.active,
+  :global(html.dark) .vis-seg-btn.active,
+  :global(html.dark) button.vis-seg-btn.active {
+    background: #1e293b !important;
+    color: #f8fafc !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
   }
 
   .modal-password-wrap {
