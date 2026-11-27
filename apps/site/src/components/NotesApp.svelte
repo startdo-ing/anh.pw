@@ -1617,21 +1617,6 @@
           </div>
         </div>
 
-        {#if activeDate}
-          <div class="cal-active-banner">
-            <span class="cal-active-text">📅 {activeDate}</span>
-            <button
-              type="button"
-              class="cal-clear-chip"
-              title="Clear date filter"
-              aria-label="Clear date filter"
-              onclick={() => (activeDate = null)}
-            >
-              ✕
-            </button>
-          </div>
-        {/if}
-
         <div class="calendar-table">
           <div class="cal-weekdays">
             <span>Su</span>
@@ -2741,33 +2726,6 @@
     color: var(--color-primary, #0f172a) !important;
   }
 
-  .cal-active-banner {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: #e0f2fe;
-    border: 1px solid #0284c7;
-    border-radius: 6px;
-    padding: 0.2rem 0.5rem;
-    margin-bottom: 0.6rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: #0369a1;
-  }
-
-  .cal-clear-chip,
-  button.cal-clear-chip {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    background: transparent !important;
-    border: none !important;
-    color: inherit !important;
-    cursor: pointer !important;
-    font-size: 0.75rem !important;
-    padding: 0 0.2rem !important;
-  }
-
   .calendar-table {
     display: flex;
     flex-direction: column;
@@ -3097,15 +3055,19 @@
     background: #e0f2fe !important;
     color: #0369a1 !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
     white-space: nowrap !important;
+    transform: none !important;
   }
 
   .filter-chip:hover,
-  button.filter-chip:hover {
+  button.filter-chip:hover,
+  .filter-chip:active,
+  button.filter-chip:active {
     background: #bae6fd !important;
     color: #0c4a6e !important;
     border-color: #0284c7 !important;
+    transform: none !important;
   }
 
   .filter-chip .chip-text,
@@ -3385,11 +3347,13 @@
     font-size: 0.72rem;
     font-weight: 600;
     text-decoration: none;
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transition: opacity 0.15s ease;
+    transform: none !important;
   }
-  .vis-pill:hover {
+  .vis-pill:hover,
+  .vis-pill:active {
     opacity: 0.85;
-    transform: translateY(-0.5px);
+    transform: none !important;
   }
   .vis-pill.vis-public {
     background: #ecfdf5;
@@ -3758,14 +3722,17 @@
     cursor: pointer !important;
     vertical-align: middle !important;
     margin: 0 0.15rem !important;
-    transition: all 0.15s ease !important;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
     line-height: 1.3 !important;
+    transform: none !important;
   }
 
-  :global(.memo-html-content button.inline-tag-pill:hover) {
+  :global(.memo-html-content button.inline-tag-pill:hover),
+  :global(.memo-html-content button.inline-tag-pill:active) {
     background: #e0f2fe !important;
     border-color: #0284c7 !important;
     color: #0c4a6e !important;
+    transform: none !important;
   }
 
   :global(html[data-theme="dark"]) :global(.memo-html-content button.inline-tag-pill),
@@ -4155,20 +4122,25 @@
     cursor: pointer !important;
     color: var(--color-primary, #0f172a) !important;
     line-height: 1.3 !important;
-    transition: all 0.15s ease !important;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
+    transform: none !important;
   }
   .tag-badge:hover,
-  button.tag-badge:hover {
+  button.tag-badge:hover,
+  .tag-badge:active,
+  button.tag-badge:active {
     background: #e0f2fe !important;
     color: #0369a1 !important;
     border-color: #0284c7 !important;
+    transform: none !important;
   }
   .tag-badge.active,
   button.tag-badge.active {
     background: #0284c7 !important;
     color: #ffffff !important;
     border-color: #0284c7 !important;
-    font-weight: 600 !important;
+    font-weight: 500 !important;
+    transform: none !important;
   }
   :global(html[data-theme="dark"]) .tag-badge.active,
   :global(html[data-theme="dark"]) button.tag-badge.active,

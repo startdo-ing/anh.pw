@@ -407,6 +407,52 @@ button:hover,
   transform: translateY(-1px);
   text-decoration: none;
 }
+
+/* Ensure tags, chips, pills, and badges NEVER shift or jump on hover or active */
+.tag,
+.tag-badge,
+.inline-tag-pill,
+.filter-chip,
+.tag-pill,
+.vis-pill,
+.space-badge,
+.pin-badge,
+[data-tag],
+.tag-cloud-link,
+button.tag,
+button.tag-badge,
+button.inline-tag-pill,
+button.filter-chip,
+button.tag-cloud-link {
+  transform: none !important;
+}
+.tag:hover,
+.tag-badge:hover,
+.inline-tag-pill:hover,
+.filter-chip:hover,
+.tag-pill:hover,
+.vis-pill:hover,
+.space-badge:hover,
+.pin-badge:hover,
+[data-tag]:hover,
+.tag-cloud-link:hover,
+button.tag:hover,
+button.tag-badge:hover,
+button.inline-tag-pill:hover,
+button.filter-chip:hover,
+button.tag-cloud-link:hover,
+.tag:active,
+.tag-badge:active,
+.inline-tag-pill:active,
+.filter-chip:active,
+.tag-pill:active,
+.vis-pill:active,
+button.tag:active,
+button.tag-badge:active,
+button.inline-tag-pill:active,
+button.filter-chip:active {
+  transform: none !important;
+}
 button:active,
 .btn:active,
 button.is-pressed,
