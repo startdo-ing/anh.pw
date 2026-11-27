@@ -2762,7 +2762,24 @@
     transition: all 0.15s ease !important;
     min-width: 0 !important;
     box-sizing: border-box !important;
-    overflow: hidden !important;
+    transform: none !important;
+  }
+
+  /* Seamless hit area: extends by half the grid gap (3px / 2 = 1.5px) to eliminate touching gaps */
+  .cal-day-cell::before,
+  button.cal-day-cell::before {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 8px;
+    pointer-events: auto;
+  }
+
+  .cal-day-cell .cal-num,
+  .cal-day-cell .cal-counter,
+  .cal-day-cell .cal-day-part,
+  .cal-day-cell .cal-counter-part {
+    pointer-events: none;
   }
 
   .cal-day-cell:not(.has-notes) {
@@ -2922,15 +2939,22 @@
     outline: 2px solid #0284c7 !important;
     outline-offset: -1px !important;
     box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.45) !important;
-    z-index: 2;
+    z-index: 3;
+    transform: none !important;
   }
 
   .cal-day-cell:hover,
-  button.cal-day-cell:hover {
+  button.cal-day-cell:hover,
+  .cal-day-cell:active,
+  button.cal-day-cell:active {
     filter: brightness(0.95);
+    z-index: 2;
+    transform: none !important;
   }
   :global(html[data-theme="dark"]) .cal-day-cell:hover,
-  :global(html.dark) .cal-day-cell:hover {
+  :global(html.dark) .cal-day-cell:hover,
+  :global(html[data-theme="dark"]) .cal-day-cell:active,
+  :global(html.dark) .cal-day-cell:active {
     filter: brightness(1.15);
   }
 

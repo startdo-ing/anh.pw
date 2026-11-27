@@ -408,7 +408,7 @@ button:hover,
   text-decoration: none;
 }
 
-/* Ensure tags, chips, pills, and badges NEVER shift or jump on hover or active */
+/* Ensure tags, chips, pills, badges, and calendar cells NEVER shift or jump on hover or active */
 .tag,
 .tag-badge,
 .inline-tag-pill,
@@ -417,13 +417,15 @@ button:hover,
 .vis-pill,
 .space-badge,
 .pin-badge,
+.cal-day-cell,
 [data-tag],
 .tag-cloud-link,
 button.tag,
 button.tag-badge,
 button.inline-tag-pill,
 button.filter-chip,
-button.tag-cloud-link {
+button.tag-cloud-link,
+button.cal-day-cell {
   transform: none !important;
 }
 .tag:hover,
@@ -434,6 +436,7 @@ button.tag-cloud-link {
 .vis-pill:hover,
 .space-badge:hover,
 .pin-badge:hover,
+.cal-day-cell:hover,
 [data-tag]:hover,
 .tag-cloud-link:hover,
 button.tag:hover,
@@ -441,16 +444,19 @@ button.tag-badge:hover,
 button.inline-tag-pill:hover,
 button.filter-chip:hover,
 button.tag-cloud-link:hover,
+button.cal-day-cell:hover,
 .tag:active,
 .tag-badge:active,
 .inline-tag-pill:active,
 .filter-chip:active,
 .tag-pill:active,
 .vis-pill:active,
+.cal-day-cell:active,
 button.tag:active,
 button.tag-badge:active,
 button.inline-tag-pill:active,
-button.filter-chip:active {
+button.filter-chip:active,
+button.cal-day-cell:active {
   transform: none !important;
 }
 button:active,
