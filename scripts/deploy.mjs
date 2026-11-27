@@ -213,11 +213,13 @@ function deployViaSsh({
 
     sshRun(remoteHost, `mkdir -p ${shellQuote(releasesPath)}`)
     rsyncToRemote(remoteHost, stagedRelease, releasePath)
-    sshRun(
-      remoteHost,
-      remoteFlipAndCleanupScript(),
-      [currentPath, releasePath, String(keep), releasesPath, String(MIN_FREE_BYTES)],
-    )
+    sshRun(remoteHost, remoteFlipAndCleanupScript(), [
+      currentPath,
+      releasePath,
+      String(keep),
+      releasesPath,
+      String(MIN_FREE_BYTES),
+    ])
 
     printDeploySuccess({ releasePath, envName, version, sha, remoteHost })
     sshRun(remoteHost, `df -h ${shellQuote(deployBasePath)} || true`)
