@@ -377,6 +377,10 @@ h3 {
     margin-left: auto;
     gap: 4px;
   }
+
+  .site-header__dash {
+    display: none;
+  }
 }
 
 /* ── Cards ── */

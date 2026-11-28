@@ -1222,7 +1222,10 @@
         <img
           class="spot-film-bg"
           src={featuredFilm.thumbnailUrl}
-          alt={featuredFilm.title}
+          alt=""
+          onerror={(e) => {
+            ;(e.currentTarget as HTMLImageElement).style.display = "none"
+          }}
         />
       {/if}
       <div class="spot-film-scrim" aria-hidden="true"></div>
@@ -3594,9 +3597,20 @@
 
   @media (max-width: 640px) {
     .workspace-shell {
-      padding: 8px;
-      padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
-      gap: 8px;
+      padding: 0;
+      gap: 0;
+      background: var(--color-neutral);
+    }
+
+    .content-box {
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      background: transparent;
+    }
+
+    .content-toolbar {
+      padding: 8px 12px;
     }
 
     .workspace-dock {
@@ -3608,7 +3622,8 @@
     }
 
     .content-scroll {
-      padding: 10px 10px 24px;
+      padding: 10px 12px max(24px, env(safe-area-inset-bottom, 0px));
+      background: var(--color-neutral);
     }
 
     .mobile-spotlight-strip {

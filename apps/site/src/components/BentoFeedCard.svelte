@@ -53,6 +53,7 @@
 
   let copiedLink = $state(false)
   let copiedExt = $state(false)
+  let failedCoverSrc = $state<string | null>(null)
   let copyTimer: ReturnType<typeof setTimeout> | undefined
   let extTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -77,6 +78,8 @@
   const quoteText = $derived(item.excerpt || item.summary)
   const bodyText = $derived(item.excerpt || item.summary)
   const coverImage = $derived(item.previewImages?.[0] ?? null)
+  const coverSrc = $derived(coverImage ? coverImage.thumbnailUrl || coverImage.url : null)
+  const hasVisibleCover = $derived(Boolean(coverSrc) && failedCoverSrc !== coverSrc)
   const videoThumbUrl = $derived(
     coverImage?.thumbnailUrl || coverImage?.url || item.videoThumbnail || null,
   )
@@ -293,14 +296,14 @@
   <article
     class="bento-card hit-area-card"
     class:bento-card--single={!isCompactGrid}
-    class:bento-card--bleed={(item.type === "image" && hasGallery) || (isCompactGrid && Boolean(coverImage))}
+    class:bento-card--bleed={(item.type === "image" && hasGallery) || (isCompactGrid && hasVisibleCover)}
     data-type={item.type}
   >
     {#if item.type === "image" && hasGallery}
       <div class="bento-card__bleed-media bento-card__bleed-media--gallery">
         <ImageGallery images={galleryImages} variant="feed" />
       </div>
-    {:else if isCompactGrid && coverImage}
+    {:else if isCompactGrid && hasVisibleCover && coverSrc}
       <a
         class="bento-card__bleed-media"
         href={href}
@@ -309,10 +312,13 @@
         aria-hidden="true"
       >
         <img
-          src={coverImage.thumbnailUrl || coverImage.url}
+          src={coverSrc}
           alt=""
           loading="lazy"
           decoding="async"
+          onerror={() => {
+            failedCoverSrc = coverSrc
+          }}
         />
       </a>
     {/if}
@@ -320,9 +326,9 @@
     <div class="bento-card__inner">
       <div
         class="bento-card__body"
-        class:bento-card__body--row={!isCompactGrid && Boolean(coverImage) && item.type !== "image"}
+        class:bento-card__body--row={!isCompactGrid && hasVisibleCover && item.type !== "image"}
       >
-        {#if !isCompactGrid && coverImage && item.type !== "image"}
+        {#if !isCompactGrid && hasVisibleCover && coverSrc && item.type !== "image"}
           <a
             class="bento-card__side-thumb"
             href={href}
@@ -331,10 +337,13 @@
             aria-hidden="true"
           >
             <img
-              src={coverImage.thumbnailUrl || coverImage.url}
+              src={coverSrc}
               alt=""
               loading="lazy"
               decoding="async"
+              onerror={() => {
+                failedCoverSrc = coverSrc
+              }}
             />
           </a>
         {/if}

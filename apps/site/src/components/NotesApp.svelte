@@ -1585,6 +1585,18 @@
       class:mobile-open={isMobileSidebarOpen}
       aria-label="Sidebar navigation and filters"
     >
+      <div class="mobile-sidebar-top">
+        <strong class="mobile-sidebar-title">Filters &amp; Calendar</strong>
+        <button
+          type="button"
+          class="mobile-sidebar-close"
+          aria-label="Close sidebar"
+          onclick={() => (isMobileSidebarOpen = false)}
+        >
+          ✕
+        </button>
+      </div>
+
       <!-- Segmented Navigation: All Notes | Pinned | Tasks -->
       <div class="sidebar-section nav-section">
         <div class="segmented-control" role="tablist" aria-label="Filter notes category">
@@ -1989,6 +2001,18 @@
                           </a>
                         </div>
                       {/if}
+                      <button
+                        type="button"
+                        class="mobile-card-more-btn"
+                        aria-label="Toggle note actions"
+                        aria-expanded={activeCardMenuId === memo.id}
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          activeCardMenuId = activeCardMenuId === memo.id ? null : memo.id
+                        }}
+                      >
+                        ⋯
+                      </button>
                     </div>
                   </div>
 
@@ -2719,17 +2743,70 @@
     max-width: none;
   }
 
+  .mobile-sidebar-top {
+    display: none;
+  }
+
+  .mobile-card-more-btn {
+    display: none;
+  }
+
   @media (max-width: 899px) {
+    .notes-header {
+      padding: 0.55rem 0.75rem;
+      gap: 0.5rem;
+    }
+
     .sidebar-column {
       position: absolute;
       top: 0;
       left: 0;
       bottom: 0;
-      width: 320px;
+      width: min(320px, 86vw);
       z-index: 50;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 0.85rem 0.85rem max(1.25rem, env(safe-area-inset-bottom, 0px));
+      gap: 0.9rem;
       transform: translateX(-100%);
       transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
       box-shadow: 4px 0 24px rgba(0, 0, 0, 0.2);
+    }
+
+    .mobile-sidebar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--color-border, #e2e8f0);
+      flex-shrink: 0;
+    }
+
+    .mobile-sidebar-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--color-primary, #0f172a);
+    }
+
+    .mobile-sidebar-close,
+    button.mobile-sidebar-close {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 34px !important;
+      height: 34px !important;
+      padding: 0 !important;
+      border-radius: 8px !important;
+      border: 1px solid var(--color-border, #e2e8f0) !important;
+      background: transparent !important;
+      color: var(--color-secondary, #64748b) !important;
+      font-size: 0.9rem !important;
+      cursor: pointer !important;
+    }
+
+    .tags-section {
+      min-height: 180px;
+      flex: 1 0 auto;
     }
 
     .sidebar-column.mobile-open {
@@ -2750,7 +2827,192 @@
     }
 
     .feed-column {
-      padding: 1rem 0.75rem 3rem;
+      padding: 0.85rem 0.75rem max(3rem, env(safe-area-inset-bottom, 0px));
+      gap: 0.85rem;
+      overscroll-behavior: contain;
+    }
+  }
+
+  @media (max-width: 679px) {
+    .notes-header {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.55rem 0.75rem;
+    }
+
+    .header-left {
+      flex: 1 1 auto;
+      order: 1;
+      gap: 0.5rem;
+    }
+
+    .header-title {
+      font-size: 1.15rem;
+    }
+
+    .view-switcher {
+      display: none;
+    }
+
+    .header-right {
+      display: contents;
+    }
+
+    .install-btn,
+    .new-note-btn,
+    button.new-note-btn {
+      order: 2;
+      height: 36px !important;
+      padding: 0 0.8rem !important;
+    }
+
+    .search-box {
+      order: 3;
+      flex: 1 1 100%;
+      width: 100%;
+    }
+
+    .search-box input {
+      width: 100%;
+      height: 38px;
+      font-size: 16px;
+    }
+
+    .memo-card {
+      padding: 0.8rem 0.9rem 0.9rem;
+    }
+
+    .memo-header {
+      padding-right: 0;
+      margin-bottom: 0.5rem;
+    }
+
+    .memo-meta {
+      width: 100%;
+      gap: 0.35rem;
+    }
+
+    .mobile-card-more-btn,
+    button.mobile-card-more-btn {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      margin-left: auto !important;
+      width: 30px !important;
+      height: 28px !important;
+      padding: 0 !important;
+      border-radius: 6px !important;
+      border: 1px solid var(--color-border, #e2e8f0) !important;
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 8%, transparent) !important;
+      color: var(--color-secondary, #64748b) !important;
+      font-size: 0.95rem !important;
+      line-height: 1 !important;
+      cursor: pointer !important;
+      flex-shrink: 0 !important;
+    }
+
+    .memo-menu {
+      top: 2.55rem;
+      right: 0.75rem;
+      max-width: calc(100% - 1.5rem);
+      flex-wrap: wrap;
+    }
+
+    .modal-backdrop {
+      padding: 0;
+      align-items: flex-end;
+    }
+
+    .note-dialog {
+      max-width: 100vw;
+      width: 100vw;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 0;
+      border: none;
+    }
+
+    .space-manager-dialog {
+      max-width: 100vw !important;
+      height: auto;
+      max-height: 90dvh;
+      border-radius: 16px 16px 0 0;
+    }
+
+    .dialog-header {
+      padding: max(0.65rem, env(safe-area-inset-top, 0px)) 0.85rem 0.65rem;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .dialog-header-actions .hint {
+      display: none;
+    }
+
+    .dialog-body {
+      padding: 0.75rem 0.85rem;
+    }
+
+    .dialog-footer {
+      padding: 0.65rem 0.85rem max(0.75rem, env(safe-area-inset-bottom, 0px));
+    }
+
+    .dialog-toolbar {
+      width: 100%;
+    }
+
+    .modal-space-select {
+      flex: 1 1 auto;
+      font-size: 16px;
+    }
+
+    .vis-segmented-control {
+      width: 100%;
+      order: 3;
+    }
+
+    .vis-seg-btn,
+    button.vis-seg-btn {
+      flex: 1 1 0 !important;
+      padding: 0 0.35rem !important;
+      font-size: 0.76rem !important;
+    }
+
+    .modal-password-wrap {
+      width: 100%;
+      order: 4;
+    }
+
+    .modal-password-input {
+      width: 100%;
+      font-size: 16px;
+      height: 38px;
+    }
+
+    .create-space-row {
+      flex-direction: column;
+    }
+
+    .space-name-input,
+    .space-rename-input,
+    .merge-select,
+    .space-dropdown {
+      font-size: 16px;
+    }
+
+    .space-manager-item {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .space-actions-group {
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .space-manager-footer {
+      flex-direction: column;
+      align-items: stretch;
     }
   }
 
@@ -3675,7 +3937,13 @@
   }
 
   /* Desktop hover / keyboard focus, and mobile tap/show-actions */
-  .memo-card:hover .memo-menu,
+  @media (hover: hover) and (pointer: fine) {
+    .memo-card:hover .memo-menu {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+  }
   .memo-card:focus-within .memo-menu,
   .memo-card.show-actions .memo-menu {
     opacity: 1;
