@@ -447,19 +447,31 @@
 
   @media (max-width: 640px) {
     .cinema-modal {
-      width: calc(100vw - 16px);
-      max-height: calc(100dvh - 16px - env(safe-area-inset-bottom, 0px));
-      border-radius: var(--radius-lg);
+      width: 100vw;
+      max-width: 100vw;
+      height: 100dvh;
+      max-height: 100dvh;
+      margin: 0;
+      border: none;
+      border-radius: 0;
     }
 
     .cinema-modal__inner {
-      max-height: calc(100dvh - 18px - env(safe-area-inset-bottom, 0px));
+      height: 100dvh;
+      max-height: 100dvh;
     }
 
     .cinema-modal__header {
       flex-wrap: wrap;
-      padding: 10px 12px;
+      padding: max(10px, env(safe-area-inset-top, 0px)) 12px 10px;
       gap: 8px;
+    }
+
+    .cinema-modal__body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overscroll-behavior: contain;
+      padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
     }
 
     .cinema-modal__title-group {

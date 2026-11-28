@@ -499,4 +499,42 @@
     font-size: 0.85rem;
     line-height: 1.5;
   }
+
+  @media (max-width: 640px) {
+    .ai-modal-backdrop {
+      padding: 0;
+    }
+
+    .ai-modal-card,
+    .ai-modal-card--lg {
+      width: 100%;
+      max-width: 100%;
+      height: 100%;
+      max-height: 100dvh;
+      border: none;
+      border-radius: 0;
+    }
+
+    .ai-modal-header {
+      padding: max(var(--spacing-md), env(safe-area-inset-top, 0px)) var(--spacing-md) var(--spacing-md);
+    }
+
+    .ai-modal-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: var(--spacing-md);
+      overscroll-behavior: contain;
+    }
+
+    .review-tab-btn {
+      flex: 1;
+      padding: 8px 6px;
+      font-size: 0.8rem;
+    }
+
+    .ai-modal-footer {
+      padding: var(--spacing-md) var(--spacing-md) max(var(--spacing-md), env(safe-area-inset-bottom, 0px));
+      flex-wrap: wrap;
+    }
+  }
 </style>

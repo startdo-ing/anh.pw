@@ -93,6 +93,56 @@
 
   // Active card for mobile tap-to-show floating action menu
   let activeCardMenuId = $state<string | null>(null)
+  let cardMenuPos = $state<{
+    top: number | null
+    bottom: number | null
+    right: number
+    maxHeight: number
+  } | null>(null)
+
+  const activeContextMemo = $derived(
+    activeCardMenuId ? (memos.find((m) => m.id === activeCardMenuId) ?? null) : null
+  )
+
+  function closeCardContextMenu() {
+    activeCardMenuId = null
+    cardMenuPos = null
+  }
+
+  function openCardContextMenu(e: MouseEvent, id: string) {
+    e.stopPropagation()
+    if (activeCardMenuId === id) {
+      closeCardContextMenu()
+      return
+    }
+    const btn = e.currentTarget as HTMLElement | null
+    const rect = btn?.getBoundingClientRect()
+    if (!rect) {
+      activeCardMenuId = id
+      cardMenuPos = { top: 72, bottom: null, right: 12, maxHeight: 380 }
+      return
+    }
+    const approxMenuHeight = 320
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openAbove = spaceBelow < approxMenuHeight && rect.top > spaceBelow
+    const right = Math.max(12, Math.round(window.innerWidth - rect.right))
+    if (openAbove) {
+      cardMenuPos = {
+        top: null,
+        bottom: Math.round(window.innerHeight - rect.top + 6),
+        right,
+        maxHeight: Math.max(180, Math.round(rect.top - 16)),
+      }
+    } else {
+      cardMenuPos = {
+        top: Math.min(window.innerHeight - 16, Math.round(rect.bottom + 6)),
+        bottom: null,
+        right,
+        maxHeight: Math.max(180, Math.round(window.innerHeight - (rect.bottom + 16))),
+      }
+    }
+    activeCardMenuId = id
+  }
 
   function escapeHtml(str: string): string {
     return str
@@ -105,7 +155,10 @@
 
   function handleCardClick(e: MouseEvent, id: string) {
     const target = e.target as HTMLElement
-    if (target.closest("button, a, input, textarea, .memo-menu, .copy-code-btn")) {
+    if (
+      window.matchMedia("(max-width: 679px)").matches ||
+      target.closest("button, a, input, textarea, .memo-menu, .copy-code-btn")
+    ) {
       return
     }
     activeCardMenuId = activeCardMenuId === id ? null : id
@@ -141,8 +194,8 @@
       return
     }
 
-    if (!target.closest(".memo-card")) {
-      activeCardMenuId = null
+    if (!target.closest(".memo-card, .card-context-menu")) {
+      closeCardContextMenu()
     }
   }
 
@@ -209,8 +262,12 @@
       return
     }
 
-    // 6. Escape: Close modal if open; blur search if focused
+    // 6. Escape: Close modal or context menu if open; blur search if focused
     if (e.key === "Escape") {
+      if (activeCardMenuId) {
+        closeCardContextMenu()
+        return
+      }
       if (isSpaceManagerOpen) {
         isSpaceManagerOpen = false
         return
@@ -2001,19 +2058,17 @@
                           </a>
                         </div>
                       {/if}
-                      <button
-                        type="button"
-                        class="mobile-card-more-btn"
-                        aria-label="Toggle note actions"
-                        aria-expanded={activeCardMenuId === memo.id}
-                        onclick={(e) => {
-                          e.stopPropagation()
-                          activeCardMenuId = activeCardMenuId === memo.id ? null : memo.id
-                        }}
-                      >
-                        ⋯
-                      </button>
                     </div>
+                    <button
+                      type="button"
+                      class="mobile-card-more-btn"
+                      aria-label="Open note actions menu"
+                      aria-haspopup="menu"
+                      aria-expanded={activeCardMenuId === memo.id}
+                      onclick={(e) => openCardContextMenu(e, memo.id)}
+                    >
+                      ⋯
+                    </button>
                   </div>
 
                   <!-- Body / Content (Full Markdown Rendering, tags rendered naturally in-place) -->
@@ -2047,6 +2102,132 @@
       {/if}
     </main>
   </div>
+
+  <!-- Mobile Note Card Context Menu -->
+  {#if activeContextMemo && cardMenuPos}
+    {@const ctxMemo = activeContextMemo}
+    <div
+      class="card-context-backdrop"
+      role="presentation"
+      onclick={closeCardContextMenu}
+    >
+      <div
+        class="card-context-menu"
+        role="menu"
+        aria-label="Note actions"
+        style:top={cardMenuPos.top !== null ? `${cardMenuPos.top}px` : undefined}
+        style:bottom={cardMenuPos.bottom !== null ? `${cardMenuPos.bottom}px` : undefined}
+        style:right={`${cardMenuPos.right}px`}
+        style:max-height={`${cardMenuPos.maxHeight}px`}
+        onclick={(e) => e.stopPropagation()}
+        onkeydown={(e) => {
+          if (e.key === "Escape") closeCardContextMenu()
+        }}
+        tabindex="-1"
+      >
+        <button
+          type="button"
+          class="card-context-item"
+          class:active={ctxMemo.isPinned}
+          role="menuitem"
+          onclick={() => {
+            closeCardContextMenu()
+            handleTogglePin(ctxMemo)
+          }}
+        >
+          <span class="card-context-icon" aria-hidden="true">📌</span>
+          <span class="card-context-text">
+            <span class="card-context-title">
+              {ctxMemo.isPinned ? "Unpin note" : "Pin to top"}
+            </span>
+            <span class="card-context-desc">
+              {ctxMemo.isPinned
+                ? "Return note to chronological order"
+                : "Keep this note pinned at the top"}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="card-context-item"
+          role="menuitem"
+          onclick={() => {
+            closeCardContextMenu()
+            triggerDraftWithLily(ctxMemo)
+          }}
+        >
+          <span class="card-context-icon" aria-hidden="true">🌸</span>
+          <span class="card-context-text">
+            <span class="card-context-title">Draft article with Lily</span>
+            <span class="card-context-desc">
+              Turn this note into a blog post draft with AI
+            </span>
+          </span>
+        </button>
+
+        {#if ctxMemo.visibility === "public" || ctxMemo.visibility === "protected"}
+          <button
+            type="button"
+            class="card-context-item"
+            role="menuitem"
+            onclick={() => {
+              copyPublicLink(ctxMemo.id)
+              closeCardContextMenu()
+            }}
+          >
+            <span class="card-context-icon" aria-hidden="true">
+              {copiedNoteId === ctxMemo.id ? "✓" : "🔗"}
+            </span>
+            <span class="card-context-text">
+              <span class="card-context-title">
+                {copiedNoteId === ctxMemo.id ? "Link copied" : "Copy share link"}
+              </span>
+              <span class="card-context-desc">
+                {ctxMemo.visibility === "public"
+                  ? "Copy public link URL to clipboard"
+                  : "Copy protected note link URL"}
+              </span>
+            </span>
+          </button>
+        {/if}
+
+        <button
+          type="button"
+          class="card-context-item"
+          role="menuitem"
+          onclick={() => {
+            closeCardContextMenu()
+            startEdit(ctxMemo)
+          }}
+        >
+          <span class="card-context-icon" aria-hidden="true">✏️</span>
+          <span class="card-context-text">
+            <span class="card-context-title">Edit note</span>
+            <span class="card-context-desc">
+              Open editor, space, and visibility settings
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="card-context-item danger"
+          role="menuitem"
+          onclick={() => {
+            closeCardContextMenu()
+            handleDelete(ctxMemo.id)
+          }}
+        >
+          <span class="card-context-icon" aria-hidden="true">🗑️</span>
+          <span class="card-context-text">
+            <span class="card-context-title">Delete note</span>
+            <span class="card-context-desc">Permanently remove this note</span>
+          </span>
+        </button>
+      </div>
+    </div>
+  {/if}
 
   <!-- New Note & Edit Note Modal Dialog -->
   {#if isNoteModalOpen}
@@ -2876,143 +3057,6 @@
       width: 100%;
       height: 38px;
       font-size: 16px;
-    }
-
-    .memo-card {
-      padding: 0.8rem 0.9rem 0.9rem;
-    }
-
-    .memo-header {
-      padding-right: 0;
-      margin-bottom: 0.5rem;
-    }
-
-    .memo-meta {
-      width: 100%;
-      gap: 0.35rem;
-    }
-
-    .mobile-card-more-btn,
-    button.mobile-card-more-btn {
-      display: inline-flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      margin-left: auto !important;
-      width: 30px !important;
-      height: 28px !important;
-      padding: 0 !important;
-      border-radius: 6px !important;
-      border: 1px solid var(--color-border, #e2e8f0) !important;
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 8%, transparent) !important;
-      color: var(--color-secondary, #64748b) !important;
-      font-size: 0.95rem !important;
-      line-height: 1 !important;
-      cursor: pointer !important;
-      flex-shrink: 0 !important;
-    }
-
-    .memo-menu {
-      top: 2.55rem;
-      right: 0.75rem;
-      max-width: calc(100% - 1.5rem);
-      flex-wrap: wrap;
-    }
-
-    .modal-backdrop {
-      padding: 0;
-      align-items: flex-end;
-    }
-
-    .note-dialog {
-      max-width: 100vw;
-      width: 100vw;
-      height: 100dvh;
-      max-height: 100dvh;
-      border-radius: 0;
-      border: none;
-    }
-
-    .space-manager-dialog {
-      max-width: 100vw !important;
-      height: auto;
-      max-height: 90dvh;
-      border-radius: 16px 16px 0 0;
-    }
-
-    .dialog-header {
-      padding: max(0.65rem, env(safe-area-inset-top, 0px)) 0.85rem 0.65rem;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-
-    .dialog-header-actions .hint {
-      display: none;
-    }
-
-    .dialog-body {
-      padding: 0.75rem 0.85rem;
-    }
-
-    .dialog-footer {
-      padding: 0.65rem 0.85rem max(0.75rem, env(safe-area-inset-bottom, 0px));
-    }
-
-    .dialog-toolbar {
-      width: 100%;
-    }
-
-    .modal-space-select {
-      flex: 1 1 auto;
-      font-size: 16px;
-    }
-
-    .vis-segmented-control {
-      width: 100%;
-      order: 3;
-    }
-
-    .vis-seg-btn,
-    button.vis-seg-btn {
-      flex: 1 1 0 !important;
-      padding: 0 0.35rem !important;
-      font-size: 0.76rem !important;
-    }
-
-    .modal-password-wrap {
-      width: 100%;
-      order: 4;
-    }
-
-    .modal-password-input {
-      width: 100%;
-      font-size: 16px;
-      height: 38px;
-    }
-
-    .create-space-row {
-      flex-direction: column;
-    }
-
-    .space-name-input,
-    .space-rename-input,
-    .merge-select,
-    .space-dropdown {
-      font-size: 16px;
-    }
-
-    .space-manager-item {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .space-actions-group {
-      justify-content: flex-end;
-      flex-wrap: wrap;
-    }
-
-    .space-manager-footer {
-      flex-direction: column;
-      align-items: stretch;
     }
   }
 
@@ -5215,5 +5259,304 @@
     background: #18181b !important;
     border-color: rgba(255, 255, 255, 0.14) !important;
     color: #f1f5f9 !important;
+  }
+
+  /* ── Mobile Full-Viewport Dialogs (placed after desktop base rules) ── */
+  @media (max-width: 679px) {
+    .memo-card {
+      padding: 0.8rem 0.9rem 0.9rem;
+    }
+
+    .memo-header {
+      padding-right: 0;
+      margin-bottom: 0.5rem;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+
+    .memo-meta {
+      flex: 1 1 auto;
+      min-width: 0;
+      gap: 0.35rem;
+    }
+
+    .mobile-card-more-btn,
+    button.mobile-card-more-btn {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      margin-left: auto !important;
+      width: 30px !important;
+      height: 28px !important;
+      padding: 0 !important;
+      border-radius: 6px !important;
+      border: 1px solid var(--color-border, #e2e8f0) !important;
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 8%, transparent) !important;
+      color: var(--color-secondary, #64748b) !important;
+      font-size: 0.95rem !important;
+      line-height: 1 !important;
+      cursor: pointer !important;
+      flex-shrink: 0 !important;
+    }
+
+    .memo-menu {
+      display: none !important;
+    }
+
+    .card-context-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      background: rgba(15, 23, 42, 0.22);
+    }
+
+    .card-context-menu {
+      position: fixed;
+      width: min(300px, calc(100vw - 24px));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 0.35rem;
+      border-radius: 12px;
+      border: 1px solid var(--color-border, #e2e8f0);
+      background: var(--color-surface, #ffffff);
+      box-shadow:
+        0 12px 30px rgba(15, 23, 42, 0.16),
+        0 2px 8px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    :global(html[data-theme="dark"]) .card-context-menu,
+    :global(html.dark) .card-context-menu {
+      background: #1e293b;
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+    }
+
+    .card-context-item,
+    button.card-context-item {
+      width: 100% !important;
+      display: flex !important;
+      align-items: flex-start !important;
+      gap: 0.65rem !important;
+      padding: 0.55rem 0.65rem !important;
+      border: none !important;
+      border-radius: 8px !important;
+      background: transparent !important;
+      text-align: left !important;
+      cursor: pointer !important;
+      color: var(--color-primary, #0f172a) !important;
+    }
+
+    .card-context-item:active,
+    button.card-context-item:active {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    }
+
+    .card-context-item.active,
+    button.card-context-item.active {
+      background: color-mix(in srgb, #0284c7 10%, transparent) !important;
+    }
+
+    .card-context-icon {
+      width: 1.75rem;
+      height: 1.75rem;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 7px;
+      font-size: 0.92rem;
+      line-height: 1;
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+    }
+
+    .card-context-text {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .card-context-title {
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 1.25;
+      color: inherit;
+    }
+
+    .card-context-desc {
+      font-size: 0.74rem;
+      font-weight: 400;
+      line-height: 1.3;
+      color: var(--color-secondary, #64748b);
+    }
+
+    .card-context-item.danger .card-context-title,
+    button.card-context-item.danger .card-context-title {
+      color: #dc2626 !important;
+    }
+
+    .card-context-item.danger .card-context-icon {
+      background: rgba(220, 38, 38, 0.1);
+    }
+
+    :global(html[data-theme="dark"]) .card-context-item.danger .card-context-title,
+    :global(html.dark) .card-context-item.danger .card-context-title {
+      color: #f87171 !important;
+    }
+
+    .modal-backdrop {
+      padding: 0;
+      align-items: stretch;
+      justify-content: stretch;
+    }
+
+    .note-dialog,
+    .space-manager-dialog {
+      width: 100%;
+      max-width: 100% !important;
+      height: 100%;
+      max-height: 100dvh;
+      border-radius: 0;
+      border: none;
+      overscroll-behavior: contain;
+    }
+
+    .dialog-header {
+      padding: max(0.65rem, env(safe-area-inset-top, 0px)) 0.85rem 0.65rem;
+      gap: 0.5rem;
+      flex-wrap: nowrap;
+    }
+
+    .dialog-title {
+      font-size: 0.98rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .dialog-header-actions {
+      gap: 0.45rem;
+      flex-shrink: 0;
+    }
+
+    .dialog-header-actions .hint {
+      display: none;
+    }
+
+    .dialog-body {
+      padding: 0.75rem 0.85rem;
+      overscroll-behavior: contain;
+    }
+
+    .dialog-body :global(.markdown-editor),
+    .dialog-body :global(.markdown-editor .carta-editor),
+    .dialog-body :global(.markdown-editor .carta-wrapper),
+    .dialog-body :global(.markdown-editor .carta-container) {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dialog-body :global(.markdown-editor .carta-input),
+    .dialog-body :global(.markdown-editor .carta-renderer),
+    .dialog-body :global(.markdown-editor .markdown-editor__fallback),
+    .dialog-body :global(.markdown-editor .markdown-editor__fallback-input) {
+      flex: 1 1 auto;
+      min-height: 180px;
+      max-height: none;
+      height: 100%;
+    }
+
+    .dialog-footer {
+      padding: 0.65rem 0.85rem max(0.75rem, env(safe-area-inset-bottom, 0px));
+    }
+
+    .dialog-toolbar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .modal-space-select {
+      flex: 1 1 0;
+      min-width: 0;
+      order: 1;
+      font-size: 16px;
+      height: 38px;
+    }
+
+    .modal-pin-btn,
+    button.modal-pin-btn {
+      order: 2;
+      flex-shrink: 0;
+      height: 38px !important;
+    }
+
+    .vis-segmented-control {
+      width: 100%;
+      order: 3;
+    }
+
+    .vis-seg-btn,
+    button.vis-seg-btn {
+      flex: 1 1 0 !important;
+      padding: 0 0.35rem !important;
+      font-size: 0.78rem !important;
+      justify-content: center !important;
+    }
+
+    .modal-password-wrap {
+      width: 100%;
+      order: 4;
+    }
+
+    .modal-password-input {
+      width: 100%;
+      font-size: 16px;
+      height: 38px;
+    }
+
+    .space-manager-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .create-space-row {
+      flex-direction: column;
+    }
+
+    .space-name-input,
+    .space-rename-input,
+    .merge-select,
+    .space-dropdown {
+      font-size: 16px;
+    }
+
+    .space-manager-item {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .space-actions-group {
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .space-manager-footer {
+      padding: 0.65rem 0.85rem max(0.75rem, env(safe-area-inset-bottom, 0px));
+      flex-direction: column;
+      align-items: stretch;
+    }
   }
 </style>

@@ -258,4 +258,35 @@
     border-top: 1px solid var(--color-border);
     font-size: 0.82rem;
   }
+
+  @media (max-width: 640px) {
+    .colophon-modal {
+      width: 100vw;
+      max-width: 100vw;
+      height: 100dvh;
+      max-height: 100dvh;
+      margin: 0;
+      border: none;
+      border-radius: 0;
+    }
+
+    .colophon-inner {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-height: 100dvh;
+    }
+
+    .colophon-header {
+      padding-top: max(14px, env(safe-area-inset-top, 0px));
+    }
+
+    .colophon-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    }
+  }
 </style>
