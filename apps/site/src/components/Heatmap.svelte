@@ -22,6 +22,7 @@
   let data = $state<HeatmapDay[]>([])
   let loading = $state(true)
   let hoveredDay = $state<HeatmapDay | null>(null)
+  let tappedDay = $state<HeatmapDay | null>(null)
   let tooltipX = $state(0)
   let tooltipY = $state(0)
   let tooltipEl = $state<HTMLDivElement | null>(null)
@@ -123,7 +124,9 @@
   }
 
   function onCellClick(cell: { date: string; count: number } | null) {
-    if (!cell || cell.count === 0) return
+    if (!cell) return
+    tappedDay = cell
+    if (cell.count === 0) return
     onDateSelect?.(cell.date)
   }
 
@@ -190,11 +193,13 @@
     }, 120)
   }
 
-  // Month labels — month + year on the same row (year when it changes)
+  // Month labels — month + year on the same row, spaced so labels never overlap across locales
   const monthLabels = $derived.by(() => {
     const labels: { month: string; year: string | null; weekIndex: number }[] = []
     let lastMonth = -1
     let lastYear = -1
+    let lastPlacedEndPx = -Infinity
+    const colStride = WEEK_COL_WIDTH + GRID_GAP
     weeks.forEach((week, wi) => {
       const firstReal = week.find((c) => c !== null)
       if (!firstReal) return
@@ -202,16 +207,17 @@
       const m = d.getMonth()
       const y = d.getFullYear()
       if (m !== lastMonth) {
-        labels.push({
-          month: d.toLocaleString(dateLocale, { month: "short" }),
-          year:
-            y !== lastYear
-              ? d.toLocaleString(dateLocale, { year: "numeric" })
-              : null,
-          weekIndex: wi,
-        })
+        const month = d.toLocaleString(dateLocale, { month: "short" })
+        const year = y !== lastYear ? d.toLocaleString(dateLocale, { year: "numeric" }) : null
+        const textLen = month.length + (year ? year.length + 1 : 0)
+        const estimatedWidthPx = Math.max(40, textLen * 6.2 + 8)
+        const startPx = wi * colStride
+        if (startPx >= lastPlacedEndPx) {
+          labels.push({ month, year, weekIndex: wi })
+          lastPlacedEndPx = startPx + estimatedWidthPx
+          lastYear = y
+        }
         lastMonth = m
-        lastYear = y
       }
     })
     return labels
@@ -281,6 +287,17 @@
       resizeObserver = new ResizeObserver(syncWidth)
       resizeObserver.observe(scrollContainer)
       syncWidth()
+
+      // On narrow screens where the grid scrolls, position near today so recent activity is immediately visible
+      void tick().then(() => {
+        if (!scrollContainer || scrollContainer.scrollWidth <= scrollContainer.clientWidth) return
+        const todayIdx = weeks.findIndex((w) => w.some((c) => c?.isToday))
+        if (todayIdx > 0) {
+          const todayPx = todayIdx * (WEEK_COL_WIDTH + GRID_GAP)
+          const targetLeft = Math.max(0, todayPx - scrollContainer.clientWidth * 0.55)
+          scrollContainer.scrollTo({ left: targetLeft, behavior: "instant" as ScrollBehavior })
+        }
+      })
     }
 
     fetch("/api/heatmap.json")
@@ -379,12 +396,23 @@
     </div>
     </div>
 
-    <div class="heatmap-legend">
-      <span class="meta">{messages["heatmap.less"]}</span>
-      {#each [0, 1, 2, 3, 4] as level}
-        <div class="heatmap-cell-dot heatmap-cell-dot--legend" data-level={level}></div>
-      {/each}
-      <span class="meta">{messages["heatmap.more"]}</span>
+    <div class="heatmap-footer">
+      <div class="heatmap-legend">
+        <span class="meta">{messages["heatmap.less"]}</span>
+        {#each [0, 1, 2, 3, 4] as level}
+          <div class="heatmap-cell-dot heatmap-cell-dot--legend" data-level={level}></div>
+        {/each}
+        <span class="meta">{messages["heatmap.more"]}</span>
+      </div>
+      {#if tappedDay}
+        <span class="heatmap-selected-info meta">
+          {new Date(tappedDay.date + "T00:00:00").toLocaleDateString(dateLocale, {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })} · {tappedDay.count} {tappedDay.count === 1 ? messages["heatmap.post"] : messages["heatmap.posts"]}
+        </span>
+      {/if}
     </div>
   </div>
 
@@ -551,9 +579,16 @@
     cursor: pointer;
   }
 
-  .heatmap-grid button.heatmap-cell-btn:hover {
-    outline-color: var(--color-primary);
-    z-index: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .heatmap-grid button.heatmap-cell-btn:hover {
+      outline-color: var(--color-primary);
+      z-index: 1;
+    }
+
+    .heatmap-cell-btn[data-has-posts="true"]:hover .heatmap-cell-dot {
+      opacity: 0.75;
+      transform: scale(1.2);
+    }
   }
 
   .heatmap-cell-dot {
@@ -594,9 +629,16 @@
     outline-color: var(--color-tertiary);
   }
 
-  .heatmap-cell-btn[data-has-posts="true"]:hover .heatmap-cell-dot {
-    opacity: 0.75;
-    transform: scale(1.2);
+  .heatmap-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .heatmap-selected-info {
+    font-size: 0.72rem;
   }
 
   .heatmap-legend {

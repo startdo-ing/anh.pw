@@ -179,8 +179,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     font-size: 1.1rem;
     line-height: 1;
@@ -224,7 +224,10 @@
     z-index: 50;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--spacing-sm);
+    padding-bottom: max(var(--spacing-md), env(safe-area-inset-bottom, 0px));
     background: var(--color-surface);
     border-top: 1px solid var(--color-border);
     animation: dash-nav-slide-in 0.22s ease both;

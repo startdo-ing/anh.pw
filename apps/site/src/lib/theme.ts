@@ -17,6 +17,10 @@ export function readTheme(): Theme {
 export function applyTheme(theme: Theme): void {
   document.documentElement.setAttribute("data-theme", theme)
   localStorage.setItem("theme", theme)
+  const themeColor = theme === "dark" ? "#242320" : "#ffffff"
+  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+    meta.setAttribute("content", themeColor)
+  })
   window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: theme }))
 }
 

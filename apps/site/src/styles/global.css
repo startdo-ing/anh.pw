@@ -96,9 +96,16 @@
 
 html {
   scroll-behavior: smooth;
-  scrollbar-gutter: stable;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
   overscroll-behavior: none;
   touch-action: manipulation;
+}
+
+@media (pointer: fine) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 
 html,
@@ -356,12 +363,19 @@ h3 {
 }
 
 @media (max-width: 640px) {
+  .content-page {
+    padding-top: var(--spacing-lg);
+  }
+
   .site-header {
     justify-content: flex-start;
+    padding-left: max(var(--spacing-md), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--spacing-md), env(safe-area-inset-right, 0px));
   }
 
   .site-header > .row-actions {
     margin-left: auto;
+    gap: 4px;
   }
 }
 
@@ -376,8 +390,10 @@ h3 {
     box-shadow 0.15s ease,
     transform 0.15s ease;
 }
-.card:hover {
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 
 /* ── Buttons ── */
@@ -401,11 +417,13 @@ button,
     transform 0.1s ease;
   white-space: nowrap;
 }
-button:hover,
-.btn:hover {
-  opacity: 0.88;
-  transform: translateY(-1px);
-  text-decoration: none;
+@media (hover: hover) and (pointer: fine) {
+  button:hover,
+  .btn:hover {
+    opacity: 0.88;
+    transform: translateY(-1px);
+    text-decoration: none;
+  }
 }
 
 /* Ensure tags, chips, pills, badges, and calendar cells NEVER shift or jump on hover or active */
@@ -497,6 +515,7 @@ input[type="email"],
 input[type="url"],
 input[type="search"],
 input[type="password"],
+input[type="number"],
 textarea,
 select {
   width: 100%;
@@ -511,6 +530,18 @@ select {
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
+}
+@media (pointer: coarse) {
+  input[type="text"],
+  input[type="email"],
+  input[type="url"],
+  input[type="search"],
+  input[type="password"],
+  input[type="number"],
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
 textarea {
   min-height: 200px;
@@ -533,6 +564,8 @@ label {
 .badge {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   gap: 4px;
   padding: 2px 8px;
   border-radius: var(--radius-sm);
@@ -1439,6 +1472,7 @@ button.tag.is-pressed {
 
 /* ── Scrollbar ── */
 .box-scroll {
+  overscroll-behavior: contain;
   --scrollbar-thumb: color-mix(in srgb, var(--color-secondary) 36%, transparent);
   --scrollbar-track: transparent;
   scrollbar-width: thin;

@@ -223,7 +223,9 @@
   }
 
   .seg-measure {
-    position: absolute;
+    position: fixed;
+    left: -9999px;
+    top: 0;
     visibility: hidden;
     pointer-events: none;
     height: 0;
@@ -306,6 +308,7 @@
     right: 0;
     z-index: 60;
     min-width: 165px;
+    max-width: calc(100vw - 24px);
     padding: 5px;
     border-radius: var(--radius-lg);
     background: var(--color-surface);
@@ -321,13 +324,21 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 7px 10px;
+    padding: 8px 10px;
+    min-height: 38px;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-primary);
     font-size: 0.82rem;
     font-weight: 500;
     text-align: left;
+  }
+
+  @media (pointer: coarse) {
+    .seg-menu__item {
+      min-height: 44px;
+      padding: 10px 12px;
+    }
   }
 
   .seg-menu__item:hover {

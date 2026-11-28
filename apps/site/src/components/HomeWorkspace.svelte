@@ -13,7 +13,7 @@
   import { adminLoginUrl } from "../lib/auth/returnTo"
   import type { Locale, Messages } from "../lib/i18n"
   import { sortMemos } from "../lib/notes/listing"
-  import { copyToClipboard } from "../lib/ui/overlay"
+  import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import { toast } from "../lib/toast"
 
   type WorkspaceView = "stream" | "films" | "notes" | "playground"
@@ -58,9 +58,16 @@
   let columnMode = $state<ColumnMode>("auto")
   let sidebarOpen = $state(true)
   let mobileSidebarOpen = $state(false)
-  let activityOpen = $state(false) // Collapsed by default per user spec
+  let activityOpen = $state(false) // Collapsed by default on desktop
+  let activityDrawerOpen = $state(false) // Mobile bottom sheet for calendar
   let spotlightOpen = $state(true)
   let colophonOpen = $state(false)
+
+  // Mobile dialog / drawer refs
+  let mobileDrawerEl = $state<HTMLDialogElement | null>(null)
+  let mobileDrawerScrollerEl = $state<HTMLDivElement | null>(null)
+  let mobileDrawerSheetEl = $state<HTMLElement | null>(null)
+  let activityDialogEl = $state<HTMLDialogElement | null>(null)
 
   // Stream / feed state (derived fallback to initial SSR props so props remain reactive)
   let fetchedItems = $state.raw<BentoFeedItemData[] | null>(null)
@@ -507,9 +514,56 @@
     syncUrl()
   }
 
+  async function openMobileSidebar() {
+    const drawer = mobileDrawerEl
+    const scroller = mobileDrawerScrollerEl
+    if (!drawer || !scroller) {
+      mobileSidebarOpen = true
+      return
+    }
+    mobileSidebarOpen = true
+    if (!drawer.open) {
+      drawer.showModal()
+    }
+    if (!CSS.supports("scroll-initial-target", "nearest")) {
+      scroller.scrollTo({ left: scroller.offsetWidth, behavior: "instant" as ScrollBehavior })
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    }
+    scroller.scrollTo({ left: 0, behavior: "auto" })
+  }
+
+  function closeMobileSidebar() {
+    const drawer = mobileDrawerEl
+    const scroller = mobileDrawerScrollerEl
+    if (!drawer?.open || !scroller) {
+      mobileSidebarOpen = false
+      return
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      drawer.close()
+      mobileSidebarOpen = false
+      return
+    }
+    scroller.scrollTo({ left: scroller.offsetWidth, behavior: "auto" })
+  }
+
+  function openActivityDrawer() {
+    activityDrawerOpen = true
+    if (activityDialogEl && !activityDialogEl.open) {
+      activityDialogEl.showModal()
+    }
+  }
+
+  function closeActivityDrawer() {
+    activityDrawerOpen = false
+    if (activityDialogEl?.open) {
+      void closeDialogSmoothly(activityDialogEl)
+    }
+  }
+
   function switchView(view: WorkspaceView) {
     activeView = view
-    mobileSidebarOpen = false
+    closeMobileSidebar()
     if (view === "notes") {
       void ensurePublicNotesLoaded()
     }
@@ -531,7 +585,7 @@
   function onTagClick(slug: string) {
     activeView = "stream"
     activeTag = activeTag === slug ? undefined : slug
-    mobileSidebarOpen = false
+    closeMobileSidebar()
     syncUrl()
     if (activeType !== "note") {
       void loadFeed(true)
@@ -647,6 +701,70 @@
   }
 
   const todayIsoDate = new Date().toISOString().slice(0, 10)
+
+  $effect(() => {
+    const drawer = mobileDrawerEl
+    const scroller = mobileDrawerScrollerEl
+    const sheet = mobileDrawerSheetEl
+    if (!drawer || !scroller || !sheet) return
+
+    const visibleThreshold = 1 / Math.max(320, window.innerWidth)
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1)
+        if (!entry) return
+        if (entry.intersectionRatio < visibleThreshold && drawer.open) {
+          drawer.close()
+          mobileSidebarOpen = false
+        } else if (entry.intersectionRatio >= 0.99) {
+          mobileSidebarOpen = true
+        }
+      },
+      { root: drawer, threshold: [visibleThreshold, 0.99] },
+    )
+    observer.observe(sheet)
+
+    const supportsTimeline = CSS.supports("animation-timeline: scroll()")
+    const onScroll = () => {
+      if (supportsTimeline || !sheet.offsetWidth) return
+      const ratio = Math.max(0, Math.min(1, 1 - scroller.scrollLeft / sheet.offsetWidth))
+      drawer.style.setProperty("--drawer-backdrop", String(ratio))
+    }
+    if (!supportsTimeline) {
+      scroller.addEventListener("scroll", onScroll, { passive: true })
+    }
+
+    const onDrawerClick = (event: MouseEvent) => {
+      if (!sheet.contains(event.target as Node)) {
+        closeMobileSidebar()
+      }
+    }
+    const onDrawerCancel = (event: Event) => {
+      if (event.cancelable) {
+        event.preventDefault()
+        closeMobileSidebar()
+      } else {
+        mobileSidebarOpen = false
+      }
+    }
+    drawer.addEventListener("click", onDrawerClick)
+    drawer.addEventListener("cancel", onDrawerCancel)
+
+    return () => {
+      observer.disconnect()
+      if (!supportsTimeline) scroller.removeEventListener("scroll", onScroll)
+      drawer.removeEventListener("click", onDrawerClick)
+      drawer.removeEventListener("cancel", onDrawerCancel)
+    }
+  })
+
+  $effect(() => {
+    const dialog = activityDialogEl
+    if (!dialog) return
+    return wireDialogDismiss(dialog, () => {
+      activityDrawerOpen = false
+    })
+  })
 
   onMount(() => {
     const params = new URLSearchParams(window.location.search)
@@ -934,30 +1052,6 @@
       {@render sidebarContent()}
     </aside>
 
-    <!-- Mobile Sidebar Drawer Overlay -->
-    {#if mobileSidebarOpen}
-      <button
-        type="button"
-        class="mobile-sidebar-backdrop"
-        aria-label={messages["home.closeDrawer"]}
-        onclick={() => (mobileSidebarOpen = false)}
-      ></button>
-      <aside class="workspace-sidebar-mobile box-scroll">
-        <div class="mobile-sidebar-head">
-          <strong>{messages["home.collections"]}</strong>
-          <button
-            type="button"
-            class="toolbar-icon-btn"
-            onclick={() => (mobileSidebarOpen = false)}
-            aria-label={messages["home.closeDrawer"]}
-          >
-            ✕
-          </button>
-        </div>
-        {@render sidebarContent()}
-      </aside>
-    {/if}
-
     <!-- Main Content Box -->
     <section class="content-box">
       <!-- Pinned Toolbar -->
@@ -981,7 +1075,9 @@
             type="button"
             class="toolbar-icon-btn mobile-sidebar-btn"
             aria-label={messages["home.sidebarToggle"]}
-            onclick={() => (mobileSidebarOpen = !mobileSidebarOpen)}
+            aria-expanded={mobileSidebarOpen}
+            aria-controls="mobile-spaces-drawer"
+            onclick={openMobileSidebar}
           >
             ☰
           </button>
@@ -1018,6 +1114,24 @@
         </div>
 
         <div class="content-toolbar__right">
+          <button
+            type="button"
+            class="toolbar-icon-btn mobile-activity-btn"
+            onclick={openActivityDrawer}
+            title={messages["heatmap.activity"]}
+            aria-label={messages["heatmap.activity"]}
+            aria-haspopup="dialog"
+            aria-expanded={activityDrawerOpen}
+            aria-controls="mobile-activity-sheet"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </button>
+
           <button
             type="button"
             class="toolbar-search-btn"
@@ -1101,6 +1215,134 @@
             </div>
           {/if}
 
+{#snippet spotlightCard(kind: "spot-film" | "spot-quote" | "spot-play")}
+  {#if kind === "spot-film" && featuredFilm}
+    <article class="spot-card spot-card--film hit-area-card">
+      {#if featuredFilm.thumbnailUrl}
+        <img
+          class="spot-film-bg"
+          src={featuredFilm.thumbnailUrl}
+          alt={featuredFilm.title}
+        />
+      {/if}
+      <div class="spot-film-scrim" aria-hidden="true"></div>
+
+      <div class="spot-film-top">
+        <span class="spot-film-kicker">🎬 {messages["home.featuredFilm"]}</span>
+        <span class="spot-film-model">{featuredFilm.platform}</span>
+      </div>
+
+      <div class="spot-film-center" aria-hidden="true">
+        <span class="spot-film-play">▶</span>
+      </div>
+
+      <div class="spot-film-bottom">
+        <div class="spot-film-heading">
+          <a
+            href={featuredFilm.watchUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="spot-film-title-btn hit-area-stretch"
+          >
+            {featuredFilm.title}
+          </a>
+          <span class="spot-film-meta">
+            {featuredFilm.creator
+              ? `${featuredFilm.creator} · `
+              : ""}{featuredFilm.sourceDomain}{featuredFilm.duration
+              ? ` · ${featuredFilm.duration}`
+              : ""}
+          </span>
+        </div>
+        <div class="spot-film-actions">
+          <a
+            href={featuredFilm.watchUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="spot-film-btn spot-film-btn--primary hit-area"
+          >
+            ▶ {featuredFilm.platform} ↗
+          </a>
+          <button
+            type="button"
+            class="spot-film-btn hit-area"
+            onclick={() => switchView("films")}
+          >
+            {messages["home.viewFilms"]} ({aiFilms.length})
+          </button>
+          <button
+            type="button"
+            class="spot-film-btn hit-area"
+            title={messages["home.shareLink"]}
+            aria-label={messages["home.shareLink"]}
+            onclick={async (e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              if (await copyToClipboard(featuredFilm.watchUrl)) {
+                toast.success(messages["toast.copiedFilmLink"])
+              }
+            }}
+          >
+            🔗
+          </button>
+        </div>
+      </div>
+    </article>
+  {:else if kind === "spot-quote"}
+    <article class="spot-card spot-card--quote">
+      <span class="spot-quote-watermark" aria-hidden="true">“</span>
+      <div class="spot-card__head">
+        <span class="spot-card__label">💬 {messages["home.quoteSpark"]}</span>
+        <div class="spot-card__mini-btns">
+          <button type="button" class="spot-mini-btn" onclick={shuffleQuote}>
+            ↻ {messages["home.shuffle"]}
+          </button>
+          {#if activeQuote.slug}
+            <button
+              type="button"
+              class="spot-mini-btn"
+              onclick={async () => {
+                const url = `${window.location.origin}/quotes/${encodeURIComponent(activeQuote.slug)}`
+                if (await copyToClipboard(url)) {
+                  toast.success(messages["toast.copiedQuoteLink"])
+                }
+              }}
+              title={messages["home.shareLink"]}
+              aria-label={messages["home.shareLink"]}
+            >
+              🔗
+            </button>
+          {/if}
+        </div>
+      </div>
+      <blockquote class="spot-quote">
+        <p>“{activeQuote.text}”</p>
+        <footer class="meta">— {activeQuote.author}</footer>
+      </blockquote>
+    </article>
+  {:else if kind === "spot-play"}
+    <article class="spot-card spot-card--play">
+      <div class="spot-card__head">
+        <span class="spot-card__label">🧪 {messages["home.playgroundSpot"]}</span>
+        <span class="spot-chip">Interactive</span>
+      </div>
+      <p class="spot-desc">{messages["home.serendipityDesc"]}</p>
+      <div class="spot-card__actions">
+        <button type="button" class="spot-action spot-action--accent" onclick={rollRandomGem}>
+          🎲 {messages["home.rollGem"]}
+        </button>
+        <button
+          type="button"
+          class="spot-action"
+          onclick={() => switchView("playground")}
+        >
+          {messages["home.openPlayground"]}
+        </button>
+      </div>
+    </article>
+  {/if}
+{/snippet}
+
           <!-- Unified Left-to-Right Masonry Grid (Spotlight + Stream share exact columns!) -->
           {#if loading}
             <div class="bento-grid" data-cols={columnMode}>
@@ -1124,134 +1366,30 @@
               </p>
             </div>
           {:else}
+            {#if showSpotlight}
+              <div class="mobile-spotlight-strip" aria-label={messages["home.spotlightShow"]}>
+                {#if featuredFilm}
+                  <div class="mobile-spotlight-slide">
+                    {@render spotlightCard("spot-film")}
+                  </div>
+                {/if}
+                <div class="mobile-spotlight-slide">
+                  {@render spotlightCard("spot-quote")}
+                </div>
+                <div class="mobile-spotlight-slide">
+                  {@render spotlightCard("spot-play")}
+                </div>
+              </div>
+            {/if}
+
             <div class="masonry-grid" class:masonry-grid--single={columnCount === 1}>
               {#each streamColumns as colEntries, colIndex (colIndex)}
                 <div class="masonry-col">
                   {#each colEntries as entry (entry.id)}
-                    {#if entry.kind === "spot-film" && featuredFilm}
-                      <article class="spot-card spot-card--film hit-area-card">
-                        {#if featuredFilm.thumbnailUrl}
-                          <img
-                            class="spot-film-bg"
-                            src={featuredFilm.thumbnailUrl}
-                            alt={featuredFilm.title}
-                          />
-                        {/if}
-                        <div class="spot-film-scrim" aria-hidden="true"></div>
-
-                        <div class="spot-film-top">
-                          <span class="spot-film-kicker">🎬 {messages["home.featuredFilm"]}</span>
-                          <span class="spot-film-model">{featuredFilm.platform}</span>
-                        </div>
-
-                        <div class="spot-film-center" aria-hidden="true">
-                          <span class="spot-film-play">▶</span>
-                        </div>
-
-                        <div class="spot-film-bottom">
-                          <div class="spot-film-heading">
-                            <a
-                              href={featuredFilm.watchUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="spot-film-title-btn hit-area-stretch"
-                            >
-                              {featuredFilm.title}
-                            </a>
-                            <span class="spot-film-meta">
-                              {featuredFilm.creator
-                                ? `${featuredFilm.creator} · `
-                                : ""}{featuredFilm.sourceDomain}{featuredFilm.duration
-                                ? ` · ${featuredFilm.duration}`
-                                : ""}
-                            </span>
-                          </div>
-                          <div class="spot-film-actions">
-                            <a
-                              href={featuredFilm.watchUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="spot-film-btn spot-film-btn--primary hit-area"
-                            >
-                              ▶ {featuredFilm.platform} ↗
-                            </a>
-                            <button
-                              type="button"
-                              class="spot-film-btn hit-area"
-                              onclick={() => switchView("films")}
-                            >
-                              {messages["home.viewFilms"]} ({aiFilms.length})
-                            </button>
-                            <button
-                              type="button"
-                              class="spot-film-btn hit-area"
-                              title={messages["home.shareLink"]}
-                              aria-label={messages["home.shareLink"]}
-                              onclick={async (e) => {
-                                e.preventDefault()
-                                e.stopPropagation()
-                                if (await copyToClipboard(featuredFilm.watchUrl)) {
-                                  toast.success(messages["toast.copiedFilmLink"])
-                                }
-                              }}
-                            >
-                              🔗
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    {:else if entry.kind === "spot-quote"}
-                      <article class="spot-card spot-card--quote">
-                        <span class="spot-quote-watermark" aria-hidden="true">“</span>
-                        <div class="spot-card__head">
-                          <span class="spot-card__label">💬 {messages["home.quoteSpark"]}</span>
-                          <div class="spot-card__mini-btns">
-                            <button type="button" class="spot-mini-btn" onclick={shuffleQuote}>
-                              ↻ {messages["home.shuffle"]}
-                            </button>
-                            {#if activeQuote.slug}
-                              <button
-                                type="button"
-                                class="spot-mini-btn"
-                                onclick={async () => {
-                                  const url = `${window.location.origin}/quotes/${encodeURIComponent(activeQuote.slug)}`
-                                  if (await copyToClipboard(url)) {
-                                    toast.success(messages["toast.copiedQuoteLink"])
-                                  }
-                                }}
-                                title={messages["home.shareLink"]}
-                                aria-label={messages["home.shareLink"]}
-                              >
-                                🔗
-                              </button>
-                            {/if}
-                          </div>
-                        </div>
-                        <blockquote class="spot-quote">
-                          <p>“{activeQuote.text}”</p>
-                          <footer class="meta">— {activeQuote.author}</footer>
-                        </blockquote>
-                      </article>
-                    {:else if entry.kind === "spot-play"}
-                      <article class="spot-card spot-card--play">
-                        <div class="spot-card__head">
-                          <span class="spot-card__label">🧪 {messages["home.playgroundSpot"]}</span>
-                          <span class="spot-chip">Interactive</span>
-                        </div>
-                        <p class="spot-desc">{messages["home.serendipityDesc"]}</p>
-                        <div class="spot-card__actions">
-                          <button type="button" class="spot-action spot-action--accent" onclick={rollRandomGem}>
-                            🎲 {messages["home.rollGem"]}
-                          </button>
-                          <button
-                            type="button"
-                            class="spot-action"
-                            onclick={() => switchView("playground")}
-                          >
-                            {messages["home.openPlayground"]}
-                          </button>
-                        </div>
-                      </article>
+                    {#if entry.kind === "spot-film" || entry.kind === "spot-quote" || entry.kind === "spot-play"}
+                      <div class="masonry-spot-item">
+                        {@render spotlightCard(entry.kind)}
+                      </div>
                     {:else if entry.kind === "feed"}
                       <BentoFeedCard
                         item={entry.item}
@@ -1566,6 +1704,124 @@
     </nav>
   </footer>
 </div>
+
+<!-- Mobile Swipeable Spaces Drawer (top-layer dialog) -->
+<dialog
+  id="mobile-spaces-drawer"
+  bind:this={mobileDrawerEl}
+  class="mobile-nav-drawer"
+  aria-label={messages["home.collections"]}
+>
+  <div class="mobile-nav-drawer__scroller" bind:this={mobileDrawerScrollerEl}>
+    <aside class="mobile-nav-drawer__sheet box-scroll" bind:this={mobileDrawerSheetEl}>
+      <div class="mobile-sidebar-head">
+        <strong>{messages["home.collections"]}</strong>
+        <button
+          type="button"
+          class="toolbar-icon-btn"
+          onclick={closeMobileSidebar}
+          aria-label={messages["home.closeDrawer"]}
+          autofocus
+        >
+          ✕
+        </button>
+      </div>
+
+      {@render sidebarContent()}
+
+      <section class="side-box mobile-activity-card">
+        <button
+          type="button"
+          class="space-btn"
+          onclick={() => {
+            closeMobileSidebar()
+            openActivityDrawer()
+          }}
+        >
+          <span class="space-btn__left">
+            <span aria-hidden="true">📊</span>
+            <span>{messages["heatmap.activity"]}</span>
+          </span>
+          <span class="space-btn__count">{heatmapTotal}</span>
+        </button>
+        <a href={`/daily/${todayIsoDate}`} class="activity-box__daily-link mobile-activity-card__daily">
+          📅 {todayIsoDate}
+        </a>
+      </section>
+
+      <div class="mobile-drawer-footer">
+        <button
+          type="button"
+          class="dock-pill"
+          onclick={() => {
+            closeMobileSidebar()
+            colophonOpen = true
+          }}
+        >
+          v{releaseLabel.replace(/^v/, "")} · {messages["home.colophon"]}
+        </button>
+        <div class="mobile-drawer-footer__links">
+          <a href="/affiliate" class="dock-link">{messages["nav.affiliate"]}</a>
+          <a href="/legal" class="dock-link">{messages["nav.legal"]}</a>
+          {#if isAdmin}
+            <a href="/dash" class="dock-link">{messages["nav.dash"]}</a>
+          {:else}
+            <a href={adminLoginUrl()} class="dock-link">{messages["nav.login"]}</a>
+          {/if}
+        </div>
+      </div>
+    </aside>
+  </div>
+</dialog>
+
+<!-- Mobile Activity Calendar Bottom Sheet -->
+<dialog
+  id="mobile-activity-sheet"
+  bind:this={activityDialogEl}
+  class="activity-sheet"
+  closedby="any"
+  aria-labelledby="activity-sheet-title"
+>
+  <div class="activity-sheet__panel">
+    <div class="activity-sheet__header">
+      <div class="activity-sheet__title-group">
+        <span aria-hidden="true">📊</span>
+        <h2 id="activity-sheet-title" class="activity-sheet__title">{messages["heatmap.activity"]}</h2>
+        <span class="activity-box__pill">
+          {messages["heatmap.totalPosts"].replace("{count}", String(heatmapTotal))}
+        </span>
+      </div>
+      <div class="activity-sheet__actions">
+        <a href={`/daily/${todayIsoDate}`} class="activity-box__daily-link">
+          📅 {todayIsoDate}
+        </a>
+        <button
+          type="button"
+          class="toolbar-icon-btn"
+          onclick={closeActivityDrawer}
+          aria-label={messages["home.closeDrawer"]}
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <div class="activity-sheet__body">
+      {#if activityDrawerOpen}
+        <Heatmap
+          embedded={true}
+          onDateSelect={(date) => {
+            closeActivityDrawer()
+            onHeatmapDateSelect(date)
+          }}
+          onLoaded={(n) => (fetchedHeatmapTotal = n)}
+          {locale}
+          {messages}
+        />
+      {/if}
+    </div>
+  </div>
+</dialog>
 
 <!-- Overlays: Quick-Reader Drawer, AI Film Cinema Modal, Colophon & Shortcuts Modal -->
 <QuickReaderDrawer
@@ -2131,7 +2387,8 @@
     opacity: 1;
   }
 
-  .mobile-sidebar-btn {
+  .mobile-sidebar-btn,
+  .mobile-activity-btn {
     display: none;
   }
 
@@ -2299,7 +2556,8 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 2px 8px;
   }
 
   .spot-film-title-btn {
@@ -2335,7 +2593,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .spot-film-btn {
@@ -2471,8 +2729,8 @@
     z-index: 2;
     display: flex;
     align-items: center;
-    gap: 5px;
-    flex-wrap: nowrap;
+    gap: 6px;
+    flex-wrap: wrap;
     flex-shrink: 0;
   }
 
@@ -2890,7 +3148,7 @@
   /* Playground Grid */
   .playground-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 12px;
   }
 
@@ -3076,13 +3334,250 @@
     color: var(--color-tertiary);
   }
 
-  /* Mobile Responsive Rules */
-  .mobile-sidebar-backdrop,
-  .workspace-sidebar-mobile {
+  /* Mobile Spotlight Horizontal Carousel & Top-Layer Drawers */
+  .mobile-spotlight-strip {
     display: none;
   }
 
+  .masonry-spot-item {
+    display: contents;
+  }
+
+  /* Native swipeable mobile drawer (<dialog>) */
+  .mobile-nav-drawer {
+    --drawer-width: min(320px, 84dvw, calc(100dvw - 24px));
+    --drawer-backdrop: 0;
+    inset: 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    overflow: visible;
+  }
+
+  .mobile-nav-drawer::backdrop {
+    background: #191918;
+    opacity: calc(var(--drawer-backdrop) * 0.48);
+  }
+
+  .mobile-nav-drawer__scroller {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--drawer-width) 100%;
+    overflow-x: scroll;
+    overscroll-behavior: none;
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+  }
+
+  .mobile-nav-drawer__scroller::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mobile-nav-drawer__scroller {
+      scroll-behavior: smooth;
+    }
+  }
+
+  .mobile-nav-drawer__scroller::after {
+    content: "";
+    scroll-snap-align: end;
+    scroll-initial-target: nearest;
+  }
+
+  .mobile-nav-drawer__sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100svh;
+    padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(16px, env(safe-area-inset-bottom, 0px));
+    background: var(--color-neutral);
+    border-right: 1px solid var(--color-border);
+    box-shadow: var(--shadow-modal);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-align: start;
+    box-sizing: border-box;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .mobile-nav-drawer {
+      timeline-scope: --mobile-drawer-fade;
+      animation: fade-mobile-drawer-backdrop linear both;
+      animation-timeline: --mobile-drawer-fade;
+    }
+
+    .mobile-nav-drawer__scroller {
+      scroll-timeline: --mobile-drawer-fade x;
+    }
+
+    @property --drawer-backdrop {
+      syntax: "<number>";
+      inherits: true;
+      initial-value: 0;
+    }
+
+    @keyframes fade-mobile-drawer-backdrop {
+      0% {
+        --drawer-backdrop: 1;
+      }
+      100% {
+        --drawer-backdrop: 0;
+      }
+    }
+  }
+
+  .mobile-sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px;
+    flex-shrink: 0;
+  }
+
+  .mobile-activity-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mobile-activity-card .space-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mobile-activity-card__daily {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .mobile-drawer-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 4px 4px;
+    border-top: 1px solid var(--color-border);
+    margin-top: auto;
+  }
+
+  .mobile-drawer-footer__links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  /* Mobile Activity Bottom Sheet */
+  .activity-sheet {
+    margin: auto 0 0 0;
+    padding: 0;
+    border: none;
+    border-top: 1px solid var(--color-border);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 82dvh;
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: var(--shadow-modal);
+    overflow: hidden;
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .activity-sheet {
+      transform: translateY(24px);
+    }
+  }
+
+  :is(.activity-sheet[open]):where(:not([data-closing])) {
+    opacity: 1;
+    transform: translateY(0);
+
+    @starting-style {
+      opacity: 0;
+      @media (prefers-reduced-motion: no-preference) {
+        transform: translateY(24px);
+      }
+    }
+  }
+
+  .activity-sheet::backdrop {
+    background-color: rgba(25, 25, 24, 0);
+    backdrop-filter: blur(0px);
+    transition-property: background-color, backdrop-filter, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  :is(.activity-sheet[open]):where(:not([data-closing]))::backdrop {
+    background-color: rgba(25, 25, 24, 0.45);
+    backdrop-filter: blur(3px);
+
+    @starting-style {
+      background-color: rgba(25, 25, 24, 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+
+  .activity-sheet__panel {
+    display: flex;
+    flex-direction: column;
+    max-height: 82dvh;
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .activity-sheet__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .activity-sheet__title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .activity-sheet__title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  .activity-sheet__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .activity-sheet__body {
+    padding: 8px 14px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   @media (max-width: 960px) {
+    .activity-box {
+      display: none;
+    }
+
     .workspace-sidebar {
       display: none;
     }
@@ -3091,53 +3586,73 @@
       display: none;
     }
 
-    .mobile-sidebar-btn {
+    .mobile-sidebar-btn,
+    .mobile-activity-btn {
       display: inline-flex;
-    }
-
-    .mobile-sidebar-backdrop {
-      display: block;
-      position: fixed;
-      inset: 0;
-      z-index: 70;
-      background: rgba(25, 25, 24, 0.45);
-      border: none;
-      padding: 0;
-    }
-
-    .workspace-sidebar-mobile {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      position: fixed;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      width: min(310px, 88vw);
-      z-index: 80;
-      padding: 12px;
-      background: var(--color-neutral);
-      border-right: 1px solid var(--color-border);
-      box-shadow: var(--shadow-modal);
-      overflow-y: auto;
-    }
-
-    .mobile-sidebar-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 2px 4px;
     }
   }
 
   @media (max-width: 640px) {
     .workspace-shell {
       padding: 8px;
+      padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
       gap: 8px;
+    }
+
+    .workspace-dock {
+      display: none;
     }
 
     .cols-switcher {
       display: none;
+    }
+
+    .content-scroll {
+      padding: 10px 10px 24px;
+    }
+
+    .mobile-spotlight-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      margin: 0 -2px 12px;
+      padding: 2px;
+    }
+
+    .mobile-spotlight-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .mobile-spotlight-slide {
+      flex: 0 0 84%;
+      min-width: 0;
+      scroll-snap-align: start;
+      display: flex;
+    }
+
+    .mobile-spotlight-slide > :global(.spot-card) {
+      width: 100%;
+      min-height: 168px;
+      padding: 12px 14px;
+    }
+
+    .masonry-spot-item {
+      display: none;
+    }
+
+    .view-intro-box {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+    }
+
+    .project-row {
+      flex-direction: column;
+      align-items: flex-start;
     }
 
     .activity-box__hint,

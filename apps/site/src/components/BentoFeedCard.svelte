@@ -462,9 +462,25 @@
     animation: fade-in 0.25s ease both;
   }
 
-  .bento-card:hover {
-    border-color: color-mix(in srgb, var(--color-tertiary) 45%, var(--color-border));
-    box-shadow: var(--shadow-card-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .bento-card:hover {
+      border-color: color-mix(in srgb, var(--color-tertiary) 45%, var(--color-border));
+      box-shadow: var(--shadow-card-hover);
+    }
+
+    .bento-card:hover .bento-card__bleed-media img {
+      transform: scale(1.03);
+    }
+
+    .bento-card:hover .video-cell__bg {
+      transform: scale(1.04);
+    }
+
+    .bento-card--video:hover .video-cell__play {
+      background: var(--color-tertiary);
+      border-color: var(--color-tertiary);
+      transform: scale(1.08);
+    }
   }
 
   /* ── Type-Specific Surfaces (Distinguished by Background & Border) ── */

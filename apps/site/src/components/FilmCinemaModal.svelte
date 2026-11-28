@@ -65,8 +65,14 @@
           <h1 id="cinema-modal-title" class="cinema-modal__title">{film.title}</h1>
         </div>
         <div class="cinema-modal__actions">
-          <button type="button" class="cinema-btn" onclick={copyFilmLink}>
-            {linkCopied ? "✓" : "🔗"} <span>{messages["home.shareLink"]}</span>
+          <button
+            type="button"
+            class="cinema-btn"
+            onclick={copyFilmLink}
+            aria-label={messages["home.shareLink"]}
+            title={messages["home.shareLink"]}
+          >
+            {linkCopied ? "✓" : "🔗"} <span class="cinema-btn__label">{messages["home.shareLink"]}</span>
           </button>
           <a
             href={film.watchUrl}
@@ -437,5 +443,48 @@
   .cinema-post-link {
     font-size: 0.82rem;
     font-weight: 600;
+  }
+
+  @media (max-width: 640px) {
+    .cinema-modal {
+      width: calc(100vw - 16px);
+      max-height: calc(100dvh - 16px - env(safe-area-inset-bottom, 0px));
+      border-radius: var(--radius-lg);
+    }
+
+    .cinema-modal__inner {
+      max-height: calc(100dvh - 18px - env(safe-area-inset-bottom, 0px));
+    }
+
+    .cinema-modal__header {
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      gap: 8px;
+    }
+
+    .cinema-modal__title-group {
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+
+    .cinema-modal__actions {
+      width: 100%;
+      justify-content: flex-end;
+    }
+
+    .cinema-btn__label {
+      display: none;
+    }
+
+    .cinema-modal__body {
+      padding: 12px;
+      gap: 12px;
+    }
+
+    .cinema-modal__footer {
+      padding: 10px 12px max(10px, env(safe-area-inset-bottom, 0px));
+      flex-wrap: wrap;
+      gap: 8px;
+    }
   }
 </style>

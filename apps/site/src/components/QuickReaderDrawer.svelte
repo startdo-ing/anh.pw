@@ -278,9 +278,10 @@
             class="drawer-icon-btn"
             onclick={() => (shareMenuOpen = !shareMenuOpen)}
             aria-expanded={shareMenuOpen}
+            aria-label={messages["home.shareLink"]}
             title={messages["home.shareLink"]}
           >
-            🔗 <span>{messages["home.shareLink"]}</span>
+            🔗 <span class="hide-sm">{messages["home.shareLink"]}</span>
           </button>
 
           {#if shareMenuOpen}
@@ -608,8 +609,14 @@
   .reader-drawer__header-left {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
+  }
+
+  .reader-drawer__header-left .meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .reader-drawer__header-actions {
@@ -714,6 +721,8 @@
   .drawer-lang-row {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
+    max-width: 100%;
     gap: 4px;
     padding: 3px;
     margin-bottom: 14px;
@@ -759,6 +768,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 10px;
     padding: 10px 14px;
     margin-bottom: 18px;
@@ -859,8 +869,22 @@
       display: none;
     }
 
+    .reader-drawer {
+      width: 100vw;
+      border-left: none;
+    }
+
+    .reader-drawer__header {
+      padding: max(10px, env(safe-area-inset-top, 0px)) 12px 10px;
+      gap: 8px;
+    }
+
     .reader-drawer__body {
       padding: 16px 16px 28px;
+    }
+
+    .reader-drawer__footer {
+      padding: 10px 14px max(10px, env(safe-area-inset-bottom, 0px));
     }
   }
 </style>

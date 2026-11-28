@@ -501,14 +501,24 @@
         loop
         vimBindings={false}
       >
-        <Command.Input
-          bind:value={search}
-          class="command-input"
-          placeholder={messages["search.placeholder"]}
-          autocomplete="off"
-          autocorrect="off"
-          spellcheck="false"
-        />
+        <div class="command-input-row">
+          <Command.Input
+            bind:value={search}
+            class="command-input"
+            placeholder={messages["search.placeholder"]}
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+          />
+          <button
+            type="button"
+            class="command-close-btn"
+            onclick={close}
+            aria-label={messages["home.closeDrawer"]}
+          >
+            ✕
+          </button>
+        </div>
 
         <Command.List class="command-list">
           <Command.Viewport>
@@ -744,17 +754,59 @@
     box-shadow: var(--shadow-modal);
   }
 
+  :global(.command-input-row) {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--color-border);
+  }
+
   :global(.command-input) {
+    flex: 1 1 auto;
+    min-width: 0;
     width: 100%;
     border: none;
-    border-bottom: 1px solid var(--color-border);
     border-radius: 0;
     background: transparent;
     color: var(--color-primary);
-    padding: 16px 20px;
+    padding: 16px 14px 16px 20px;
     font: inherit;
-    font-size: 1rem;
+    font-size: 16px;
     outline: none;
+  }
+
+  :global(.command-close-btn) {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    margin-right: 10px;
+    padding: 0;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-neutral);
+    color: var(--color-secondary);
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 640px) {
+    :global(.command-content) {
+      top: max(10px, env(safe-area-inset-top, 0px));
+      width: calc(100vw - 16px);
+    }
+
+    :global(.command-input) {
+      padding: 14px 10px 14px 14px;
+    }
+
+    :global(.command-close-btn) {
+      display: inline-flex;
+    }
+
+    :global(.command-list) {
+      max-height: min(62dvh, 380px);
+    }
   }
 
   :global(.command-input::placeholder) {

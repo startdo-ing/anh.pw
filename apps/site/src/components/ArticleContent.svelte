@@ -161,6 +161,8 @@
   .article-lang-switcher {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
+    max-width: 100%;
     gap: 8px;
     margin-bottom: var(--spacing-md);
     padding: 4px 10px;
