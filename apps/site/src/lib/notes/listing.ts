@@ -16,6 +16,7 @@ export interface MemoFilterOptions {
   tag?: string | null
   space?: string | null
   date?: string | null
+  month?: string | null
   searchQuery?: string
 }
 
@@ -70,6 +71,64 @@ export function filterAndSortMemos<T extends MemoFilterable>(
     return true
   })
   return sortMemos(filtered)
+}
+
+export interface NotesQueryOptions {
+  tag?: string
+  space?: string
+  search?: string
+  date?: string
+  month?: string
+  onlyPinned?: boolean
+  onlyTasks?: boolean
+  limit: number
+  offset: number
+}
+
+/** Serialize active filter and pagination options into URLSearchParams for `/api/notes`. */
+export function buildNotesQueryParams(
+  filters: MemoFilterOptions,
+  pagination: { limit: number; offset?: number },
+): URLSearchParams {
+  const params = new URLSearchParams({
+    limit: String(pagination.limit),
+  })
+  if (pagination.offset && pagination.offset > 0) {
+    params.set("offset", String(pagination.offset))
+  }
+  if (filters.onlyPinned) params.set("onlyPinned", "true")
+  if (filters.onlyTasks) params.set("onlyTasks", "true")
+  if (filters.tag) params.set("tag", filters.tag)
+  if (filters.space) params.set("space", filters.space)
+  if (filters.date) params.set("date", filters.date)
+  if (filters.month) params.set("month", filters.month)
+  if (filters.searchQuery?.trim()) params.set("search", filters.searchQuery.trim())
+  return params
+}
+
+/** Parse and clamp filter and pagination query params from `/api/notes` requests. */
+export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQueryOptions {
+  const tag = searchParams.get("tag") || undefined
+  const space = searchParams.get("space") || undefined
+  const search = searchParams.get("search")?.trim() || undefined
+  const date = searchParams.get("date") || undefined
+  const rawMonth = searchParams.get("month") || undefined
+  const month = rawMonth && /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : undefined
+  const onlyPinnedParam = searchParams.get("onlyPinned")
+  const onlyTasksParam = searchParams.get("onlyTasks")
+  const onlyPinned = onlyPinnedParam === "true" || onlyPinnedParam === "1"
+  const onlyTasks = onlyTasksParam === "true" || onlyTasksParam === "1"
+
+  const maxLimit = month ? 500 : 200
+  const rawLimit = Number(searchParams.get("limit") || 50)
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(Math.max(Math.trunc(rawLimit), 1), maxLimit)
+    : 50
+
+  const rawOffset = Number(searchParams.get("offset") || 0)
+  const offset = Number.isFinite(rawOffset) ? Math.max(Math.trunc(rawOffset), 0) : 0
+
+  return { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset }
 }
 
 /** Merge incoming memos by ID (preferring newer entries) and keep canonical pinned-first order. */

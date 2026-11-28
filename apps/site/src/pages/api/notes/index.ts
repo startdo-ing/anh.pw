@@ -1,27 +1,27 @@
 import type { APIRoute } from "astro"
 import { jsonError } from "../../../lib/api/jsonResponse"
-import { createMemo, getMemosStats, listMemos } from "../../../lib/models/memos"
+import { countMemos, createMemo, getMemosStats, listMemos } from "../../../lib/models/memos"
+import { parseNotesQueryParams } from "../../../lib/notes/listing"
 
 export const GET: APIRoute = async ({ url, locals }) => {
   if (!locals.isAdmin) {
     return jsonError("Unauthorized", { status: 401 })
   }
 
-  const tag = url.searchParams.get("tag") || undefined
-  const space = url.searchParams.get("space") || undefined
-  const search = url.searchParams.get("search") || undefined
-  const date = url.searchParams.get("date") || undefined
-  const limit = Math.min(Number(url.searchParams.get("limit") || 50), 200)
-  const offset = Number(url.searchParams.get("offset") || 0)
+  const { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset } =
+    parseNotesQueryParams(url.searchParams)
+  const filterOptions = { tag, space, search, date, month, onlyPinned, onlyTasks }
 
-  const [items, stats] = await Promise.all([
-    listMemos({ tag, space, search, date, limit, offset }),
+  const [items, filteredTotal, stats] = await Promise.all([
+    listMemos({ ...filterOptions, limit, offset }),
+    countMemos(filterOptions),
     getMemosStats(),
   ])
 
   return Response.json({
     ok: true,
     memos: items,
+    filteredTotal,
     stats,
   })
 }

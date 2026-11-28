@@ -4,13 +4,20 @@
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
   import {
+    buildNotesQueryParams,
     filterAndSortMemos,
     hasTaskChecklist,
     mergeAndSortMemos,
     sortMemos,
-    toLocalDateKey,
   } from "../lib/notes/listing"
+  import type {
+    AttachmentFilter,
+    AttachmentsCounts,
+    NoteAttachmentItem,
+  } from "../lib/notes/attachments"
   import MarkdownEditor from "./MarkdownEditor.svelte"
+  import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
+  import NotesCalendarView from "./NotesCalendarView.svelte"
 
   interface Props {
     initialMemos: MemoItem[]
@@ -23,6 +30,7 @@
   // State
   let memos = $state<MemoItem[]>(sortMemos(initialMemos))
   let stats = $state<MemosStats>(initialStats)
+  let filteredTotal = $state<number>(initialStats.total)
   let newContent = $state("")
   let newVisibility = $state<"private" | "protected" | "public">("private")
   let newSpace = $state("")
@@ -30,10 +38,35 @@
   let isSubmitting = $state(false)
   let isUploadingImage = $state(false)
   let isLoadingMore = $state(false)
+  let isFiltering = $state(false)
 
-  // Layout Views: single | 2-col | 3-col | auto
+  let latestFetchSeq = 0
+  let activeFetchController: AbortController | null = null
+  let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+  // Primary Views: timeline | calendar | attachments
+  type NotesPrimaryView = "timeline" | "calendar" | "attachments"
+  let activeView = $state<NotesPrimaryView>("timeline")
+
+  // Layout Views (Timeline): single | 2-col | 3-col | auto
   type ViewMode = "single" | "2-col" | "3-col" | "auto"
   let viewMode = $state<ViewMode>("auto")
+
+  // Calendar & Attachments view state
+  let calendarMemos = $state<MemoItem[]>([])
+  let isLoadingCalendar = $state(false)
+  let attachmentItems = $state<NoteAttachmentItem[]>([])
+  let attachmentCounts = $state<AttachmentsCounts>({
+    all: 0,
+    media: 0,
+    audio: 0,
+    documents: 0,
+    unused: 0,
+  })
+  let attachmentFilter = $state<AttachmentFilter>("all")
+  let isLoadingAttachments = $state(false)
+  let latestCalendarSeq = 0
+  let activeCalendarController: AbortController | null = null
   // Start with a fixed SSR-matching width; onMount updates to window.innerWidth after hydration so SSR/client columns never mismatch.
   let windowWidth = $state(1200)
 
@@ -288,6 +321,7 @@
       if (document.activeElement === searchInputEl) {
         if (searchQuery) {
           searchQuery = ""
+          applyFilterChange()
         } else {
           searchInputEl?.blur()
         }
@@ -352,22 +386,8 @@
   let filterOnlyPinned = $state(false)
   let filterOnlyTasks = $state(false)
 
-  // Date counts mapping (derived from memos + stats.heatmap)
-  const memoCountByDate = $derived.by(() => {
-    const map: Record<string, number> = {}
-    for (const m of memos) {
-      if (m.isArchived) continue
-      const key = toLocalDateKey(m.createdAt)
-      if (!key) continue
-      map[key] = (map[key] || 0) + 1
-    }
-    for (const [key, count] of Object.entries(stats.heatmap)) {
-      if (!map[key]) {
-        map[key] = count
-      }
-    }
-    return map
-  })
+  // Date counts mapping (always reflects full stats.heatmap across all notes)
+  const memoCountByDate = $derived(stats.heatmap)
 
   // Calendar Navigation State
   const calendarNow = new Date()
@@ -388,6 +408,7 @@
     } else {
       calendarMonth -= 1
     }
+    if (activeView === "calendar") void fetchCalendarMemos()
   }
 
   function nextMonth() {
@@ -397,11 +418,13 @@
     } else {
       calendarMonth += 1
     }
+    if (activeView === "calendar") void fetchCalendarMemos()
   }
 
   function goToToday() {
     calendarYear = calendarNow.getFullYear()
     calendarMonth = calendarNow.getMonth()
+    if (activeView === "calendar") void fetchCalendarMemos()
   }
 
   function getHeatLevel(count: number): number {
@@ -507,6 +530,44 @@
     ),
   )
 
+  function getActiveFilterOptions() {
+    return {
+      onlyPinned: filterOnlyPinned,
+      onlyTasks: filterOnlyTasks,
+      tag: activeTag,
+      space: activeSpace,
+      date: activeDate,
+      searchQuery,
+    }
+  }
+
+  function applyFilterChange() {
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer)
+      searchDebounceTimer = null
+    }
+    if (activeView === "calendar") {
+      void fetchCalendarMemos()
+    } else if (activeView === "timeline") {
+      void fetchMemos({ resetPagination: true, filtering: true })
+    }
+  }
+
+  function handleSearchInput() {
+    if (activeView === "attachments") return
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer)
+    }
+    searchDebounceTimer = setTimeout(() => {
+      searchDebounceTimer = null
+      if (activeView === "calendar") {
+        void fetchCalendarMemos()
+      } else if (activeView === "timeline") {
+        void fetchMemos({ resetPagination: true, filtering: true })
+      }
+    }, 220)
+  }
+
   function clearAllFilters() {
     filterOnlyPinned = false
     filterOnlyTasks = false
@@ -514,19 +575,11 @@
     activeSpace = null
     activeDate = null
     searchQuery = ""
+    applyFilterChange()
   }
 
   // Filtered memos derived (always kept in pinned-first, newest-first order)
-  const filteredMemos = $derived.by(() =>
-    filterAndSortMemos(memos, {
-      onlyPinned: filterOnlyPinned,
-      onlyTasks: filterOnlyTasks,
-      tag: activeTag,
-      space: activeSpace,
-      date: activeDate,
-      searchQuery,
-    }),
-  )
+  const filteredMemos = $derived.by(() => filterAndSortMemos(memos, getActiveFilterOptions()))
 
   // Derived Column Count & Left-to-Right Fluid Masonry Data
   let columnCount = $derived.by(() => {
@@ -568,6 +621,14 @@
       viewMode = savedView
     }
 
+    // Primary view mode recovery (Timeline | Calendar | Attachments)
+    const savedPrimaryView = localStorage.getItem("notes_active_view") as NotesPrimaryView | null
+    if (savedPrimaryView && ["timeline", "calendar", "attachments"].includes(savedPrimaryView)) {
+      if (savedPrimaryView !== "timeline") {
+        switchPrimaryView(savedPrimaryView)
+      }
+    }
+
     // Sidebar collapse state recovery
     try {
       const savedSidebar = localStorage.getItem("notes_sidebar_collapsed")
@@ -597,8 +658,129 @@
 
     return () => {
       window.removeEventListener("resize", handleResize)
+      activeFetchController?.abort()
+      activeCalendarController?.abort()
+      if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
     }
   })
+
+  function switchPrimaryView(view: NotesPrimaryView) {
+    activeView = view
+    isMobileSidebarOpen = false
+    try {
+      localStorage.setItem("notes_active_view", view)
+    } catch {}
+    if (view === "calendar") {
+      void fetchCalendarMemos()
+    } else if (view === "attachments") {
+      void fetchAttachments()
+    } else {
+      void fetchMemos({ silent: true })
+    }
+  }
+
+  function openDateInTimeline(dateStr: string) {
+    activeDate = dateStr
+    activeView = "timeline"
+    try {
+      localStorage.setItem("notes_active_view", "timeline")
+    } catch {}
+    applyFilterChange()
+  }
+
+  async function fetchCalendarMemos() {
+    const seq = ++latestCalendarSeq
+    activeCalendarController?.abort()
+    const controller = new AbortController()
+    activeCalendarController = controller
+    isLoadingCalendar = true
+
+    try {
+      const monthKey = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}`
+      const params = buildNotesQueryParams(
+        {
+          ...getActiveFilterOptions(),
+          date: null,
+          month: monthKey,
+        },
+        { limit: 500 },
+      )
+      const res = await fetch(`/api/notes?${params.toString()}`, {
+        signal: controller.signal,
+      })
+      if (!res.ok) throw new Error("Failed to load calendar notes")
+      const data = await res.json()
+      if (seq !== latestCalendarSeq) return
+      calendarMemos = sortMemos(data.memos)
+      stats = data.stats
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return
+      if (seq !== latestCalendarSeq) return
+      toast.error("Could not load calendar notes")
+    } finally {
+      if (seq === latestCalendarSeq) {
+        isLoadingCalendar = false
+        activeCalendarController = null
+      }
+    }
+  }
+
+  async function fetchAttachments() {
+    isLoadingAttachments = true
+    try {
+      const res = await fetch("/api/notes/attachments")
+      if (!res.ok) throw new Error("Failed to load attachments")
+      const data = await res.json()
+      attachmentItems = Array.isArray(data.items) ? data.items : []
+      if (data.counts) {
+        attachmentCounts = data.counts
+      }
+    } catch {
+      toast.error("Could not load attachments")
+    } finally {
+      isLoadingAttachments = false
+    }
+  }
+
+  async function handleOpenMemoFromAttachment(memoId: string) {
+    const existing =
+      memos.find((m) => m.id === memoId) ?? calendarMemos.find((m) => m.id === memoId)
+    if (existing) {
+      startEdit(existing)
+      return
+    }
+    try {
+      const res = await fetch(`/api/notes/${memoId}`)
+      if (!res.ok) throw new Error("Memo not found")
+      const data = await res.json()
+      if (data.memo) {
+        startEdit(data.memo)
+      }
+    } catch {
+      toast.error("Could not open linked note")
+    }
+  }
+
+  async function handleDeleteUnusedAttachment(item: NoteAttachmentItem) {
+    if (!item.assetId) return
+    if (!confirm(`Delete unused file "${item.filename}" permanently?`)) return
+
+    try {
+      const res = await fetch("/api/notes/attachments", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assetId: item.assetId }),
+      })
+      const data = (await res.json().catch(() => null)) as { error?: string } | null
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to delete unused file")
+      }
+      toast.success("Unused file deleted")
+      await fetchAttachments()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete unused file")
+    }
+  }
 
   function changeViewMode(mode: ViewMode) {
     viewMode = mode
@@ -620,45 +802,81 @@
     deferredPrompt = null
   }
 
-  async function fetchMemos(options: { silent?: boolean } = {}) {
-    if (!options.silent) {
+  async function fetchMemos(
+    options: { silent?: boolean; resetPagination?: boolean; filtering?: boolean } = {},
+  ) {
+    const seq = ++latestFetchSeq
+    activeFetchController?.abort()
+    const controller = new AbortController()
+    activeFetchController = controller
+
+    if (options.filtering) {
+      isFiltering = true
+    } else if (!options.silent) {
       isLoading = true
     }
-    try {
-      const limit = Math.min(Math.max(memos.length, 50), 200)
-      const params = new URLSearchParams({ limit: String(limit) })
 
-      const res = await fetch(`/api/notes?${params.toString()}`)
+    try {
+      const limit = options.resetPagination ? 50 : Math.min(Math.max(memos.length, 50), 200)
+      const params = buildNotesQueryParams(getActiveFilterOptions(), { limit })
+
+      const res = await fetch(`/api/notes?${params.toString()}`, {
+        signal: controller.signal,
+      })
       if (!res.ok) throw new Error("Failed to load notes")
       const data = await res.json()
+      if (seq !== latestFetchSeq) return
+
       memos = sortMemos(data.memos)
       stats = data.stats
-    } catch {
+      filteredTotal = typeof data.filteredTotal === "number" ? data.filteredTotal : data.stats.total
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return
+      if (seq !== latestFetchSeq) return
       toast.error("Could not refresh notes")
     } finally {
-      if (!options.silent) {
+      if (seq === latestFetchSeq) {
+        isFiltering = false
         isLoading = false
+        activeFetchController = null
       }
     }
   }
 
   async function loadMoreMemos() {
-    if (isLoadingMore || memos.length >= stats.total) return
+    if (isLoadingMore || isFiltering || filteredMemos.length >= filteredTotal) return
+    const seq = latestFetchSeq
     isLoadingMore = true
     try {
-      const params = new URLSearchParams({
-        limit: "50",
-        offset: String(memos.length),
+      const params = buildNotesQueryParams(getActiveFilterOptions(), {
+        limit: 50,
+        offset: memos.length,
       })
       const res = await fetch(`/api/notes?${params.toString()}`)
       if (!res.ok) throw new Error("Failed to load older notes")
       const data = await res.json()
+      if (seq !== latestFetchSeq) return
       memos = mergeAndSortMemos(memos, data.memos)
       stats = data.stats
+      filteredTotal = typeof data.filteredTotal === "number" ? data.filteredTotal : data.stats.total
     } catch {
+      if (seq !== latestFetchSeq) return
       toast.error("Could not load older notes")
     } finally {
       isLoadingMore = false
+    }
+  }
+
+  function applyCreatedMemo(created: MemoItem) {
+    memos = sortMemos([created, ...memos])
+    stats = {
+      ...stats,
+      total: stats.total + 1,
+      pinnedCount: created.isPinned ? stats.pinnedCount + 1 : stats.pinnedCount,
+      tasksCount: hasTaskChecklist(created.content) ? stats.tasksCount + 1 : stats.tasksCount,
+    }
+    if (filterAndSortMemos([created], getActiveFilterOptions()).length > 0) {
+      filteredTotal += 1
     }
   }
 
@@ -681,7 +899,7 @@
       if (!res.ok) throw new Error("Failed to save note")
       const data = await res.json()
       const created = data.memo || data
-      memos = sortMemos([created, ...memos])
+      applyCreatedMemo(created)
       newContent = ""
       localStorage.removeItem("notes_draft_content")
       if (composerTextarea) {
@@ -1014,6 +1232,7 @@
       const tag = target.getAttribute("data-tag")
       if (tag) {
         activeTag = activeTag === tag ? null : tag
+        applyFilterChange()
       }
     }
   }
@@ -1058,11 +1277,15 @@
     const updated = !memo.isPinned
     const previousMemos = memos
     const previousStats = stats
+    const previousFilteredTotal = filteredTotal
 
     memos = sortMemos(memos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m)))
     stats = {
       ...stats,
       pinnedCount: Math.max(0, stats.pinnedCount + (updated ? 1 : -1)),
+    }
+    if (filterOnlyPinned && !updated) {
+      filteredTotal = Math.max(0, filteredTotal - 1)
     }
 
     try {
@@ -1077,9 +1300,13 @@
         memos = sortMemos(memos.map((m) => (m.id === memo.id ? data.memo! : m)))
       }
       toast.success(updated ? "Pinned to top" : "Unpinned")
+      if (filterOnlyPinned) {
+        void fetchMemos({ silent: true })
+      }
     } catch {
       memos = previousMemos
       stats = previousStats
+      filteredTotal = previousFilteredTotal
       toast.error("Failed to update pin")
     }
   }
@@ -1088,20 +1315,30 @@
     if (!confirm("Are you sure you want to delete this note?")) return
     const previousMemos = memos
     const previousStats = stats
+    const previousFilteredTotal = filteredTotal
+    const targetMemo = memos.find((m) => m.id === id)
     memos = memos.filter((m) => m.id !== id)
     stats = {
       ...stats,
       total: Math.max(0, stats.total - 1),
+      pinnedCount: targetMemo?.isPinned ? Math.max(0, stats.pinnedCount - 1) : stats.pinnedCount,
+      tasksCount:
+        targetMemo && hasTaskChecklist(targetMemo.content)
+          ? Math.max(0, stats.tasksCount - 1)
+          : stats.tasksCount,
     }
+    filteredTotal = Math.max(0, filteredTotal - 1)
 
     try {
       const res = await fetch(`/api/notes/${id}`, { method: "DELETE" })
       if (!res.ok) throw new Error("Failed to delete note")
+      calendarMemos = calendarMemos.filter((m) => m.id !== id)
       toast.success("Note deleted")
-      void fetchMemos({ silent: true })
+      fetchStats()
     } catch {
       memos = previousMemos
       stats = previousStats
+      filteredTotal = previousFilteredTotal
       toast.error("Failed to delete note")
     }
   }
@@ -1114,6 +1351,11 @@
 
   function fetchStats() {
     void fetchMemos({ silent: true })
+    if (activeView === "calendar") {
+      void fetchCalendarMemos()
+    } else if (activeView === "attachments") {
+      void fetchAttachments()
+    }
   }
 
   function copyPublicLink(id: string) {
@@ -1229,7 +1471,7 @@
         if (res.ok) {
           const data = await res.json()
           const created = data.memo || data
-          memos = sortMemos([created, ...memos])
+          applyCreatedMemo(created)
           newContent = ""
           clearDraft()
           closeNoteModal()
@@ -1546,57 +1788,59 @@
 
       <h1 class="header-title">Notes</h1>
 
-      <!-- View Switcher Controls -->
-      <div class="view-switcher" role="radiogroup" aria-label="View Layout">
-        <button
-          type="button"
-          class="view-btn"
-          class:active={viewMode === "single"}
-          title="Single Column (Centered)"
-          aria-label="Single column layout"
-          aria-pressed={viewMode === "single"}
-          onclick={() => changeViewMode("single")}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/></svg>
-          <span>1 Col</span>
-        </button>
-        <button
-          type="button"
-          class="view-btn"
-          class:active={viewMode === "2-col"}
-          title="2 Columns Grid"
-          aria-label="2 columns layout"
-          aria-pressed={viewMode === "2-col"}
-          onclick={() => changeViewMode("2-col")}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="18" rx="2"/><rect x="13" y="3" width="8" height="18" rx="2"/></svg>
-          <span>2 Col</span>
-        </button>
-        <button
-          type="button"
-          class="view-btn"
-          class:active={viewMode === "3-col"}
-          title="3 Columns Grid"
-          aria-label="3 columns layout"
-          aria-pressed={viewMode === "3-col"}
-          onclick={() => changeViewMode("3-col")}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="5.5" height="18" rx="1.5"/><rect x="9.25" y="3" width="5.5" height="18" rx="1.5"/><rect x="16.5" y="3" width="5.5" height="18" rx="1.5"/></svg>
-          <span>3 Col</span>
-        </button>
-        <button
-          type="button"
-          class="view-btn"
-          class:active={viewMode === "auto"}
-          title="Auto Responsive Masonry Grid"
-          aria-label="Auto responsive grid layout"
-          aria-pressed={viewMode === "auto"}
-          onclick={() => changeViewMode("auto")}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          <span>Auto</span>
-        </button>
-      </div>
+      {#if activeView === "timeline"}
+        <!-- View Switcher Controls -->
+        <div class="view-switcher" role="radiogroup" aria-label="View Layout">
+          <button
+            type="button"
+            class="view-btn"
+            class:active={viewMode === "single"}
+            title="Single Column (Centered)"
+            aria-label="Single column layout"
+            aria-pressed={viewMode === "single"}
+            onclick={() => changeViewMode("single")}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/></svg>
+            <span>1 Col</span>
+          </button>
+          <button
+            type="button"
+            class="view-btn"
+            class:active={viewMode === "2-col"}
+            title="2 Columns Grid"
+            aria-label="2 columns layout"
+            aria-pressed={viewMode === "2-col"}
+            onclick={() => changeViewMode("2-col")}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="18" rx="2"/><rect x="13" y="3" width="8" height="18" rx="2"/></svg>
+            <span>2 Col</span>
+          </button>
+          <button
+            type="button"
+            class="view-btn"
+            class:active={viewMode === "3-col"}
+            title="3 Columns Grid"
+            aria-label="3 columns layout"
+            aria-pressed={viewMode === "3-col"}
+            onclick={() => changeViewMode("3-col")}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="5.5" height="18" rx="1.5"/><rect x="9.25" y="3" width="5.5" height="18" rx="1.5"/><rect x="16.5" y="3" width="5.5" height="18" rx="1.5"/></svg>
+            <span>3 Col</span>
+          </button>
+          <button
+            type="button"
+            class="view-btn"
+            class:active={viewMode === "auto"}
+            title="Auto Responsive Masonry Grid"
+            aria-label="Auto responsive grid layout"
+            aria-pressed={viewMode === "auto"}
+            onclick={() => changeViewMode("auto")}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <span>Auto</span>
+          </button>
+        </div>
+      {/if}
     </div>
 
     <div class="header-right">
@@ -1618,15 +1862,21 @@
         <input
           bind:this={searchInputEl}
           type="text"
-          placeholder="Search notes... ( / or ⌘F )"
-          aria-label="Search notes"
+          placeholder={activeView === "attachments"
+            ? "Filter attachments... ( / or ⌘F )"
+            : "Search notes... ( / or ⌘F )"}
+          aria-label={activeView === "attachments" ? "Filter attachments" : "Search notes"}
           bind:value={searchQuery}
+          oninput={handleSearchInput}
         />
         {#if searchQuery}
           <button
             class="clear-search"
             aria-label="Clear search query"
-            onclick={() => (searchQuery = "")}
+            onclick={() => {
+              searchQuery = ""
+              applyFilterChange()
+            }}
           >
             ✕
           </button>
@@ -1654,7 +1904,7 @@
       aria-label="Sidebar navigation and filters"
     >
       <div class="mobile-sidebar-top">
-        <strong class="mobile-sidebar-title">Filters &amp; Calendar</strong>
+        <strong class="mobile-sidebar-title">Filters &amp; Views</strong>
         <button
           type="button"
           class="mobile-sidebar-close"
@@ -1665,7 +1915,162 @@
         </button>
       </div>
 
-      <!-- Segmented Navigation: All Notes | Pinned | Tasks -->
+      <!-- Primary View Mode Switcher: Timeline | Calendar | Attachments -->
+      <div class="sidebar-section primary-views-section">
+        <div class="primary-view-tabs" role="tablist" aria-label="Notes view mode">
+          <button
+            type="button"
+            class="primary-view-tab"
+            class:active={activeView === "timeline"}
+            role="tab"
+            aria-selected={activeView === "timeline"}
+            title="Timeline"
+            aria-label="Timeline view"
+            onclick={() => switchPrimaryView("timeline")}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19V5" />
+              <path d="M8 19V5" />
+              <path d="M12 19V5" />
+              <path d="m16 6 4 13" />
+            </svg>
+            {#if activeView === "timeline"}
+              <span class="primary-view-label">Timeline</span>
+            {/if}
+          </button>
+
+          <button
+            type="button"
+            class="primary-view-tab"
+            class:active={activeView === "calendar"}
+            role="tab"
+            aria-selected={activeView === "calendar"}
+            title="Calendar"
+            aria-label="Calendar view"
+            onclick={() => switchPrimaryView("calendar")}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+            {#if activeView === "calendar"}
+              <span class="primary-view-label">Calendar</span>
+            {/if}
+          </button>
+
+          <button
+            type="button"
+            class="primary-view-tab"
+            class:active={activeView === "attachments"}
+            role="tab"
+            aria-selected={activeView === "attachments"}
+            title="Attachments"
+            aria-label="Attachments view"
+            onclick={() => switchPrimaryView("attachments")}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+            {#if activeView === "attachments"}
+              <span class="primary-view-label">Attachments</span>
+            {/if}
+          </button>
+        </div>
+      </div>
+
+      {#if activeView === "attachments"}
+        <!-- Attachments Categories Sidebar -->
+        <div class="sidebar-section attachments-sidebar-section">
+          <div class="section-header">
+            <h2 class="section-title">Attachments</h2>
+          </div>
+          <div class="attachments-nav-list" role="tablist" aria-label="Attachment categories">
+            <button
+              type="button"
+              class="att-nav-btn"
+              class:active={attachmentFilter === "all"}
+              role="tab"
+              aria-selected={attachmentFilter === "all"}
+              onclick={() => {
+                attachmentFilter = "all"
+                isMobileSidebarOpen = false
+              }}
+            >
+              <span class="att-nav-left"><span>☰</span><span>All</span></span>
+              {#if attachmentCounts.all > 0}
+                <span class="att-nav-count">{attachmentCounts.all}</span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              class="att-nav-btn"
+              class:active={attachmentFilter === "media"}
+              role="tab"
+              aria-selected={attachmentFilter === "media"}
+              onclick={() => {
+                attachmentFilter = "media"
+                isMobileSidebarOpen = false
+              }}
+            >
+              <span class="att-nav-left"><span>🖼️</span><span>Media</span></span>
+              {#if attachmentCounts.media > 0}
+                <span class="att-nav-count">{attachmentCounts.media}</span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              class="att-nav-btn"
+              class:active={attachmentFilter === "audio"}
+              role="tab"
+              aria-selected={attachmentFilter === "audio"}
+              onclick={() => {
+                attachmentFilter = "audio"
+                isMobileSidebarOpen = false
+              }}
+            >
+              <span class="att-nav-left"><span>🎵</span><span>Audio</span></span>
+              {#if attachmentCounts.audio > 0}
+                <span class="att-nav-count">{attachmentCounts.audio}</span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              class="att-nav-btn"
+              class:active={attachmentFilter === "documents"}
+              role="tab"
+              aria-selected={attachmentFilter === "documents"}
+              onclick={() => {
+                attachmentFilter = "documents"
+                isMobileSidebarOpen = false
+              }}
+            >
+              <span class="att-nav-left"><span>📄</span><span>Documents</span></span>
+              {#if attachmentCounts.documents > 0}
+                <span class="att-nav-count">{attachmentCounts.documents}</span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              class="att-nav-btn"
+              class:active={attachmentFilter === "unused"}
+              role="tab"
+              aria-selected={attachmentFilter === "unused"}
+              onclick={() => {
+                attachmentFilter = "unused"
+                isMobileSidebarOpen = false
+              }}
+            >
+              <span class="att-nav-left"><span>🗑️</span><span>Unused</span></span>
+              {#if attachmentCounts.unused > 0}
+                <span class="att-nav-count">{attachmentCounts.unused}</span>
+              {/if}
+            </button>
+          </div>
+        </div>
+      {:else}
+        <!-- Segmented Navigation: All Notes | Pinned | Tasks -->
       <div class="sidebar-section nav-section">
         <div class="segmented-control" role="tablist" aria-label="Filter notes category">
           <button
@@ -1681,11 +2086,12 @@
               activeSpace = null
               activeDate = null
               isMobileSidebarOpen = false
+              applyFilterChange()
             }}
           >
             <span class="seg-icon">📝</span>
             <span class="seg-label">All</span>
-            <span class="seg-badge">{memos.length}</span>
+            <span class="seg-badge">{stats.total}</span>
           </button>
           <button
             type="button"
@@ -1697,11 +2103,12 @@
               filterOnlyPinned = !filterOnlyPinned
               filterOnlyTasks = false
               isMobileSidebarOpen = false
+              applyFilterChange()
             }}
           >
             <span class="seg-icon">📌</span>
             <span class="seg-label">Pinned</span>
-            <span class="seg-badge">{memos.filter((m) => m.isPinned).length}</span>
+            <span class="seg-badge">{stats.pinnedCount}</span>
           </button>
           <button
             type="button"
@@ -1713,11 +2120,12 @@
               filterOnlyTasks = !filterOnlyTasks
               filterOnlyPinned = false
               isMobileSidebarOpen = false
+              applyFilterChange()
             }}
           >
             <span class="seg-icon">☑️</span>
             <span class="seg-label">Tasks</span>
-            <span class="seg-badge">{memos.filter((m) => hasTaskChecklist(m.content)).length}</span>
+            <span class="seg-badge">{stats.tasksCount}</span>
           </button>
         </div>
       </div>
@@ -1745,9 +2153,10 @@
               const val = (e.target as HTMLSelectElement).value
               activeSpace = val ? val : null
               if (isMobileSidebarOpen) isMobileSidebarOpen = false
+              applyFilterChange()
             }}
           >
-            <option value="">All Spaces ({memos.length})</option>
+            <option value="">All Spaces ({stats.total})</option>
             {#each stats.spaces as sp}
               <option value={sp.name}>{sp.name} ({sp.count})</option>
             {/each}
@@ -1755,8 +2164,9 @@
         </div>
       </div>
 
-      <!-- Monthly Calendar in Sidebar -->
-      <div class="sidebar-section calendar-section">
+      {#if activeView === "timeline"}
+        <!-- Monthly Calendar in Sidebar -->
+        <div class="sidebar-section calendar-section">
         <div class="calendar-header">
           <div class="cal-title-wrap">
             <span class="cal-month-name">{calendarMonthLabel}</span>
@@ -1820,6 +2230,7 @@
                 onclick={() => {
                   activeDate = activeDate === cd.dateStr ? null : cd.dateStr
                   if (isMobileSidebarOpen) isMobileSidebarOpen = false
+                  applyFilterChange()
                 }}
               >
                 {#if cd.count > 0}
@@ -1837,6 +2248,7 @@
           </div>
         </div>
       </div>
+      {/if}
 
       <!-- Tags Cloud (Dynamic Remaining Height, Independent Scroll) -->
       <div class="sidebar-section tags-section">
@@ -1852,6 +2264,7 @@
               onclick={() => {
                 activeTag = activeTag === t.name ? null : t.name
                 if (isMobileSidebarOpen) isMobileSidebarOpen = false
+                applyFilterChange()
               }}
             >
               <span class="tag-hash">#</span><span class="tag-name">{t.name}</span>
@@ -1860,20 +2273,34 @@
           {/each}
         </div>
       </div>
+      {/if}
     </aside>
 
-    <!-- Center / Main: Feed (The ONLY element that scrolls!) -->
-    <main class="feed-column" class:view-single={viewMode === "single"}>
+    <!-- Center / Main: Feed / Calendar / Attachments (The ONLY element that scrolls!) -->
+    <main class="feed-column" class:view-single={activeView === "timeline" && viewMode === "single"}>
 
-      <!-- Active Filters Bar (High Contrast Accessible Styling) -->
-      {#if hasActiveFilters}
+      {#if activeView === "attachments"}
+        <NotesAttachmentsView
+          items={attachmentItems}
+          filter={attachmentFilter}
+          {searchQuery}
+          isLoading={isLoadingAttachments}
+          onOpenMemo={handleOpenMemoFromAttachment}
+          onDeleteUnused={handleDeleteUnusedAttachment}
+        />
+      {:else}
+        <!-- Active Filters Bar (High Contrast Accessible Styling) -->
+        {#if hasActiveFilters}
         <div class="active-filters" role="region" aria-label="Active filters">
           <span class="filter-label">Filtering by:</span>
           {#if filterOnlyPinned}
             <button
               class="filter-chip"
               aria-label="Remove pinned filter"
-              onclick={() => (filterOnlyPinned = false)}
+              onclick={() => {
+                filterOnlyPinned = false
+                applyFilterChange()
+              }}
             >
               <span class="chip-text">📌 Pinned only</span>
               <span class="chip-remove" aria-hidden="true">✕</span>
@@ -1883,7 +2310,10 @@
             <button
               class="filter-chip"
               aria-label="Remove tasks filter"
-              onclick={() => (filterOnlyTasks = false)}
+              onclick={() => {
+                filterOnlyTasks = false
+                applyFilterChange()
+              }}
             >
               <span class="chip-text">☑️ Tasks only</span>
               <span class="chip-remove" aria-hidden="true">✕</span>
@@ -1893,7 +2323,10 @@
             <button
               class="filter-chip"
               aria-label="Remove tag filter #{activeTag}"
-              onclick={() => (activeTag = null)}
+              onclick={() => {
+                activeTag = null
+                applyFilterChange()
+              }}
             >
               <span class="chip-text">#{activeTag}</span>
               <span class="chip-remove" aria-hidden="true">✕</span>
@@ -1903,7 +2336,10 @@
             <button
               class="filter-chip"
               aria-label="Remove space filter {activeSpace}"
-              onclick={() => (activeSpace = null)}
+              onclick={() => {
+                activeSpace = null
+                applyFilterChange()
+              }}
             >
               <span class="chip-text">Space: {activeSpace}</span>
               <span class="chip-remove" aria-hidden="true">✕</span>
@@ -1913,7 +2349,10 @@
             <button
               class="filter-chip"
               aria-label="Remove date filter {activeDate}"
-              onclick={() => (activeDate = null)}
+              onclick={() => {
+                activeDate = null
+                applyFilterChange()
+              }}
             >
               <span class="chip-text">Date: {activeDate}</span>
               <span class="chip-remove" aria-hidden="true">✕</span>
@@ -1923,7 +2362,10 @@
             <button
               class="filter-chip"
               aria-label="Remove search filter {searchQuery}"
-              onclick={() => (searchQuery = "")}
+              onclick={() => {
+                searchQuery = ""
+                applyFilterChange()
+              }}
             >
               <span class="chip-text">"{searchQuery}"</span>
               <span class="chip-remove" aria-hidden="true">✕</span>
@@ -1939,10 +2381,28 @@
         </div>
       {/if}
 
-      <!-- Feed List with Left-to-Right Fluid Masonry -->
-      {#if isLoading}
+      {#if activeView === "calendar"}
+        <NotesCalendarView
+          year={calendarYear}
+          month={calendarMonth}
+          memos={calendarMemos}
+          heatmap={stats.heatmap}
+          hasNonDateFilters={Boolean(
+            filterOnlyPinned || filterOnlyTasks || activeTag || activeSpace || searchQuery.trim(),
+          )}
+          isLoading={isLoadingCalendar}
+          onPrevMonth={prevMonth}
+          onNextMonth={nextMonth}
+          onGoToday={goToToday}
+          onEditMemo={startEdit}
+          onOpenDateInTimeline={openDateInTimeline}
+          {renderMemoHtml}
+        />
+      {:else}
+        <!-- Feed List with Left-to-Right Fluid Masonry -->
+        {#if isLoading || (isFiltering && filteredMemos.length === 0)}
         <div class="empty-state">Loading notes...</div>
-      {:else if memos.length === 0}
+      {:else if memos.length === 0 && !hasActiveFilters}
         <div class="empty-state">No notes found. Click "+ New" above to write your first note! 🌸</div>
       {:else if filteredMemos.length === 0}
         <div class="empty-state empty-state-filtered">
@@ -2096,7 +2556,7 @@
             </div>
           {/each}
         </div>
-        {#if memos.length < stats.total}
+        {#if !isFiltering && filteredMemos.length < filteredTotal}
           <div class="load-more-row">
             <button
               type="button"
@@ -2106,10 +2566,12 @@
             >
               {isLoadingMore
                 ? "Loading older notes..."
-                : `Load older notes (${memos.length} / ${stats.total})`}
+                : `Load older notes (${filteredMemos.length} / ${filteredTotal})`}
             </button>
           </div>
         {/if}
+      {/if}
+      {/if}
       {/if}
     </main>
   </div>
@@ -5567,5 +6029,130 @@
       flex-direction: column;
       align-items: stretch;
     }
+  }
+
+  /* Primary View Mode Switcher (Timeline | Calendar | Attachments) */
+  .primary-views-section {
+    flex-shrink: 0;
+  }
+
+  .primary-view-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .primary-view-tab,
+  button.primary-view-tab {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.4rem !important;
+    height: 32px !important;
+    padding: 0 0.6rem !important;
+    border-radius: 8px !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    color: var(--color-secondary, #64748b) !important;
+    font-size: 0.8rem !important;
+    font-weight: 600 !important;
+    font-family: inherit !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    white-space: nowrap !important;
+  }
+
+  .primary-view-tab:hover,
+  button.primary-view-tab:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
+  }
+
+  .primary-view-tab.active,
+  button.primary-view-tab.active {
+    background: var(--color-surface, #ffffff) !important;
+    border-color: var(--color-border, #cbd5e1) !important;
+    color: var(--color-primary, #0f172a) !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+    padding: 0 0.75rem !important;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tab:hover,
+  :global(html.dark) .primary-view-tab:hover {
+    color: #f8fafc !important;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tab.active,
+  :global(html.dark) .primary-view-tab.active {
+    background: #27272a !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #f8fafc !important;
+  }
+
+  /* Attachments Sidebar Category List */
+  .attachments-sidebar-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .attachments-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .att-nav-btn,
+  button.att-nav-btn {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    padding: 0.45rem 0.65rem !important;
+    border-radius: 8px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--color-secondary, #475569) !important;
+    font-size: 0.84rem !important;
+    font-weight: 500 !important;
+    font-family: inherit !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+  }
+
+  .att-nav-btn:hover,
+  button.att-nav-btn:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
+  }
+
+  .att-nav-btn.active,
+  button.att-nav-btn.active {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
+    font-weight: 700 !important;
+  }
+
+  :global(html[data-theme="dark"]) .att-nav-btn,
+  :global(html.dark) .att-nav-btn {
+    color: #94a3b8 !important;
+  }
+
+  :global(html[data-theme="dark"]) .att-nav-btn.active,
+  :global(html.dark) .att-nav-btn.active {
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #f8fafc !important;
+  }
+
+  .att-nav-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .att-nav-count {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-secondary, #64748b);
   }
 </style>

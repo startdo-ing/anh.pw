@@ -1,25 +1,26 @@
 import type { APIRoute } from "astro"
 import { jsonError, jsonOk, requireManagementToken } from "../../../../lib/auth/managementToken"
-import { createMemo, getMemosStats, listMemos } from "../../../../lib/models/memos"
+import { countMemos, createMemo, getMemosStats, listMemos } from "../../../../lib/models/memos"
+import { parseNotesQueryParams } from "../../../../lib/notes/listing"
 
 export const GET: APIRoute = async ({ request, url }) => {
   const denied = requireManagementToken(request)
   if (denied) return denied
 
-  const tag = url.searchParams.get("tag") || undefined
-  const space = url.searchParams.get("space") || undefined
-  const search = url.searchParams.get("search") || undefined
-  const date = url.searchParams.get("date") || undefined
-  const limit = Math.min(Number(url.searchParams.get("limit") || 50), 200)
-  const offset = Number(url.searchParams.get("offset") || 0)
+  const { tag, space, search, date, onlyPinned, onlyTasks, limit, offset } = parseNotesQueryParams(
+    url.searchParams,
+  )
+  const filterOptions = { tag, space, search, date, onlyPinned, onlyTasks }
 
-  const [items, stats] = await Promise.all([
-    listMemos({ tag, space, search, date, limit, offset }),
+  const [items, filteredTotal, stats] = await Promise.all([
+    listMemos({ ...filterOptions, limit, offset }),
+    countMemos(filterOptions),
     getMemosStats(),
   ])
 
   return jsonOk({
     total: stats.total,
+    filteredTotal,
     memos: items,
     stats,
   })

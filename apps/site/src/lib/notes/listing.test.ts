@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import {
+  buildNotesQueryParams,
   filterAndSortMemos,
   hasTaskChecklist,
   type MemoFilterable,
   mergeAndSortMemos,
+  parseNotesQueryParams,
   sortMemos,
   toLocalDateKey,
 } from "./listing"
@@ -125,5 +127,55 @@ describe("notes listing helpers", () => {
     expect(hasTaskChecklist("intro\n\n- [x] done\n- [X] also done")).toBe(true)
     expect(hasTaskChecklist("  * [ ] indented")).toBe(true)
     expect(hasTaskChecklist("- plain bullet")).toBe(false)
+  })
+
+  test("buildNotesQueryParams serializes active filters and pagination", () => {
+    const params = buildNotesQueryParams(
+      {
+        onlyPinned: true,
+        onlyTasks: true,
+        tag: "work",
+        space: "life",
+        date: "2026-11-29",
+        searchQuery: "  sugar  ",
+      },
+      { limit: 50, offset: 100 },
+    )
+
+    expect(params.get("limit")).toBe("50")
+    expect(params.get("offset")).toBe("100")
+    expect(params.get("onlyPinned")).toBe("true")
+    expect(params.get("onlyTasks")).toBe("true")
+    expect(params.get("tag")).toBe("work")
+    expect(params.get("space")).toBe("life")
+    expect(params.get("date")).toBe("2026-11-29")
+    expect(params.get("search")).toBe("sugar")
+
+    const minimal = buildNotesQueryParams({ searchQuery: "   " }, { limit: 50, offset: 0 })
+    expect(minimal.toString()).toBe("limit=50")
+  })
+
+  test("parseNotesQueryParams parses booleans and clamps pagination bounds", () => {
+    const parsed = parseNotesQueryParams(
+      new URLSearchParams(
+        "onlyPinned=true&onlyTasks=1&tag=dev&space=notes&date=2026-11-29&search=%20task%20&limit=999&offset=-10",
+      ),
+    )
+
+    expect(parsed).toEqual({
+      tag: "dev",
+      space: "notes",
+      search: "task",
+      date: "2026-11-29",
+      month: undefined,
+      onlyPinned: true,
+      onlyTasks: true,
+      limit: 200,
+      offset: 0,
+    })
+
+    const monthQuery = parseNotesQueryParams(new URLSearchParams("month=2026-11&limit=500"))
+    expect(monthQuery.month).toBe("2026-11")
+    expect(monthQuery.limit).toBe(500)
   })
 })

@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
 import { memos } from "@anh-pw/db/schema"
-import { and, desc, eq, ilike, sql } from "drizzle-orm"
+import { and, asc, desc, eq, ilike, sql } from "drizzle-orm"
 import { getSetting, setSetting } from "./siteSettings"
 
 export interface MemoMetadata {
@@ -24,9 +24,63 @@ export interface ListMemosOptions {
   space?: string
   search?: string
   date?: string // YYYY-MM-DD
+  month?: string // YYYY-MM
+  onlyPinned?: boolean
+  onlyTasks?: boolean
   includeArchived?: boolean
   limit?: number
   offset?: number
+}
+
+const TASK_CHECKLIST_SQL_REGEX = "(?n)^[[:blank:]]*[-*+][[:blank:]]+\\[[ xX]\\][[:space:]]"
+
+function buildMemosWhereClause(options: ListMemosOptions) {
+  const {
+    tag,
+    space,
+    search,
+    date,
+    month,
+    onlyPinned,
+    onlyTasks,
+    includeArchived = false,
+  } = options
+  const conditions = []
+
+  if (!includeArchived) {
+    conditions.push(eq(memos.isArchived, false))
+  }
+
+  if (onlyPinned) {
+    conditions.push(eq(memos.isPinned, true))
+  }
+
+  if (onlyTasks) {
+    conditions.push(sql`${memos.content} ~ ${TASK_CHECKLIST_SQL_REGEX}`)
+  }
+
+  if (space) {
+    conditions.push(eq(memos.space, space))
+  }
+
+  if (search?.trim()) {
+    conditions.push(ilike(memos.content, `%${search.trim()}%`))
+  }
+
+  if (tag) {
+    const cleanTag = tag.replace(/^#/, "").trim()
+    conditions.push(sql`${memos.metadata}->'tags' ? ${cleanTag}`)
+  }
+
+  if (date) {
+    conditions.push(
+      sql`TO_CHAR(TIMEZONE('Asia/Saigon', ${memos.createdAt}), 'YYYY-MM-DD') = ${date}`,
+    )
+  } else if (month) {
+    conditions.push(sql`TO_CHAR(TIMEZONE('Asia/Saigon', ${memos.createdAt}), 'YYYY-MM') = ${month}`)
+  }
+
+  return conditions.length > 0 ? and(...conditions) : undefined
 }
 
 export function extractTags(content: string, existingTags: string[] = []): string[] {
@@ -44,42 +98,22 @@ export function extractTags(content: string, existingTags: string[] = []): strin
 }
 
 export async function listMemos(options: ListMemosOptions = {}): Promise<MemoItem[]> {
-  const { tag, space, search, date, includeArchived = false, limit = 50, offset = 0 } = options
-
-  const conditions = []
-
-  if (!includeArchived) {
-    conditions.push(eq(memos.isArchived, false))
-  }
-
-  if (space) {
-    conditions.push(eq(memos.space, space))
-  }
-
-  if (search) {
-    conditions.push(ilike(memos.content, `%${search.trim()}%`))
-  }
-
-  if (tag) {
-    const cleanTag = tag.replace(/^#/, "").trim()
-    conditions.push(sql`${memos.metadata}->'tags' ? ${cleanTag}`)
-  }
-
-  if (date) {
-    conditions.push(
-      sql`TO_CHAR(TIMEZONE('Asia/Saigon', ${memos.createdAt}), 'YYYY-MM-DD') = ${date}`,
-    )
-  }
-
-  const whereClause = conditions.length > 0 ? and(...conditions) : undefined
+  const { limit = 50, offset = 0 } = options
+  const whereClause = buildMemosWhereClause(options)
 
   return db
     .select()
     .from(memos)
     .where(whereClause)
-    .orderBy(desc(memos.isPinned), desc(memos.createdAt))
+    .orderBy(desc(memos.isPinned), desc(memos.createdAt), asc(memos.id))
     .limit(limit)
     .offset(offset)
+}
+
+export async function countMemos(options: ListMemosOptions = {}): Promise<number> {
+  const whereClause = buildMemosWhereClause(options)
+  const rows = await db.select({ count: sql<number>`COUNT(*)::int` }).from(memos).where(whereClause)
+  return Number(rows[0]?.count ?? 0)
 }
 
 export interface PublicMemoSummary {
@@ -272,6 +306,7 @@ export async function toggleMemoTask(
 export interface MemosStats {
   total: number
   pinnedCount: number
+  tasksCount: number
   tags: Array<{ name: string; count: number }>
   spaces: Array<{ name: string; count: number }>
   heatmap: Record<string, number> // YYYY-MM-DD -> count
@@ -286,6 +321,7 @@ export async function getMemosStats(): Promise<MemosStats> {
       space: memos.space,
       metadata: memos.metadata,
       createdAt: memos.createdAt,
+      hasTask: sql<boolean>`(${memos.content} ~ ${TASK_CHECKLIST_SQL_REGEX})`,
     })
     .from(memos)
     .where(eq(memos.isArchived, false))
@@ -294,9 +330,11 @@ export async function getMemosStats(): Promise<MemosStats> {
   const spacesCount = new Map<string, number>()
   const heatmap: Record<string, number> = {}
   let pinnedCount = 0
+  let tasksCount = 0
 
   for (const m of allMemos) {
     if (m.isPinned) pinnedCount++
+    if (m.hasTask) tasksCount++
 
     if (m.space) {
       spacesCount.set(m.space, (spacesCount.get(m.space) || 0) + 1)
@@ -336,6 +374,7 @@ export async function getMemosStats(): Promise<MemosStats> {
   return {
     total: allMemos.length,
     pinnedCount,
+    tasksCount,
     tags: sortedTags,
     spaces: sortedSpaces,
     heatmap,

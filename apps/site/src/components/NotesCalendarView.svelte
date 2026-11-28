@@ -1,0 +1,828 @@
+<script lang="ts">
+  import type { MemoItem } from "../lib/models/memos"
+  import { stripMarkdownForPreview } from "../lib/notes/attachments"
+  import { sortMemos, toLocalDateKey } from "../lib/notes/listing"
+
+  interface Props {
+    year: number
+    month: number
+    memos: MemoItem[]
+    heatmap: Record<string, number>
+    hasNonDateFilters: boolean
+    isLoading: boolean
+    onPrevMonth: () => void
+    onNextMonth: () => void
+    onGoToday: () => void
+    onEditMemo: (memo: MemoItem) => void
+    onOpenDateInTimeline: (dateStr: string) => void
+    renderMemoHtml: (content: string) => string
+  }
+
+  const {
+    year,
+    month,
+    memos,
+    heatmap,
+    hasNonDateFilters,
+    isLoading,
+    onPrevMonth,
+    onNextMonth,
+    onGoToday,
+    onEditMemo,
+    onOpenDateInTimeline,
+    renderMemoHtml,
+  }: Props = $props()
+
+  let selectedDateStr = $state<string | null>(null)
+
+  const todayDateStr = $derived.by(() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+  })
+
+  const monthTitle = $derived.by(() =>
+    new Date(year, month, 1).toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+    }),
+  )
+
+  const isViewingCurrentMonth = $derived.by(() => {
+    const now = new Date()
+    return year === now.getFullYear() && month === now.getMonth()
+  })
+
+  const memosByDate = $derived.by(() => {
+    const grouped: Record<string, MemoItem[]> = {}
+    for (const m of sortMemos(memos)) {
+      if (m.isArchived) continue
+      const key = toLocalDateKey(m.createdAt)
+      if (!key) continue
+      if (!grouped[key]) grouped[key] = []
+      grouped[key].push(m)
+    }
+    return grouped
+  })
+
+  interface FullCalendarCell {
+    day: number
+    dateStr: string
+    isCurrentMonth: boolean
+    isToday: boolean
+    notes: MemoItem[]
+    count: number
+  }
+
+  const calendarCells = $derived.by(() => {
+    const firstDayOfWeek = new Date(year, month, 1).getDay()
+    const daysInMonth = new Date(year, month + 1, 0).getDate()
+    const daysInPrevMonth = new Date(year, month, 0).getDate()
+    const cells: FullCalendarCell[] = []
+
+    const buildCell = (y: number, mZero: number, d: number, isCurrentMonth: boolean): FullCalendarCell => {
+      const dateStr = `${y}-${String(mZero + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+      const notes = memosByDate[dateStr] ?? []
+      const count = hasNonDateFilters ? notes.length : Math.max(notes.length, heatmap[dateStr] ?? 0)
+      return {
+        day: d,
+        dateStr,
+        isCurrentMonth,
+        isToday: dateStr === todayDateStr,
+        notes,
+        count,
+      }
+    }
+
+    for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+      const d = daysInPrevMonth - i
+      const prevM = month === 0 ? 11 : month - 1
+      const prevY = month === 0 ? year - 1 : year
+      cells.push(buildCell(prevY, prevM, d, false))
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push(buildCell(year, month, d, true))
+    }
+
+    const trailing = (7 - (cells.length % 7)) % 7
+    for (let d = 1; d <= trailing; d++) {
+      const nextM = month === 11 ? 0 : month + 1
+      const nextY = month === 11 ? year + 1 : year
+      cells.push(buildCell(nextY, nextM, d, false))
+    }
+
+    return cells
+  })
+
+  const totalMonthNotes = $derived.by(() =>
+    calendarCells.reduce((acc, cell) => (cell.isCurrentMonth ? acc + cell.count : acc), 0),
+  )
+
+  const selectedDayNotes = $derived.by(() => {
+    if (!selectedDateStr) return []
+    return memosByDate[selectedDateStr] ?? []
+  })
+
+  const selectedDateLabel = $derived.by(() => {
+    if (!selectedDateStr) return ""
+    const [y, m, d] = selectedDateStr.split("-").map(Number)
+    if (!y || !m || !d) return selectedDateStr
+    return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    })
+  })
+
+  function getCellHeatLevel(count: number): number {
+    if (count <= 0) return 0
+    if (count === 1) return 1
+    if (count <= 3) return 2
+    if (count <= 8) return 3
+    return 4
+  }
+</script>
+
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === "Escape" && selectedDateStr) {
+      selectedDateStr = null
+    }
+  }}
+/>
+
+<section class="cal-view-shell" aria-label="Monthly Calendar View">
+  <div class="cal-view-toolbar">
+    <div class="cal-view-title-group">
+      <h2 class="cal-view-heading">{monthTitle}</h2>
+      <span class="cal-view-count">
+        {totalMonthNotes} {totalMonthNotes === 1 ? "note" : "notes"}
+      </span>
+      {#if isLoading}
+        <span class="cal-loading-pill">Loading…</span>
+      {/if}
+    </div>
+
+    <div class="cal-view-controls">
+      <button
+        type="button"
+        class="cal-ctrl-icon-btn"
+        aria-label="Previous month"
+        title="Previous month"
+        onclick={onPrevMonth}
+      >
+        ‹
+      </button>
+      <button
+        type="button"
+        class="cal-ctrl-icon-btn"
+        aria-label="Next month"
+        title="Next month"
+        onclick={onNextMonth}
+      >
+        ›
+      </button>
+      <button
+        type="button"
+        class="cal-ctrl-today-btn"
+        disabled={isViewingCurrentMonth}
+        onclick={onGoToday}
+      >
+        Today
+      </button>
+    </div>
+  </div>
+
+  <div class="cal-view-board">
+    <div class="cal-view-weekdays" aria-hidden="true">
+      <span>SUN</span>
+      <span>MON</span>
+      <span>TUE</span>
+      <span>WED</span>
+      <span>THU</span>
+      <span>FRI</span>
+      <span>SAT</span>
+    </div>
+
+    <div class="cal-view-grid" role="grid" aria-label="{monthTitle} notes">
+      {#each calendarCells as cell (cell.dateStr)}
+        <div
+          class="cal-view-cell"
+          class:other-month={!cell.isCurrentMonth}
+          class:today={cell.isToday}
+          class:has-notes={cell.count > 0}
+          data-level={getCellHeatLevel(cell.count)}
+          role="gridcell"
+          tabindex={cell.count > 0 ? 0 : -1}
+          aria-label="{cell.dateStr}: {cell.count} note{cell.count === 1 ? '' : 's'}"
+          onclick={() => {
+            if (cell.count > 0) {
+              selectedDateStr = cell.dateStr
+            }
+          }}
+          onkeydown={(e) => {
+            if ((e.key === "Enter" || e.key === " ") && cell.count > 0) {
+              e.preventDefault()
+              selectedDateStr = cell.dateStr
+            }
+          }}
+        >
+          <div class="cal-cell-top">
+            <span class="cal-cell-day" class:today-pill={cell.isToday}>{cell.day}</span>
+            {#if cell.count > 1}
+              <span class="cal-cell-badge" title="{cell.count} notes">{cell.count}</span>
+            {/if}
+          </div>
+
+          <div class="cal-cell-snippets">
+            {#each cell.notes.slice(0, 2) as memo (memo.id)}
+              <button
+                type="button"
+                class="cal-note-snippet"
+                title="Open note"
+                onclick={(e) => {
+                  e.stopPropagation()
+                  onEditMemo(memo)
+                }}
+              >
+                {stripMarkdownForPreview(memo.content, 72) || "Untitled note"}
+              </button>
+            {/each}
+            {#if cell.count > 2}
+              <span class="cal-more-indicator">+{cell.count - 2} more</span>
+            {/if}
+          </div>
+        </div>
+      {/each}
+    </div>
+  </div>
+</section>
+
+{#if selectedDateStr}
+  <div
+    class="cal-day-modal-backdrop"
+    role="presentation"
+    onclick={() => (selectedDateStr = null)}
+  >
+    <div
+      class="cal-day-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Notes on {selectedDateLabel}"
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
+    >
+      <div class="cal-day-modal-header">
+        <div>
+          <h3 class="cal-day-modal-title">{selectedDateLabel}</h3>
+          <p class="cal-day-modal-sub">
+            {selectedDayNotes.length} {selectedDayNotes.length === 1 ? "note" : "notes"} loaded
+          </p>
+        </div>
+        <div class="cal-day-modal-actions">
+          <button
+            type="button"
+            class="cal-day-timeline-btn"
+            onclick={() => {
+              const target = selectedDateStr
+              selectedDateStr = null
+              if (target) onOpenDateInTimeline(target)
+            }}
+          >
+            Open in Timeline ↗
+          </button>
+          <button
+            type="button"
+            class="cal-day-close-btn"
+            aria-label="Close day notes"
+            onclick={() => (selectedDateStr = null)}
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div class="cal-day-modal-body">
+        {#if selectedDayNotes.length === 0}
+          <div class="cal-day-empty">No loaded notes match this date.</div>
+        {:else}
+          {#each selectedDayNotes as memo (memo.id)}
+            <article class="cal-day-note-card">
+              <div class="cal-day-note-meta">
+                <span class="cal-day-note-time">
+                  {new Date(memo.createdAt).toLocaleTimeString("en-US", {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </span>
+                <div class="cal-day-note-badges">
+                  {#if memo.isPinned}
+                    <span class="cal-day-chip">📌 Pinned</span>
+                  {/if}
+                  {#if memo.space}
+                    <span class="cal-day-chip">{memo.space}</span>
+                  {/if}
+                  <button
+                    type="button"
+                    class="cal-day-edit-btn"
+                    onclick={() => {
+                      selectedDateStr = null
+                      onEditMemo(memo)
+                    }}
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
+              <div class="cal-day-note-content memo-html-content">
+                {@html renderMemoHtml(memo.content)}
+              </div>
+            </article>
+          {/each}
+        {/if}
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .cal-view-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 540px;
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  }
+
+  :global(html[data-theme="dark"]) .cal-view-shell,
+  :global(html.dark) .cal-view-shell {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .cal-view-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1.25rem;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  :global(html[data-theme="dark"]) .cal-view-toolbar,
+  :global(html.dark) .cal-view-toolbar {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .cal-view-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .cal-view-heading {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--color-primary, #0f172a);
+  }
+
+  :global(html[data-theme="dark"]) .cal-view-heading,
+  :global(html.dark) .cal-view-heading {
+    color: #f8fafc;
+  }
+
+  .cal-view-count,
+  .cal-loading-pill {
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.16rem 0.55rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    color: var(--color-secondary, #64748b);
+  }
+
+  .cal-view-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .cal-ctrl-icon-btn,
+  .cal-ctrl-today-btn {
+    height: 30px;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .cal-ctrl-icon-btn {
+    width: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+
+  .cal-ctrl-today-btn {
+    padding: 0 0.75rem;
+  }
+
+  .cal-ctrl-icon-btn:hover,
+  .cal-ctrl-today-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+  }
+
+  .cal-ctrl-today-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  :global(html[data-theme="dark"]) .cal-ctrl-icon-btn,
+  :global(html[data-theme="dark"]) .cal-ctrl-today-btn,
+  :global(html.dark) .cal-ctrl-icon-btn,
+  :global(html.dark) .cal-ctrl-today-btn {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #e2e8f0;
+  }
+
+  .cal-view-board {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .cal-view-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
+  }
+
+  .cal-view-weekdays span {
+    padding: 0.5rem 0.65rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary, #64748b);
+  }
+
+  :global(html[data-theme="dark"]) .cal-view-weekdays,
+  :global(html.dark) .cal-view-weekdays {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .cal-view-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: minmax(112px, 1fr);
+    flex: 1;
+  }
+
+  .cal-view-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.45rem 0.55rem;
+    border-right: 1px solid var(--color-border, #e2e8f0);
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    min-width: 0;
+    overflow: hidden;
+    transition: background 0.15s ease;
+  }
+
+  .cal-view-cell:nth-child(7n) {
+    border-right: none;
+  }
+
+  :global(html[data-theme="dark"]) .cal-view-cell,
+  :global(html.dark) .cal-view-cell {
+    border-color: rgba(255, 255, 255, 0.07);
+  }
+
+  .cal-view-cell.has-notes {
+    cursor: pointer;
+  }
+
+  .cal-view-cell[data-level="1"] {
+    background: rgba(14, 165, 233, 0.07);
+  }
+  .cal-view-cell[data-level="2"] {
+    background: rgba(14, 165, 233, 0.14);
+  }
+  .cal-view-cell[data-level="3"] {
+    background: rgba(2, 132, 199, 0.22);
+  }
+  .cal-view-cell[data-level="4"] {
+    background: rgba(3, 105, 161, 0.32);
+  }
+
+  .cal-view-cell.has-notes:hover {
+    filter: brightness(0.97);
+  }
+
+  :global(html[data-theme="dark"]) .cal-view-cell[data-level="1"],
+  :global(html.dark) .cal-view-cell[data-level="1"] {
+    background: rgba(56, 189, 248, 0.08);
+  }
+  :global(html[data-theme="dark"]) .cal-view-cell[data-level="2"],
+  :global(html.dark) .cal-view-cell[data-level="2"] {
+    background: rgba(56, 189, 248, 0.16);
+  }
+  :global(html[data-theme="dark"]) .cal-view-cell[data-level="3"],
+  :global(html.dark) .cal-view-cell[data-level="3"] {
+    background: rgba(14, 165, 233, 0.24);
+  }
+  :global(html[data-theme="dark"]) .cal-view-cell[data-level="4"],
+  :global(html.dark) .cal-view-cell[data-level="4"] {
+    background: rgba(2, 132, 199, 0.34);
+  }
+
+  .cal-view-cell.other-month {
+    opacity: 0.45;
+  }
+
+  .cal-cell-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+
+  .cal-cell-day {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--color-primary, #0f172a);
+    line-height: 1;
+  }
+
+  :global(html[data-theme="dark"]) .cal-cell-day,
+  :global(html.dark) .cal-cell-day {
+    color: #e2e8f0;
+  }
+
+  .cal-cell-day.today-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 0.35rem;
+    border-radius: 6px;
+    background: #0284c7;
+    color: #ffffff;
+  }
+
+  .cal-cell-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.08rem 0.38rem;
+    border-radius: 9999px;
+    background: rgba(15, 23, 42, 0.1);
+    color: var(--color-primary, #0f172a);
+  }
+
+  :global(html[data-theme="dark"]) .cal-cell-badge,
+  :global(html.dark) .cal-cell-badge {
+    background: rgba(255, 255, 255, 0.15);
+    color: #f8fafc;
+  }
+
+  .cal-cell-snippets {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .cal-note-snippet {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    text-align: left;
+    font-size: 0.74rem;
+    line-height: 1.3;
+    padding: 0.15rem 0.25rem;
+    margin: 0 -0.25rem;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-primary, #1e293b);
+    cursor: pointer;
+    word-break: break-word;
+  }
+
+  .cal-note-snippet:hover {
+    background: rgba(255, 255, 255, 0.55);
+  }
+
+  :global(html[data-theme="dark"]) .cal-note-snippet,
+  :global(html.dark) .cal-note-snippet {
+    color: #cbd5e1;
+  }
+
+  :global(html[data-theme="dark"]) .cal-note-snippet:hover,
+  :global(html.dark) .cal-note-snippet:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .cal-more-indicator {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #0284c7;
+  }
+
+  :global(html[data-theme="dark"]) .cal-more-indicator,
+  :global(html.dark) .cal-more-indicator {
+    color: #38bdf8;
+  }
+
+  /* Day Notes Modal */
+  .cal-day-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 80;
+  }
+
+  .cal-day-modal {
+    width: min(680px, 100%);
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-modal,
+  :global(html.dark) .cal-day-modal {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .cal-day-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-modal-header,
+  :global(html.dark) .cal-day-modal-header {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .cal-day-modal-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .cal-day-modal-sub {
+    margin: 0.15rem 0 0;
+    font-size: 0.78rem;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .cal-day-modal-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .cal-day-timeline-btn {
+    padding: 0.35rem 0.7rem;
+    border-radius: 7px;
+    border: 1px solid #0284c7;
+    background: rgba(2, 132, 199, 0.1);
+    color: #0284c7;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .cal-day-close-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: transparent;
+    color: var(--color-secondary, #64748b);
+    cursor: pointer;
+  }
+
+  .cal-day-modal-body {
+    overflow-y: auto;
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .cal-day-empty {
+    text-align: center;
+    padding: 2rem 1rem;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .cal-day-note-card {
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--color-neutral, #f8fafc) 50%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-note-card,
+  :global(html.dark) .cal-day-note-card {
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .cal-day-note-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.45rem;
+  }
+
+  .cal-day-note-time {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .cal-day-note-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .cal-day-chip {
+    font-size: 0.72rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    color: var(--color-secondary, #64748b);
+  }
+
+  .cal-day-edit-btn {
+    padding: 0.18rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-edit-btn,
+  :global(html.dark) .cal-day-edit-btn {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  @media (max-width: 767px) {
+    .cal-view-grid {
+      grid-auto-rows: minmax(78px, 1fr);
+    }
+
+    .cal-view-cell {
+      padding: 0.3rem;
+    }
+
+    .cal-note-snippet {
+      font-size: 0.68rem;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+  }
+</style>
