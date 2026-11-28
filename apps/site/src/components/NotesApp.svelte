@@ -8,6 +8,7 @@
     filterAndSortMemos,
     hasTaskChecklist,
     mergeAndSortMemos,
+    type SidebarStats,
     sortMemos,
   } from "../lib/notes/listing"
   import type {
@@ -54,6 +55,7 @@
 
   // Calendar & Attachments view state
   let calendarMemos = $state<MemoItem[]>([])
+  let calendarStats = $state<SidebarStats | null>(null)
   let isLoadingCalendar = $state(false)
   let attachmentItems = $state<NoteAttachmentItem[]>([])
   let attachmentCounts = $state<AttachmentsCounts>({
@@ -63,8 +65,15 @@
     documents: 0,
     unused: 0,
   })
+  let attachmentViewStats = $state<SidebarStats | null>(null)
   let attachmentFilter = $state<AttachmentFilter>("all")
   let isLoadingAttachments = $state(false)
+
+  const activeSidebarStats = $derived.by((): SidebarStats => {
+    if (activeView === "calendar" && calendarStats) return calendarStats
+    if (activeView === "attachments" && attachmentViewStats) return attachmentViewStats
+    return stats
+  })
   let latestCalendarSeq = 0
   let activeCalendarController: AbortController | null = null
   let latestAttachmentsSeq = 0
@@ -718,6 +727,9 @@
       if (seq !== latestCalendarSeq) return
       calendarMemos = sortMemos(data.memos)
       stats = data.stats
+      if (data.viewStats) {
+        calendarStats = data.viewStats
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
       if (seq !== latestCalendarSeq) return
@@ -755,6 +767,9 @@
       attachmentItems = Array.isArray(data.items) ? data.items : []
       if (data.counts) {
         attachmentCounts = data.counts
+      }
+      if (data.viewStats) {
+        attachmentViewStats = data.viewStats
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
@@ -2027,7 +2042,7 @@
           >
             <span class="seg-icon">📝</span>
             <span class="seg-label">All</span>
-            <span class="seg-badge">{stats.total}</span>
+            <span class="seg-badge">{activeSidebarStats.total}</span>
           </button>
           <button
             type="button"
@@ -2044,7 +2059,7 @@
           >
             <span class="seg-icon">📌</span>
             <span class="seg-label">Pinned</span>
-            <span class="seg-badge">{stats.pinnedCount}</span>
+            <span class="seg-badge">{activeSidebarStats.pinnedCount}</span>
           </button>
           <button
             type="button"
@@ -2061,7 +2076,7 @@
           >
             <span class="seg-icon">☑️</span>
             <span class="seg-label">Tasks</span>
-            <span class="seg-badge">{stats.tasksCount}</span>
+            <span class="seg-badge">{activeSidebarStats.tasksCount}</span>
           </button>
         </div>
       </div>
@@ -2092,8 +2107,8 @@
               applyFilterChange()
             }}
           >
-            <option value="">All Spaces ({stats.total})</option>
-            {#each stats.spaces as sp}
+            <option value="">All Spaces ({activeSidebarStats.total})</option>
+            {#each activeSidebarStats.spaces as sp}
               <option value={sp.name}>{sp.name} ({sp.count})</option>
             {/each}
           </select>
@@ -2277,27 +2292,31 @@
       </div>
       {/if}
 
-      <!-- Tags Cloud (Dynamic Remaining Height, Independent Scroll) -->
+      <!-- Tags Cloud (Dynamic Remaining Height, Independent Scroll, Rebuilt per View) -->
       <div class="sidebar-section tags-section">
         <div class="section-header">
-          <h2 class="section-title">Tags ({stats.tags.length})</h2>
+          <h2 class="section-title">Tags ({activeSidebarStats.tags.length})</h2>
         </div>
         <div class="tags-cloud">
-          {#each stats.tags as t}
-            <button
-              class="tag-badge"
-              class:active={activeTag === t.name}
-              aria-label="Filter by tag #{t.name} ({t.count})"
-              onclick={() => {
-                activeTag = activeTag === t.name ? null : t.name
-                if (isMobileSidebarOpen) isMobileSidebarOpen = false
-                applyFilterChange()
-              }}
-            >
-              <span class="tag-hash">#</span><span class="tag-name">{t.name}</span>
-              <span class="tag-count">{t.count}</span>
-            </button>
-          {/each}
+          {#if activeSidebarStats.tags.length === 0}
+            <div class="tags-empty">No tags in this view</div>
+          {:else}
+            {#each activeSidebarStats.tags as t}
+              <button
+                class="tag-badge"
+                class:active={activeTag === t.name}
+                aria-label="Filter by tag #{t.name} ({t.count})"
+                onclick={() => {
+                  activeTag = activeTag === t.name ? null : t.name
+                  if (isMobileSidebarOpen) isMobileSidebarOpen = false
+                  applyFilterChange()
+                }}
+              >
+                <span class="tag-hash">#</span><span class="tag-name">{t.name}</span>
+                <span class="tag-count">{t.count}</span>
+              </button>
+            {/each}
+          {/if}
         </div>
       </div>
     </aside>
@@ -6178,5 +6197,11 @@
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--color-secondary, #64748b);
+  }
+
+  .tags-empty {
+    font-size: 0.8rem;
+    color: var(--color-secondary, #64748b);
+    padding: 0.35rem 0;
   }
 </style>

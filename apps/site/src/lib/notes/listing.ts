@@ -157,6 +157,68 @@ export function getSaigonMonthBounds(monthStr: string): { start: Date; end: Date
   return { start, end }
 }
 
+export interface SidebarStats {
+  total: number
+  pinnedCount: number
+  tasksCount: number
+  tags: Array<{ name: string; count: number }>
+  spaces: Array<{ name: string; count: number }>
+}
+
+export interface SidebarStatsEntry {
+  isPinned: boolean
+  hasTask: boolean
+  space: string | null
+  tags: readonly string[]
+}
+
+/** Aggregate total, pinned, task, space, and tag counts for a specific view scope. */
+export function aggregateSidebarStats(
+  entries: readonly SidebarStatsEntry[],
+  registeredSpaces: readonly string[] = [],
+): SidebarStats {
+  const tagsCount = new Map<string, number>()
+  const spacesCount = new Map<string, number>()
+  let pinnedCount = 0
+  let tasksCount = 0
+
+  for (const entry of entries) {
+    if (entry.isPinned) pinnedCount++
+    if (entry.hasTask) tasksCount++
+
+    if (entry.space) {
+      spacesCount.set(entry.space, (spacesCount.get(entry.space) || 0) + 1)
+    }
+
+    for (const rawTag of entry.tags) {
+      const t = rawTag.trim()
+      if (t) tagsCount.set(t, (tagsCount.get(t) || 0) + 1)
+    }
+  }
+
+  for (const s of registeredSpaces) {
+    if (!spacesCount.has(s)) {
+      spacesCount.set(s, 0)
+    }
+  }
+
+  const tags = Array.from(tagsCount.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+
+  const spaces = Array.from(spacesCount.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+
+  return {
+    total: entries.length,
+    pinnedCount,
+    tasksCount,
+    tags,
+    spaces,
+  }
+}
+
 /** Merge incoming memos by ID (preferring newer entries) and keep canonical pinned-first order. */
 export function mergeAndSortMemos<T extends SortableMemo>(
   existing: readonly T[],

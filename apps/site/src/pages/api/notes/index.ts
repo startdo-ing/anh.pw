@@ -1,6 +1,12 @@
 import type { APIRoute } from "astro"
 import { jsonError } from "../../../lib/api/jsonResponse"
-import { countMemos, createMemo, getMemosStats, listMemos } from "../../../lib/models/memos"
+import {
+  countMemos,
+  createMemo,
+  getMemosMonthStats,
+  getMemosStats,
+  listMemos,
+} from "../../../lib/models/memos"
 import { parseNotesQueryParams } from "../../../lib/notes/listing"
 
 export const GET: APIRoute = async ({ url, locals }) => {
@@ -13,10 +19,11 @@ export const GET: APIRoute = async ({ url, locals }) => {
       parseNotesQueryParams(url.searchParams)
     const filterOptions = { tag, space, search, date, month, onlyPinned, onlyTasks }
 
-    const [items, filteredTotal, stats] = await Promise.all([
+    const [items, filteredTotal, stats, viewStats] = await Promise.all([
       listMemos({ ...filterOptions, limit, offset }),
       countMemos(filterOptions),
       getMemosStats(),
+      month ? getMemosMonthStats(month) : Promise.resolve(null),
     ])
 
     return Response.json({
@@ -24,6 +31,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       memos: items,
       filteredTotal,
       stats,
+      viewStats,
     })
   } catch (err: unknown) {
     console.error("[GET /api/notes] failed:", err)

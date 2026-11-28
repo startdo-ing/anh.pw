@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  aggregateSidebarStats,
   buildNotesQueryParams,
   filterAndSortMemos,
   getSaigonDayBounds,
@@ -196,5 +197,28 @@ describe("notes listing helpers", () => {
 
     expect(getSaigonMonthBounds("2026-13")).toBeNull()
     expect(getSaigonDayBounds("invalid")).toBeNull()
+  })
+
+  test("aggregateSidebarStats rebuilds counters, spaces, and tags for a given view scope", () => {
+    const viewStats = aggregateSidebarStats(
+      [
+        { isPinned: true, hasTask: true, space: "work", tags: ["todo", "design"] },
+        { isPinned: false, hasTask: false, space: "work", tags: ["design"] },
+        { isPinned: false, hasTask: true, space: null, tags: [] },
+      ],
+      ["work", "life"],
+    )
+
+    expect(viewStats.total).toBe(3)
+    expect(viewStats.pinnedCount).toBe(1)
+    expect(viewStats.tasksCount).toBe(2)
+    expect(viewStats.spaces).toEqual([
+      { name: "work", count: 2 },
+      { name: "life", count: 0 },
+    ])
+    expect(viewStats.tags).toEqual([
+      { name: "design", count: 2 },
+      { name: "todo", count: 1 },
+    ])
   })
 })

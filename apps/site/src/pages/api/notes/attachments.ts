@@ -16,6 +16,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       ok: true,
       items: result.items,
       counts: result.counts,
+      viewStats: result.viewStats,
     })
   } catch (err: unknown) {
     console.error("[GET /api/notes/attachments] failed:", err)

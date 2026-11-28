@@ -1,7 +1,13 @@
 import { db } from "@anh-pw/db"
 import { memos } from "@anh-pw/db/schema"
 import { and, asc, count, desc, eq, gte, ilike, lt, sql } from "drizzle-orm"
-import { getSaigonDayBounds, getSaigonMonthBounds, hasTaskChecklist } from "../notes/listing"
+import {
+  aggregateSidebarStats,
+  getSaigonDayBounds,
+  getSaigonMonthBounds,
+  hasTaskChecklist,
+  type SidebarStats,
+} from "../notes/listing"
 import { getSetting, setSetting } from "./siteSettings"
 
 export interface MemoMetadata {
@@ -308,82 +314,78 @@ export async function toggleMemoTask(
   return updateMemo(id, { content: newLines.join("\n") })
 }
 
-export interface MemosStats {
-  total: number
-  pinnedCount: number
-  tasksCount: number
-  tags: Array<{ name: string; count: number }>
-  spaces: Array<{ name: string; count: number }>
+export interface MemosStats extends SidebarStats {
   heatmap: Record<string, number> // YYYY-MM-DD -> count
 }
 
 export async function getMemosStats(): Promise<MemosStats> {
-  const allMemos = await db
-    .select({
-      id: memos.id,
-      content: memos.content,
-      isPinned: memos.isPinned,
-      isArchived: memos.isArchived,
-      space: memos.space,
-      metadata: memos.metadata,
-      createdAt: memos.createdAt,
-    })
-    .from(memos)
-    .where(eq(memos.isArchived, false))
+  const [allMemos, registered] = await Promise.all([
+    db
+      .select({
+        id: memos.id,
+        content: memos.content,
+        isPinned: memos.isPinned,
+        isArchived: memos.isArchived,
+        space: memos.space,
+        metadata: memos.metadata,
+        createdAt: memos.createdAt,
+      })
+      .from(memos)
+      .where(eq(memos.isArchived, false)),
+    getRegisteredSpaces(),
+  ])
 
-  const tagsCount = new Map<string, number>()
-  const spacesCount = new Map<string, number>()
   const heatmap: Record<string, number> = {}
-  let pinnedCount = 0
-  let tasksCount = 0
-
-  for (const m of allMemos) {
-    if (m.isPinned) pinnedCount++
-    if (hasTaskChecklist(m.content)) tasksCount++
-
-    if (m.space) {
-      spacesCount.set(m.space, (spacesCount.get(m.space) || 0) + 1)
-    }
-
+  const entries = allMemos.map((m) => {
     const meta = (m.metadata || {}) as MemoMetadata
-    const itemTags = meta.tags || []
-    for (const t of itemTags) {
-      tagsCount.set(t, (tagsCount.get(t) || 0) + 1)
-    }
-
-    // Format YYYY-MM-DD in Vietnam timezone (+7)
     const d = new Date(m.createdAt)
     const yyyy = d.getFullYear()
     const mm = String(d.getMonth() + 1).padStart(2, "0")
     const dd = String(d.getDate()).padStart(2, "0")
     const dateStr = `${yyyy}-${mm}-${dd}`
     heatmap[dateStr] = (heatmap[dateStr] || 0) + 1
-  }
 
-  // Include registered custom spaces even if count is 0
-  const registered = await getRegisteredSpaces()
-  for (const s of registered) {
-    if (!spacesCount.has(s)) {
-      spacesCount.set(s, 0)
+    return {
+      isPinned: m.isPinned,
+      hasTask: hasTaskChecklist(m.content),
+      space: m.space,
+      tags: meta.tags || [],
     }
-  }
-
-  const sortedTags = Array.from(tagsCount.entries())
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-
-  const sortedSpaces = Array.from(spacesCount.entries())
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+  })
 
   return {
-    total: allMemos.length,
-    pinnedCount,
-    tasksCount,
-    tags: sortedTags,
-    spaces: sortedSpaces,
+    ...aggregateSidebarStats(entries, registered),
     heatmap,
   }
+}
+
+/** Build view-scoped sidebar counters & tags for a specific month in Calendar view. */
+export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
+  const whereClause = buildMemosWhereClause({ month, includeArchived: false })
+  const [rows, registered] = await Promise.all([
+    db
+      .select({
+        content: memos.content,
+        isPinned: memos.isPinned,
+        space: memos.space,
+        metadata: memos.metadata,
+      })
+      .from(memos)
+      .where(whereClause),
+    getRegisteredSpaces(),
+  ])
+
+  const entries = rows.map((m) => {
+    const meta = (m.metadata || {}) as MemoMetadata
+    return {
+      isPinned: m.isPinned,
+      hasTask: hasTaskChecklist(m.content),
+      space: m.space,
+      tags: meta.tags || [],
+    }
+  })
+
+  return aggregateSidebarStats(entries, registered)
 }
 
 // ─── Spaces Management Functions ──────────────────────────────────────────────
