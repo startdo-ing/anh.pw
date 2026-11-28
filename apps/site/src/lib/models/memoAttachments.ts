@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
 import { mediaAssets, memos } from "@anh-pw/db/schema"
-import { desc, eq } from "drizzle-orm"
+import { desc } from "drizzle-orm"
 import {
   type AttachmentsCounts,
   classifyAttachmentCategory,
@@ -10,13 +10,24 @@ import {
   stripMarkdownForPreview,
 } from "../notes/attachments"
 import { bodyMentionsAsset, getMediaUsageMap } from "./mediaUsage"
-import type { MemoMetadata } from "./memos"
+import { buildMemosWhereClause, type ListMemosOptions, type MemoMetadata } from "./memos"
 
-/** List attachments referenced inside memos as well as truly unused media uploads. */
-export async function listMemoAttachments(): Promise<{
+export type AttachmentMemoFilters = Pick<
+  ListMemosOptions,
+  "tag" | "space" | "date" | "onlyPinned" | "onlyTasks"
+>
+
+/** List attachments referenced inside memos (optionally filtered by memo category/tag/space/date) plus unused uploads. */
+export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): Promise<{
   items: NoteAttachmentItem[]
   counts: AttachmentsCounts
 }> {
+  const hasMemoFilters = Boolean(
+    filters.onlyPinned || filters.onlyTasks || filters.tag || filters.space || filters.date,
+  )
+
+  const filteredWhere = buildMemosWhereClause({ ...filters, includeArchived: false })
+
   const [memoRows, assetRows, contentUsageMap] = await Promise.all([
     db
       .select({
@@ -27,7 +38,7 @@ export async function listMemoAttachments(): Promise<{
         createdAt: memos.createdAt,
       })
       .from(memos)
-      .where(eq(memos.isArchived, false))
+      .where(filteredWhere)
       .orderBy(desc(memos.createdAt)),
     db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt)),
     getMediaUsageMap(),
@@ -36,7 +47,15 @@ export async function listMemoAttachments(): Promise<{
   const assetByUrl = new Map<string, (typeof assetRows)[number]>()
   for (const asset of assetRows) {
     if (asset.cdnUrl) assetByUrl.set(asset.cdnUrl, asset)
+    if (asset.thumbnailUrl) assetByUrl.set(asset.thumbnailUrl, asset)
   }
+
+  const findMatchingAsset = (url: string) =>
+    assetByUrl.get(url) ??
+    assetRows.find(
+      (a) => url.includes(`/media/${a.id}`) || (a.storagePath && url.includes(a.storagePath)),
+    ) ??
+    null
 
   const matchedAssetIds = new Set<string>()
   const items: NoteAttachmentItem[] = []
@@ -56,8 +75,7 @@ export async function listMemoAttachments(): Promise<{
     }
 
     for (const ref of refs) {
-      const asset =
-        assetByUrl.get(ref.url) ?? assetRows.find((a) => ref.url.includes(`/media/${a.id}`)) ?? null
+      const asset = findMatchingAsset(ref.url)
 
       if (asset) {
         matchedAssetIds.add(asset.id)
@@ -92,31 +110,33 @@ export async function listMemoAttachments(): Promise<{
     }
   }
 
-  // Include truly unused media uploads (not referenced by any memo or content item)
-  for (const asset of assetRows) {
-    if (matchedAssetIds.has(asset.id)) continue
-    const contentRefs = contentUsageMap[asset.id]
-    if (contentRefs && contentRefs.length > 0) continue
+  // Only include unused media uploads when no note-level filter is active
+  if (!hasMemoFilters) {
+    for (const asset of assetRows) {
+      if (matchedAssetIds.has(asset.id)) continue
+      const contentRefs = contentUsageMap[asset.id]
+      if (contentRefs && contentRefs.length > 0) continue
 
-    const category = classifyAttachmentCategory(asset.filename, asset.mime)
-    items.push({
-      id: `unused-${asset.id}`,
-      assetId: asset.id,
-      filename: asset.filename,
-      url: asset.cdnUrl,
-      thumbnailUrl: asset.thumbnailUrl ?? null,
-      mime: asset.mime,
-      extLabel: formatAttachmentExtLabel(asset.filename, asset.mime),
-      size: asset.size,
-      width: asset.width ?? null,
-      height: asset.height ?? null,
-      category,
-      isUnused: true,
-      memoId: null,
-      memoSpace: null,
-      memoSnippet: null,
-      createdAt: new Date(asset.createdAt).toISOString(),
-    })
+      const category = classifyAttachmentCategory(asset.filename, asset.mime)
+      items.push({
+        id: `unused-${asset.id}`,
+        assetId: asset.id,
+        filename: asset.filename,
+        url: asset.cdnUrl,
+        thumbnailUrl: asset.thumbnailUrl ?? null,
+        mime: asset.mime,
+        extLabel: formatAttachmentExtLabel(asset.filename, asset.mime),
+        size: asset.size,
+        width: asset.width ?? null,
+        height: asset.height ?? null,
+        category,
+        isUnused: true,
+        memoId: null,
+        memoSpace: null,
+        memoSnippet: null,
+        createdAt: new Date(asset.createdAt).toISOString(),
+      })
+    }
   }
 
   items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())

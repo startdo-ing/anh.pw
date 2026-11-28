@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test"
 import {
   buildNotesQueryParams,
   filterAndSortMemos,
+  getSaigonDayBounds,
+  getSaigonMonthBounds,
   hasTaskChecklist,
   type MemoFilterable,
   mergeAndSortMemos,
@@ -177,5 +179,22 @@ describe("notes listing helpers", () => {
     const monthQuery = parseNotesQueryParams(new URLSearchParams("month=2026-11&limit=500"))
     expect(monthQuery.month).toBe("2026-11")
     expect(monthQuery.limit).toBe(500)
+  })
+
+  test("getSaigonDayBounds and getSaigonMonthBounds compute exact +07:00 UTC ranges", () => {
+    const day = getSaigonDayBounds("2026-11-29")
+    expect(day?.start.toISOString()).toBe("2026-11-28T17:00:00.000Z")
+    expect(day?.end.toISOString()).toBe("2026-11-29T17:00:00.000Z")
+
+    const nov = getSaigonMonthBounds("2026-11")
+    expect(nov?.start.toISOString()).toBe("2026-10-31T17:00:00.000Z")
+    expect(nov?.end.toISOString()).toBe("2026-11-30T17:00:00.000Z")
+
+    const dec = getSaigonMonthBounds("2026-12")
+    expect(dec?.start.toISOString()).toBe("2026-11-30T17:00:00.000Z")
+    expect(dec?.end.toISOString()).toBe("2026-12-31T17:00:00.000Z")
+
+    expect(getSaigonMonthBounds("2026-13")).toBeNull()
+    expect(getSaigonDayBounds("invalid")).toBeNull()
   })
 })

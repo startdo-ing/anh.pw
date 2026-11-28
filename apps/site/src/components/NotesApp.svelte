@@ -67,6 +67,8 @@
   let isLoadingAttachments = $state(false)
   let latestCalendarSeq = 0
   let activeCalendarController: AbortController | null = null
+  let latestAttachmentsSeq = 0
+  let activeAttachmentsController: AbortController | null = null
   // Start with a fixed SSR-matching width; onMount updates to window.innerWidth after hydration so SSR/client columns never mismatch.
   let windowWidth = $state(1200)
 
@@ -548,6 +550,8 @@
     }
     if (activeView === "calendar") {
       void fetchCalendarMemos()
+    } else if (activeView === "attachments") {
+      void fetchAttachments()
     } else if (activeView === "timeline") {
       void fetchMemos({ resetPagination: true, filtering: true })
     }
@@ -660,6 +664,7 @@
       window.removeEventListener("resize", handleResize)
       activeFetchController?.abort()
       activeCalendarController?.abort()
+      activeAttachmentsController?.abort()
       if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
     }
   })
@@ -726,19 +731,40 @@
   }
 
   async function fetchAttachments() {
+    const seq = ++latestAttachmentsSeq
+    activeAttachmentsController?.abort()
+    const controller = new AbortController()
+    activeAttachmentsController = controller
     isLoadingAttachments = true
+
     try {
-      const res = await fetch("/api/notes/attachments")
+      const params = buildNotesQueryParams(
+        {
+          ...getActiveFilterOptions(),
+          searchQuery: "",
+          month: null,
+        },
+        { limit: 200 },
+      )
+      const res = await fetch(`/api/notes/attachments?${params.toString()}`, {
+        signal: controller.signal,
+      })
       if (!res.ok) throw new Error("Failed to load attachments")
       const data = await res.json()
+      if (seq !== latestAttachmentsSeq) return
       attachmentItems = Array.isArray(data.items) ? data.items : []
       if (data.counts) {
         attachmentCounts = data.counts
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return
+      if (seq !== latestAttachmentsSeq) return
       toast.error("Could not load attachments")
     } finally {
-      isLoadingAttachments = false
+      if (seq === latestAttachmentsSeq) {
+        isLoadingAttachments = false
+        activeAttachmentsController = null
+      }
     }
   }
 
@@ -1980,6 +2006,100 @@
         </div>
       </div>
 
+      <!-- Segmented Navigation: All Notes | Pinned | Tasks (Applies to all views) -->
+      <div class="sidebar-section nav-section">
+        <div class="segmented-control" role="tablist" aria-label="Filter notes category">
+          <button
+            type="button"
+            class="segmented-btn"
+            class:active={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
+            role="tab"
+            aria-selected={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
+            onclick={() => {
+              filterOnlyPinned = false
+              filterOnlyTasks = false
+              activeTag = null
+              activeSpace = null
+              activeDate = null
+              isMobileSidebarOpen = false
+              applyFilterChange()
+            }}
+          >
+            <span class="seg-icon">📝</span>
+            <span class="seg-label">All</span>
+            <span class="seg-badge">{stats.total}</span>
+          </button>
+          <button
+            type="button"
+            class="segmented-btn"
+            class:active={filterOnlyPinned}
+            role="tab"
+            aria-selected={filterOnlyPinned}
+            onclick={() => {
+              filterOnlyPinned = !filterOnlyPinned
+              filterOnlyTasks = false
+              isMobileSidebarOpen = false
+              applyFilterChange()
+            }}
+          >
+            <span class="seg-icon">📌</span>
+            <span class="seg-label">Pinned</span>
+            <span class="seg-badge">{stats.pinnedCount}</span>
+          </button>
+          <button
+            type="button"
+            class="segmented-btn"
+            class:active={filterOnlyTasks}
+            role="tab"
+            aria-selected={filterOnlyTasks}
+            onclick={() => {
+              filterOnlyTasks = !filterOnlyTasks
+              filterOnlyPinned = false
+              isMobileSidebarOpen = false
+              applyFilterChange()
+            }}
+          >
+            <span class="seg-icon">☑️</span>
+            <span class="seg-label">Tasks</span>
+            <span class="seg-badge">{stats.tasksCount}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Spaces Dropdown with Management Trigger (Applies to all views) -->
+      <div class="sidebar-section space-section">
+        <div class="section-header">
+          <label for="space-select" class="section-title">Spaces</label>
+          <button
+            type="button"
+            class="manage-spaces-btn"
+            title="Manage Spaces (Add, Rename, Merge, Delete)"
+            aria-label="Manage Spaces"
+            onclick={() => (isSpaceManagerOpen = true)}
+          >
+            ⚙️ Manage
+          </button>
+        </div>
+        <div class="space-select-wrapper">
+          <select
+            id="space-select"
+            class="space-dropdown"
+            value={activeSpace || ""}
+            onchange={(e) => {
+              const val = (e.target as HTMLSelectElement).value
+              activeSpace = val ? val : null
+              if (isMobileSidebarOpen) isMobileSidebarOpen = false
+              applyFilterChange()
+            }}
+          >
+            <option value="">All Spaces ({stats.total})</option>
+            {#each stats.spaces as sp}
+              <option value={sp.name}>{sp.name} ({sp.count})</option>
+            {/each}
+          </select>
+        </div>
+      </div>
+
       {#if activeView === "attachments"}
         <!-- Attachments Categories Sidebar -->
         <div class="sidebar-section attachments-sidebar-section">
@@ -2069,100 +2189,7 @@
             </button>
           </div>
         </div>
-      {:else}
-        <!-- Segmented Navigation: All Notes | Pinned | Tasks -->
-      <div class="sidebar-section nav-section">
-        <div class="segmented-control" role="tablist" aria-label="Filter notes category">
-          <button
-            type="button"
-            class="segmented-btn"
-            class:active={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
-            role="tab"
-            aria-selected={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
-            onclick={() => {
-              filterOnlyPinned = false
-              filterOnlyTasks = false
-              activeTag = null
-              activeSpace = null
-              activeDate = null
-              isMobileSidebarOpen = false
-              applyFilterChange()
-            }}
-          >
-            <span class="seg-icon">📝</span>
-            <span class="seg-label">All</span>
-            <span class="seg-badge">{stats.total}</span>
-          </button>
-          <button
-            type="button"
-            class="segmented-btn"
-            class:active={filterOnlyPinned}
-            role="tab"
-            aria-selected={filterOnlyPinned}
-            onclick={() => {
-              filterOnlyPinned = !filterOnlyPinned
-              filterOnlyTasks = false
-              isMobileSidebarOpen = false
-              applyFilterChange()
-            }}
-          >
-            <span class="seg-icon">📌</span>
-            <span class="seg-label">Pinned</span>
-            <span class="seg-badge">{stats.pinnedCount}</span>
-          </button>
-          <button
-            type="button"
-            class="segmented-btn"
-            class:active={filterOnlyTasks}
-            role="tab"
-            aria-selected={filterOnlyTasks}
-            onclick={() => {
-              filterOnlyTasks = !filterOnlyTasks
-              filterOnlyPinned = false
-              isMobileSidebarOpen = false
-              applyFilterChange()
-            }}
-          >
-            <span class="seg-icon">☑️</span>
-            <span class="seg-label">Tasks</span>
-            <span class="seg-badge">{stats.tasksCount}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Spaces Dropdown with Management Trigger (Prominently above Calendar) -->
-      <div class="sidebar-section space-section">
-        <div class="section-header">
-          <label for="space-select" class="section-title">Spaces</label>
-          <button
-            type="button"
-            class="manage-spaces-btn"
-            title="Manage Spaces (Add, Rename, Merge, Delete)"
-            aria-label="Manage Spaces"
-            onclick={() => (isSpaceManagerOpen = true)}
-          >
-            ⚙️ Manage
-          </button>
-        </div>
-        <div class="space-select-wrapper">
-          <select
-            id="space-select"
-            class="space-dropdown"
-            value={activeSpace || ""}
-            onchange={(e) => {
-              const val = (e.target as HTMLSelectElement).value
-              activeSpace = val ? val : null
-              if (isMobileSidebarOpen) isMobileSidebarOpen = false
-              applyFilterChange()
-            }}
-          >
-            <option value="">All Spaces ({stats.total})</option>
-            {#each stats.spaces as sp}
-              <option value={sp.name}>{sp.name} ({sp.count})</option>
-            {/each}
-          </select>
-        </div>
-      </div>
+      {/if}
 
       {#if activeView === "timeline"}
         <!-- Monthly Calendar in Sidebar -->
@@ -2273,24 +2300,13 @@
           {/each}
         </div>
       </div>
-      {/if}
     </aside>
 
     <!-- Center / Main: Feed / Calendar / Attachments (The ONLY element that scrolls!) -->
     <main class="feed-column" class:view-single={activeView === "timeline" && viewMode === "single"}>
 
-      {#if activeView === "attachments"}
-        <NotesAttachmentsView
-          items={attachmentItems}
-          filter={attachmentFilter}
-          {searchQuery}
-          isLoading={isLoadingAttachments}
-          onOpenMemo={handleOpenMemoFromAttachment}
-          onDeleteUnused={handleDeleteUnusedAttachment}
-        />
-      {:else}
-        <!-- Active Filters Bar (High Contrast Accessible Styling) -->
-        {#if hasActiveFilters}
+      <!-- Active Filters Bar (High Contrast Accessible Styling across all views) -->
+      {#if hasActiveFilters}
         <div class="active-filters" role="region" aria-label="Active filters">
           <span class="filter-label">Filtering by:</span>
           {#if filterOnlyPinned}
@@ -2381,7 +2397,16 @@
         </div>
       {/if}
 
-      {#if activeView === "calendar"}
+      {#if activeView === "attachments"}
+        <NotesAttachmentsView
+          items={attachmentItems}
+          filter={attachmentFilter}
+          {searchQuery}
+          isLoading={isLoadingAttachments}
+          onOpenMemo={handleOpenMemoFromAttachment}
+          onDeleteUnused={handleDeleteUnusedAttachment}
+        />
+      {:else if activeView === "calendar"}
         <NotesCalendarView
           year={calendarYear}
           month={calendarMonth}
@@ -2570,7 +2595,6 @@
             </button>
           </div>
         {/if}
-      {/if}
       {/if}
       {/if}
     </main>

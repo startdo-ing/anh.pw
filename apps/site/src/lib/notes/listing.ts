@@ -131,6 +131,32 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
   return { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset }
 }
 
+/** Compute UTC [start, end) bounds for a YYYY-MM-DD day in Asia/Ho_Chi_Minh (+07:00). */
+export function getSaigonDayBounds(dateStr: string): { start: Date; end: Date } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null
+  const start = new Date(`${dateStr}T00:00:00+07:00`)
+  if (Number.isNaN(start.getTime())) return null
+  const end = new Date(start.getTime() + 86_400_000)
+  return { start, end }
+}
+
+/** Compute UTC [start, end) bounds for a YYYY-MM month in Asia/Ho_Chi_Minh (+07:00). */
+export function getSaigonMonthBounds(monthStr: string): { start: Date; end: Date } | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthStr)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  if (month < 1 || month > 12) return null
+
+  const start = new Date(`${year}-${String(month).padStart(2, "0")}-01T00:00:00+07:00`)
+  if (Number.isNaN(start.getTime())) return null
+
+  const nextYear = month === 12 ? year + 1 : year
+  const nextMonth = month === 12 ? 1 : month + 1
+  const end = new Date(`${nextYear}-${String(nextMonth).padStart(2, "0")}-01T00:00:00+07:00`)
+  return { start, end }
+}
+
 /** Merge incoming memos by ID (preferring newer entries) and keep canonical pinned-first order. */
 export function mergeAndSortMemos<T extends SortableMemo>(
   existing: readonly T[],

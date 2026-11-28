@@ -1,6 +1,7 @@
 import { db } from "@anh-pw/db"
 import { memos } from "@anh-pw/db/schema"
-import { and, asc, desc, eq, ilike, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, ilike, lt, sql } from "drizzle-orm"
+import { getSaigonDayBounds, getSaigonMonthBounds, hasTaskChecklist } from "../notes/listing"
 import { getSetting, setSetting } from "./siteSettings"
 
 export interface MemoMetadata {
@@ -32,9 +33,9 @@ export interface ListMemosOptions {
   offset?: number
 }
 
-const TASK_CHECKLIST_SQL_REGEX = "(?n)^[[:blank:]]*[-*+][[:blank:]]+\\[[ xX]\\][[:space:]]"
+const TASK_CHECKLIST_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[[ xX]\\][ \\t\\r\\n]"
 
-function buildMemosWhereClause(options: ListMemosOptions) {
+export function buildMemosWhereClause(options: ListMemosOptions) {
   const {
     tag,
     space,
@@ -73,11 +74,15 @@ function buildMemosWhereClause(options: ListMemosOptions) {
   }
 
   if (date) {
-    conditions.push(
-      sql`TO_CHAR(TIMEZONE('Asia/Saigon', ${memos.createdAt}), 'YYYY-MM-DD') = ${date}`,
-    )
+    const bounds = getSaigonDayBounds(date)
+    if (bounds) {
+      conditions.push(gte(memos.createdAt, bounds.start), lt(memos.createdAt, bounds.end))
+    }
   } else if (month) {
-    conditions.push(sql`TO_CHAR(TIMEZONE('Asia/Saigon', ${memos.createdAt}), 'YYYY-MM') = ${month}`)
+    const bounds = getSaigonMonthBounds(month)
+    if (bounds) {
+      conditions.push(gte(memos.createdAt, bounds.start), lt(memos.createdAt, bounds.end))
+    }
   }
 
   return conditions.length > 0 ? and(...conditions) : undefined
@@ -112,8 +117,8 @@ export async function listMemos(options: ListMemosOptions = {}): Promise<MemoIte
 
 export async function countMemos(options: ListMemosOptions = {}): Promise<number> {
   const whereClause = buildMemosWhereClause(options)
-  const rows = await db.select({ count: sql<number>`COUNT(*)::int` }).from(memos).where(whereClause)
-  return Number(rows[0]?.count ?? 0)
+  const rows = await db.select({ value: count() }).from(memos).where(whereClause)
+  return Number(rows[0]?.value ?? 0)
 }
 
 export interface PublicMemoSummary {
@@ -316,12 +321,12 @@ export async function getMemosStats(): Promise<MemosStats> {
   const allMemos = await db
     .select({
       id: memos.id,
+      content: memos.content,
       isPinned: memos.isPinned,
       isArchived: memos.isArchived,
       space: memos.space,
       metadata: memos.metadata,
       createdAt: memos.createdAt,
-      hasTask: sql<boolean>`(${memos.content} ~ ${TASK_CHECKLIST_SQL_REGEX})`,
     })
     .from(memos)
     .where(eq(memos.isArchived, false))
@@ -334,7 +339,7 @@ export async function getMemosStats(): Promise<MemosStats> {
 
   for (const m of allMemos) {
     if (m.isPinned) pinnedCount++
-    if (m.hasTask) tasksCount++
+    if (hasTaskChecklist(m.content)) tasksCount++
 
     if (m.space) {
       spacesCount.set(m.space, (spacesCount.get(m.space) || 0) + 1)

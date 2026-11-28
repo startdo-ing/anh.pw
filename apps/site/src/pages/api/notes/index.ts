@@ -8,22 +8,28 @@ export const GET: APIRoute = async ({ url, locals }) => {
     return jsonError("Unauthorized", { status: 401 })
   }
 
-  const { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset } =
-    parseNotesQueryParams(url.searchParams)
-  const filterOptions = { tag, space, search, date, month, onlyPinned, onlyTasks }
+  try {
+    const { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset } =
+      parseNotesQueryParams(url.searchParams)
+    const filterOptions = { tag, space, search, date, month, onlyPinned, onlyTasks }
 
-  const [items, filteredTotal, stats] = await Promise.all([
-    listMemos({ ...filterOptions, limit, offset }),
-    countMemos(filterOptions),
-    getMemosStats(),
-  ])
+    const [items, filteredTotal, stats] = await Promise.all([
+      listMemos({ ...filterOptions, limit, offset }),
+      countMemos(filterOptions),
+      getMemosStats(),
+    ])
 
-  return Response.json({
-    ok: true,
-    memos: items,
-    filteredTotal,
-    stats,
-  })
+    return Response.json({
+      ok: true,
+      memos: items,
+      filteredTotal,
+      stats,
+    })
+  } catch (err: unknown) {
+    console.error("[GET /api/notes] failed:", err)
+    const msg = err instanceof Error ? err.message : "Failed to load notes."
+    return jsonError(msg, { status: 500 })
+  }
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {

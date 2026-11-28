@@ -179,25 +179,42 @@
                   <div class="att-meta">
                     {item.extLabel} · {formatShortDate(item.createdAt)}
                   </div>
-                  {#if item.memoSnippet}
+                  {#if item.memoSnippet && item.memoId}
+                    <a
+                      href="/notes/{item.memoId}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="att-snippet-link"
+                      title="Open note: {item.memoSnippet}"
+                    >
+                      {item.memoSnippet}
+                    </a>
+                  {:else if item.memoSnippet}
                     <div class="att-snippet" title={item.memoSnippet}>{item.memoSnippet}</div>
                   {/if}
 
                   <div class="att-card-footer">
                     {#if item.memoId}
-                      <span class="att-source-pill">
-                        {item.memoSpace ? item.memoSpace : "Memo"}
-                      </span>
+                      <a
+                        href="/notes/{item.memoId}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="att-source-link"
+                        title="Open original note in new tab"
+                      >
+                        <span>📝 {item.memoSpace ? item.memoSpace : "View note"}</span>
+                        <span aria-hidden="true">↗</span>
+                      </a>
                       <button
                         type="button"
                         class="att-icon-action"
-                        title="Open linked note"
-                        aria-label="Open linked note"
+                        title="Edit linked note"
+                        aria-label="Edit linked note"
                         onclick={() => {
                           if (item.memoId) onOpenMemo(item.memoId)
                         }}
                       >
-                        ↗
+                        ✏️
                       </button>
                     {:else}
                       <span class="att-unused-pill">Unused</span>
@@ -254,6 +271,14 @@
         <div class="att-lightbox-title" title={previewItem.filename}>{previewItem.filename}</div>
         <div class="att-lightbox-actions">
           {#if previewItem.memoId}
+            <a
+              href="/notes/{previewItem.memoId}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="att-lightbox-btn"
+            >
+              View Note ↗
+            </a>
             <button
               type="button"
               class="att-lightbox-btn"
@@ -263,7 +288,7 @@
                 if (targetMemoId) onOpenMemo(targetMemoId)
               }}
             >
-              Open Note ↗
+              Edit Note
             </button>
           {/if}
           <a
@@ -502,12 +527,20 @@
     color: var(--color-secondary, #64748b);
   }
 
-  .att-snippet {
-    font-size: 0.75rem;
+  .att-snippet,
+  .att-snippet-link {
+    font-size: 0.76rem;
     color: var(--color-secondary, #64748b);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    text-decoration: none;
+    display: block;
+  }
+
+  .att-snippet-link:hover {
+    color: #0284c7;
+    text-decoration: underline;
   }
 
   .att-card-footer {
@@ -519,14 +552,42 @@
     gap: 0.5rem;
   }
 
-  .att-source-pill,
+  .att-source-link,
   .att-unused-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
     font-size: 0.72rem;
     font-weight: 600;
-    padding: 0.15rem 0.55rem;
+    padding: 0.18rem 0.58rem;
     border-radius: 9999px;
     border: 1px solid var(--color-border, #cbd5e1);
-    color: var(--color-secondary, #475569);
+    color: var(--color-primary, #0f172a);
+    text-decoration: none;
+    max-width: 155px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+
+  .att-source-link:hover {
+    border-color: #0284c7;
+    color: #0284c7;
+    background: rgba(2, 132, 199, 0.08);
+  }
+
+  :global(html[data-theme="dark"]) .att-source-link,
+  :global(html.dark) .att-source-link {
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+  }
+
+  :global(html[data-theme="dark"]) .att-source-link:hover,
+  :global(html.dark) .att-source-link:hover {
+    border-color: #38bdf8;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
   }
 
   .att-unused-pill {
