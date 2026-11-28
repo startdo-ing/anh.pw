@@ -42,6 +42,13 @@ export function sortMemos<T extends SortableMemo>(list: readonly T[]): T[] {
   })
 }
 
+const TASK_CHECKLIST_RE = /^\s*[-*+]\s+\[[ xX]\]\s/m
+
+/** Return true if markdown content contains at least one GFM task list item. */
+export function hasTaskChecklist(content: string): boolean {
+  return TASK_CHECKLIST_RE.test(content)
+}
+
 /** Filter memos according to active sidebar/search criteria and return in canonical pinned-first order. */
 export function filterAndSortMemos<T extends MemoFilterable>(
   list: readonly T[],
@@ -50,7 +57,7 @@ export function filterAndSortMemos<T extends MemoFilterable>(
   const normalizedSearch = options.searchQuery?.trim().toLowerCase() ?? ""
   const filtered = list.filter((m) => {
     if (options.onlyPinned && !m.isPinned) return false
-    if (options.onlyTasks && !m.content.includes("- [ ]") && !m.content.includes("- [x]")) {
+    if (options.onlyTasks && !hasTaskChecklist(m.content)) {
       return false
     }
     if (options.tag) {

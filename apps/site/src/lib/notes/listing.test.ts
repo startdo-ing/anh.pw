@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   filterAndSortMemos,
+  hasTaskChecklist,
   type MemoFilterable,
   mergeAndSortMemos,
   sortMemos,
@@ -117,5 +118,12 @@ describe("notes listing helpers", () => {
     expect(merged.map((m) => m.id)).toEqual(["1", "3", "2"])
     expect(merged[0]?.content).toBe("updated")
     expect(merged[0]?.isPinned).toBe(true)
+  })
+
+  test("hasTaskChecklist detects lowercase/uppercase and bullet variants", () => {
+    expect(hasTaskChecklist("- [ ] buy milk")).toBe(true)
+    expect(hasTaskChecklist("intro\n\n- [x] done\n- [X] also done")).toBe(true)
+    expect(hasTaskChecklist("  * [ ] indented")).toBe(true)
+    expect(hasTaskChecklist("- plain bullet")).toBe(false)
   })
 })

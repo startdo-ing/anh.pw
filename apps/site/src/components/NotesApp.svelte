@@ -5,6 +5,7 @@
   import type { MemoItem, MemosStats } from "../lib/models/memos"
   import {
     filterAndSortMemos,
+    hasTaskChecklist,
     mergeAndSortMemos,
     sortMemos,
     toLocalDateKey,
@@ -33,7 +34,8 @@
   // Layout Views: single | 2-col | 3-col | auto
   type ViewMode = "single" | "2-col" | "3-col" | "auto"
   let viewMode = $state<ViewMode>("auto")
-  let windowWidth = $state(typeof window !== "undefined" ? window.innerWidth : 1200)
+  // Start with a fixed SSR-matching width; onMount updates to window.innerWidth after hydration so SSR/client columns never mismatch.
+  let windowWidth = $state(1200)
 
   // Composer DOM references
   let composerTextarea = $state<HTMLTextAreaElement | null>(null)
@@ -1715,7 +1717,7 @@
           >
             <span class="seg-icon">☑️</span>
             <span class="seg-label">Tasks</span>
-            <span class="seg-badge">{memos.filter((m) => m.content.includes("- [ ]") || m.content.includes("- [x]")).length}</span>
+            <span class="seg-badge">{memos.filter((m) => hasTaskChecklist(m.content)).length}</span>
           </button>
         </div>
       </div>
@@ -3771,6 +3773,16 @@
     gap: 1rem;
     flex: 1;
     min-width: 0;
+  }
+
+  @media (max-width: 679px) {
+    .masonry-grid {
+      flex-direction: column;
+    }
+
+    .masonry-col {
+      width: 100%;
+    }
   }
 
   /* Memo Card */
