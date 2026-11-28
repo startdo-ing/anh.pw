@@ -1036,8 +1036,37 @@ html.dark .prose .shiki span {
 }
 
 .prose li {
-  margin: 0.4em 0;
+  margin: 0.25em 0;
   padding-left: 0.25em;
+}
+
+.prose li > p {
+  margin: 0;
+}
+
+.prose li > p + p {
+  margin-top: 0.4em;
+}
+
+.prose li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
+  list-style-type: none;
+}
+
+.prose li input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0 0.35em 0 -1.35em;
+  vertical-align: -0.18em;
+  accent-color: var(--color-tertiary);
+}
+
+.prose
+  li:not(:has(> input[type="checkbox"], > p > input[type="checkbox"]))
+  + li:has(> input[type="checkbox"], > p > input[type="checkbox"]),
+.prose
+  li:has(> input[type="checkbox"], > p > input[type="checkbox"])
+  + li:not(:has(> input[type="checkbox"], > p > input[type="checkbox"])) {
+  margin-top: 0.9em;
 }
 
 .prose li::marker {

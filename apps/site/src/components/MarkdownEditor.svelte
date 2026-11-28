@@ -689,9 +689,36 @@
   }
 
   .markdown-editor :global(.carta-theme__github .carta-renderer li) {
-    margin: 0.4em 0;
+    margin: 0.25em 0;
     padding-left: 0.25em;
     display: list-item;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer li > p) {
+    margin: 0;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer li > p + p) {
+    margin-top: 0.4em;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer li.task-list-item),
+  .markdown-editor :global(.carta-theme__github .carta-renderer li:has(> input[type="checkbox"], > p > input[type="checkbox"])) {
+    list-style-type: none;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer li.task-list-item input[type="checkbox"]),
+  .markdown-editor :global(.carta-theme__github .carta-renderer li input[type="checkbox"]) {
+    width: 15px;
+    height: 15px;
+    margin: 0 0.35em 0 -1.35em;
+    vertical-align: -0.18em;
+    accent-color: var(--carta-accent);
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer li:not(.task-list-item):not(:has(> input[type="checkbox"], > p > input[type="checkbox"])) + li:is(.task-list-item, :has(> input[type="checkbox"], > p > input[type="checkbox"]))),
+  .markdown-editor :global(.carta-theme__github .carta-renderer li:is(.task-list-item, :has(> input[type="checkbox"], > p > input[type="checkbox"])) + li:not(.task-list-item):not(:has(> input[type="checkbox"], > p > input[type="checkbox"]))) {
+    margin-top: 0.9em;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-renderer li::marker) {

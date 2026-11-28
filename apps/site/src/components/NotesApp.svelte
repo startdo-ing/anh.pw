@@ -109,6 +109,13 @@
     cardMenuPos = null
   }
 
+  function runContextMenuAction(action: (memo: MemoItem) => void) {
+    // Snapshot before closeCardContextMenu() clears activeCardMenuId (reactive {@const} would evaluate to null).
+    const memo = activeContextMemo
+    closeCardContextMenu()
+    if (memo) action(memo)
+  }
+
   function openCardContextMenu(e: MouseEvent, id: string) {
     e.stopPropagation()
     if (activeCardMenuId === id) {
@@ -296,7 +303,7 @@
     breaks: true,
     renderer: {
       checkbox({ checked }) {
-        return `<input type="checkbox" class="task-checkbox" ${checked ? "checked" : ""} aria-label="Task item" /> `
+        return `<input type="checkbox" class="task-checkbox" ${checked ? "checked" : ""} aria-label="Task item" />`
       },
       link({ href, title, text }) {
         const titleAttr = title ? ` title="${title}"` : ""
@@ -2132,10 +2139,7 @@
           class="card-context-item"
           class:active={ctxMemo.isPinned}
           role="menuitem"
-          onclick={() => {
-            closeCardContextMenu()
-            handleTogglePin(ctxMemo)
-          }}
+          onclick={() => runContextMenuAction(handleTogglePin)}
         >
           <span class="card-context-icon" aria-hidden="true">📌</span>
           <span class="card-context-text">
@@ -2154,10 +2158,7 @@
           type="button"
           class="card-context-item"
           role="menuitem"
-          onclick={() => {
-            closeCardContextMenu()
-            triggerDraftWithLily(ctxMemo)
-          }}
+          onclick={() => runContextMenuAction(triggerDraftWithLily)}
         >
           <span class="card-context-icon" aria-hidden="true">🌸</span>
           <span class="card-context-text">
@@ -2173,10 +2174,7 @@
             type="button"
             class="card-context-item"
             role="menuitem"
-            onclick={() => {
-              copyPublicLink(ctxMemo.id)
-              closeCardContextMenu()
-            }}
+            onclick={() => runContextMenuAction((m) => copyPublicLink(m.id))}
           >
             <span class="card-context-icon" aria-hidden="true">
               {copiedNoteId === ctxMemo.id ? "✓" : "🔗"}
@@ -2198,10 +2196,7 @@
           type="button"
           class="card-context-item"
           role="menuitem"
-          onclick={() => {
-            closeCardContextMenu()
-            startEdit(ctxMemo)
-          }}
+          onclick={() => runContextMenuAction(startEdit)}
         >
           <span class="card-context-icon" aria-hidden="true">✏️</span>
           <span class="card-context-text">
@@ -2216,10 +2211,7 @@
           type="button"
           class="card-context-item danger"
           role="menuitem"
-          onclick={() => {
-            closeCardContextMenu()
-            handleDelete(ctxMemo.id)
-          }}
+          onclick={() => runContextMenuAction((m) => handleDelete(m.id))}
         >
           <span class="card-context-icon" aria-hidden="true">🗑️</span>
           <span class="card-context-text">
@@ -4089,6 +4081,14 @@
     margin: 0.2rem 0;
   }
 
+  :global(.memo-html-content li > p) {
+    margin: 0;
+  }
+
+  :global(.memo-html-content li > p + p) {
+    margin-top: 0.35rem;
+  }
+
   :global(.memo-html-content li::marker) {
     color: var(--color-secondary, #64748b);
   }
@@ -4117,29 +4117,24 @@
   }
 
   /* Interactive Task Checkboxes & Lists */
-  :global(.memo-html-content ul:has(input.task-checkbox)) {
+  :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
     list-style: none !important;
-    padding-left: 0.25rem !important;
   }
-  :global(.memo-html-content li:has(input.task-checkbox)) {
-    list-style: none !important;
-    display: flex;
-    align-items: baseline;
-    gap: 0.45rem;
-    margin: 0.3rem 0;
+  :global(.memo-html-content li:not(:has(> input.task-checkbox, > p > input.task-checkbox)) + li:has(> input.task-checkbox, > p > input.task-checkbox)),
+  :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) + li:not(:has(> input.task-checkbox, > p > input.task-checkbox))) {
+    margin-top: 0.85rem;
   }
-  :global(.memo-html-content li:has(input.task-checkbox:checked)) {
+  :global(.memo-html-content li:has(> input.task-checkbox:checked, > p > input.task-checkbox:checked)) {
     text-decoration: line-through;
     opacity: 0.65;
   }
   :global(.memo-html-content input.task-checkbox) {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     cursor: pointer;
-    vertical-align: middle;
-    margin-right: 0.35rem;
+    vertical-align: -0.18em;
+    margin: 0 0.25rem 0 -1.25rem;
     accent-color: #0284c7;
-    flex-shrink: 0;
   }
 
   /* Blockquotes */
