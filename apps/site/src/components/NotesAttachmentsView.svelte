@@ -6,11 +6,13 @@
     filter: AttachmentFilter
     searchQuery: string
     isLoading: boolean
-    onOpenMemo: (memoId: string) => void
+    onViewMemo: (memoId: string) => void
+    onEditMemo: (memoId: string) => void
     onDeleteUnused: (item: NoteAttachmentItem) => void
   }
 
-  const { items, filter, searchQuery, isLoading, onOpenMemo, onDeleteUnused }: Props = $props()
+  const { items, filter, searchQuery, isLoading, onViewMemo, onEditMemo, onDeleteUnused }: Props =
+    $props()
 
   let previewItem = $state<NoteAttachmentItem | null>(null)
 
@@ -180,38 +182,40 @@
                     {item.extLabel} · {formatShortDate(item.createdAt)}
                   </div>
                   {#if item.memoSnippet && item.memoId}
-                    <a
-                      href="/notes/{item.memoId}"
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
                       class="att-snippet-link"
-                      title="Open note: {item.memoSnippet}"
+                      title="View note in drawer: {item.memoSnippet}"
+                      onclick={() => {
+                        if (item.memoId) onViewMemo(item.memoId)
+                      }}
                     >
                       {item.memoSnippet}
-                    </a>
+                    </button>
                   {:else if item.memoSnippet}
                     <div class="att-snippet" title={item.memoSnippet}>{item.memoSnippet}</div>
                   {/if}
 
                   <div class="att-card-footer">
                     {#if item.memoId}
-                      <a
-                        href="/notes/{item.memoId}"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
                         class="att-source-link"
-                        title="Open original note in new tab"
+                        title="Open original note in right drawer"
+                        onclick={() => {
+                          if (item.memoId) onViewMemo(item.memoId)
+                        }}
                       >
                         <span>📝 {item.memoSpace ? item.memoSpace : "View note"}</span>
                         <span aria-hidden="true">↗</span>
-                      </a>
+                      </button>
                       <button
                         type="button"
                         class="att-icon-action"
                         title="Edit linked note"
                         aria-label="Edit linked note"
                         onclick={() => {
-                          if (item.memoId) onOpenMemo(item.memoId)
+                          if (item.memoId) onEditMemo(item.memoId)
                         }}
                       >
                         ✏️
@@ -271,21 +275,24 @@
         <div class="att-lightbox-title" title={previewItem.filename}>{previewItem.filename}</div>
         <div class="att-lightbox-actions">
           {#if previewItem.memoId}
-            <a
-              href="/notes/{previewItem.memoId}"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="att-lightbox-btn"
-            >
-              View Note ↗
-            </a>
             <button
               type="button"
               class="att-lightbox-btn"
               onclick={() => {
                 const targetMemoId = previewItem?.memoId
                 previewItem = null
-                if (targetMemoId) onOpenMemo(targetMemoId)
+                if (targetMemoId) onViewMemo(targetMemoId)
+              }}
+            >
+              View Note
+            </button>
+            <button
+              type="button"
+              class="att-lightbox-btn"
+              onclick={() => {
+                const targetMemoId = previewItem?.memoId
+                previewItem = null
+                if (targetMemoId) onEditMemo(targetMemoId)
               }}
             >
               Edit Note
@@ -536,6 +543,13 @@
     text-overflow: ellipsis;
     text-decoration: none;
     display: block;
+    border: none;
+    background: transparent;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
+    width: 100%;
+    font-family: inherit;
   }
 
   .att-snippet-link:hover {
@@ -559,11 +573,14 @@
     gap: 0.3rem;
     font-size: 0.72rem;
     font-weight: 600;
+    font-family: inherit;
     padding: 0.18rem 0.58rem;
     border-radius: 9999px;
     border: 1px solid var(--color-border, #cbd5e1);
+    background: transparent;
     color: var(--color-primary, #0f172a);
     text-decoration: none;
+    cursor: pointer;
     max-width: 155px;
     overflow: hidden;
     text-overflow: ellipsis;

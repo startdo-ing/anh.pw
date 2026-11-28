@@ -17,6 +17,7 @@
     NoteAttachmentItem,
   } from "../lib/notes/attachments"
   import MarkdownEditor from "./MarkdownEditor.svelte"
+  import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
   import NotesCalendarView from "./NotesCalendarView.svelte"
 
@@ -78,6 +79,13 @@
   let activeCalendarController: AbortController | null = null
   let latestAttachmentsSeq = 0
   let activeAttachmentsController: AbortController | null = null
+
+  // Right-side Note Detail Drawer
+  let drawerOpen = $state(false)
+  let drawerLoading = $state(false)
+  let drawerError = $state<string | null>(null)
+  let drawerMemo = $state<MemoItem | null>(null)
+  let latestDrawerSeq = 0
   // Start with a fixed SSR-matching width; onMount updates to window.innerWidth after hydration so SSR/client columns never mismatch.
   let windowWidth = $state(1200)
 
@@ -783,6 +791,45 @@
     }
   }
 
+  async function openNoteRightDrawer(memoId: string) {
+    const seq = ++latestDrawerSeq
+    drawerOpen = true
+    drawerError = null
+
+    const existing =
+      memos.find((m) => m.id === memoId) ?? calendarMemos.find((m) => m.id === memoId)
+    if (existing) {
+      drawerMemo = existing
+      drawerLoading = false
+      return
+    }
+
+    drawerMemo = null
+    drawerLoading = true
+    try {
+      const res = await fetch(`/api/notes/${memoId}`)
+      if (!res.ok) throw new Error("Note could not be loaded")
+      const data = await res.json()
+      if (seq !== latestDrawerSeq) return
+      if (!data.memo) throw new Error("Note not found")
+      drawerMemo = data.memo
+    } catch (err) {
+      if (seq !== latestDrawerSeq) return
+      drawerError = err instanceof Error ? err.message : "Could not load original note"
+    } finally {
+      if (seq === latestDrawerSeq) {
+        drawerLoading = false
+      }
+    }
+  }
+
+  function closeNoteRightDrawer() {
+    drawerOpen = false
+    drawerLoading = false
+    drawerError = null
+    drawerMemo = null
+  }
+
   async function handleOpenMemoFromAttachment(memoId: string) {
     const existing =
       memos.find((m) => m.id === memoId) ?? calendarMemos.find((m) => m.id === memoId)
@@ -1272,6 +1319,7 @@
       e.preventDefault()
       const tag = target.getAttribute("data-tag")
       if (tag) {
+        if (drawerOpen) closeNoteRightDrawer()
         activeTag = activeTag === tag ? null : tag
         applyFilterChange()
       }
@@ -1280,8 +1328,8 @@
 
   async function handleToggleTask(memoId: string, taskIndex: number, currentStatus: boolean) {
     const previousMemos = memos
-    // Optimistic UI update
-    memos = memos.map((m) => {
+    const previousDrawerMemo = drawerMemo
+    const toggleTaskLine = (m: MemoItem): MemoItem => {
       if (m.id !== memoId) return m
       const lines = m.content.split("\n")
       let idx = 0
@@ -1296,7 +1344,12 @@
         return l
       })
       return { ...m, content: newLines.join("\n") }
-    })
+    }
+    // Optimistic UI update
+    memos = memos.map(toggleTaskLine)
+    if (drawerMemo?.id === memoId) {
+      drawerMemo = toggleTaskLine(drawerMemo)
+    }
 
     try {
       const res = await fetch(`/api/notes/${memoId}`, {
@@ -1310,6 +1363,7 @@
       if (!res.ok) throw new Error("Failed to update task")
     } catch {
       memos = previousMemos
+      drawerMemo = previousDrawerMemo
       toast.error("Failed to update task")
     }
   }
@@ -1317,10 +1371,14 @@
   async function handleTogglePin(memo: MemoItem) {
     const updated = !memo.isPinned
     const previousMemos = memos
+    const previousDrawerMemo = drawerMemo
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
 
     memos = sortMemos(memos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m)))
+    if (drawerMemo?.id === memo.id) {
+      drawerMemo = { ...drawerMemo, isPinned: updated }
+    }
     stats = {
       ...stats,
       pinnedCount: Math.max(0, stats.pinnedCount + (updated ? 1 : -1)),
@@ -1339,6 +1397,9 @@
       const data = (await res.json().catch(() => null)) as { memo?: MemoItem } | null
       if (data?.memo) {
         memos = sortMemos(memos.map((m) => (m.id === memo.id ? data.memo! : m)))
+        if (drawerMemo?.id === memo.id) {
+          drawerMemo = data.memo
+        }
       }
       toast.success(updated ? "Pinned to top" : "Unpinned")
       if (filterOnlyPinned) {
@@ -1346,6 +1407,7 @@
       }
     } catch {
       memos = previousMemos
+      drawerMemo = previousDrawerMemo
       stats = previousStats
       filteredTotal = previousFilteredTotal
       toast.error("Failed to update pin")
@@ -2422,7 +2484,8 @@
           filter={attachmentFilter}
           {searchQuery}
           isLoading={isLoadingAttachments}
-          onOpenMemo={handleOpenMemoFromAttachment}
+          onViewMemo={openNoteRightDrawer}
+          onEditMemo={handleOpenMemoFromAttachment}
           onDeleteUnused={handleDeleteUnusedAttachment}
         />
       {:else if activeView === "calendar"}
@@ -3090,6 +3153,19 @@
       </div>
     </div>
   {/if}
+
+  <NoteDetailDrawer
+    open={drawerOpen}
+    loading={drawerLoading}
+    error={drawerError}
+    memo={drawerMemo}
+    {renderMemoHtml}
+    onClose={closeNoteRightDrawer}
+    onEdit={startEdit}
+    onTogglePin={handleTogglePin}
+    onContentClick={handleContentClick}
+    onSelectDate={openDateInTimeline}
+  />
 </div>
 
 <style>
