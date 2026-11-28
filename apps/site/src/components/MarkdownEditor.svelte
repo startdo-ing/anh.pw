@@ -12,7 +12,7 @@
    * Chrome follows Carta’s GitHub example (tabs + toolbar), adapted to site tokens:
    * https://github.com/BearToCode/carta/blob/master/docs/src/lib/examples/GitHubExample.svelte
    */
-  import { onMount } from "svelte"
+  import { onMount, untrack } from "svelte"
   import type { Attachment } from "svelte/attachments"
   import { Carta, MarkdownEditor as CartaMarkdownEditor, type InputEnhancer, type Plugin } from "carta-md"
   import { attachment } from "@cartamd/plugin-attachment"
@@ -41,6 +41,8 @@
     listenForMediaPick?: boolean
     /** When false, omit the attachment plugin (paperclip / drag-drop upload). */
     enableAttachment?: boolean
+    /** When true, initialize Carta immediately in the browser instead of waiting for onMount. */
+    eager?: boolean
   }
 
   let {
@@ -52,10 +54,19 @@
     required = false,
     listenForMediaPick = true,
     enableAttachment = true,
+    eager = false,
   }: Props = $props()
 
-  let carta = $state.raw<Carta | null>(null)
+  let rootEl = $state<HTMLDivElement | null>(null)
   const fieldId = $props.id()
+
+  /** Focus the editor textarea synchronously (preserving mobile user gesture). */
+  export function focus() {
+    const textarea = rootEl?.querySelector<HTMLTextAreaElement>(
+      ".carta-input textarea, .markdown-editor__fallback-input",
+    )
+    textarea?.focus()
+  }
 
   /** Append markdown at the end of the current value (with a separating newline). */
   export function appendMarkdown(md: string) {
@@ -145,7 +156,7 @@
     input.update()
   }
 
-  onMount(() => {
+  function createCartaInstance() {
     const embedPlugin: Plugin = {
       icons: [
         {
@@ -225,7 +236,7 @@
       code(),
     ]
 
-    carta = new Carta({
+    return new Carta({
       sanitizer: (html) =>
         DOMPurify.sanitize(transformHtmlEmbeds(html), {
           ADD_TAGS: ["iframe"],
@@ -242,12 +253,23 @@
         }),
       extensions,
     })
+  }
+
+  let carta = $state.raw<Carta | null>(
+    untrack(() => eager) && typeof window !== "undefined" ? createCartaInstance() : null,
+  )
+
+  onMount(() => {
+    if (!carta) {
+      carta = createCartaInstance()
+    }
   })
 </script>
 
 <svelte:window onmessage={onMediaPickMessage} />
 
 <div
+  bind:this={rootEl}
   class="markdown-editor"
   {@attach wheelScrollChain}
   onpaste={onPaste}
@@ -769,5 +791,12 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-card);
+  }
+
+  @media (pointer: coarse) {
+    .markdown-editor :global(.carta-font-code),
+    .markdown-editor__fallback-input {
+      font-size: 16px;
+    }
   }
 </style>

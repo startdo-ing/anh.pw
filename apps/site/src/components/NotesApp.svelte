@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte"
+  import { flushSync, onMount } from "svelte"
   import { Marked } from "marked"
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
@@ -1153,6 +1153,18 @@
     }
   }
 
+  function focusModalEditor() {
+    // Flush DOM updates synchronously so .focus() runs inside the user's tap gesture (required for mobile keyboards).
+    flushSync()
+    if (modalEditor?.focus) {
+      modalEditor.focus()
+    } else {
+      document
+        .querySelector<HTMLTextAreaElement>(".note-dialog .carta-input textarea, .note-dialog textarea")
+        ?.focus()
+    }
+  }
+
   function openNewNoteModal() {
     modalMode = "create"
     modalMemoId = null
@@ -1162,12 +1174,7 @@
     modalSpace = activeSpace || ""
     modalIsPinned = false
     isNoteModalOpen = true
-    setTimeout(() => {
-      const textarea = document.querySelector<HTMLTextAreaElement>(
-        ".note-dialog .carta-input textarea",
-      )
-      textarea?.focus()
-    }, 80)
+    focusModalEditor()
   }
 
   function startEdit(memo: MemoItem) {
@@ -1179,12 +1186,7 @@
     modalSpace = memo.space || ""
     modalIsPinned = Boolean(memo.isPinned)
     isNoteModalOpen = true
-    setTimeout(() => {
-      const textarea = document.querySelector<HTMLTextAreaElement>(
-        ".note-dialog .carta-input textarea",
-      )
-      textarea?.focus()
-    }, 80)
+    focusModalEditor()
   }
 
   function closeNoteModal() {
@@ -2304,6 +2306,7 @@
             placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
             minHeight="280px"
             listenForMediaPick={false}
+            eager={true}
           />
         </div>
 
@@ -2356,9 +2359,8 @@
                 title="Protected: Requires password to view"
                 onclick={() => {
                   modalVisibility = "PROTECTED"
-                  setTimeout(() => {
-                    document.querySelector<HTMLInputElement>(".modal-password-input")?.focus()
-                  }, 50)
+                  flushSync()
+                  document.querySelector<HTMLInputElement>(".modal-password-input")?.focus()
                 }}
               >
                 🛡️ Protected
