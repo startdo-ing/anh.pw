@@ -688,7 +688,7 @@
     align-items: center;
     justify-content: center;
     padding: 1rem;
-    z-index: 80;
+    z-index: 1000;
   }
 
   .cal-day-modal {
@@ -939,6 +939,66 @@
     .cal-more-indicator {
       font-size: 0.62rem;
       line-height: 1.1;
+    }
+  }
+
+  @media (max-width: 679px) {
+    .cal-day-modal-backdrop {
+      padding: 0;
+      align-items: stretch;
+      justify-content: stretch;
+    }
+
+    .cal-day-modal {
+      width: 100%;
+      max-width: 100%;
+      height: 100%;
+      max-height: 100dvh;
+      border-radius: 0;
+      border: none;
+      overscroll-behavior: contain;
+    }
+
+    .cal-day-modal-header {
+      padding: max(0.65rem, env(safe-area-inset-top, 0px)) 0.85rem 0.65rem;
+      gap: 0.5rem;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    .cal-day-modal-header > div:first-child {
+      min-width: 0;
+    }
+
+    .cal-day-modal-title {
+      font-size: 0.98rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cal-day-modal-actions {
+      gap: 0.4rem;
+      flex-shrink: 0;
+    }
+
+    .cal-day-timeline-btn {
+      white-space: nowrap;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.75rem;
+    }
+
+    .cal-day-close-btn {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+    }
+
+    .cal-day-modal-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 0.75rem 0.85rem max(1rem, env(safe-area-inset-bottom, 0px));
+      overscroll-behavior: contain;
     }
   }
 </style>
