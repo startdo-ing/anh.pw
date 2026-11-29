@@ -16,6 +16,8 @@
     onEditMemo: (memo: MemoItem) => void
     onOpenDateInTimeline: (dateStr: string) => void
     renderMemoHtml: (content: string) => string
+    hasUpperModalOpen?: boolean
+    onDayModalOpenChange?: (open: boolean) => void
   }
 
   const {
@@ -31,9 +33,16 @@
     onEditMemo,
     onOpenDateInTimeline,
     renderMemoHtml,
+    hasUpperModalOpen = false,
+    onDayModalOpenChange,
   }: Props = $props()
 
   let selectedDateStr = $state<string | null>(null)
+
+  function setSelectedDate(dateStr: string | null) {
+    selectedDateStr = dateStr
+    onDayModalOpenChange?.(Boolean(dateStr))
+  }
 
   const todayDateStr = $derived.by(() => {
     const now = new Date()
@@ -148,8 +157,10 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === "Escape" && selectedDateStr) {
-      selectedDateStr = null
+    if (e.key === "Escape" && selectedDateStr && !hasUpperModalOpen && !e.defaultPrevented) {
+      e.preventDefault()
+      e.stopPropagation()
+      setSelectedDate(null)
     }
   }}
 />
@@ -221,13 +232,13 @@
           aria-label="{cell.dateStr}: {cell.count} note{cell.count === 1 ? '' : 's'}"
           onclick={() => {
             if (cell.count > 0) {
-              selectedDateStr = cell.dateStr
+              setSelectedDate(cell.dateStr)
             }
           }}
           onkeydown={(e) => {
             if ((e.key === "Enter" || e.key === " ") && cell.count > 0) {
               e.preventDefault()
-              selectedDateStr = cell.dateStr
+              setSelectedDate(cell.dateStr)
             }
           }}
         >
@@ -266,7 +277,10 @@
   <div
     class="cal-day-modal-backdrop"
     role="presentation"
-    onclick={() => (selectedDateStr = null)}
+    inert={hasUpperModalOpen}
+    onclick={() => {
+      if (!hasUpperModalOpen) setSelectedDate(null)
+    }}
   >
     <div
       class="cal-day-modal"
@@ -274,7 +288,15 @@
       aria-modal="true"
       aria-label="Notes on {selectedDateLabel}"
       onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => e.stopPropagation()}
+      onkeydown={(e) => {
+        if (e.key === "Escape" && !hasUpperModalOpen) {
+          e.preventDefault()
+          e.stopPropagation()
+          setSelectedDate(null)
+          return
+        }
+        e.stopPropagation()
+      }}
     >
       <div class="cal-day-modal-header">
         <div>
@@ -289,7 +311,7 @@
             class="cal-day-timeline-btn"
             onclick={() => {
               const target = selectedDateStr
-              selectedDateStr = null
+              setSelectedDate(null)
               if (target) onOpenDateInTimeline(target)
             }}
           >
@@ -299,7 +321,7 @@
             type="button"
             class="cal-day-close-btn"
             aria-label="Close day notes"
-            onclick={() => (selectedDateStr = null)}
+            onclick={() => setSelectedDate(null)}
           >
             ✕
           </button>
@@ -329,10 +351,7 @@
                   <button
                     type="button"
                     class="cal-day-edit-btn"
-                    onclick={() => {
-                      selectedDateStr = null
-                      onEditMemo(memo)
-                    }}
+                    onclick={() => onEditMemo(memo)}
                   >
                     Edit
                   </button>

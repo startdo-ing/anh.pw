@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, onMount } from "svelte"
+  import { flushSync, onMount, tick } from "svelte"
   import { Marked } from "marked"
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
@@ -108,6 +108,8 @@
 
   // Note Dialog Modal (Create & Edit)
   let isNoteModalOpen = $state(false)
+  let isCalendarDayModalOpen = $state(false)
+  let lastFocusedBeforeNoteModal: HTMLElement | null = null
   let modalMode = $state<"create" | "edit">("create")
   let modalMemoId = $state<string | null>(null)
   let modalContent = $state("")
@@ -273,8 +275,14 @@
       return
     }
 
-    // 2. Slash (/): Focus search input when not typing in an input/textarea
-    if (e.key === "/") {
+    // 2. Slash (/): Focus search input when not typing in an input/textarea and no modal open
+    if (
+      e.key === "/" &&
+      !isNoteModalOpen &&
+      !isSpaceManagerOpen &&
+      !isCalendarDayModalOpen &&
+      !drawerOpen
+    ) {
       const activeEl = document.activeElement
       const isInput =
         activeEl &&
@@ -304,7 +312,9 @@
       !e.metaKey &&
       !e.altKey &&
       !isNoteModalOpen &&
-      !isSpaceManagerOpen
+      !isSpaceManagerOpen &&
+      !isCalendarDayModalOpen &&
+      !drawerOpen
     ) {
       const activeEl = document.activeElement
       const isInput =
@@ -327,18 +337,24 @@
       return
     }
 
-    // 6. Escape: Close modal or context menu if open; blur search if focused
+    // 6. Escape: Close topmost modal or context menu if open; blur search if focused
     if (e.key === "Escape") {
       if (activeCardMenuId) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
         closeCardContextMenu()
         return
       }
-      if (isSpaceManagerOpen) {
-        isSpaceManagerOpen = false
+      if (isNoteModalOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        closeNoteModal()
         return
       }
-      if (isNoteModalOpen) {
-        closeNoteModal()
+      if (isSpaceManagerOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        isSpaceManagerOpen = false
         return
       }
       if (document.activeElement === searchInputEl) {
@@ -692,6 +708,7 @@
 
   function switchPrimaryView(view: NotesPrimaryView) {
     activeView = view
+    if (view !== "calendar") isCalendarDayModalOpen = false
     isMobileSidebarOpen = false
     try {
       localStorage.setItem("notes_active_view", view)
@@ -706,6 +723,7 @@
   }
 
   function openDateInTimeline(dateStr: string) {
+    isCalendarDayModalOpen = false
     activeDate = dateStr
     activeView = "timeline"
     try {
@@ -961,6 +979,9 @@
 
   function applyCreatedMemo(created: MemoItem) {
     memos = sortMemos([created, ...memos])
+    if (activeView === "calendar" || calendarMemos.length > 0) {
+      calendarMemos = sortMemos([created, ...calendarMemos.filter((m) => m.id !== created.id)])
+    }
     stats = {
       ...stats,
       total: stats.total + 1,
@@ -1375,11 +1396,17 @@
   async function handleTogglePin(memo: MemoItem) {
     const updated = !memo.isPinned
     const previousMemos = memos
+    const previousCalendarMemos = calendarMemos
     const previousDrawerMemo = drawerMemo
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
 
     memos = sortMemos(memos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m)))
+    if (calendarMemos.length > 0) {
+      calendarMemos = sortMemos(
+        calendarMemos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m)),
+      )
+    }
     if (drawerMemo?.id === memo.id) {
       drawerMemo = { ...drawerMemo, isPinned: updated }
     }
@@ -1401,6 +1428,11 @@
       const data = (await res.json().catch(() => null)) as { memo?: MemoItem } | null
       if (data?.memo) {
         memos = sortMemos(memos.map((m) => (m.id === memo.id ? data.memo! : m)))
+        if (calendarMemos.length > 0) {
+          calendarMemos = sortMemos(
+            calendarMemos.map((m) => (m.id === memo.id ? data.memo! : m)),
+          )
+        }
         if (drawerMemo?.id === memo.id) {
           drawerMemo = data.memo
         }
@@ -1411,6 +1443,7 @@
       }
     } catch {
       memos = previousMemos
+      calendarMemos = previousCalendarMemos
       drawerMemo = previousDrawerMemo
       stats = previousStats
       filteredTotal = previousFilteredTotal
@@ -1524,6 +1557,8 @@
   }
 
   function openNewNoteModal() {
+    lastFocusedBeforeNoteModal =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     modalMode = "create"
     modalMemoId = null
     modalContent = newContent || ""
@@ -1536,6 +1571,8 @@
   }
 
   function startEdit(memo: MemoItem) {
+    lastFocusedBeforeNoteModal =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     modalMode = "edit"
     modalMemoId = memo.id
     modalContent = memo.content
@@ -1551,6 +1588,15 @@
     isNoteModalOpen = false
     modalMemoId = null
     modalPassword = ""
+    const restoreTarget = lastFocusedBeforeNoteModal
+    lastFocusedBeforeNoteModal = null
+    if (restoreTarget) {
+      void tick().then(() => {
+        if (restoreTarget.isConnected) {
+          restoreTarget.focus()
+        }
+      })
+    }
   }
 
   async function handleModalSave() {
@@ -1609,6 +1655,14 @@
           const data = await res.json()
           const updated = data.memo || data
           memos = sortMemos(memos.map((m) => (m.id === modalMemoId ? updated : m)))
+          if (calendarMemos.length > 0) {
+            calendarMemos = sortMemos(
+              calendarMemos.map((m) => (m.id === modalMemoId ? updated : m)),
+            )
+          }
+          if (drawerMemo?.id === modalMemoId) {
+            drawerMemo = updated
+          }
           closeNoteModal()
           toast.success("Note updated!")
           fetchStats()
@@ -2561,6 +2615,8 @@
             filterOnlyPinned || filterOnlyTasks || activeTag || activeSpace || searchQuery.trim(),
           )}
           isLoading={isLoadingCalendar}
+          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || drawerOpen}
+          onDayModalOpenChange={(open) => (isCalendarDayModalOpen = open)}
           onPrevMonth={prevMonth}
           onNextMonth={nextMonth}
           onGoToday={goToToday}
@@ -2868,7 +2924,11 @@
         if (e.target === e.currentTarget) closeNoteModal()
       }}
       onkeydown={(e) => {
-        if (e.key === "Escape") closeNoteModal()
+        if (e.key === "Escape") {
+          e.preventDefault()
+          e.stopPropagation()
+          closeNoteModal()
+        }
       }}
     >
       <div
@@ -3044,7 +3104,11 @@
         if (e.target === e.currentTarget) isSpaceManagerOpen = false
       }}
       onkeydown={(e) => {
-        if (e.key === "Escape") isSpaceManagerOpen = false
+        if (e.key === "Escape") {
+          e.preventDefault()
+          e.stopPropagation()
+          isSpaceManagerOpen = false
+        }
       }}
     >
       <div class="note-dialog space-manager-dialog">
@@ -5671,7 +5735,7 @@
     inset: 0;
     background: rgba(15, 23, 42, 0.6);
     backdrop-filter: blur(4px);
-    z-index: 1000;
+    z-index: 1100;
     display: flex;
     align-items: center;
     justify-content: center;
