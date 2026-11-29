@@ -1986,6 +1986,97 @@
     </div>
   {/snippet}
 
+  {#snippet categoryFilterControl()}
+    <div class="segmented-control" role="tablist" aria-label="Filter notes category">
+      <button
+        type="button"
+        class="segmented-btn"
+        class:active={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
+        role="tab"
+        aria-selected={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
+        onclick={() => {
+          filterOnlyPinned = false
+          filterOnlyTasks = false
+          activeTag = null
+          activeSpace = null
+          activeDate = null
+          isMobileSidebarOpen = false
+          applyFilterChange()
+        }}
+      >
+        <span class="seg-icon">📝</span>
+        <span class="seg-label">All</span>
+        <span class="seg-badge">{activeSidebarStats.total}</span>
+      </button>
+      <button
+        type="button"
+        class="segmented-btn"
+        class:active={filterOnlyPinned}
+        role="tab"
+        aria-selected={filterOnlyPinned}
+        onclick={() => {
+          filterOnlyPinned = !filterOnlyPinned
+          filterOnlyTasks = false
+          isMobileSidebarOpen = false
+          applyFilterChange()
+        }}
+      >
+        <span class="seg-icon">📌</span>
+        <span class="seg-label">Pinned</span>
+        <span class="seg-badge">{activeSidebarStats.pinnedCount}</span>
+      </button>
+      <button
+        type="button"
+        class="segmented-btn"
+        class:active={filterOnlyTasks}
+        role="tab"
+        aria-selected={filterOnlyTasks}
+        onclick={() => {
+          filterOnlyTasks = !filterOnlyTasks
+          filterOnlyPinned = false
+          isMobileSidebarOpen = false
+          applyFilterChange()
+        }}
+      >
+        <span class="seg-icon">☑️</span>
+        <span class="seg-label">Tasks</span>
+        <span class="seg-badge">{activeSidebarStats.tasksCount}</span>
+      </button>
+    </div>
+  {/snippet}
+
+  {#snippet spaceSelectControl(selectId: string)}
+    <select
+      id={selectId}
+      class="space-dropdown"
+      aria-label="Filter by space"
+      value={activeSpace || ""}
+      onchange={(e) => {
+        const val = (e.target as HTMLSelectElement).value
+        activeSpace = val ? val : null
+        if (isMobileSidebarOpen) isMobileSidebarOpen = false
+        applyFilterChange()
+      }}
+    >
+      <option value="">All Spaces ({activeSidebarStats.total})</option>
+      {#each activeSidebarStats.spaces as sp}
+        <option value={sp.name}>{sp.name} ({sp.count})</option>
+      {/each}
+    </select>
+  {/snippet}
+
+  {#snippet manageSpacesButton()}
+    <button
+      type="button"
+      class="manage-spaces-btn"
+      title="Manage Spaces (Add, Rename, Merge, Delete)"
+      aria-label="Manage Spaces"
+      onclick={() => (isSpaceManagerOpen = true)}
+    >
+      ⚙️ Manage
+    </button>
+  {/snippet}
+
   <!-- Top App Bar -->
   <header class="notes-header">
     <div class="header-left">
@@ -2007,6 +2098,14 @@
       </button>
 
       <h1 class="header-title">Notes</h1>
+
+      <div class="header-pc-filters">
+        {@render categoryFilterControl()}
+        <div class="header-space-control">
+          {@render spaceSelectControl("space-select-header")}
+          {@render manageSpacesButton()}
+        </div>
+      </div>
 
       {#if activeView === "timeline"}
         <!-- View Switcher Controls -->
@@ -2206,97 +2305,19 @@
         </div>
       </div>
 
-      <!-- Segmented Navigation: All Notes | Pinned | Tasks (Applies to all views) -->
+      <!-- Segmented Navigation: All Notes | Pinned | Tasks (Sidebar on mobile/tablet) -->
       <div class="sidebar-section nav-section">
-        <div class="segmented-control" role="tablist" aria-label="Filter notes category">
-          <button
-            type="button"
-            class="segmented-btn"
-            class:active={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
-            role="tab"
-            aria-selected={!filterOnlyPinned && !filterOnlyTasks && !activeTag && !activeSpace && !activeDate}
-            onclick={() => {
-              filterOnlyPinned = false
-              filterOnlyTasks = false
-              activeTag = null
-              activeSpace = null
-              activeDate = null
-              isMobileSidebarOpen = false
-              applyFilterChange()
-            }}
-          >
-            <span class="seg-icon">📝</span>
-            <span class="seg-label">All</span>
-            <span class="seg-badge">{activeSidebarStats.total}</span>
-          </button>
-          <button
-            type="button"
-            class="segmented-btn"
-            class:active={filterOnlyPinned}
-            role="tab"
-            aria-selected={filterOnlyPinned}
-            onclick={() => {
-              filterOnlyPinned = !filterOnlyPinned
-              filterOnlyTasks = false
-              isMobileSidebarOpen = false
-              applyFilterChange()
-            }}
-          >
-            <span class="seg-icon">📌</span>
-            <span class="seg-label">Pinned</span>
-            <span class="seg-badge">{activeSidebarStats.pinnedCount}</span>
-          </button>
-          <button
-            type="button"
-            class="segmented-btn"
-            class:active={filterOnlyTasks}
-            role="tab"
-            aria-selected={filterOnlyTasks}
-            onclick={() => {
-              filterOnlyTasks = !filterOnlyTasks
-              filterOnlyPinned = false
-              isMobileSidebarOpen = false
-              applyFilterChange()
-            }}
-          >
-            <span class="seg-icon">☑️</span>
-            <span class="seg-label">Tasks</span>
-            <span class="seg-badge">{activeSidebarStats.tasksCount}</span>
-          </button>
-        </div>
+        {@render categoryFilterControl()}
       </div>
 
-      <!-- Spaces Dropdown with Management Trigger (Applies to all views) -->
+      <!-- Spaces Dropdown with Management Trigger (Sidebar on mobile/tablet) -->
       <div class="sidebar-section space-section">
         <div class="section-header">
-          <label for="space-select" class="section-title">Spaces</label>
-          <button
-            type="button"
-            class="manage-spaces-btn"
-            title="Manage Spaces (Add, Rename, Merge, Delete)"
-            aria-label="Manage Spaces"
-            onclick={() => (isSpaceManagerOpen = true)}
-          >
-            ⚙️ Manage
-          </button>
+          <label for="space-select-sidebar" class="section-title">Spaces</label>
+          {@render manageSpacesButton()}
         </div>
         <div class="space-select-wrapper">
-          <select
-            id="space-select"
-            class="space-dropdown"
-            value={activeSpace || ""}
-            onchange={(e) => {
-              const val = (e.target as HTMLSelectElement).value
-              activeSpace = val ? val : null
-              if (isMobileSidebarOpen) isMobileSidebarOpen = false
-              applyFilterChange()
-            }}
-          >
-            <option value="">All Spaces ({activeSidebarStats.total})</option>
-            {#each activeSidebarStats.spaces as sp}
-              <option value={sp.name}>{sp.name} ({sp.count})</option>
-            {/each}
-          </select>
+          {@render spaceSelectControl("space-select-sidebar")}
         </div>
       </div>
 
@@ -3316,8 +3337,58 @@
   .header-left {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    flex: 1 1 0%;
+    flex-wrap: wrap;
+    gap: 0.55rem 0.75rem;
     min-width: 0;
+  }
+
+  .header-pc-filters {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .header-pc-filters .segmented-control {
+    height: 36px;
+    box-sizing: border-box;
+  }
+
+  .header-pc-filters .segmented-btn,
+  .header-pc-filters button.segmented-btn {
+    flex: 0 0 auto !important;
+    height: 100% !important;
+    padding: 0 0.55rem !important;
+  }
+
+  .header-space-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .header-space-control .space-dropdown {
+    height: 36px;
+    box-sizing: border-box;
+    width: auto;
+    min-width: 130px;
+    max-width: 200px;
+    padding: 0 0.65rem;
+    font-size: 0.82rem;
+  }
+
+  .header-space-control .manage-spaces-btn,
+  .header-space-control button.manage-spaces-btn {
+    height: 36px !important;
+    box-sizing: border-box !important;
+    padding: 0 0.55rem !important;
+    border-radius: 8px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
   }
 
   .mobile-sidebar-toggle {
@@ -3356,7 +3427,6 @@
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     padding: 3px;
     border-radius: 8px;
-    margin-left: 0.5rem;
   }
 
   .view-btn,
@@ -3406,6 +3476,7 @@
     display: flex;
     align-items: center;
     gap: 0.65rem;
+    flex-shrink: 0;
   }
 
   .new-note-btn,
@@ -3479,7 +3550,7 @@
     color: inherit;
     outline: none;
     transition: all 0.15s ease;
-    width: 220px;
+    width: clamp(160px, 16vw, 220px);
   }
 
   .clear-search {
@@ -3637,10 +3708,21 @@
     display: none;
   }
 
+  @media (min-width: 900px) {
+    .nav-section,
+    .space-section {
+      display: none;
+    }
+  }
+
   @media (max-width: 899px) {
     .notes-header {
       padding: 0.55rem 0.75rem;
       gap: 0.5rem;
+    }
+
+    .header-pc-filters {
+      display: none;
     }
 
     .sidebar-toggle-btn,
