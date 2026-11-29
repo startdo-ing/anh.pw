@@ -16,8 +16,9 @@
     onEditMemo: (memo: MemoItem) => void
     onOpenDateInTimeline: (dateStr: string) => void
     renderMemoHtml: (content: string) => string
+    selectedDate?: string | null
+    onSelectedDateChange?: (dateStr: string | null) => void
     hasUpperModalOpen?: boolean
-    onDayModalOpenChange?: (open: boolean) => void
   }
 
   const {
@@ -33,15 +34,21 @@
     onEditMemo,
     onOpenDateInTimeline,
     renderMemoHtml,
+    selectedDate = undefined,
+    onSelectedDateChange,
     hasUpperModalOpen = false,
-    onDayModalOpenChange,
   }: Props = $props()
 
-  let selectedDateStr = $state<string | null>(null)
+  let internalSelectedDate = $state<string | null>(null)
+  const selectedDateStr = $derived(
+    selectedDate !== undefined ? selectedDate : internalSelectedDate,
+  )
 
   function setSelectedDate(dateStr: string | null) {
-    selectedDateStr = dateStr
-    onDayModalOpenChange?.(Boolean(dateStr))
+    if (selectedDate === undefined) {
+      internalSelectedDate = dateStr
+    }
+    onSelectedDateChange?.(dateStr)
   }
 
   const todayDateStr = $derived.by(() => {

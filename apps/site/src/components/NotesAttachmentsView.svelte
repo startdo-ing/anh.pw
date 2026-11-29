@@ -9,12 +9,34 @@
     onViewMemo: (memoId: string) => void
     onEditMemo: (memoId: string) => void
     onDeleteUnused: (item: NoteAttachmentItem) => void
+    previewId?: string | null
+    onPreviewChange?: (previewId: string | null) => void
   }
 
-  const { items, filter, searchQuery, isLoading, onViewMemo, onEditMemo, onDeleteUnused }: Props =
-    $props()
+  const {
+    items,
+    filter,
+    searchQuery,
+    isLoading,
+    onViewMemo,
+    onEditMemo,
+    onDeleteUnused,
+    previewId = undefined,
+    onPreviewChange,
+  }: Props = $props()
 
-  let previewItem = $state<NoteAttachmentItem | null>(null)
+  let internalPreviewId = $state<string | null>(null)
+  const activePreviewId = $derived(previewId !== undefined ? previewId : internalPreviewId)
+  const previewItem = $derived(
+    activePreviewId ? (items.find((item) => item.id === activePreviewId) ?? null) : null,
+  )
+
+  function setPreviewId(id: string | null) {
+    if (previewId === undefined) {
+      internalPreviewId = id
+    }
+    onPreviewChange?.(id)
+  }
 
   const filterTitle = $derived.by(() => {
     switch (filter) {
@@ -102,7 +124,7 @@
 <svelte:window
   onkeydown={(e) => {
     if (e.key === "Escape" && previewItem) {
-      previewItem = null
+      setPreviewId(null)
     }
   }}
 />
@@ -139,7 +161,7 @@
                       type="button"
                       class="att-preview-btn"
                       aria-label="Preview {item.filename}"
-                      onclick={() => (previewItem = item)}
+                      onclick={() => setPreviewId(item.id)}
                     >
                       <video src={item.url} preload="metadata" muted class="att-media-el"></video>
                       <span class="att-video-pill">▶ Video</span>
@@ -149,7 +171,7 @@
                       type="button"
                       class="att-preview-btn"
                       aria-label="Preview {item.filename}"
-                      onclick={() => (previewItem = item)}
+                      onclick={() => setPreviewId(item.id)}
                     >
                       <img
                         src={item.thumbnailUrl || item.url}
@@ -261,7 +283,7 @@
   <div
     class="att-lightbox-backdrop"
     role="presentation"
-    onclick={() => (previewItem = null)}
+    onclick={() => setPreviewId(null)}
   >
     <div
       class="att-lightbox-dialog"
@@ -280,7 +302,7 @@
               class="att-lightbox-btn"
               onclick={() => {
                 const targetMemoId = previewItem?.memoId
-                previewItem = null
+                setPreviewId(null)
                 if (targetMemoId) onViewMemo(targetMemoId)
               }}
             >
@@ -291,7 +313,7 @@
               class="att-lightbox-btn"
               onclick={() => {
                 const targetMemoId = previewItem?.memoId
-                previewItem = null
+                setPreviewId(null)
                 if (targetMemoId) onEditMemo(targetMemoId)
               }}
             >
@@ -310,7 +332,7 @@
             type="button"
             class="att-lightbox-close"
             aria-label="Close preview"
-            onclick={() => (previewItem = null)}
+            onclick={() => setPreviewId(null)}
           >
             ✕
           </button>

@@ -1,10 +1,23 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import NotesApp from "../../components/NotesApp.svelte"
-import { getMemosStats, listMemos } from "../../lib/models/memos"
+import { countMemos, getMemosStats, listMemos } from "../../lib/models/memos"
+import { parseNotesUrlState } from "../../lib/notes/urlState"
 
-const [initialMemos, initialStats] = await Promise.all([
-  listMemos({ limit: 50 }),
+const initialUrlSearch = Astro.url.search
+const urlState = parseNotesUrlState(Astro.url.searchParams)
+const filterOptions = {
+  tag: urlState.tag ?? undefined,
+  space: urlState.space ?? undefined,
+  search: urlState.q || undefined,
+  date: urlState.date ?? undefined,
+  onlyPinned: urlState.onlyPinned,
+  onlyTasks: urlState.onlyTasks,
+}
+
+const [initialMemos, initialFilteredTotal, initialStats] = await Promise.all([
+  listMemos({ ...filterOptions, limit: 50 }),
+  countMemos(filterOptions),
   getMemosStats(),
 ])
 ---
@@ -19,6 +32,8 @@ const [initialMemos, initialStats] = await Promise.all([
   <NotesApp
     initialMemos={initialMemos}
     initialStats={initialStats}
+    initialFilteredTotal={initialFilteredTotal}
+    initialUrlSearch={initialUrlSearch}
     locale={Astro.locals.locale}
     client:load
   />

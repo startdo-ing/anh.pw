@@ -19,6 +19,12 @@
     AttachmentsCounts,
     NoteAttachmentItem,
   } from "../lib/notes/attachments"
+  import {
+    buildNotesUrlSearchParams,
+    type NotesPrimaryView,
+    type NotesViewMode,
+    parseNotesUrlState,
+  } from "../lib/notes/urlState"
   import MarkdownEditor from "./MarkdownEditor.svelte"
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
@@ -27,15 +33,27 @@
   interface Props {
     initialMemos: MemoItem[]
     initialStats: MemosStats
+    initialFilteredTotal?: number
+    initialUrlSearch?: string
     locale?: string
   }
 
-  const { initialMemos, initialStats }: Props = $props()
+  const {
+    initialMemos,
+    initialStats,
+    initialFilteredTotal,
+    initialUrlSearch = "",
+  }: Props = $props()
+
+  const calendarNow = new Date()
+  const initialUrlState = parseNotesUrlState(
+    initialUrlSearch || (typeof window !== "undefined" ? window.location.search : ""),
+  )
 
   // State
   let memos = $state<MemoItem[]>(sortMemos(initialMemos))
   let stats = $state<MemosStats>(initialStats)
-  let filteredTotal = $state<number>(initialStats.total)
+  let filteredTotal = $state<number>(initialFilteredTotal ?? initialStats.total)
   let newContent = $state("")
   let newVisibility = $state<"private" | "protected" | "public">("private")
   let newSpace = $state("")
@@ -50,17 +68,17 @@
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
   // Primary Views: timeline | calendar | attachments
-  type NotesPrimaryView = "timeline" | "calendar" | "attachments"
-  let activeView = $state<NotesPrimaryView>("timeline")
+  let activeView = $state<NotesPrimaryView>(initialUrlState.view)
 
   // Layout Views (Timeline): single | 2-col | 3-col | auto
-  type ViewMode = "single" | "2-col" | "3-col" | "auto"
-  let viewMode = $state<ViewMode>("auto")
+  type ViewMode = NotesViewMode
+  let viewMode = $state<ViewMode>(initialUrlState.layout ?? "auto")
 
   // Calendar & Attachments view state
   let calendarMemos = $state<MemoItem[]>([])
   let calendarStats = $state<SidebarStats | null>(null)
   let isLoadingCalendar = $state(false)
+  let calendarSelectedDate = $state<string | null>(initialUrlState.day)
   let attachmentItems = $state<NoteAttachmentItem[]>([])
   let attachmentCounts = $state<AttachmentsCounts>({
     all: 0,
@@ -70,7 +88,8 @@
     unused: 0,
   })
   let attachmentViewStats = $state<SidebarStats | null>(null)
-  let attachmentFilter = $state<AttachmentFilter>("all")
+  let attachmentFilter = $state<AttachmentFilter>(initialUrlState.att)
+  let attachmentPreviewId = $state<string | null>(initialUrlState.preview)
   let isLoadingAttachments = $state(false)
 
   const activeSidebarStats = $derived.by((): SidebarStats => {
@@ -84,7 +103,8 @@
   let activeAttachmentsController: AbortController | null = null
 
   // Right-side Note Detail Drawer
-  let drawerOpen = $state(false)
+  let drawerMemoId = $state<string | null>(initialUrlState.noteId)
+  let drawerOpen = $state(Boolean(initialUrlState.noteId))
   let drawerLoading = $state(false)
   let drawerError = $state<string | null>(null)
   let drawerMemo = $state<MemoItem | null>(null)
@@ -97,10 +117,10 @@
   let fileInputEl = $state<HTMLInputElement | null>(null)
 
   // Filters
-  let activeTag = $state<string | null>(null)
-  let activeSpace = $state<string | null>(null)
-  let activeDate = $state<string | null>(null)
-  let searchQuery = $state("")
+  let activeTag = $state<string | null>(initialUrlState.tag)
+  let activeSpace = $state<string | null>(initialUrlState.space)
+  let activeDate = $state<string | null>(initialUrlState.date)
+  let searchQuery = $state(initialUrlState.q)
   let isLoading = $state(false)
 
   // Search input element reference for keyboard shortcuts (Ctrl+F, /)
@@ -108,7 +128,8 @@
 
   // Note Dialog Modal (Create & Edit)
   let isNoteModalOpen = $state(false)
-  let isCalendarDayModalOpen = $state(false)
+  let pendingEditMemoId = $state<string | null>(initialUrlState.editId)
+  let pendingNewModal = $state<boolean>(initialUrlState.isNewModal)
   let lastFocusedBeforeNoteModal: HTMLElement | null = null
   let modalMode = $state<"create" | "edit">("create")
   let modalMemoId = $state<string | null>(null)
@@ -127,7 +148,7 @@
   let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
   // Spaces Manager Modal
-  let isSpaceManagerOpen = $state(false)
+  let isSpaceManagerOpen = $state(initialUrlState.spaces)
   let newSpaceInput = $state("")
   let editingSpaceName = $state<string | null>(null)
   let renameSpaceInput = $state("")
@@ -138,7 +159,70 @@
 
   // Sidebar state (Responsive & Collapsible on desktop)
   let isMobileSidebarOpen = $state(false)
-  let isSidebarCollapsed = $state(false)
+  let isSidebarCollapsed = $state(initialUrlState.sidebarCollapsed ?? false)
+
+  function syncUrl(historyMode: "replace" | "push" = "replace") {
+    if (typeof window === "undefined") return
+    const editId =
+      isNoteModalOpen && modalMode === "edit"
+        ? modalMemoId
+        : pendingEditMemoId
+    const isNewModal =
+      (isNoteModalOpen && modalMode === "create") || pendingNewModal
+    const params = buildNotesUrlSearchParams(
+      {
+        view: activeView,
+        layout: viewMode,
+        onlyPinned: filterOnlyPinned,
+        onlyTasks: filterOnlyTasks,
+        space: activeSpace,
+        tag: activeTag,
+        date: activeDate,
+        q: searchQuery,
+        calendarYear,
+        calendarMonth,
+        day: calendarSelectedDate,
+        att: attachmentFilter,
+        preview: attachmentPreviewId,
+        noteId: drawerOpen ? (drawerMemoId ?? drawerMemo?.id ?? null) : null,
+        editId,
+        isNewModal,
+        spaces: isSpaceManagerOpen,
+        sidebarCollapsed: isSidebarCollapsed,
+      },
+      calendarNow,
+    )
+    const qs = params.toString()
+    const next = qs ? `${window.location.pathname}?${qs}` : window.location.pathname
+    const current = `${window.location.pathname}${window.location.search}`
+    if (next === current) return
+    if (historyMode === "push") {
+      window.history.pushState(null, "", next)
+    } else {
+      window.history.replaceState(null, "", next)
+    }
+  }
+
+  function setSpaceManagerOpen(open: boolean) {
+    isSpaceManagerOpen = open
+    syncUrl()
+  }
+
+  function setAttachmentFilter(filter: AttachmentFilter) {
+    attachmentFilter = filter
+    isMobileSidebarOpen = false
+    syncUrl()
+  }
+
+  function setCalendarSelectedDate(dateStr: string | null) {
+    calendarSelectedDate = dateStr
+    syncUrl()
+  }
+
+  function setAttachmentPreviewId(previewId: string | null) {
+    attachmentPreviewId = previewId
+    syncUrl()
+  }
 
   function toggleSidebar() {
     if (typeof window !== "undefined" && window.innerWidth <= 899) {
@@ -148,6 +232,7 @@
       try {
         localStorage.setItem("notes_sidebar_collapsed", String(isSidebarCollapsed))
       } catch {}
+      syncUrl()
     }
   }
 
@@ -280,7 +365,7 @@
       e.key === "/" &&
       !isNoteModalOpen &&
       !isSpaceManagerOpen &&
-      !isCalendarDayModalOpen &&
+      !calendarSelectedDate &&
       !drawerOpen
     ) {
       const activeEl = document.activeElement
@@ -313,7 +398,7 @@
       !e.altKey &&
       !isNoteModalOpen &&
       !isSpaceManagerOpen &&
-      !isCalendarDayModalOpen &&
+      !calendarSelectedDate &&
       !drawerOpen
     ) {
       const activeEl = document.activeElement
@@ -354,7 +439,7 @@
       if (isSpaceManagerOpen) {
         e.preventDefault()
         e.stopImmediatePropagation()
-        isSpaceManagerOpen = false
+        setSpaceManagerOpen(false)
         return
       }
       if (document.activeElement === searchInputEl) {
@@ -422,16 +507,15 @@
   })
 
   // Quick Navigation Filters
-  let filterOnlyPinned = $state(false)
-  let filterOnlyTasks = $state(false)
+  let filterOnlyPinned = $state(initialUrlState.onlyPinned)
+  let filterOnlyTasks = $state(initialUrlState.onlyTasks)
 
   // Date counts mapping (always reflects full stats.heatmap across all notes)
   const memoCountByDate = $derived(stats.heatmap)
 
   // Calendar Navigation State
-  const calendarNow = new Date()
-  let calendarYear = $state(calendarNow.getFullYear())
-  let calendarMonth = $state(calendarNow.getMonth()) // 0 = Jan, 11 = Dec
+  let calendarYear = $state(initialUrlState.monthYear ?? calendarNow.getFullYear())
+  let calendarMonth = $state(initialUrlState.monthZero ?? calendarNow.getMonth()) // 0 = Jan, 11 = Dec
 
   const calendarMonthLabel = $derived.by(() => {
     return new Date(calendarYear, calendarMonth, 1).toLocaleDateString("en-US", {
@@ -447,6 +531,7 @@
     } else {
       calendarMonth -= 1
     }
+    syncUrl()
     if (activeView === "calendar") void fetchCalendarMemos()
   }
 
@@ -457,12 +542,14 @@
     } else {
       calendarMonth += 1
     }
+    syncUrl()
     if (activeView === "calendar") void fetchCalendarMemos()
   }
 
   function goToToday() {
     calendarYear = calendarNow.getFullYear()
     calendarMonth = calendarNow.getMonth()
+    syncUrl()
     if (activeView === "calendar") void fetchCalendarMemos()
   }
 
@@ -580,10 +667,13 @@
     }
   }
 
-  function applyFilterChange() {
+  function applyFilterChange(options: { historyMode?: "replace" | "push"; skipUrlSync?: boolean } = {}) {
     if (searchDebounceTimer) {
       clearTimeout(searchDebounceTimer)
       searchDebounceTimer = null
+    }
+    if (!options.skipUrlSync) {
+      syncUrl(options.historyMode ?? "replace")
     }
     if (activeView === "calendar") {
       void fetchCalendarMemos()
@@ -595,6 +685,7 @@
   }
 
   function handleSearchInput() {
+    syncUrl("replace")
     if (activeView === "attachments") return
     if (searchDebounceTimer) {
       clearTimeout(searchDebounceTimer)
@@ -648,6 +739,83 @@
     return cols
   })
 
+  function applyUrlStateFromSearch(search: string) {
+    const next = parseNotesUrlState(search)
+    const nextMonthYear = next.monthYear ?? calendarNow.getFullYear()
+    const nextMonthZero = next.monthZero ?? calendarNow.getMonth()
+    const viewChanged = activeView !== next.view
+    const monthChanged = calendarYear !== nextMonthYear || calendarMonth !== nextMonthZero
+    const filtersChanged =
+      filterOnlyPinned !== next.onlyPinned ||
+      filterOnlyTasks !== next.onlyTasks ||
+      activeSpace !== next.space ||
+      activeTag !== next.tag ||
+      activeDate !== next.date ||
+      searchQuery !== next.q
+
+    activeView = next.view
+    if (next.layout) {
+      viewMode = next.layout
+    } else {
+      try {
+        const savedView = localStorage.getItem("notes_view_mode") as ViewMode | null
+        viewMode =
+          savedView && ["single", "2-col", "3-col", "auto"].includes(savedView)
+            ? savedView
+            : "auto"
+      } catch {
+        viewMode = "auto"
+      }
+    }
+
+    filterOnlyPinned = next.onlyPinned
+    filterOnlyTasks = next.onlyTasks
+    activeSpace = next.space
+    activeTag = next.tag
+    activeDate = next.date
+    searchQuery = next.q
+    calendarYear = nextMonthYear
+    calendarMonth = nextMonthZero
+    calendarSelectedDate = next.day
+    attachmentFilter = next.att
+    attachmentPreviewId = next.preview
+    isSpaceManagerOpen = next.spaces
+
+    if (next.sidebarCollapsed !== null) {
+      isSidebarCollapsed = next.sidebarCollapsed
+    }
+
+    if (next.noteId) {
+      if (!drawerOpen || drawerMemoId !== next.noteId) {
+        void openNoteRightDrawer(next.noteId, { skipUrlSync: true })
+      }
+    } else if (drawerOpen) {
+      closeNoteRightDrawer({ skipUrlSync: true })
+    }
+
+    if (next.editId) {
+      if (!isNoteModalOpen || modalMode !== "edit" || modalMemoId !== next.editId) {
+        void openEditModalById(next.editId)
+      }
+    } else if (next.isNewModal) {
+      if (!isNoteModalOpen || modalMode !== "create") {
+        openNewNoteModal({ skipUrlSync: true })
+      }
+    } else if (isNoteModalOpen) {
+      closeNoteModal({ skipUrlSync: true })
+    }
+
+    if (viewChanged || filtersChanged || (next.view === "calendar" && monthChanged)) {
+      if (next.view === "calendar") {
+        void fetchCalendarMemos()
+      } else if (next.view === "attachments") {
+        void fetchAttachments()
+      } else {
+        void fetchMemos({ resetPagination: true, filtering: true })
+      }
+    }
+  }
+
   onMount(() => {
     // Window width tracking
     windowWidth = window.innerWidth
@@ -656,27 +824,55 @@
     }
     window.addEventListener("resize", handleResize)
 
-    // Layout view recovery
-    const savedView = localStorage.getItem("notes_view_mode") as ViewMode | null
-    if (savedView && ["single", "2-col", "3-col", "auto"].includes(savedView)) {
-      viewMode = savedView
+    const handlePopState = () => {
+      applyUrlStateFromSearch(window.location.search)
+    }
+    window.addEventListener("popstate", handlePopState)
+
+    // Layout view fallback from localStorage only when URL did not specify one
+    let appliedLocalStorageFallback = false
+    if (!initialUrlState.layout) {
+      try {
+        const savedView = localStorage.getItem("notes_view_mode") as ViewMode | null
+        if (savedView && ["single", "2-col", "3-col", "auto"].includes(savedView)) {
+          viewMode = savedView
+          if (savedView !== "auto") appliedLocalStorageFallback = true
+        }
+      } catch {}
     }
 
-    // Primary view mode recovery (Timeline | Calendar | Attachments)
-    const savedPrimaryView = localStorage.getItem("notes_active_view") as NotesPrimaryView | null
-    if (savedPrimaryView && ["timeline", "calendar", "attachments"].includes(savedPrimaryView)) {
-      if (savedPrimaryView !== "timeline") {
-        switchPrimaryView(savedPrimaryView)
-      }
+    // Sidebar collapse fallback from localStorage only when URL did not specify one
+    if (initialUrlState.sidebarCollapsed === null) {
+      try {
+        const savedSidebar = localStorage.getItem("notes_sidebar_collapsed")
+        if (savedSidebar === "true" && window.innerWidth > 899) {
+          isSidebarCollapsed = true
+          appliedLocalStorageFallback = true
+        }
+      } catch {}
     }
 
-    // Sidebar collapse state recovery
-    try {
-      const savedSidebar = localStorage.getItem("notes_sidebar_collapsed")
-      if (savedSidebar === "true" && window.innerWidth > 899) {
-        isSidebarCollapsed = true
-      }
-    } catch {}
+    if (appliedLocalStorageFallback) {
+      syncUrl("replace")
+    }
+
+    // Load initial data for active URL view
+    if (activeView === "calendar") {
+      void fetchCalendarMemos()
+    } else if (activeView === "attachments") {
+      void fetchAttachments()
+    }
+
+    // Restore deep-linked overlays from URL
+    if (initialUrlState.noteId) {
+      void openNoteRightDrawer(initialUrlState.noteId, { skipUrlSync: true })
+    }
+    if (initialUrlState.editId) {
+      void openEditModalById(initialUrlState.editId)
+    } else if (initialUrlState.isNewModal) {
+      pendingNewModal = false
+      openNewNoteModal({ skipUrlSync: true })
+    }
 
     // Draft recovery
     const savedDraft = localStorage.getItem("notes_draft_content")
@@ -699,6 +895,7 @@
 
     return () => {
       window.removeEventListener("resize", handleResize)
+      window.removeEventListener("popstate", handlePopState)
       activeFetchController?.abort()
       activeCalendarController?.abort()
       activeAttachmentsController?.abort()
@@ -708,11 +905,10 @@
 
   function switchPrimaryView(view: NotesPrimaryView) {
     activeView = view
-    if (view !== "calendar") isCalendarDayModalOpen = false
+    if (view !== "calendar") calendarSelectedDate = null
+    if (view !== "attachments") attachmentPreviewId = null
     isMobileSidebarOpen = false
-    try {
-      localStorage.setItem("notes_active_view", view)
-    } catch {}
+    syncUrl("push")
     if (view === "calendar") {
       void fetchCalendarMemos()
     } else if (view === "attachments") {
@@ -723,13 +919,10 @@
   }
 
   function openDateInTimeline(dateStr: string) {
-    isCalendarDayModalOpen = false
+    calendarSelectedDate = null
     activeDate = dateStr
     activeView = "timeline"
-    try {
-      localStorage.setItem("notes_active_view", "timeline")
-    } catch {}
-    applyFilterChange()
+    applyFilterChange({ historyMode: "push" })
   }
 
   async function fetchCalendarMemos() {
@@ -813,10 +1006,14 @@
     }
   }
 
-  async function openNoteRightDrawer(memoId: string) {
+  async function openNoteRightDrawer(memoId: string, options: { skipUrlSync?: boolean } = {}) {
     const seq = ++latestDrawerSeq
+    drawerMemoId = memoId
     drawerOpen = true
     drawerError = null
+    if (!options.skipUrlSync) {
+      syncUrl()
+    }
 
     const existing =
       memos.find((m) => m.id === memoId) ?? calendarMemos.find((m) => m.id === memoId)
@@ -845,30 +1042,48 @@
     }
   }
 
-  function closeNoteRightDrawer() {
+  function closeNoteRightDrawer(options: { skipUrlSync?: boolean } = {}) {
+    drawerMemoId = null
     drawerOpen = false
     drawerLoading = false
     drawerError = null
     drawerMemo = null
+    if (!options.skipUrlSync) {
+      syncUrl()
+    }
   }
 
-  async function handleOpenMemoFromAttachment(memoId: string) {
+  async function openEditModalById(memoId: string) {
     const existing =
       memos.find((m) => m.id === memoId) ?? calendarMemos.find((m) => m.id === memoId)
     if (existing) {
+      pendingEditMemoId = null
       startEdit(existing)
       return
     }
+    pendingEditMemoId = memoId
     try {
       const res = await fetch(`/api/notes/${memoId}`)
       if (!res.ok) throw new Error("Memo not found")
       const data = await res.json()
+      if (pendingEditMemoId !== memoId) return
+      pendingEditMemoId = null
       if (data.memo) {
         startEdit(data.memo)
+      } else {
+        syncUrl()
       }
     } catch {
+      if (pendingEditMemoId === memoId) {
+        pendingEditMemoId = null
+        syncUrl()
+      }
       toast.error("Could not open linked note")
     }
+  }
+
+  function handleOpenMemoFromAttachment(memoId: string) {
+    void openEditModalById(memoId)
   }
 
   async function handleDeleteUnusedAttachment(item: NoteAttachmentItem) {
@@ -894,7 +1109,10 @@
 
   function changeViewMode(mode: ViewMode) {
     viewMode = mode
-    localStorage.setItem("notes_view_mode", mode)
+    try {
+      localStorage.setItem("notes_view_mode", mode)
+    } catch {}
+    syncUrl()
   }
 
   function handleDraftChange(val: string) {
@@ -1556,9 +1774,11 @@
     }
   }
 
-  function openNewNoteModal() {
+  function openNewNoteModal(options: { skipUrlSync?: boolean } = {}) {
     lastFocusedBeforeNoteModal =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
+    pendingEditMemoId = null
+    pendingNewModal = false
     modalMode = "create"
     modalMemoId = null
     modalContent = newContent || ""
@@ -1567,12 +1787,17 @@
     modalSpace = activeSpace || ""
     modalIsPinned = false
     isNoteModalOpen = true
+    if (!options.skipUrlSync) {
+      syncUrl()
+    }
     focusModalEditor()
   }
 
-  function startEdit(memo: MemoItem) {
+  function startEdit(memo: MemoItem, options: { skipUrlSync?: boolean } = {}) {
     lastFocusedBeforeNoteModal =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
+    pendingEditMemoId = null
+    pendingNewModal = false
     modalMode = "edit"
     modalMemoId = memo.id
     modalContent = memo.content
@@ -1581,13 +1806,21 @@
     modalSpace = memo.space || ""
     modalIsPinned = Boolean(memo.isPinned)
     isNoteModalOpen = true
+    if (!options.skipUrlSync) {
+      syncUrl()
+    }
     focusModalEditor()
   }
 
-  function closeNoteModal() {
+  function closeNoteModal(options: { skipUrlSync?: boolean } = {}) {
     isNoteModalOpen = false
+    pendingEditMemoId = null
+    pendingNewModal = false
     modalMemoId = null
     modalPassword = ""
+    if (!options.skipUrlSync) {
+      syncUrl()
+    }
     const restoreTarget = lastFocusedBeforeNoteModal
     lastFocusedBeforeNoteModal = null
     if (restoreTarget) {
@@ -1741,7 +1974,10 @@
       if (res.ok) {
         const data = await res.json()
         stats = { ...stats, spaces: data.spaces }
-        if (activeSpace === oldName) activeSpace = newName
+        if (activeSpace === oldName) {
+          activeSpace = newName
+          syncUrl()
+        }
         editingSpaceName = null
         renameSpaceInput = ""
         toast.success(`Renamed to "${newName}"`)
@@ -1784,6 +2020,7 @@
         stats = { ...stats, spaces: data.spaces }
         if (activeSpace === sourceName) {
           activeSpace = targetName === DEFAULT_UNSPACED_SPACE_ID ? null : targetName
+          syncUrl()
         }
         mergingSpaceName = null
         mergeTargetSpace = ""
@@ -1822,7 +2059,10 @@
       if (res.ok) {
         const data = await res.json()
         stats = { ...stats, spaces: data.spaces }
-        if (activeSpace === spaceName) activeSpace = null
+        if (activeSpace === spaceName) {
+          activeSpace = null
+          syncUrl()
+        }
         toast.success(`Space "${spaceName}" removed`)
         fetchStats()
       } else {
@@ -2125,7 +2365,7 @@
       class="manage-spaces-btn"
       title="Manage Spaces (Add, Rename, Merge, Delete)"
       aria-label="Manage Spaces"
-      onclick={() => (isSpaceManagerOpen = true)}
+      onclick={() => setSpaceManagerOpen(true)}
     >
       ⚙️ Manage
     </button>
@@ -2227,7 +2467,7 @@
         class="new-note-btn"
         aria-label="Create new note"
         title="Create new note (N)"
-        onclick={openNewNoteModal}
+        onclick={() => openNewNoteModal()}
       >
         <span class="plus-icon">+</span> New
       </button>
@@ -2388,10 +2628,7 @@
               class:active={attachmentFilter === "all"}
               role="tab"
               aria-selected={attachmentFilter === "all"}
-              onclick={() => {
-                attachmentFilter = "all"
-                isMobileSidebarOpen = false
-              }}
+              onclick={() => setAttachmentFilter("all")}
             >
               <span class="att-nav-left"><span>☰</span><span>All</span></span>
               {#if attachmentCounts.all > 0}
@@ -2404,10 +2641,7 @@
               class:active={attachmentFilter === "media"}
               role="tab"
               aria-selected={attachmentFilter === "media"}
-              onclick={() => {
-                attachmentFilter = "media"
-                isMobileSidebarOpen = false
-              }}
+              onclick={() => setAttachmentFilter("media")}
             >
               <span class="att-nav-left"><span>🖼️</span><span>Media</span></span>
               {#if attachmentCounts.media > 0}
@@ -2420,10 +2654,7 @@
               class:active={attachmentFilter === "audio"}
               role="tab"
               aria-selected={attachmentFilter === "audio"}
-              onclick={() => {
-                attachmentFilter = "audio"
-                isMobileSidebarOpen = false
-              }}
+              onclick={() => setAttachmentFilter("audio")}
             >
               <span class="att-nav-left"><span>🎵</span><span>Audio</span></span>
               {#if attachmentCounts.audio > 0}
@@ -2436,10 +2667,7 @@
               class:active={attachmentFilter === "documents"}
               role="tab"
               aria-selected={attachmentFilter === "documents"}
-              onclick={() => {
-                attachmentFilter = "documents"
-                isMobileSidebarOpen = false
-              }}
+              onclick={() => setAttachmentFilter("documents")}
             >
               <span class="att-nav-left"><span>📄</span><span>Documents</span></span>
               {#if attachmentCounts.documents > 0}
@@ -2452,10 +2680,7 @@
               class:active={attachmentFilter === "unused"}
               role="tab"
               aria-selected={attachmentFilter === "unused"}
-              onclick={() => {
-                attachmentFilter = "unused"
-                isMobileSidebarOpen = false
-              }}
+              onclick={() => setAttachmentFilter("unused")}
             >
               <span class="att-nav-left"><span>🗑️</span><span>Unused</span></span>
               {#if attachmentCounts.unused > 0}
@@ -2601,6 +2826,8 @@
           filter={attachmentFilter}
           {searchQuery}
           isLoading={isLoadingAttachments}
+          previewId={attachmentPreviewId}
+          onPreviewChange={setAttachmentPreviewId}
           onViewMemo={openNoteRightDrawer}
           onEditMemo={handleOpenMemoFromAttachment}
           onDeleteUnused={handleDeleteUnusedAttachment}
@@ -2615,12 +2842,13 @@
             filterOnlyPinned || filterOnlyTasks || activeTag || activeSpace || searchQuery.trim(),
           )}
           isLoading={isLoadingCalendar}
+          selectedDate={calendarSelectedDate}
+          onSelectedDateChange={setCalendarSelectedDate}
           hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || drawerOpen}
-          onDayModalOpenChange={(open) => (isCalendarDayModalOpen = open)}
           onPrevMonth={prevMonth}
           onNextMonth={nextMonth}
           onGoToday={goToToday}
-          onEditMemo={startEdit}
+          onEditMemo={(m) => startEdit(m)}
           onOpenDateInTimeline={openDateInTimeline}
           {renderMemoHtml}
         />
@@ -2885,7 +3113,7 @@
           type="button"
           class="card-context-item"
           role="menuitem"
-          onclick={() => runContextMenuAction(startEdit)}
+          onclick={() => runContextMenuAction((m) => startEdit(m))}
         >
           <span class="card-context-icon" aria-hidden="true">✏️</span>
           <span class="card-context-text">
@@ -2943,7 +3171,7 @@
               class="dialog-icon-close-btn"
               title="Close dialog (Esc)"
               aria-label="Close dialog"
-              onclick={closeNoteModal}
+              onclick={() => closeNoteModal()}
             >
               <span class="mode-icon" aria-hidden="true">{modalMode === "create" ? "📝" : "✏️"}</span>
               <span class="close-hover-icon" aria-hidden="true">✕</span>
@@ -2969,7 +3197,7 @@
             <button
               type="button"
               class="dialog-cancel-btn"
-              onclick={closeNoteModal}
+              onclick={() => closeNoteModal()}
             >
               Cancel
             </button>
@@ -3101,13 +3329,13 @@
       aria-labelledby="space-manager-title"
       tabindex="-1"
       onclick={(e) => {
-        if (e.target === e.currentTarget) isSpaceManagerOpen = false
+        if (e.target === e.currentTarget) setSpaceManagerOpen(false)
       }}
       onkeydown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault()
           e.stopPropagation()
-          isSpaceManagerOpen = false
+          setSpaceManagerOpen(false)
         }
       }}
     >
@@ -3120,7 +3348,7 @@
             type="button"
             class="dialog-close-btn"
             aria-label="Close dialog"
-            onclick={() => (isSpaceManagerOpen = false)}
+            onclick={() => setSpaceManagerOpen(false)}
           >
             ✕
           </button>
@@ -3340,7 +3568,7 @@
           <button
             type="button"
             class="dialog-cancel-btn"
-            onclick={() => (isSpaceManagerOpen = false)}
+            onclick={() => setSpaceManagerOpen(false)}
           >
             Done
           </button>
@@ -3355,8 +3583,8 @@
     error={drawerError}
     memo={drawerMemo}
     {renderMemoHtml}
-    onClose={closeNoteRightDrawer}
-    onEdit={startEdit}
+    onClose={() => closeNoteRightDrawer()}
+    onEdit={(m) => startEdit(m)}
     onTogglePin={handleTogglePin}
     onContentClick={handleContentClick}
     onSelectDate={openDateInTimeline}
