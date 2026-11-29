@@ -1,11 +1,13 @@
 import { db } from "@anh-pw/db"
 import { memos } from "@anh-pw/db/schema"
-import { and, asc, count, desc, eq, gte, ilike, lt, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, ilike, isNull, lt, or, sql } from "drizzle-orm"
 import {
   aggregateSidebarStats,
+  DEFAULT_UNSPACED_SPACE_ID,
   getSaigonDayBounds,
   getSaigonMonthBounds,
   hasTaskChecklist,
+  isReservedSpaceName,
   type SidebarStats,
 } from "../notes/listing"
 import { getSetting, setSetting } from "./siteSettings"
@@ -411,6 +413,9 @@ export async function saveRegisteredSpaces(spacesList: string[]): Promise<void> 
 export async function createSpace(name: string): Promise<string> {
   const trimmed = name.trim()
   if (!trimmed) throw new Error("Space name cannot be empty.")
+  if (isReservedSpaceName(trimmed)) {
+    throw new Error(`"${trimmed}" is reserved for the default unspaced notes space.`)
+  }
   const current = await getRegisteredSpaces()
   if (!current.includes(trimmed)) {
     await saveRegisteredSpaces([...current, trimmed])
@@ -422,6 +427,12 @@ export async function renameSpace(oldName: string, newName: string): Promise<voi
   const trimmedOld = oldName.trim()
   const trimmedNew = newName.trim()
   if (!trimmedOld || !trimmedNew) throw new Error("Space names cannot be empty.")
+  if (trimmedOld === DEFAULT_UNSPACED_SPACE_ID) {
+    throw new Error("Default space cannot be renamed.")
+  }
+  if (isReservedSpaceName(trimmedNew)) {
+    throw new Error(`"${trimmedNew}" is reserved for the default unspaced notes space.`)
+  }
   if (trimmedOld === trimmedNew) return
 
   // 1. Update in memos
@@ -445,16 +456,23 @@ export async function mergeSpaces(sourceName: string, targetName: string): Promi
   if (!trimmedSource || !trimmedTarget) throw new Error("Space names cannot be empty.")
   if (trimmedSource === trimmedTarget) return
 
-  // 1. Move all memos from source to target
+  const isSourceDefault = trimmedSource === DEFAULT_UNSPACED_SPACE_ID
+  const isTargetDefault = trimmedTarget === DEFAULT_UNSPACED_SPACE_ID
+
+  // 1. Move all memos from source to target (default space maps to NULL space)
   await db
     .update(memos)
-    .set({ space: trimmedTarget, updatedAt: new Date() })
-    .where(eq(memos.space, trimmedSource))
+    .set({ space: isTargetDefault ? null : trimmedTarget, updatedAt: new Date() })
+    .where(
+      isSourceDefault
+        ? or(isNull(memos.space), eq(memos.space, ""))
+        : eq(memos.space, trimmedSource),
+    )
 
-  // 2. Remove source space from registered list
+  // 2. Update registered spaces list (never add or remove the built-in default space)
   const current = await getRegisteredSpaces()
-  const updated = current.filter((s) => s !== trimmedSource)
-  if (!updated.includes(trimmedTarget)) {
+  const updated = isSourceDefault ? [...current] : current.filter((s) => s !== trimmedSource)
+  if (!isTargetDefault && !updated.includes(trimmedTarget)) {
     updated.push(trimmedTarget)
   }
   await saveRegisteredSpaces(updated)
@@ -463,6 +481,9 @@ export async function mergeSpaces(sourceName: string, targetName: string): Promi
 export async function deleteSpace(spaceName: string, deleteNotes = false): Promise<void> {
   const trimmed = spaceName.trim()
   if (!trimmed) throw new Error("Space name cannot be empty.")
+  if (trimmed === DEFAULT_UNSPACED_SPACE_ID) {
+    throw new Error("Default space cannot be removed.")
+  }
 
   if (deleteNotes) {
     // Delete all notes in this space

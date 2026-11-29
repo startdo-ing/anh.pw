@@ -7,6 +7,7 @@ import {
   mergeSpaces,
   renameSpace,
 } from "../../../lib/models/memos"
+import { DEFAULT_UNSPACED_SPACE_ID, isReservedSpaceName } from "../../../lib/notes/listing"
 
 export const GET: APIRoute = async ({ locals }) => {
   if (!locals.isAdmin) {
@@ -42,11 +43,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (action === "create") {
       const name = typeof body.name === "string" ? body.name.trim() : ""
       if (!name) return jsonError("Space name cannot be empty.")
+      if (isReservedSpaceName(name)) {
+        return jsonError(`"${name}" is reserved for the default unspaced notes space.`)
+      }
       await createSpace(name)
     } else if (action === "rename") {
       const oldName = typeof body.oldName === "string" ? body.oldName.trim() : ""
       const newName = typeof body.newName === "string" ? body.newName.trim() : ""
       if (!oldName || !newName) return jsonError("Both old and new space names are required.")
+      if (oldName === DEFAULT_UNSPACED_SPACE_ID) {
+        return jsonError("Default space cannot be renamed.")
+      }
+      if (isReservedSpaceName(newName)) {
+        return jsonError(`"${newName}" is reserved for the default unspaced notes space.`)
+      }
       await renameSpace(oldName, newName)
     } else if (action === "merge") {
       const sourceName = typeof body.sourceName === "string" ? body.sourceName.trim() : ""
@@ -57,6 +67,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     } else if (action === "delete") {
       const spaceName = typeof body.spaceName === "string" ? body.spaceName.trim() : ""
       if (!spaceName) return jsonError("Space name is required.")
+      if (spaceName === DEFAULT_UNSPACED_SPACE_ID) {
+        return jsonError("Default space cannot be removed.")
+      }
       const deleteNotes = Boolean(body.deleteNotes)
       await deleteSpace(spaceName, deleteNotes)
     } else {

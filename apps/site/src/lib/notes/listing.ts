@@ -157,6 +157,27 @@ export function getSaigonMonthBounds(monthStr: string): { start: Date; end: Date
   return { start, end }
 }
 
+export const DEFAULT_UNSPACED_SPACE_ID = "__UNSPACED__"
+export const DEFAULT_UNSPACED_SPACE_LABEL = "No Space"
+
+/** Return true if a space name matches the built-in default unspaced bucket. */
+export function isReservedSpaceName(name: string): boolean {
+  const normalized = name.trim().toLowerCase()
+  return (
+    normalized === DEFAULT_UNSPACED_SPACE_ID.toLowerCase() ||
+    normalized === DEFAULT_UNSPACED_SPACE_LABEL.toLowerCase()
+  )
+}
+
+/** Compute the number of notes not assigned to any space from total and per-space counts. */
+export function getUnspacedNoteCount(
+  total: number,
+  spaces: readonly { name: string; count: number }[],
+): number {
+  const spacedTotal = spaces.reduce((sum, sp) => sum + sp.count, 0)
+  return Math.max(0, total - spacedTotal)
+}
+
 export interface SidebarStats {
   total: number
   pinnedCount: number

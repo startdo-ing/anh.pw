@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test"
 import {
   aggregateSidebarStats,
   buildNotesQueryParams,
+  DEFAULT_UNSPACED_SPACE_ID,
   filterAndSortMemos,
   getSaigonDayBounds,
   getSaigonMonthBounds,
+  getUnspacedNoteCount,
   hasTaskChecklist,
+  isReservedSpaceName,
   type MemoFilterable,
   mergeAndSortMemos,
   parseNotesQueryParams,
@@ -220,5 +223,17 @@ describe("notes listing helpers", () => {
       { name: "design", count: 2 },
       { name: "todo", count: 1 },
     ])
+    expect(getUnspacedNoteCount(viewStats.total, viewStats.spaces)).toBe(1)
+  })
+
+  test("getUnspacedNoteCount and isReservedSpaceName handle default unspaced bucket", () => {
+    expect(getUnspacedNoteCount(5, [{ name: "work", count: 2 }])).toBe(3)
+    expect(getUnspacedNoteCount(2, [{ name: "work", count: 5 }])).toBe(0)
+    expect(getUnspacedNoteCount(4, [])).toBe(4)
+
+    expect(isReservedSpaceName(DEFAULT_UNSPACED_SPACE_ID)).toBe(true)
+    expect(isReservedSpaceName("no space")).toBe(true)
+    expect(isReservedSpaceName(" No Space ")).toBe(true)
+    expect(isReservedSpaceName("work")).toBe(false)
   })
 })

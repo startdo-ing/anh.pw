@@ -118,6 +118,8 @@
     calendarCells.reduce((acc, cell) => (cell.isCurrentMonth ? acc + cell.count : acc), 0),
   )
 
+  const weekRows = $derived(Math.max(1, Math.ceil(calendarCells.length / 7)))
+
   const selectedDayNotes = $derived.by(() => {
     if (!selectedDateStr) return []
     return memosByDate[selectedDateStr] ?? []
@@ -205,13 +207,14 @@
       <span>SAT</span>
     </div>
 
-    <div class="cal-view-grid" role="grid" aria-label="{monthTitle} notes">
-      {#each calendarCells as cell (cell.dateStr)}
+    <div class="cal-view-grid" role="grid" aria-label="{monthTitle} notes" style:--cal-rows={weekRows}>
+      {#each calendarCells as cell, idx (cell.dateStr)}
         <div
           class="cal-view-cell"
           class:other-month={!cell.isCurrentMonth}
           class:today={cell.isToday}
           class:has-notes={cell.count > 0}
+          class:last-row={idx >= calendarCells.length - 7}
           data-level={getCellHeatLevel(cell.count)}
           role="gridcell"
           tabindex={cell.count > 0 ? 0 : -1}
@@ -369,9 +372,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    padding: 0.9rem 1.25rem;
+    gap: 0.75rem;
+    padding: 0.65rem 1.05rem;
     border-bottom: 1px solid var(--color-border, #e2e8f0);
+    flex-shrink: 0;
   }
 
   :global(html[data-theme="dark"]) .cal-view-toolbar,
@@ -424,6 +428,9 @@
     font-size: 0.85rem;
     font-weight: 600;
     cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
     transition: all 0.15s ease;
   }
 
@@ -471,10 +478,11 @@
     grid-template-columns: repeat(7, minmax(0, 1fr));
     border-bottom: 1px solid var(--color-border, #e2e8f0);
     background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
+    flex-shrink: 0;
   }
 
   .cal-view-weekdays span {
-    padding: 0.5rem 0.65rem;
+    padding: 0.4rem 0.65rem;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.04em;
@@ -490,8 +498,10 @@
   .cal-view-grid {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-auto-rows: minmax(112px, 1fr);
+    grid-template-rows: repeat(var(--cal-rows, 5), minmax(96px, 1fr));
+    grid-auto-rows: minmax(96px, 1fr);
     flex: 1;
+    min-height: 0;
   }
 
   .cal-view-cell {
@@ -502,12 +512,17 @@
     border-right: 1px solid var(--color-border, #e2e8f0);
     border-bottom: 1px solid var(--color-border, #e2e8f0);
     min-width: 0;
+    min-height: 0;
     overflow: hidden;
     transition: background 0.15s ease;
   }
 
   .cal-view-cell:nth-child(7n) {
     border-right: none;
+  }
+
+  .cal-view-cell.last-row {
+    border-bottom: none;
   }
 
   :global(html[data-theme="dark"]) .cal-view-cell,
@@ -532,8 +547,10 @@
     background: rgba(3, 105, 161, 0.32);
   }
 
-  .cal-view-cell.has-notes:hover {
-    filter: brightness(0.97);
+  @media (hover: hover) and (pointer: fine) {
+    .cal-view-cell.has-notes:hover {
+      filter: brightness(0.97);
+    }
   }
 
   :global(html[data-theme="dark"]) .cal-view-cell[data-level="1"],
@@ -562,6 +579,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.25rem;
+    flex-shrink: 0;
   }
 
   .cal-cell-day {
@@ -608,6 +626,9 @@
     flex-direction: column;
     gap: 0.25rem;
     min-width: 0;
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
   }
 
   .cal-note-snippet {
@@ -627,20 +648,23 @@
     color: var(--color-primary, #1e293b);
     cursor: pointer;
     word-break: break-word;
+    transform: none !important;
   }
 
-  .cal-note-snippet:hover {
-    background: rgba(255, 255, 255, 0.55);
+  @media (hover: hover) and (pointer: fine) {
+    .cal-note-snippet:hover {
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    :global(html[data-theme="dark"]) .cal-note-snippet:hover,
+    :global(html.dark) .cal-note-snippet:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
   }
 
   :global(html[data-theme="dark"]) .cal-note-snippet,
   :global(html.dark) .cal-note-snippet {
     color: #cbd5e1;
-  }
-
-  :global(html[data-theme="dark"]) .cal-note-snippet:hover,
-  :global(html.dark) .cal-note-snippet:hover {
-    background: rgba(255, 255, 255, 0.08);
   }
 
   .cal-more-indicator {
@@ -810,19 +834,111 @@
     border-color: rgba(255, 255, 255, 0.12);
   }
 
-  @media (max-width: 767px) {
+  @media (max-width: 899px) {
+    .cal-view-shell {
+      min-height: 0;
+      height: 100%;
+      flex: 1 1 0;
+      border-radius: 10px;
+    }
+
+    .cal-view-toolbar {
+      padding: 0.42rem 0.65rem;
+      gap: 0.45rem;
+    }
+
+    .cal-view-title-group {
+      gap: 0.4rem;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .cal-view-heading {
+      font-size: 0.95rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cal-view-count,
+    .cal-loading-pill {
+      font-size: 0.68rem;
+      padding: 0.1rem 0.42rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .cal-view-controls {
+      gap: 0.25rem;
+      flex-shrink: 0;
+    }
+
+    .cal-ctrl-icon-btn,
+    .cal-ctrl-today-btn {
+      height: 28px;
+    }
+
+    .cal-ctrl-icon-btn {
+      width: 28px;
+      font-size: 1rem;
+    }
+
+    .cal-ctrl-today-btn {
+      padding: 0 0.55rem;
+      font-size: 0.76rem;
+    }
+
+    .cal-view-weekdays span {
+      padding: 0.26rem 0.15rem;
+      font-size: 0.64rem;
+      text-align: center;
+    }
+
     .cal-view-grid {
-      grid-auto-rows: minmax(78px, 1fr);
+      grid-template-rows: repeat(var(--cal-rows, 5), minmax(0, 1fr));
+      grid-auto-rows: minmax(0, 1fr);
+      flex: 1 1 0;
+      min-height: 0;
     }
 
     .cal-view-cell {
-      padding: 0.3rem;
+      padding: 0.22rem 0.25rem;
+      gap: 0.18rem;
+      min-height: 0;
+    }
+
+    .cal-cell-day {
+      font-size: 0.72rem;
+    }
+
+    .cal-cell-day.today-pill {
+      min-width: 19px;
+      height: 19px;
+      padding: 0 0.25rem;
+      border-radius: 5px;
+    }
+
+    .cal-cell-badge {
+      font-size: 0.62rem;
+      padding: 0.04rem 0.3rem;
+    }
+
+    .cal-cell-snippets {
+      gap: 0.12rem;
     }
 
     .cal-note-snippet {
-      font-size: 0.68rem;
+      font-size: 0.65rem;
+      line-height: 1.2;
+      padding: 0.06rem 0.18rem;
+      margin: 0 -0.12rem;
       -webkit-line-clamp: 1;
       line-clamp: 1;
+    }
+
+    .cal-more-indicator {
+      font-size: 0.62rem;
+      line-height: 1.1;
     }
   }
 </style>

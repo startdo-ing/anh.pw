@@ -5,7 +5,10 @@
   import type { MemoItem, MemosStats } from "../lib/models/memos"
   import {
     buildNotesQueryParams,
+    DEFAULT_UNSPACED_SPACE_ID,
+    DEFAULT_UNSPACED_SPACE_LABEL,
     filterAndSortMemos,
+    getUnspacedNoteCount,
     hasTaskChecklist,
     mergeAndSortMemos,
     type SidebarStats,
@@ -129,6 +132,7 @@
   let mergingSpaceName = $state<string | null>(null)
   let mergeTargetSpace = $state("")
   let isSpaceActionLoading = $state(false)
+  const unspacedCount = $derived(getUnspacedNoteCount(stats.total, stats.spaces))
 
   // Sidebar state (Responsive & Collapsible on desktop)
   let isMobileSidebarOpen = $state(false)
@@ -1619,7 +1623,7 @@
     }
   }
 
-  async function handleQuickCreateSpace(name: string) {
+  async function handleQuickCreateSpace(name: string): Promise<boolean> {
     try {
       const res = await fetch("/api/notes/spaces", {
         method: "POST",
@@ -1630,9 +1634,14 @@
         const data = await res.json()
         stats = { ...stats, spaces: data.spaces }
         toast.success(`Space "${name}" created!`)
+        return true
       }
+      const errData = await res.json().catch(() => null)
+      toast.error(errData?.message || "Failed to create space")
+      return false
     } catch {
       toast.error("Failed to create space")
+      return false
     }
   }
 
@@ -1652,7 +1661,8 @@
         newSpaceInput = ""
         toast.success(`Space "${name}" created!`)
       } else {
-        toast.error("Failed to create space")
+        const errData = await res.json().catch(() => null)
+        toast.error(errData?.message || "Failed to create space")
       }
     } catch {
       toast.error("Error creating space")
@@ -1681,9 +1691,10 @@
         editingSpaceName = null
         renameSpaceInput = ""
         toast.success(`Renamed to "${newName}"`)
-        void fetchMemos({ silent: true })
+        fetchStats()
       } else {
-        toast.error("Failed to rename space")
+        const errData = await res.json().catch(() => null)
+        toast.error(errData?.message || "Failed to rename space")
       }
     } catch {
       toast.error("Error renaming space")
@@ -1698,7 +1709,15 @@
       mergingSpaceName = null
       return
     }
-    if (!confirm(`Merge all notes from "${sourceName}" into "${targetName}"?`)) return
+    const sourceLabel =
+      sourceName === DEFAULT_UNSPACED_SPACE_ID
+        ? `${DEFAULT_UNSPACED_SPACE_LABEL} (Default)`
+        : sourceName
+    const targetLabel =
+      targetName === DEFAULT_UNSPACED_SPACE_ID
+        ? `${DEFAULT_UNSPACED_SPACE_LABEL} (Default)`
+        : targetName
+    if (!confirm(`Merge all notes from "${sourceLabel}" into "${targetLabel}"?`)) return
     isSpaceActionLoading = true
     try {
       const res = await fetch("/api/notes/spaces", {
@@ -1709,13 +1728,16 @@
       if (res.ok) {
         const data = await res.json()
         stats = { ...stats, spaces: data.spaces }
-        if (activeSpace === sourceName) activeSpace = targetName
+        if (activeSpace === sourceName) {
+          activeSpace = targetName === DEFAULT_UNSPACED_SPACE_ID ? null : targetName
+        }
         mergingSpaceName = null
         mergeTargetSpace = ""
-        toast.success(`Merged "${sourceName}" into "${targetName}"`)
-        void fetchMemos({ silent: true })
+        toast.success(`Merged "${sourceLabel}" into "${targetLabel}"`)
+        fetchStats()
       } else {
-        toast.error("Failed to merge spaces")
+        const errData = await res.json().catch(() => null)
+        toast.error(errData?.message || "Failed to merge spaces")
       }
     } catch {
       toast.error("Error merging spaces")
@@ -1748,9 +1770,10 @@
         stats = { ...stats, spaces: data.spaces }
         if (activeSpace === spaceName) activeSpace = null
         toast.success(`Space "${spaceName}" removed`)
-        void fetchMemos({ silent: true })
+        fetchStats()
       } else {
-        toast.error("Failed to remove space")
+        const errData = await res.json().catch(() => null)
+        toast.error(errData?.message || "Failed to remove space")
       }
     } catch {
       toast.error("Error removing space")
@@ -1872,6 +1895,97 @@
 <svelte:window onkeydown={handleWindowKeydown} onclick={handleWindowClick} />
 
 <div class="notes-container">
+  {#snippet activeFiltersBar()}
+    <div class="active-filters" role="region" aria-label="Active filters">
+      <span class="filter-label">Filtering by:</span>
+      {#if filterOnlyPinned}
+        <button
+          class="filter-chip"
+          aria-label="Remove pinned filter"
+          onclick={() => {
+            filterOnlyPinned = false
+            applyFilterChange()
+          }}
+        >
+          <span class="chip-text">📌 Pinned only</span>
+          <span class="chip-remove" aria-hidden="true">✕</span>
+        </button>
+      {/if}
+      {#if filterOnlyTasks}
+        <button
+          class="filter-chip"
+          aria-label="Remove tasks filter"
+          onclick={() => {
+            filterOnlyTasks = false
+            applyFilterChange()
+          }}
+        >
+          <span class="chip-text">☑️ Tasks only</span>
+          <span class="chip-remove" aria-hidden="true">✕</span>
+        </button>
+      {/if}
+      {#if activeTag}
+        <button
+          class="filter-chip"
+          aria-label="Remove tag filter #{activeTag}"
+          onclick={() => {
+            activeTag = null
+            applyFilterChange()
+          }}
+        >
+          <span class="chip-text">#{activeTag}</span>
+          <span class="chip-remove" aria-hidden="true">✕</span>
+        </button>
+      {/if}
+      {#if activeSpace}
+        <button
+          class="filter-chip"
+          aria-label="Remove space filter {activeSpace}"
+          onclick={() => {
+            activeSpace = null
+            applyFilterChange()
+          }}
+        >
+          <span class="chip-text">Space: {activeSpace}</span>
+          <span class="chip-remove" aria-hidden="true">✕</span>
+        </button>
+      {/if}
+      {#if activeDate}
+        <button
+          class="filter-chip"
+          aria-label="Remove date filter {activeDate}"
+          onclick={() => {
+            activeDate = null
+            applyFilterChange()
+          }}
+        >
+          <span class="chip-text">Date: {activeDate}</span>
+          <span class="chip-remove" aria-hidden="true">✕</span>
+        </button>
+      {/if}
+      {#if searchQuery}
+        <button
+          class="filter-chip"
+          aria-label="Remove search filter {searchQuery}"
+          onclick={() => {
+            searchQuery = ""
+            applyFilterChange()
+          }}
+        >
+          <span class="chip-text">"{searchQuery}"</span>
+          <span class="chip-remove" aria-hidden="true">✕</span>
+        </button>
+      {/if}
+      <button
+        class="clear-all-btn"
+        aria-label="Clear all active filters"
+        onclick={clearAllFilters}
+      >
+        Clear all
+      </button>
+    </div>
+  {/snippet}
+
   <!-- Top App Bar -->
   <header class="notes-header">
     <div class="header-left">
@@ -1887,6 +2001,9 @@
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
           <line x1="9" y1="3" x2="9" y2="21"></line>
         </svg>
+        {#if hasActiveFilters}
+          <span class="sidebar-filter-dot" aria-hidden="true"></span>
+        {/if}
       </button>
 
       <h1 class="header-title">Notes</h1>
@@ -2017,6 +2134,12 @@
           ✕
         </button>
       </div>
+
+      {#if hasActiveFilters}
+        <div class="mobile-sidebar-filters">
+          {@render activeFiltersBar()}
+        </div>
+      {/if}
 
       <!-- Primary View Mode Switcher: Timeline | Calendar | Attachments -->
       <div class="sidebar-section primary-views-section">
@@ -2384,97 +2507,16 @@
     </aside>
 
     <!-- Center / Main: Feed / Calendar / Attachments (The ONLY element that scrolls!) -->
-    <main class="feed-column" class:view-single={activeView === "timeline" && viewMode === "single"}>
+    <main
+      class="feed-column"
+      class:view-single={activeView === "timeline" && viewMode === "single"}
+      class:view-calendar={activeView === "calendar"}
+    >
 
-      <!-- Active Filters Bar (High Contrast Accessible Styling across all views) -->
+      <!-- Active Filters Bar (Hidden on mobile where filters live inside the sidebar) -->
       {#if hasActiveFilters}
-        <div class="active-filters" role="region" aria-label="Active filters">
-          <span class="filter-label">Filtering by:</span>
-          {#if filterOnlyPinned}
-            <button
-              class="filter-chip"
-              aria-label="Remove pinned filter"
-              onclick={() => {
-                filterOnlyPinned = false
-                applyFilterChange()
-              }}
-            >
-              <span class="chip-text">📌 Pinned only</span>
-              <span class="chip-remove" aria-hidden="true">✕</span>
-            </button>
-          {/if}
-          {#if filterOnlyTasks}
-            <button
-              class="filter-chip"
-              aria-label="Remove tasks filter"
-              onclick={() => {
-                filterOnlyTasks = false
-                applyFilterChange()
-              }}
-            >
-              <span class="chip-text">☑️ Tasks only</span>
-              <span class="chip-remove" aria-hidden="true">✕</span>
-            </button>
-          {/if}
-          {#if activeTag}
-            <button
-              class="filter-chip"
-              aria-label="Remove tag filter #{activeTag}"
-              onclick={() => {
-                activeTag = null
-                applyFilterChange()
-              }}
-            >
-              <span class="chip-text">#{activeTag}</span>
-              <span class="chip-remove" aria-hidden="true">✕</span>
-            </button>
-          {/if}
-          {#if activeSpace}
-            <button
-              class="filter-chip"
-              aria-label="Remove space filter {activeSpace}"
-              onclick={() => {
-                activeSpace = null
-                applyFilterChange()
-              }}
-            >
-              <span class="chip-text">Space: {activeSpace}</span>
-              <span class="chip-remove" aria-hidden="true">✕</span>
-            </button>
-          {/if}
-          {#if activeDate}
-            <button
-              class="filter-chip"
-              aria-label="Remove date filter {activeDate}"
-              onclick={() => {
-                activeDate = null
-                applyFilterChange()
-              }}
-            >
-              <span class="chip-text">Date: {activeDate}</span>
-              <span class="chip-remove" aria-hidden="true">✕</span>
-            </button>
-          {/if}
-          {#if searchQuery}
-            <button
-              class="filter-chip"
-              aria-label="Remove search filter {searchQuery}"
-              onclick={() => {
-                searchQuery = ""
-                applyFilterChange()
-              }}
-            >
-              <span class="chip-text">"{searchQuery}"</span>
-              <span class="chip-remove" aria-hidden="true">✕</span>
-            </button>
-          {/if}
-          <button
-            class="clear-all-btn"
-            aria-label="Clear all active filters"
-            onclick={clearAllFilters}
-          >
-            Clear all
-          </button>
+        <div class="feed-active-filters">
+          {@render activeFiltersBar()}
         </div>
       {/if}
 
@@ -2884,8 +2926,8 @@
                 if (val === "__NEW_SPACE__") {
                   const input = prompt("Enter new space name:")?.trim()
                   if (input) {
-                    await handleQuickCreateSpace(input)
-                    modalSpace = input
+                    const created = await handleQuickCreateSpace(input)
+                    modalSpace = created ? input : ""
                   } else {
                     modalSpace = ""
                   }
@@ -3022,11 +3064,71 @@
             </button>
           </div>
 
-          <!-- Spaces List with Rename, Merge, Delete Actions -->
+          <!-- Spaces List with Default Unspaced Space + Rename, Merge, Delete Actions -->
           <div class="spaces-list-manager">
+            <div class="space-manager-item space-manager-item-default">
+              {#if mergingSpaceName === DEFAULT_UNSPACED_SPACE_ID}
+                <!-- Inline Merge Row for Default Space -->
+                <div class="space-inline-merge">
+                  <span class="merge-hint">Merge into:</span>
+                  <select class="merge-select" bind:value={mergeTargetSpace}>
+                    <option value="">Target space...</option>
+                    {#each stats.spaces as targetSp (targetSp.name)}
+                      <option value={targetSp.name}>{targetSp.name}</option>
+                    {/each}
+                  </select>
+                  <button
+                    type="button"
+                    class="space-action-small save"
+                    disabled={!mergeTargetSpace || isSpaceActionLoading}
+                    onclick={() => handleMergeSpaces(DEFAULT_UNSPACED_SPACE_ID)}
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    type="button"
+                    class="space-action-small cancel"
+                    onclick={() => {
+                      mergingSpaceName = null
+                      mergeTargetSpace = ""
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              {:else}
+                <div class="space-info" title="Default space representing unspaced notes">
+                  <span class="space-name-text">📂 {DEFAULT_UNSPACED_SPACE_LABEL}</span>
+                  <span class="space-default-badge">Default</span>
+                  <span class="space-note-count">{unspacedCount} note{unspacedCount === 1 ? "" : "s"}</span>
+                </div>
+
+                <div class="space-actions-group">
+                  <button
+                    type="button"
+                    class="space-btn-action"
+                    title={stats.spaces.length === 0
+                      ? "Create a space first to merge unspaced notes into it"
+                      : unspacedCount === 0
+                        ? "No unspaced notes to merge"
+                        : "Merge unspaced notes into another space"}
+                    aria-label="Merge unspaced notes into another space"
+                    disabled={stats.spaces.length === 0 || unspacedCount === 0 || isSpaceActionLoading}
+                    onclick={() => {
+                      mergingSpaceName = DEFAULT_UNSPACED_SPACE_ID
+                      mergeTargetSpace = ""
+                      editingSpaceName = null
+                    }}
+                  >
+                    🔀 Merge
+                  </button>
+                </div>
+              {/if}
+            </div>
+
             {#if stats.spaces.length === 0}
               <div class="empty-spaces-state">
-                No spaces created yet. Type a name above to create your first space!
+                No custom spaces created yet. Type a name above to create your first space!
               </div>
             {:else}
               {#each stats.spaces as sp (sp.name)}
@@ -3047,6 +3149,7 @@
                       <button
                         type="button"
                         class="space-action-small save"
+                        disabled={isSpaceActionLoading}
                         onclick={() => handleRenameSpace(sp.name)}
                       >
                         Save
@@ -3065,14 +3168,17 @@
                       <span class="merge-hint">Merge into:</span>
                       <select class="merge-select" bind:value={mergeTargetSpace}>
                         <option value="">Target space...</option>
-                        {#each stats.spaces.filter((s) => s.name !== sp.name) as targetSp}
+                        <option value={DEFAULT_UNSPACED_SPACE_ID}>
+                          📂 {DEFAULT_UNSPACED_SPACE_LABEL} (Default)
+                        </option>
+                        {#each stats.spaces.filter((s) => s.name !== sp.name) as targetSp (targetSp.name)}
                           <option value={targetSp.name}>{targetSp.name}</option>
                         {/each}
                       </select>
                       <button
                         type="button"
                         class="space-action-small save"
-                        disabled={!mergeTargetSpace}
+                        disabled={!mergeTargetSpace || isSpaceActionLoading}
                         onclick={() => handleMergeSpaces(sp.name)}
                       >
                         Confirm
@@ -3101,6 +3207,7 @@
                         class="space-btn-action"
                         title="Rename space"
                         aria-label="Rename space"
+                        disabled={isSpaceActionLoading}
                         onclick={() => {
                           editingSpaceName = sp.name
                           renameSpaceInput = sp.name
@@ -3114,7 +3221,7 @@
                         class="space-btn-action"
                         title="Merge notes into another space"
                         aria-label="Merge space"
-                        disabled={stats.spaces.length < 2}
+                        disabled={isSpaceActionLoading}
                         onclick={() => {
                           mergingSpaceName = sp.name
                           mergeTargetSpace = ""
@@ -3128,6 +3235,7 @@
                         class="space-btn-action delete"
                         title="Remove space"
                         aria-label="Remove space"
+                        disabled={isSpaceActionLoading}
                         onclick={() => handleDeleteSpace(sp.name, sp.count)}
                       >
                         🗑️ Remove
@@ -3141,7 +3249,9 @@
         </div>
 
         <div class="dialog-footer space-manager-footer">
-          <span class="hint">Removing a space preserves all notes safely in All Notes.</span>
+          <span class="hint">
+            Removing a space preserves all notes safely in {DEFAULT_UNSPACED_SPACE_LABEL}.
+          </span>
           <button
             type="button"
             class="dialog-cancel-btn"
@@ -3494,11 +3604,29 @@
     background: transparent;
   }
 
+  .feed-column.view-calendar {
+    padding: 1rem 1.5rem 1.25rem;
+    gap: 0.9rem;
+  }
+
   .feed-column.view-single .composer-card,
+  .feed-column.view-single .feed-active-filters,
   .feed-column.view-single .active-filters,
   .feed-column.view-single .masonry-grid {
     width: 100%;
     max-width: none;
+  }
+
+  .sidebar-filter-dot {
+    display: none;
+  }
+
+  .feed-active-filters {
+    flex-shrink: 0;
+  }
+
+  .mobile-sidebar-filters {
+    display: none;
   }
 
   .mobile-sidebar-top {
@@ -3513,6 +3641,54 @@
     .notes-header {
       padding: 0.55rem 0.75rem;
       gap: 0.5rem;
+    }
+
+    .sidebar-toggle-btn,
+    button.sidebar-toggle-btn {
+      position: relative !important;
+    }
+
+    .sidebar-filter-dot {
+      display: block;
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: #0284c7;
+      border: 1.5px solid var(--color-surface, #ffffff);
+    }
+
+    .feed-active-filters {
+      display: none;
+    }
+
+    .mobile-sidebar-filters {
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .mobile-sidebar-filters .active-filters {
+      margin-bottom: 0;
+      padding: 0.5rem 0.6rem;
+      gap: 0.4rem;
+    }
+
+    .mobile-sidebar-filters .filter-label {
+      font-size: 0.76rem;
+    }
+
+    .mobile-sidebar-filters .filter-chip,
+    .mobile-sidebar-filters button.filter-chip {
+      font-size: 0.76rem !important;
+      padding: 0.2rem 0.55rem !important;
+    }
+
+    .mobile-sidebar-filters .clear-all-btn,
+    .mobile-sidebar-filters button.clear-all-btn {
+      font-size: 0.76rem !important;
+      padding: 0.2rem 0.35rem !important;
     }
 
     .sidebar-column {
@@ -3588,6 +3764,12 @@
       padding: 0.85rem 0.75rem max(3rem, env(safe-area-inset-bottom, 0px));
       gap: 0.85rem;
       overscroll-behavior: contain;
+    }
+
+    .feed-column.view-calendar {
+      overflow: hidden;
+      padding: 0.5rem 0.55rem max(0.65rem, env(safe-area-inset-bottom, 0px));
+      gap: 0.5rem;
     }
   }
 
@@ -4091,8 +4273,8 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0.5rem;
-    margin-bottom: 1.25rem;
-    padding: 0.6rem 0.85rem;
+    margin-bottom: 0;
+    padding: 0.48rem 0.8rem;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, transparent);
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 8px;
@@ -5156,6 +5338,29 @@
     background: rgba(255, 255, 255, 0.04);
     border-color: rgba(255, 255, 255, 0.08);
   }
+  .space-manager-item-default {
+    border-color: color-mix(in srgb, #0284c7 28%, var(--color-border, #e2e8f0));
+  }
+  :global(html[data-theme="dark"]) .space-manager-item-default,
+  :global(html.dark) .space-manager-item-default {
+    border-color: rgba(56, 189, 248, 0.25);
+  }
+  .space-default-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #0369a1;
+    background: #e0f2fe;
+    padding: 0.1rem 0.4rem;
+    border-radius: 9999px;
+    white-space: nowrap;
+  }
+  :global(html[data-theme="dark"]) .space-default-badge,
+  :global(html.dark) .space-default-badge {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.15);
+  }
   .space-info {
     display: flex;
     align-items: center;
@@ -5202,17 +5407,24 @@
     cursor: pointer !important;
     transition: all 0.15s ease !important;
   }
-  .space-btn-action:hover,
-  button.space-btn-action:hover {
+  .space-btn-action:hover:not(:disabled),
+  button.space-btn-action:hover:not(:disabled) {
     background: #e0f2fe !important;
     color: #0369a1 !important;
     border-color: #0284c7 !important;
   }
-  .space-btn-action.delete:hover,
-  button.space-btn-action.delete:hover {
+  .space-btn-action.delete:hover:not(:disabled),
+  button.space-btn-action.delete:hover:not(:disabled) {
     background: #fee2e2 !important;
     color: #b91c1c !important;
     border-color: #ef4444 !important;
+  }
+  .space-btn-action:disabled,
+  button.space-btn-action:disabled,
+  .space-action-small:disabled,
+  button.space-action-small:disabled {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
   }
   :global(html[data-theme="dark"]) .space-btn-action,
   :global(html.dark) .space-btn-action {
@@ -6157,55 +6369,75 @@
 
   .primary-view-tabs {
     display: flex;
-    align-items: center;
-    gap: 0.35rem;
+    align-items: stretch;
+    width: 100%;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+    box-sizing: border-box;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tabs,
+  :global(html.dark) .primary-view-tabs {
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .primary-view-tab,
   button.primary-view-tab {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 0.4rem !important;
+    gap: 0.35rem !important;
     height: 32px !important;
-    padding: 0 0.6rem !important;
-    border-radius: 8px !important;
-    border: 1px solid transparent !important;
+    padding: 0 0.45rem !important;
+    border-radius: 6px !important;
+    border: none !important;
     background: transparent !important;
     color: var(--color-secondary, #64748b) !important;
-    font-size: 0.8rem !important;
+    font-size: 0.78rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
     cursor: pointer !important;
+    touch-action: manipulation !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
     transition: all 0.15s ease !important;
     white-space: nowrap !important;
   }
 
+  .primary-view-tab svg {
+    flex-shrink: 0;
+  }
+
   .primary-view-tab:hover,
   button.primary-view-tab:hover {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+    background: rgba(0, 0, 0, 0.04) !important;
     color: var(--color-primary, #0f172a) !important;
   }
 
   .primary-view-tab.active,
   button.primary-view-tab.active {
+    flex: 1.5 1 0 !important;
     background: var(--color-surface, #ffffff) !important;
-    border-color: var(--color-border, #cbd5e1) !important;
-    color: var(--color-primary, #0f172a) !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
-    padding: 0 0.75rem !important;
+    color: #0284c7 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+    padding: 0 0.65rem !important;
   }
 
   :global(html[data-theme="dark"]) .primary-view-tab:hover,
   :global(html.dark) .primary-view-tab:hover {
     color: #f8fafc !important;
+    background: rgba(255, 255, 255, 0.06) !important;
   }
 
   :global(html[data-theme="dark"]) .primary-view-tab.active,
   :global(html.dark) .primary-view-tab.active {
-    background: #27272a !important;
-    border-color: rgba(255, 255, 255, 0.14) !important;
-    color: #f8fafc !important;
+    background: #1e293b !important;
+    color: #38bdf8 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25) !important;
   }
 
   /* Attachments Sidebar Category List */
