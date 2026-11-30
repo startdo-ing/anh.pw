@@ -160,6 +160,39 @@
   // Sidebar state (Responsive & Collapsible on desktop)
   let isMobileSidebarOpen = $state(false)
   let isSidebarCollapsed = $state(initialUrlState.sidebarCollapsed ?? false)
+  let isCalendarSectionCollapsed = $state(false)
+  let isAttachmentsSectionCollapsed = $state(false)
+
+  const ATTACHMENT_FILTER_LABELS: Record<AttachmentFilter, string> = {
+    all: "All",
+    media: "Media",
+    audio: "Audio",
+    documents: "Documents",
+    unused: "Unused",
+  }
+
+  const activeAttachmentSummary = $derived.by(() => {
+    const label = ATTACHMENT_FILTER_LABELS[attachmentFilter] ?? "All"
+    const count = attachmentCounts[attachmentFilter] ?? 0
+    return count > 0 ? `${label} (${count})` : label
+  })
+
+  function toggleCalendarSection() {
+    isCalendarSectionCollapsed = !isCalendarSectionCollapsed
+    try {
+      localStorage.setItem("notes_sidebar_calendar_collapsed", String(isCalendarSectionCollapsed))
+    } catch {}
+  }
+
+  function toggleAttachmentsSection() {
+    isAttachmentsSectionCollapsed = !isAttachmentsSectionCollapsed
+    try {
+      localStorage.setItem(
+        "notes_sidebar_attachments_collapsed",
+        String(isAttachmentsSectionCollapsed),
+      )
+    } catch {}
+  }
 
   function syncUrl(historyMode: "replace" | "push" = "replace") {
     if (typeof window === "undefined") return
@@ -851,6 +884,16 @@
         }
       } catch {}
     }
+
+    // Sidebar section collapse preferences
+    try {
+      if (localStorage.getItem("notes_sidebar_calendar_collapsed") === "true") {
+        isCalendarSectionCollapsed = true
+      }
+      if (localStorage.getItem("notes_sidebar_attachments_collapsed") === "true") {
+        isAttachmentsSectionCollapsed = true
+      }
+    } catch {}
 
     if (appliedLocalStorageFallback) {
       syncUrl("replace")
@@ -2605,76 +2648,117 @@
 
       {#if activeView === "attachments"}
         <!-- Attachments Categories Sidebar -->
-        <div class="sidebar-section attachments-sidebar-section">
+        <div
+          class={[
+            "sidebar-section attachments-sidebar-section",
+            { collapsed: isAttachmentsSectionCollapsed },
+          ]}
+        >
           <div class="section-header">
-            <h2 class="section-title">Attachments</h2>
+            <h2 class="section-title">
+              <button
+                type="button"
+                class="section-collapse-btn"
+                aria-expanded={!isAttachmentsSectionCollapsed}
+                aria-controls="sidebar-attachments-panel"
+                onclick={toggleAttachmentsSection}
+              >
+                <svg
+                  class="section-collapse-chevron"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+                <span>Attachments</span>
+              </button>
+            </h2>
+            {#if isAttachmentsSectionCollapsed}
+              <span class="section-collapsed-summary">{activeAttachmentSummary}</span>
+            {/if}
           </div>
-          <div class="attachments-nav-list" role="tablist" aria-label="Attachment categories">
-            <button
-              type="button"
-              class="att-nav-btn"
-              class:active={attachmentFilter === "all"}
-              role="tab"
-              aria-selected={attachmentFilter === "all"}
-              onclick={() => setAttachmentFilter("all")}
-            >
-              <span class="att-nav-left"><span>☰</span><span>All</span></span>
-              {#if attachmentCounts.all > 0}
-                <span class="att-nav-count">{attachmentCounts.all}</span>
-              {/if}
-            </button>
-            <button
-              type="button"
-              class="att-nav-btn"
-              class:active={attachmentFilter === "media"}
-              role="tab"
-              aria-selected={attachmentFilter === "media"}
-              onclick={() => setAttachmentFilter("media")}
-            >
-              <span class="att-nav-left"><span>🖼️</span><span>Media</span></span>
-              {#if attachmentCounts.media > 0}
-                <span class="att-nav-count">{attachmentCounts.media}</span>
-              {/if}
-            </button>
-            <button
-              type="button"
-              class="att-nav-btn"
-              class:active={attachmentFilter === "audio"}
-              role="tab"
-              aria-selected={attachmentFilter === "audio"}
-              onclick={() => setAttachmentFilter("audio")}
-            >
-              <span class="att-nav-left"><span>🎵</span><span>Audio</span></span>
-              {#if attachmentCounts.audio > 0}
-                <span class="att-nav-count">{attachmentCounts.audio}</span>
-              {/if}
-            </button>
-            <button
-              type="button"
-              class="att-nav-btn"
-              class:active={attachmentFilter === "documents"}
-              role="tab"
-              aria-selected={attachmentFilter === "documents"}
-              onclick={() => setAttachmentFilter("documents")}
-            >
-              <span class="att-nav-left"><span>📄</span><span>Documents</span></span>
-              {#if attachmentCounts.documents > 0}
-                <span class="att-nav-count">{attachmentCounts.documents}</span>
-              {/if}
-            </button>
-            <button
-              type="button"
-              class="att-nav-btn"
-              class:active={attachmentFilter === "unused"}
-              role="tab"
-              aria-selected={attachmentFilter === "unused"}
-              onclick={() => setAttachmentFilter("unused")}
-            >
-              <span class="att-nav-left"><span>🗑️</span><span>Unused</span></span>
-              {#if attachmentCounts.unused > 0}
-                <span class="att-nav-count">{attachmentCounts.unused}</span>
-              {/if}
-            </button>
+          <div
+            id="sidebar-attachments-panel"
+            class={["sidebar-collapsible", { "is-collapsed": isAttachmentsSectionCollapsed }]}
+            inert={isAttachmentsSectionCollapsed}
+            aria-hidden={isAttachmentsSectionCollapsed ? "true" : undefined}
+          >
+            <div class="sidebar-collapsible-inner">
+              <div class="attachments-nav-list" role="tablist" aria-label="Attachment categories">
+                <button
+                  type="button"
+                  class="att-nav-btn"
+                  class:active={attachmentFilter === "all"}
+                  role="tab"
+                  aria-selected={attachmentFilter === "all"}
+                  onclick={() => setAttachmentFilter("all")}
+                >
+                  <span class="att-nav-left"><span>☰</span><span>All</span></span>
+                  {#if attachmentCounts.all > 0}
+                    <span class="att-nav-count">{attachmentCounts.all}</span>
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="att-nav-btn"
+                  class:active={attachmentFilter === "media"}
+                  role="tab"
+                  aria-selected={attachmentFilter === "media"}
+                  onclick={() => setAttachmentFilter("media")}
+                >
+                  <span class="att-nav-left"><span>🖼️</span><span>Media</span></span>
+                  {#if attachmentCounts.media > 0}
+                    <span class="att-nav-count">{attachmentCounts.media}</span>
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="att-nav-btn"
+                  class:active={attachmentFilter === "audio"}
+                  role="tab"
+                  aria-selected={attachmentFilter === "audio"}
+                  onclick={() => setAttachmentFilter("audio")}
+                >
+                  <span class="att-nav-left"><span>🎵</span><span>Audio</span></span>
+                  {#if attachmentCounts.audio > 0}
+                    <span class="att-nav-count">{attachmentCounts.audio}</span>
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="att-nav-btn"
+                  class:active={attachmentFilter === "documents"}
+                  role="tab"
+                  aria-selected={attachmentFilter === "documents"}
+                  onclick={() => setAttachmentFilter("documents")}
+                >
+                  <span class="att-nav-left"><span>📄</span><span>Documents</span></span>
+                  {#if attachmentCounts.documents > 0}
+                    <span class="att-nav-count">{attachmentCounts.documents}</span>
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="att-nav-btn"
+                  class:active={attachmentFilter === "unused"}
+                  role="tab"
+                  aria-selected={attachmentFilter === "unused"}
+                  onclick={() => setAttachmentFilter("unused")}
+                >
+                  <span class="att-nav-left"><span>🗑️</span><span>Unused</span></span>
+                  {#if attachmentCounts.unused > 0}
+                    <span class="att-nav-count">{attachmentCounts.unused}</span>
+                  {/if}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       {/if}
@@ -2682,87 +2766,127 @@
       {#if activeView === "timeline"}
         <!-- Monthly Calendar in Sidebar -->
         <div class="sidebar-section calendar-section">
-        <div class="calendar-header">
-          <div class="cal-title-wrap">
-            <span class="cal-month-name">{calendarMonthLabel}</span>
-            {#if calendarYear !== calendarNow.getFullYear() || calendarMonth !== calendarNow.getMonth()}
-              <button
-                type="button"
-                class="cal-today-pill"
-                title="Jump to current month"
-                onclick={goToToday}
-              >
-                Today
-              </button>
+          <div class={["calendar-header", { collapsed: isCalendarSectionCollapsed }]}>
+            <div class="cal-title-wrap">
+              <h2 class="cal-heading">
+                <button
+                  type="button"
+                  class="section-collapse-btn"
+                  aria-expanded={!isCalendarSectionCollapsed}
+                  aria-controls="sidebar-calendar-panel"
+                  aria-label="{calendarMonthLabel} calendar"
+                  onclick={toggleCalendarSection}
+                >
+                  <svg
+                    class="section-collapse-chevron"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                  <span class="cal-month-name">{calendarMonthLabel}</span>
+                </button>
+              </h2>
+              {#if !isCalendarSectionCollapsed && (calendarYear !== calendarNow.getFullYear() || calendarMonth !== calendarNow.getMonth())}
+                <button
+                  type="button"
+                  class="cal-today-pill"
+                  title="Jump to current month"
+                  onclick={goToToday}
+                >
+                  Today
+                </button>
+              {/if}
+            </div>
+            {#if isCalendarSectionCollapsed}
+              {#if activeDate}
+                <span class="section-collapsed-summary">{activeDate}</span>
+              {/if}
+            {:else}
+              <div class="cal-nav-group">
+                <button
+                  type="button"
+                  class="cal-nav-btn"
+                  title="Previous month"
+                  aria-label="Previous month"
+                  onclick={prevMonth}
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  class="cal-nav-btn"
+                  title="Next month"
+                  aria-label="Next month"
+                  onclick={nextMonth}
+                >
+                  ›
+                </button>
+              </div>
             {/if}
           </div>
-          <div class="cal-nav-group">
-            <button
-              type="button"
-              class="cal-nav-btn"
-              title="Previous month"
-              aria-label="Previous month"
-              onclick={prevMonth}
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              class="cal-nav-btn"
-              title="Next month"
-              aria-label="Next month"
-              onclick={nextMonth}
-            >
-              ›
-            </button>
+
+          <div
+            id="sidebar-calendar-panel"
+            class={["sidebar-collapsible", { "is-collapsed": isCalendarSectionCollapsed }]}
+            inert={isCalendarSectionCollapsed}
+            aria-hidden={isCalendarSectionCollapsed ? "true" : undefined}
+          >
+            <div class="sidebar-collapsible-inner">
+              <div class="calendar-table">
+                <div class="cal-weekdays">
+                  <span>Su</span>
+                  <span>Mo</span>
+                  <span>Tu</span>
+                  <span>We</span>
+                  <span>Th</span>
+                  <span>Fr</span>
+                  <span>Sa</span>
+                </div>
+
+                <div class="cal-days-grid" role="grid" aria-label="Monthly notes calendar">
+                  {#each calendarDays as cd (cd.dateStr)}
+                    <button
+                      type="button"
+                      class="cal-day-cell"
+                      class:other-month={!cd.isCurrentMonth}
+                      class:today={cd.isToday}
+                      class:selected={activeDate === cd.dateStr}
+                      class:has-notes={cd.count > 0}
+                      data-level={getHeatLevel(cd.count)}
+                      title="{cd.dateStr}: {cd.count} note{cd.count === 1 ? '' : 's'}"
+                      aria-label="{cd.dateStr}, {cd.count} notes"
+                      aria-pressed={activeDate === cd.dateStr}
+                      onclick={() => {
+                        activeDate = activeDate === cd.dateStr ? null : cd.dateStr
+                        if (isMobileSidebarOpen) isMobileSidebarOpen = false
+                        applyFilterChange()
+                      }}
+                    >
+                      {#if cd.count > 0}
+                        <span class="cal-day-part" aria-hidden="true">
+                          <span class="cal-num">{cd.day}</span>
+                        </span>
+                        <span class="cal-counter-part" aria-hidden="true">
+                          <span class="cal-counter">{cd.count}</span>
+                        </span>
+                      {:else}
+                        <span class="cal-num">{cd.day}</span>
+                      {/if}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-
-        <div class="calendar-table">
-          <div class="cal-weekdays">
-            <span>Su</span>
-            <span>Mo</span>
-            <span>Tu</span>
-            <span>We</span>
-            <span>Th</span>
-            <span>Fr</span>
-            <span>Sa</span>
-          </div>
-
-          <div class="cal-days-grid" role="grid" aria-label="Monthly notes calendar">
-            {#each calendarDays as cd (cd.dateStr)}
-              <button
-                type="button"
-                class="cal-day-cell"
-                class:other-month={!cd.isCurrentMonth}
-                class:today={cd.isToday}
-                class:selected={activeDate === cd.dateStr}
-                class:has-notes={cd.count > 0}
-                data-level={getHeatLevel(cd.count)}
-                title="{cd.dateStr}: {cd.count} note{cd.count === 1 ? '' : 's'}"
-                aria-label="{cd.dateStr}, {cd.count} notes"
-                aria-pressed={activeDate === cd.dateStr}
-                onclick={() => {
-                  activeDate = activeDate === cd.dateStr ? null : cd.dateStr
-                  if (isMobileSidebarOpen) isMobileSidebarOpen = false
-                  applyFilterChange()
-                }}
-              >
-                {#if cd.count > 0}
-                  <span class="cal-day-part" aria-hidden="true">
-                    <span class="cal-num">{cd.day}</span>
-                  </span>
-                  <span class="cal-counter-part" aria-hidden="true">
-                    <span class="cal-counter">{cd.count}</span>
-                  </span>
-                {:else}
-                  <span class="cal-num">{cd.day}</span>
-                {/if}
-              </button>
-            {/each}
-          </div>
-        </div>
-      </div>
       {/if}
 
       <!-- Tags Cloud (Dynamic Remaining Height, Independent Scroll, Rebuilt per View) -->
@@ -4234,6 +4358,11 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 0.65rem;
+    transition: margin-bottom 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .calendar-header.collapsed {
+    margin-bottom: 0;
   }
 
   .cal-title-wrap {
@@ -4242,10 +4371,25 @@
     gap: 0.45rem;
   }
 
+  .cal-heading {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--color-primary, #0f172a);
+  }
+
+  :global(html[data-theme="dark"]) .cal-heading,
+  :global(html.dark) .cal-heading {
+    color: #f1f5f9;
+  }
+
   .cal-month-name {
     font-size: 0.875rem;
     font-weight: 700;
-    color: var(--color-primary, #0f172a);
+    color: inherit;
   }
 
   .cal-today-pill,
@@ -4295,6 +4439,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+    padding: 2px;
   }
 
   .cal-weekdays {
@@ -6786,13 +6931,114 @@
   .attachments-sidebar-section {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.45rem;
+    transition: gap 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .attachments-sidebar-section.collapsed {
+    gap: 0;
+  }
+
+  .attachments-sidebar-section .section-header {
+    margin-bottom: 0;
+  }
+
+  .section-collapse-btn,
+  button.section-collapse-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.35rem !important;
+    padding: 0.15rem 0.35rem 0.15rem 0.15rem !important;
+    margin: -0.15rem 0 -0.15rem -0.15rem !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    color: inherit !important;
+    font: inherit !important;
+    letter-spacing: inherit !important;
+    text-transform: inherit !important;
+    line-height: inherit !important;
+    cursor: pointer !important;
+    transition: background 0.15s ease, color 0.15s ease !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+  }
+
+  .section-collapse-btn:hover,
+  button.section-collapse-btn:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
+    opacity: 1 !important;
+  }
+
+  :global(html[data-theme="dark"]) .section-collapse-btn:hover,
+  :global(html[data-theme="dark"]) button.section-collapse-btn:hover,
+  :global(html.dark) .section-collapse-btn:hover,
+  :global(html.dark) button.section-collapse-btn:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #f8fafc !important;
+  }
+
+  .section-collapse-btn:focus-visible,
+  button.section-collapse-btn:focus-visible {
+    outline: 2px solid #0284c7 !important;
+    outline-offset: 2px !important;
+  }
+
+  .section-collapse-chevron {
+    flex-shrink: 0;
+    rotate: 0deg;
+    transition: rotate 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .section-collapse-btn[aria-expanded="false"] .section-collapse-chevron {
+    rotate: -90deg;
+  }
+
+  .section-collapsed-summary {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--color-secondary, #64748b);
+    white-space: nowrap;
+  }
+
+  .sidebar-collapsible {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      grid-template-rows 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 0.18s ease,
+      visibility 0.22s allow-discrete;
+  }
+
+  .sidebar-collapsible.is-collapsed {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .sidebar-collapsible-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .calendar-header,
+    .attachments-sidebar-section,
+    .sidebar-collapsible,
+    .section-collapse-chevron {
+      transition: none !important;
+    }
   }
 
   .attachments-nav-list {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+    padding: 2px;
   }
 
   .att-nav-btn,
