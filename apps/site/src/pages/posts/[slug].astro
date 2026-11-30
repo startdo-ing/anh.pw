@@ -105,7 +105,9 @@ const TYPE_ICONS: Record<string, string> = {
           <span aria-hidden="true">👁️</span>
           <span>
             <strong>{t("post.previewMode", { status: item.status.toUpperCase() })}</strong> —{" "}
-            {t("post.preview", { status: item.status })}
+            {item.status === "scheduled" && item.scheduledAt
+              ? `Scheduled for ${item.scheduledAt.toLocaleString(locale === "vi" ? "vi-VN" : locale === "zh" ? "zh-CN" : "en-US", { dateStyle: "medium", timeStyle: "short" })}.`
+              : t("post.preview", { status: item.status })}
           </span>
         </div>
         {viewer && (

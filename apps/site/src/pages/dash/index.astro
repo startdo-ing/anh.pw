@@ -11,8 +11,26 @@ const [allContent, pendingComments, tags] = await Promise.all([
   getTagsWithCounts(),
 ])
 
-const published = allContent.filter((c) => c.status === "published").length
+const published = allContent.filter((c) => c.status === "public" || c.status === "published").length
+const scheduled = allContent.filter((c) => c.status === "scheduled").length
 const drafts = allContent.filter((c) => c.status === "draft").length
+
+function getStatusBadgeClass(status: string) {
+  switch (status) {
+    case "public":
+    case "published":
+      return "badge--public"
+    case "unlisted":
+      return "badge--unlisted"
+    case "protected":
+      return "badge--protected"
+    case "scheduled":
+      return "badge--scheduled"
+    case "draft":
+    default:
+      return "badge--draft"
+  }
+}
 ---
 
 <DashLayout title="Overview — anh.pw">
@@ -21,6 +39,10 @@ const drafts = allContent.filter((c) => c.status === "draft").length
     <div class="stat-card">
       <span class="stat-card__value">{published}</span>
       <span class="stat-card__label">Published</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-card__value">{scheduled}</span>
+      <span class="stat-card__label">Scheduled</span>
     </div>
     <div class="stat-card">
       <span class="stat-card__value">{drafts}</span>
@@ -69,11 +91,19 @@ const drafts = allContent.filter((c) => c.status === "draft").length
           </td>
           <td><span class="badge" data-type={item.type}>{item.type}</span></td>
           <td>
-            <span class:list={["badge", item.status === "published" ? "badge--published" : "badge--draft"]}>
-              {item.status}
+            <span class:list={["badge", getStatusBadgeClass(item.status)]}>
+              {item.status === "published" ? "public" : item.status}
             </span>
           </td>
-          <td class="meta">{item.updatedAt.toLocaleDateString("vi-VN")}</td>
+          <td class="meta">
+            {item.status === "scheduled" && item.scheduledAt ? (
+              <span title={`Scheduled: ${item.scheduledAt.toISOString()}`}>
+                🗓️ {item.scheduledAt.toLocaleDateString("vi-VN")}
+              </span>
+            ) : (
+              item.updatedAt.toLocaleDateString("vi-VN")
+            )}
+          </td>
           <td class="table-actions">
             <div class="table-actions__inner">
               <a href={`/dash/posts/${item.id}/edit`} class="btn hit-area" data-variant="ghost" data-size="sm">Edit</a>

@@ -48,6 +48,7 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     slugInput,
     status,
     password,
+    scheduledAt,
   } = normalized.data
 
   const allItems = await listAllContent()
@@ -106,6 +107,7 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     type,
     status,
     passwordHash,
+    scheduledAt,
     slug: slugCheck.slug,
     posseChannels: channels,
     primaryLanguage: normalized.data.primaryLanguage,
@@ -160,7 +162,10 @@ export const POST: APIRoute = async ({ locals, request, params }) => {
     if (formatted) posseSuffix = ` ${formatted}`
   }
 
-  const message = `"${title}" saved (Status: ${status}).${posseSuffix}`
+  const message =
+    status === "scheduled" && scheduledAt
+      ? `"${title}" scheduled for ${scheduledAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}.`
+      : `"${title}" saved (Status: ${status}).${posseSuffix}`
 
   if (asJson) return jsonOk({ message, id })
 

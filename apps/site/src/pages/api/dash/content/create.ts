@@ -48,6 +48,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     slugInput,
     status,
     password,
+    scheduledAt,
   } = normalized.data
 
   const rawSlug = slugInput || slugify(title)
@@ -87,6 +88,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     coverMediaAssetId: coverMediaId,
     status,
     passwordHash,
+    scheduledAt,
     posseChannels: channels,
     primaryLanguage: normalized.data.primaryLanguage,
     allowedLanguages: normalized.data.allowedLanguages,
@@ -122,7 +124,10 @@ export const POST: APIRoute = async ({ locals, request }) => {
     if (formatted) posseSuffix = ` ${formatted}`
   }
 
-  const message = `"${title}" saved as ${status}.${posseSuffix}`
+  const message =
+    status === "scheduled" && scheduledAt
+      ? `"${title}" scheduled for ${scheduledAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}.`
+      : `"${title}" saved as ${status}.${posseSuffix}`
   const redirectToEdit = `/dash/posts/${item.id}/edit`
 
   if (asJson) return jsonOk({ message, id: item.id, redirectTo: redirectToEdit })

@@ -84,7 +84,9 @@ export function createAgentClient() {
       request("PATCH", `/api/agent/content/${id}`, { json }),
     publishContent: (
       id: string,
-      payload: boolean | { published?: boolean; status?: string; password?: string },
+      payload:
+        | boolean
+        | { published?: boolean; status?: string; password?: string; scheduledAt?: string },
     ) =>
       request("POST", `/api/agent/content/${id}/publish`, {
         json: typeof payload === "boolean" ? { published: payload } : payload,

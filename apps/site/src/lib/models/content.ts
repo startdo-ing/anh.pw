@@ -6,14 +6,20 @@ import {
   mediaAssets,
   tags,
 } from "@anh-pw/db/schema"
-import { and, desc, eq, gt, ilike, inArray, lt, or, sql } from "drizzle-orm"
+import { and, desc, eq, gt, ilike, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm"
 import { firstMarkdownImage, getBodyExcerpt } from "../contentDisplay"
 import { getQuoteExcerpt } from "../contentExcerpt"
 import { resolveContentLocalization } from "../i18n/content"
 import { listContentMediaForMany } from "./contentMedia"
 
 export type ContentType = "post" | "article" | "image" | "link" | "code" | "video" | "quote"
-export type ContentStatus = "draft" | "public" | "unlisted" | "protected" | "published"
+export type ContentStatus =
+  | "draft"
+  | "scheduled"
+  | "public"
+  | "unlisted"
+  | "protected"
+  | "published"
 
 export function isPublicContent(status: ContentStatus): boolean {
   return status === "public" || status === "published"
@@ -33,6 +39,7 @@ export interface ContentItem {
   status: ContentStatus
   passwordHash: string | null
   publishedAt: Date | null
+  scheduledAt: Date | null
   posseChannels: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
   primaryLanguage: string
   allowedLanguages: string[]
@@ -537,6 +544,7 @@ export async function createContent(data: {
   coverMediaAssetId?: string | null
   status?: ContentStatus
   passwordHash?: string | null
+  scheduledAt?: Date | null
   posseChannels?: ContentItem["posseChannels"]
   primaryLanguage?: string
   allowedLanguages?: string[]
@@ -544,7 +552,11 @@ export async function createContent(data: {
   tagNames?: string[]
 }): Promise<ContentItem> {
   const status = data.status ?? "draft"
-  const isNowPublished = status !== "draft"
+  const isNowPublished = status !== "draft" && status !== "scheduled"
+  const scheduledAt = status === "scheduled" ? (data.scheduledAt ?? null) : null
+  if (status === "scheduled" && !scheduledAt) {
+    throw new Error("scheduledAt is required for scheduled content")
+  }
   const rows = await db
     .insert(contentItems)
     .values({
@@ -560,6 +572,7 @@ export async function createContent(data: {
       status,
       passwordHash: data.passwordHash ?? null,
       publishedAt: isNowPublished ? new Date() : null,
+      scheduledAt,
       posseChannels: data.posseChannels ?? null,
       primaryLanguage: data.primaryLanguage ?? "vi",
       allowedLanguages: data.allowedLanguages ?? ["vi", "en", "zh"],
@@ -590,6 +603,7 @@ export async function updateContent(
     type: ContentType
     status: ContentStatus
     passwordHash: string | null
+    scheduledAt: Date | null
     posseChannels: ContentItem["posseChannels"]
     primaryLanguage: string
     allowedLanguages: string[]
@@ -600,8 +614,14 @@ export async function updateContent(
   const { tagNames, ...fields } = data
   const updateFields: Record<string, unknown> = { ...fields, updatedAt: new Date() }
 
-  if (fields.status && fields.status !== "draft") {
+  if (fields.status === "scheduled") {
+    updateFields.publishedAt = null
+  } else if (fields.status === "draft") {
+    updateFields.publishedAt = null
+    updateFields.scheduledAt = null
+  } else if (fields.status) {
     updateFields.publishedAt = sql`COALESCE(${contentItems.publishedAt}, NOW())`
+    updateFields.scheduledAt = null
   }
 
   const rows = await db
@@ -621,26 +641,69 @@ export async function updateContent(
   return { ...item, tagNames: withTags?.tagNames ?? [] }
 }
 
-/** Set status (draft, public, unlisted, protected, published) */
+/** Set status (draft, scheduled, public, unlisted, protected, published) */
 export async function setContentStatus(
   id: string,
   status: ContentStatus,
   passwordHash?: string | null,
+  scheduledAt?: Date | null,
 ): Promise<void> {
-  const isNowPublished = status !== "draft"
+  const isNowPublished = status !== "draft" && status !== "scheduled"
   const updateData: Record<string, unknown> = {
     status,
     updatedAt: new Date(),
   }
   if (isNowPublished) {
     updateData.publishedAt = sql`COALESCE(${contentItems.publishedAt}, NOW())`
+    updateData.scheduledAt = null
+  } else if (status === "scheduled") {
+    updateData.publishedAt = null
+    if (scheduledAt !== undefined) {
+      updateData.scheduledAt = scheduledAt
+    }
   } else {
     updateData.publishedAt = null
+    updateData.scheduledAt = null
   }
   if (passwordHash !== undefined) {
     updateData.passwordHash = passwordHash
   }
   await db.update(contentItems).set(updateData).where(eq(contentItems.id, id))
+}
+
+/**
+ * Atomically transition any scheduled content items whose scheduledAt <= now to "public".
+ * Uses FOR UPDATE SKIP LOCKED so concurrent workers/requests never claim the same row twice.
+ */
+export async function claimDueScheduledContent(now = new Date()): Promise<ContentItem[]> {
+  const updatedRows = await db.transaction(async (tx) => {
+    const due = await tx
+      .select({ id: contentItems.id })
+      .from(contentItems)
+      .where(
+        and(
+          eq(contentItems.status, "scheduled"),
+          isNotNull(contentItems.scheduledAt),
+          lte(contentItems.scheduledAt, now),
+        ),
+      )
+      .for("update", { skipLocked: true })
+
+    if (due.length === 0) return []
+    const ids = due.map((row) => row.id)
+    return tx
+      .update(contentItems)
+      .set({
+        status: "public",
+        publishedAt: sql`COALESCE(${contentItems.publishedAt}, ${contentItems.scheduledAt}, NOW())`,
+        updatedAt: now,
+      })
+      .where(inArray(contentItems.id, ids))
+      .returning()
+  })
+
+  if (updatedRows.length === 0) return []
+  return enrichWithTags(updatedRows)
 }
 
 /** Toggle publish/unpublish */

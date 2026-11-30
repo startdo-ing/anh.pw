@@ -63,6 +63,8 @@ function getStatusBadgeClass(status: string) {
       return "badge--unlisted"
     case "protected":
       return "badge--protected"
+    case "scheduled":
+      return "badge--scheduled"
     case "draft":
     default:
       return "badge--draft"
@@ -70,39 +72,22 @@ function getStatusBadgeClass(status: string) {
 }
 ---
 
-<DashLayout title={`Edit: ${item.title} — anh.pw`}>
-  <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
-    <div class="row-actions">
-      <a href="/dash/posts" class="btn" data-variant="ghost" data-size="sm">← Posts</a>
-      <span class:list={["badge", getStatusBadgeClass(item.status)]}>
-        {item.status === "published" ? "public" : item.status}
-      </span>
-    </div>
-    <div class="row-actions">
-      <a href={viewUrl} class="btn" data-variant="ghost" data-size="sm" target="_blank">
-        {isPublic ? "View ↗" : "Preview ↗"}
-      </a>
-      <form method="post" action={`/api/dash/content/${item.id}/delete`} onsubmit="return confirm('Delete this post permanently?')">
-        <button type="submit" data-variant="danger" data-size="sm">🗑 Delete</button>
-      </form>
-    </div>
-  </div>
-
-  {previewUrl && (
-    <div class="row-actions" style="margin-bottom:var(--spacing-md); background:var(--color-surface); padding:var(--spacing-sm) var(--spacing-md); border-radius:var(--radius-md); border:1px solid var(--color-border); align-items:center;">
-      <span style="font-size:0.8rem; font-weight:500; white-space:nowrap;">Shareable Preview:</span>
-      <input type="text" readonly value={previewUrl} onclick="this.select()" style="flex:1; font-size:0.8rem;" />
-      <a href={previewUrl} target="_blank" class="btn" data-variant="secondary" data-size="sm">🔗 Open Preview</a>
-    </div>
-  )}
-
+<DashLayout title={`Edit: ${item.title} — anh.pw`} flush={true}>
   <PostComposer
     client:load
     mode="edit"
     action={`/api/dash/content/${item.id}/update`}
+    backHref="/dash/posts"
+    statusBadge={item.status === "published" ? "public" : item.status}
+    statusBadgeClass={getStatusBadgeClass(item.status)}
+    viewUrl={viewUrl}
+    isPublic={isPublic}
+    previewUrl={previewUrl}
+    deleteAction={`/api/dash/content/${item.id}/delete`}
     initialTab={requestedTab ?? undefined}
     initialType={item.type}
     initialStatus={item.status === "published" ? "public" : item.status}
+    initialScheduledAt={item.scheduledAt ? item.scheduledAt.toISOString() : null}
     hasPassword={!!item.passwordHash}
     initialTitle={item.title}
     initialSlug={item.slug}

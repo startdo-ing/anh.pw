@@ -21,15 +21,20 @@ export const POST: APIRoute = async ({ params, request }) => {
 
   const body = await readJsonBody<{
     published?: boolean
-    status?: "draft" | "public" | "unlisted" | "protected" | "published"
+    status?: "draft" | "scheduled" | "public" | "unlisted" | "protected" | "published"
     password?: string
+    scheduledAt?: string | null
   }>(request)
   if (!body.ok) return body.response
 
-  let targetStatus: "draft" | "public" | "unlisted" | "protected" | undefined
+  let targetStatus: "draft" | "scheduled" | "public" | "unlisted" | "protected" | undefined
   if (body.data.status) {
-    if (!["draft", "public", "unlisted", "protected", "published"].includes(body.data.status)) {
-      return jsonError(400, "status must be draft, public, unlisted, or protected")
+    if (
+      !["draft", "scheduled", "public", "unlisted", "protected", "published"].includes(
+        body.data.status,
+      )
+    ) {
+      return jsonError(400, "status must be draft, scheduled, public, unlisted, or protected")
     }
     targetStatus = body.data.status === "published" ? "public" : body.data.status
   } else if (typeof body.data.published === "boolean") {
@@ -37,8 +42,21 @@ export const POST: APIRoute = async ({ params, request }) => {
   } else {
     return jsonError(
       400,
-      "published (boolean) or status (draft | public | unlisted | protected) is required",
+      "published (boolean) or status (draft | scheduled | public | unlisted | protected) is required",
     )
+  }
+
+  let scheduledAt: Date | null | undefined
+  if (targetStatus === "scheduled") {
+    const raw = typeof body.data.scheduledAt === "string" ? body.data.scheduledAt.trim() : ""
+    const parsed = raw ? new Date(raw) : existing.scheduledAt
+    if (!parsed || Number.isNaN(parsed.getTime())) {
+      return jsonError(400, "scheduledAt (ISO date string) is required for scheduled content")
+    }
+    if (parsed.getTime() <= Date.now()) {
+      return jsonError(400, "scheduledAt must be in the future")
+    }
+    scheduledAt = parsed
   }
 
   let passwordHash: string | null | undefined
@@ -55,7 +73,7 @@ export const POST: APIRoute = async ({ params, request }) => {
 
   const wasPublic = existing.status === "public" || existing.status === "published"
   const { setContentStatus } = await import("../../../../../lib/models/content")
-  await setContentStatus(id, targetStatus, passwordHash)
+  await setContentStatus(id, targetStatus, passwordHash, scheduledAt)
 
   let posseMessage: string | undefined
   if (targetStatus === "public" && !wasPublic && existing.posseChannels) {

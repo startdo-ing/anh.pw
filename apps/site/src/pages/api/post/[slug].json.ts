@@ -18,7 +18,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
   const targetSlug = resolved?.canonicalSlug ?? slugParam
   const item = await getPublishedBySlug(targetSlug)
 
-  if (!item || item.status === "draft") {
+  if (!item || item.status === "draft" || item.status === "scheduled") {
     return Response.json({ error: "Not found" }, { status: 404 })
   }
 

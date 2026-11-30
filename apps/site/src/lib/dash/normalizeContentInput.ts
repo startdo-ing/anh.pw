@@ -26,6 +26,7 @@ export type NormalizedDashContent = {
   action: string
   status: ContentStatus
   password?: string
+  scheduledAt: Date | null
   primaryLanguage: string
   allowedLanguages: string[]
   languageFallbacks: Record<string, string>
@@ -95,12 +96,37 @@ export function normalizeDashContentInput(form: FormData):
   let statusRaw = form.get("status")?.toString()?.trim() as ContentStatus | undefined
   if (
     !statusRaw ||
-    !["draft", "public", "unlisted", "protected", "published"].includes(statusRaw)
+    !["draft", "scheduled", "public", "unlisted", "protected", "published"].includes(statusRaw)
   ) {
     statusRaw = action === "publish" ? "public" : "draft"
   }
   const status: ContentStatus = statusRaw === "published" ? "public" : statusRaw
   const password = form.get("password")?.toString()?.trim() || undefined
+
+  let scheduledAt: Date | null = null
+  if (status === "scheduled") {
+    const scheduledRaw = form.get("scheduled_at")?.toString()?.trim() ?? ""
+    if (!scheduledRaw) {
+      return {
+        ok: false,
+        error: { field: "scheduled_at", message: "Please select a publish date and time." },
+      }
+    }
+    const parsed = new Date(scheduledRaw)
+    if (Number.isNaN(parsed.getTime())) {
+      return {
+        ok: false,
+        error: { field: "scheduled_at", message: "Enter a valid publish date and time." },
+      }
+    }
+    if (parsed.getTime() <= Date.now()) {
+      return {
+        ok: false,
+        error: { field: "scheduled_at", message: "Scheduled publish time must be in the future." },
+      }
+    }
+    scheduledAt = parsed
+  }
 
   const tagNames = (form.get("tags")?.toString() ?? "")
     .split(",")
@@ -256,6 +282,7 @@ export function normalizeDashContentInput(form: FormData):
       action,
       status,
       password,
+      scheduledAt,
       primaryLanguage,
       allowedLanguages,
       languageFallbacks,

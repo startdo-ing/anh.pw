@@ -12,8 +12,9 @@ import { createTranslator } from "../lib/i18n"
 
 interface Props {
   title?: string
+  flush?: boolean
 }
-const { title = "Dash — anh.pw" } = Astro.props
+const { title = "Dash — anh.pw", flush = false } = Astro.props
 const path = Astro.url.pathname
 const search = Astro.url.search
 const viewer = Astro.locals.viewer
@@ -49,15 +50,35 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
         const theme = saved ?? (prefersDark ? "dark" : "light")
         document.documentElement.setAttribute("data-theme", theme)
+
+        try {
+          const rawWidth = localStorage.getItem("dash_sidebar_width")
+          if (rawWidth) {
+            const parsed = Number(rawWidth)
+            if (Number.isFinite(parsed)) {
+              const clamped = Math.min(420, Math.max(180, Math.round(parsed)))
+              document.documentElement.style.setProperty("--dash-sidebar-width", `${clamped}px`)
+            }
+          }
+        } catch {}
       })()
     </script>
     <style>
+      :root {
+        --dash-sidebar-width: 220px;
+        --dash-topbar-height: 52px;
+      }
+      :root[data-sidebar-resizing="true"],
+      :root[data-sidebar-resizing="true"] * {
+        cursor: col-resize !important;
+        user-select: none !important;
+      }
       .dash-shell {
         display: flex;
         min-height: 100dvh;
       }
       .dash-sidebar {
-        width: 220px;
+        width: var(--dash-sidebar-width, 220px);
         flex-shrink: 0;
         background: var(--color-surface);
         border-right: 1px solid var(--color-border);
@@ -66,22 +87,52 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         position: sticky;
         top: 0;
         height: 100dvh;
-        overflow-y: auto;
+        overflow: hidden;
         padding: 0;
       }
+      .dash-sidebar-resizer {
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        width: 8px;
+        margin-inline: -4px;
+        z-index: 30;
+        flex-shrink: 0;
+        cursor: col-resize;
+        touch-action: none;
+        display: flex;
+        justify-content: center;
+        outline: none;
+      }
+      .dash-sidebar-resizer::after {
+        content: "";
+        width: 2px;
+        height: 100%;
+        background: transparent;
+        transition: background-color 0.15s ease;
+      }
+      .dash-sidebar-resizer:hover::after,
+      .dash-sidebar-resizer:focus-visible::after,
+      .dash-sidebar-resizer[data-resizing="true"]::after {
+        background: var(--color-tertiary);
+      }
       .dash-sidebar-brand {
-        padding: var(--spacing-sm) var(--spacing-md);
-        min-height: 52px;
+        padding: 0 var(--spacing-md);
+        height: var(--dash-topbar-height);
+        min-height: var(--dash-topbar-height);
+        flex-shrink: 0;
         font-weight: 700;
         font-size: 0.95rem;
         color: var(--color-primary);
         border-bottom: 1px solid var(--color-border);
-        margin-bottom: var(--spacing-sm);
+        margin-bottom: 0;
         display: flex;
         align-items: center;
         gap: 8px;
         box-sizing: border-box;
         text-decoration: none;
+        white-space: nowrap;
+        overflow: hidden;
       }
       .dash-sidebar-brand:hover {
         color: var(--color-primary);
@@ -91,8 +142,11 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         display: flex;
         flex-direction: column;
         gap: 2px;
-        padding: 0 var(--spacing-sm);
+        padding: var(--spacing-sm) var(--spacing-sm);
         flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
       }
       .dash-nav a {
         display: flex;
@@ -103,6 +157,9 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         color: var(--color-secondary);
         font-size: 0.875rem;
         text-decoration: none;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         transition: background 0.1s ease, color 0.1s ease;
       }
       .dash-nav a:hover {
@@ -152,18 +209,29 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         background: var(--color-neutral);
       }
       .dash-topbar {
-        padding: var(--spacing-sm) var(--spacing-lg);
+        padding: 0 var(--spacing-lg);
         border-bottom: 1px solid var(--color-border);
         display: flex;
         align-items: center;
         justify-content: space-between;
         background: var(--color-surface);
         gap: var(--spacing-md);
-        min-height: 52px;
+        height: var(--dash-topbar-height);
+        min-height: var(--dash-topbar-height);
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        flex-shrink: 0;
       }
       .dash-content {
         padding: var(--spacing-lg);
         flex: 1;
+      }
+      .dash-content[data-flush="true"] {
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
       }
       .dash-topbar-title {
         font-weight: 600;
@@ -177,8 +245,11 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         gap: var(--spacing-sm);
       }
       @media (max-width: 768px) {
-        .dash-sidebar { display: none; }
+        .dash-sidebar,
+        .dash-sidebar-resizer { display: none; }
+        .dash-topbar { padding: 0 var(--spacing-md); }
         .dash-content { padding: var(--spacing-md); }
+        .dash-content[data-flush="true"] { padding: 0; }
         .dash-topbar-title { display: none; }
       }
     </style>
@@ -236,6 +307,18 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
           </form>
         </div>
       </aside>
+      <div
+        class="dash-sidebar-resizer"
+        data-dash-sidebar-resizer
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize navigation sidebar"
+        aria-valuemin="180"
+        aria-valuemax="420"
+        aria-valuenow="220"
+        tabindex="0"
+        title="Drag to resize sidebar (double-click to reset)"
+      ></div>
 
       <div class="dash-main">
         <div class="dash-topbar">
@@ -252,7 +335,7 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
             <ThemeToggle client:load messages={i18n.messages} />
           </div>
         </div>
-        <div class="dash-content">
+        <div class="dash-content" data-flush={flush ? "true" : undefined}>
           <slot />
         </div>
       </div>
@@ -270,6 +353,108 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
     <script>
       import { initPressable } from "../scripts/pressable"
       initPressable()
+
+      const STORAGE_KEY = "dash_sidebar_width"
+      const DEFAULT_WIDTH = 220
+      const MIN_WIDTH = 180
+      const MAX_WIDTH = 420
+      const MIN_MAIN_WIDTH = 360
+
+      const resizer = document.querySelector<HTMLElement>("[data-dash-sidebar-resizer]")
+      const sidebar = document.querySelector<HTMLElement>(".dash-sidebar")
+
+      if (resizer && sidebar) {
+        const clampWidth = (width: number) => {
+          const viewportMax = Math.max(MIN_WIDTH, window.innerWidth - MIN_MAIN_WIDTH)
+          return Math.min(MAX_WIDTH, viewportMax, Math.max(MIN_WIDTH, Math.round(width)))
+        }
+
+        const getCurrentWidth = () => {
+          const inlineVal = parseFloat(
+            document.documentElement.style.getPropertyValue("--dash-sidebar-width"),
+          )
+          if (Number.isFinite(inlineVal)) return inlineVal
+          return sidebar.getBoundingClientRect().width || DEFAULT_WIDTH
+        }
+
+        const applyWidth = (width: number, persist: boolean) => {
+          const next = clampWidth(width)
+          document.documentElement.style.setProperty("--dash-sidebar-width", `${next}px`)
+          resizer.setAttribute("aria-valuenow", String(next))
+          if (persist) {
+            try {
+              localStorage.setItem(STORAGE_KEY, String(next))
+            } catch {}
+          }
+          return next
+        }
+
+        resizer.setAttribute("aria-valuenow", String(Math.round(getCurrentWidth())))
+
+        let dragState: { pointerId: number; startX: number; startWidth: number } | null = null
+
+        const stopDrag = (persist: boolean) => {
+          if (!dragState) return
+          const current = getCurrentWidth()
+          dragState = null
+          resizer.removeAttribute("data-resizing")
+          document.documentElement.removeAttribute("data-sidebar-resizing")
+          applyWidth(current, persist)
+        }
+
+        resizer.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return
+          e.preventDefault()
+          dragState = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startWidth: getCurrentWidth(),
+          }
+          resizer.setAttribute("data-resizing", "true")
+          document.documentElement.setAttribute("data-sidebar-resizing", "true")
+          resizer.setPointerCapture(e.pointerId)
+        })
+
+        resizer.addEventListener("pointermove", (e) => {
+          if (!dragState || e.pointerId !== dragState.pointerId) return
+          const delta = e.clientX - dragState.startX
+          applyWidth(dragState.startWidth + delta, false)
+        })
+
+        resizer.addEventListener("pointerup", (e) => {
+          if (!dragState || e.pointerId !== dragState.pointerId) return
+          if (resizer.hasPointerCapture(e.pointerId)) {
+            resizer.releasePointerCapture(e.pointerId)
+          }
+          stopDrag(true)
+        })
+
+        resizer.addEventListener("pointercancel", () => stopDrag(true))
+
+        resizer.addEventListener("dblclick", () => {
+          applyWidth(DEFAULT_WIDTH, true)
+        })
+
+        resizer.addEventListener("keydown", (e) => {
+          const step = e.shiftKey ? 40 : 16
+          if (e.key === "ArrowLeft") {
+            e.preventDefault()
+            applyWidth(getCurrentWidth() - step, true)
+          } else if (e.key === "ArrowRight") {
+            e.preventDefault()
+            applyWidth(getCurrentWidth() + step, true)
+          } else if (e.key === "Home") {
+            e.preventDefault()
+            applyWidth(MIN_WIDTH, true)
+          } else if (e.key === "End") {
+            e.preventDefault()
+            applyWidth(MAX_WIDTH, true)
+          } else if (e.key === "Enter") {
+            e.preventDefault()
+            applyWidth(DEFAULT_WIDTH, true)
+          }
+        })
+      }
     </script>
   </body>
 </html>

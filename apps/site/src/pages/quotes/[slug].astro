@@ -28,7 +28,9 @@ if (result.kind === "notFound" || result.item.type !== "quote") {
 const {
   item,
   canonicalSlug,
+  isPreview,
   isProtected,
+  isUnlisted,
   isUnlocked,
   passwordError,
   availableLocales,
@@ -60,6 +62,7 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
   author={attribution}
   jsonLd={jsonLd}
 >
+  {(isPreview || isUnlisted || isProtected) && <meta slot="head" name="robots" content="noindex, nofollow" />}
   <main class="quote-solo-viewport">
     <div class="quote-solo-corner-theme">
       <ThemeToggle client:load messages={messages} />

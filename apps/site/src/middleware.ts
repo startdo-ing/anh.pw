@@ -20,6 +20,7 @@ import {
   resolveLocale,
 } from "./lib/i18n"
 import { countLocalUsers, createFirstAdminFromKeycloak, findViewerById } from "./lib/models/user"
+import { ensureScheduledPostsPublished } from "./lib/scheduler/scheduledPosts"
 
 function withLocaleCookie(response: Response, langParam: string | null, locale: Locale): Response {
   if (!langParam || !isLocale(langParam)) return response
@@ -95,8 +96,18 @@ function shouldRateLimitAuth(pathname: string, searchParams: URLSearchParams): b
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, url } = context
-  const session = readSession(request)
   const pathname = url.pathname
+
+  if (
+    pathname !== "/health" &&
+    !pathname.startsWith("/_astro/") &&
+    !pathname.startsWith("/media/") &&
+    !pathname.startsWith("/images/")
+  ) {
+    await ensureScheduledPostsPublished()
+  }
+
+  const session = readSession(request)
   const langParam = url.searchParams.get("lang")
   const cookieLocale = parseCookieValue(request.headers.get("cookie"), LOCALE_COOKIE)
   const locale = resolveLocale(langParam, cookieLocale)

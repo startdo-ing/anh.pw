@@ -30,6 +30,7 @@ export const contentType = pgEnum("content_type", [
 
 export const contentStatus = pgEnum("content_status", [
   "draft",
+  "scheduled",
   "published",
   "unlisted",
   "protected",
@@ -79,6 +80,8 @@ export const contentItems = pgTable(
     /** Optional password hash for protected posts (Argon2id) */
     passwordHash: text("password_hash"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    /** Target publish timestamp when status === "scheduled" */
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
     /** JSONB: { x: boolean, facebook: boolean, zalo: boolean, linkedin: boolean } */
     posseChannels: jsonb("posse_channels").$type<{
       x?: boolean
@@ -103,6 +106,7 @@ export const contentItems = pgTable(
   },
   (t) => [
     index("content_items_type_status_published_idx").on(t.type, t.status, t.publishedAt),
+    index("content_items_status_scheduled_idx").on(t.status, t.scheduledAt),
     index("content_items_slug_idx").on(t.slug),
     index("content_items_published_at_idx").on(t.publishedAt),
     index("content_items_cover_media_asset_idx").on(t.coverMediaAssetId),

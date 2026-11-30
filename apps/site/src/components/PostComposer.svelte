@@ -62,7 +62,8 @@
     aliases?: SlugAlias[]
     /** Edit mode: show Publish when the post is still a draft. */
     showPublish?: boolean
-    initialStatus?: "draft" | "public" | "unlisted" | "protected" | "published"
+    initialStatus?: "draft" | "scheduled" | "public" | "unlisted" | "protected" | "published"
+    initialScheduledAt?: string | null
     hasPassword?: boolean
     initialTab?: string
     initialPrimaryLanguage?: string
@@ -76,6 +77,13 @@
       seoTitle?: string | null
       seoDescription?: string | null
     }>
+    backHref?: string
+    statusBadge?: string
+    statusBadgeClass?: string
+    viewUrl?: string
+    isPublic?: boolean
+    previewUrl?: string | null
+    deleteAction?: string
   }
 
   export interface TranslationItem {
@@ -109,20 +117,87 @@
     aliases = [],
     showPublish = true,
     initialStatus = "draft",
+    initialScheduledAt = null,
     hasPassword = false,
     initialTab = "primary",
     initialPrimaryLanguage = "vi",
     initialAllowedLanguages = ["vi", "en", "zh"],
     initialLanguageFallbacks = {},
     initialTranslations = [],
+    backHref,
+    statusBadge,
+    statusBadgeClass,
+    viewUrl,
+    isPublic = false,
+    previewUrl = null,
+    deleteAction,
   }: Props = $props()
+
+  const deleteFormId = "post-composer-delete-form"
 
   // Seed editable fields once from SSR props (not reactive mirrors).
   let type = $state<ContentType>(untrack(() => initialType))
-  let status = $state<"draft" | "public" | "unlisted" | "protected">(
+  let status = $state<"draft" | "scheduled" | "public" | "unlisted" | "protected">(
     untrack(() => (initialStatus === "published" ? "public" : initialStatus) ?? "draft"),
   )
   let password = $state("")
+  let scheduledLocal = $state("")
+  let localTimeZone = $state("")
+
+  function toLocalDateTimeInput(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, "0")
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  }
+
+  function defaultScheduleDate(): Date {
+    const d = new Date()
+    d.setDate(d.getDate() + 1)
+    d.setHours(9, 0, 0, 0)
+    if (d.getTime() - Date.now() < 60 * 60 * 1000) {
+      return new Date(Date.now() + 2 * 60 * 60 * 1000)
+    }
+    return d
+  }
+
+  function selectScheduledStatus() {
+    status = "scheduled"
+    if (!scheduledLocal) {
+      scheduledLocal = toLocalDateTimeInput(defaultScheduleDate())
+    }
+  }
+
+  function applySchedulePreset(kind: "1h" | "tomorrow" | "7d") {
+    const now = new Date()
+    let target: Date
+    if (kind === "1h") {
+      target = new Date(now.getTime() + 60 * 60 * 1000)
+    } else if (kind === "tomorrow") {
+      target = new Date(now)
+      target.setDate(target.getDate() + 1)
+      target.setHours(9, 0, 0, 0)
+    } else {
+      target = new Date(now)
+      target.setDate(target.getDate() + 7)
+      target.setHours(9, 0, 0, 0)
+    }
+    scheduledLocal = toLocalDateTimeInput(target)
+  }
+
+  const scheduledUtcIso = $derived.by(() => {
+    if (status !== "scheduled" || !scheduledLocal) return ""
+    const parsed = new Date(scheduledLocal)
+    return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString()
+  })
+
+  const scheduledPreview = $derived.by(() => {
+    if (!scheduledLocal) return ""
+    const parsed = new Date(scheduledLocal)
+    if (Number.isNaN(parsed.getTime())) return ""
+    return parsed.toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    })
+  })
   let title = $state(untrack(() => initialTitle))
   let body = $state(untrack(() => initialBody))
   let summary = $state(untrack(() => initialSummary))
@@ -396,6 +471,15 @@
   const bodyListenForMediaPick = $derived(!usesGallery)
 
   onMount(() => {
+    localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""
+    if (initialScheduledAt) {
+      const parsed = new Date(initialScheduledAt)
+      if (!Number.isNaN(parsed.getTime())) {
+        scheduledLocal = toLocalDateTimeInput(parsed)
+      }
+    } else if (status === "scheduled" && !scheduledLocal) {
+      scheduledLocal = toLocalDateTimeInput(defaultScheduleDate())
+    }
     void loadPosseStatus()
     if (typeof window !== "undefined" && activeTab === "primary") {
       const params = new URLSearchParams(window.location.search)
@@ -599,6 +683,19 @@
       return "Password is required for protected posts."
     }
 
+    if (status === "scheduled") {
+      if (!scheduledLocal.trim()) {
+        return "Please select a publish date and time."
+      }
+      const parsed = new Date(scheduledLocal)
+      if (Number.isNaN(parsed.getTime())) {
+        return "Enter a valid publish date and time."
+      }
+      if (parsed.getTime() <= Date.now()) {
+        return "Scheduled publish time must be in the future."
+      }
+    }
+
     if (usesExternalUrl) {
       const url = externalUrl.trim()
       if (!url) {
@@ -657,6 +754,7 @@
 
   function loadingMessage(actionValue: string): string {
     if (status === "public") return "Publishing…"
+    if (status === "scheduled") return "Scheduling…"
     if (status === "draft") return "Saving draft…"
     return "Saving…"
   }
@@ -691,6 +789,7 @@
     formData.set("allowed_languages", JSON.stringify(effectiveAllowed))
     formData.set("language_fallbacks", JSON.stringify(languageFallbacks))
     formData.set("translations_json", JSON.stringify(translations))
+    formData.set("scheduled_at", scheduledUtcIso)
 
     if (usesGallery) {
       formData.delete("media_ids")
@@ -753,6 +852,7 @@
   <input type="hidden" name="translations_json" value={JSON.stringify(translations)} />
   <input type="hidden" name="seo_title" value={seoTitle} />
   <input type="hidden" name="seo_description" value={seoDescription} />
+  <input type="hidden" name="scheduled_at" value={scheduledUtcIso} />
 
   {#snippet summaryField()}
     <div class="form-row">
@@ -768,27 +868,76 @@
     </div>
   {/snippet}
 
-  <div class="composer__type">
-    <div class="composer__type-chips" role="group" aria-label="Content type">
-      {#each CONTENT_TYPE_META as ct (ct.value)}
-        <button
-          type="button"
-          class={["composer__type-chip", type === ct.value && "composer__type-chip--active"]}
-          aria-pressed={type === ct.value}
-          title={ct.blurb}
-          disabled={saving}
-          onclick={() => setType(ct.value)}
-        >
-          <span aria-hidden="true">{ct.icon}</span>
-          <span>{ct.label}</span>
-        </button>
-      {/each}
-    </div>
-    <p class="composer__type-hint meta">{meta.outcome}</p>
-  </div>
-
   <div class="composer__grid">
     <div class="composer__main">
+      {#if mode === "edit" && (backHref || viewUrl || deleteAction)}
+        <div class="composer__edit-bar row-actions">
+          <div class="row-actions">
+            {#if backHref}
+              <a href={backHref} class="btn" data-variant="ghost" data-size="sm">← Posts</a>
+            {/if}
+            {#if statusBadge}
+              <span class={["badge", statusBadgeClass]}>{statusBadge}</span>
+            {/if}
+          </div>
+          <div class="row-actions">
+            {#if viewUrl}
+              <a href={viewUrl} class="btn" data-variant="ghost" data-size="sm" target="_blank" rel="noopener noreferrer">
+                {isPublic ? "View ↗" : "Preview ↗"}
+              </a>
+            {/if}
+            {#if deleteAction}
+              <button
+                type="submit"
+                form={deleteFormId}
+                data-variant="danger"
+                data-size="sm"
+                onclick={(e) => {
+                  if (!confirm("Delete this post permanently?")) e.preventDefault()
+                }}
+              >
+                🗑 Delete
+              </button>
+            {/if}
+          </div>
+        </div>
+      {/if}
+
+      {#if previewUrl}
+        <div class="composer__preview-bar row-actions">
+          <span class="composer__preview-label">Shareable Preview:</span>
+          <input
+            type="text"
+            readonly
+            value={previewUrl}
+            onclick={(e) => e.currentTarget.select()}
+            class="composer__preview-input"
+          />
+          <a href={previewUrl} target="_blank" rel="noopener noreferrer" class="btn" data-variant="secondary" data-size="sm">
+            🔗 Open Preview
+          </a>
+        </div>
+      {/if}
+
+      <div class="composer__type">
+        <div class="composer__type-chips" role="group" aria-label="Content type">
+          {#each CONTENT_TYPE_META as ct (ct.value)}
+            <button
+              type="button"
+              class={["composer__type-chip", type === ct.value && "composer__type-chip--active"]}
+              aria-pressed={type === ct.value}
+              title={ct.blurb}
+              disabled={saving}
+              onclick={() => setType(ct.value)}
+            >
+              <span aria-hidden="true">{ct.icon}</span>
+              <span>{ct.label}</span>
+            </button>
+          {/each}
+        </div>
+        <p class="composer__type-hint meta">{meta.outcome}</p>
+      </div>
+
       <!-- Translation / Language Tabs -->
       <div class="composer__trans-bar">
         <div class="trans-tabs-list" role="tablist">
@@ -1049,8 +1198,9 @@
       {/if}
     </div>
 
-    <aside class="composer__meta">
-      <div class="form-row">
+    <aside class="composer__meta" aria-label="Post settings">
+      <div class="composer__meta-body">
+        <div class="form-row">
         <CoverImageField bind:item={cover} />
       </div>
 
@@ -1117,6 +1267,66 @@
                 />
                 {#if hasPassword}
                   <span class="meta" style="font-size:0.7rem;">Password set. Enter new one only to change.</span>
+                {/if}
+              </div>
+            {/if}
+          </div>
+
+          <div
+            class="composer__status-option composer__status-option--protected"
+            data-active={status === "scheduled" ? "true" : undefined}
+          >
+            <button
+              type="button"
+              class="composer__status-option-btn"
+              onclick={selectScheduledStatus}
+            >
+              <span class="status-option__radio" data-checked={status === "scheduled" ? "true" : undefined}></span>
+              <span class="status-option__content">
+                <span class="status-option__title">🗓️ Scheduled</span>
+                <span class="status-option__desc">Publish automatically at a date & time</span>
+              </span>
+            </button>
+
+            {#if status === "scheduled"}
+              <div class="status-option__password-box status-option__schedule-box">
+                <label for="post-scheduled-at" class="status-option__password-label">
+                  Publish date & time *
+                </label>
+                <input
+                  type="datetime-local"
+                  id="post-scheduled-at"
+                  bind:value={scheduledLocal}
+                  required
+                  class="status-option__password-input"
+                />
+                <div class="schedule-presets" role="group" aria-label="Quick schedule presets">
+                  <button
+                    type="button"
+                    class="schedule-preset-btn"
+                    onclick={() => applySchedulePreset("1h")}
+                  >
+                    +1 hour
+                  </button>
+                  <button
+                    type="button"
+                    class="schedule-preset-btn"
+                    onclick={() => applySchedulePreset("tomorrow")}
+                  >
+                    Tomorrow 09:00
+                  </button>
+                  <button
+                    type="button"
+                    class="schedule-preset-btn"
+                    onclick={() => applySchedulePreset("7d")}
+                  >
+                    +7 days
+                  </button>
+                </div>
+                {#if scheduledPreview}
+                  <span class="meta schedule-hint">
+                    Publishes {scheduledPreview}{localTimeZone ? ` (${localTimeZone})` : ""}
+                  </span>
                 {/if}
               </div>
             {/if}
@@ -1276,6 +1486,11 @@
             {/if}
           </label>
         </div>
+        {#if status === "scheduled"}
+          <p class="posse-dry-run meta">
+            Selected channels will cross-post automatically when scheduled time arrives.
+          </p>
+        {/if}
         {#if posseDryRun}
           <p class="posse-dry-run meta">
             POSSE dry-run is on — posts will not leave this server.
@@ -1293,15 +1508,22 @@
           </button>
         </div>
       </div>
+      </div>
 
-      <div class="composer__submit row-actions" style="flex-direction:column; gap:8px;">
+      <div class="composer__submit row-actions">
         {#if mode === "create"}
           <button type="submit" name="action" value="save" disabled={saving} style="width:100%;">
-            {status === "draft" ? "📝 Save Draft" : status === "public" ? "🚀 Save & Publish" : "💾 Save Post"}
+            {status === "draft"
+              ? "📝 Save Draft"
+              : status === "scheduled"
+                ? "🗓️ Schedule Post"
+                : status === "public"
+                  ? "🚀 Save & Publish"
+                  : "💾 Save Post"}
           </button>
         {:else}
           <button type="submit" name="action" value="save" disabled={saving} style="width:100%;">
-            💾 Save Changes
+            {status === "scheduled" ? "🗓️ Update Schedule" : "💾 Save Changes"}
           </button>
           {#if initialSlug}
             <a
@@ -1321,6 +1543,10 @@
     </aside>
   </div>
 </form>
+
+{#if deleteAction}
+  <form id={deleteFormId} method="post" action={deleteAction} hidden></form>
+{/if}
 
 <AiDraftModal
   open={showAiDraftModal}
@@ -1351,13 +1577,42 @@
   .composer {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-md);
+    flex: 1;
+    min-height: 0;
+    container: composer / inline-size;
+  }
+
+  .composer__edit-bar {
+    margin-bottom: var(--spacing-md);
+    justify-content: space-between;
+  }
+
+  .composer__preview-bar {
+    margin-bottom: var(--spacing-md);
+    background: var(--color-surface);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    align-items: center;
+  }
+
+  .composer__preview-label {
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .composer__preview-input {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.8rem;
   }
 
   .composer__type {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    margin-bottom: var(--spacing-sm);
   }
 
   .composer__type-chips {
@@ -1411,9 +1666,11 @@
 
   .composer__grid {
     display: grid;
-    grid-template-columns: 1fr 280px;
-    gap: var(--spacing-lg);
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 0;
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
   }
 
   .composer__main {
@@ -1421,18 +1678,31 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
+    padding: var(--spacing-lg);
   }
 
   .composer__meta {
     background: var(--color-surface);
-    border-radius: var(--radius-lg);
+    border-left: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: var(--dash-topbar-height, 52px);
+    height: calc(100dvh - var(--dash-topbar-height, 52px));
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  .composer__meta-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
     padding: var(--spacing-md);
-    border: 1px solid var(--color-border);
     display: flex;
     flex-direction: column;
     gap: 4px;
-    position: sticky;
-    top: calc(56px + var(--spacing-md));
   }
 
   .composer__sidebar-label {
@@ -1560,6 +1830,37 @@
     border-radius: var(--radius-sm);
   }
 
+  .status-option__schedule-box {
+    gap: 6px;
+  }
+
+  .schedule-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .schedule-preset-btn {
+    padding: 2px 7px;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--color-secondary);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .schedule-preset-btn:hover {
+    color: var(--color-primary);
+    border-color: var(--color-tertiary);
+  }
+
+  .schedule-hint {
+    font-size: 0.7rem;
+    line-height: 1.3;
+  }
+
   .posse-checks {
     display: flex;
     flex-direction: column;
@@ -1604,10 +1905,13 @@
   }
 
   .composer__submit {
-    margin-top: auto;
-    padding-top: var(--spacing-md);
+    flex-shrink: 0;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
     flex-direction: column;
     align-items: stretch;
+    gap: 8px;
   }
 
   .composer__trans-bar {
@@ -1866,13 +2170,25 @@
     gap: var(--spacing-sm);
   }
 
-  @media (max-width: 768px) {
+  @container composer (inline-size < 820px) {
     .composer__grid {
       grid-template-columns: 1fr;
     }
 
+    .composer__main {
+      padding: var(--spacing-md);
+    }
+
     .composer__meta {
       position: static;
+      height: auto;
+      overflow: visible;
+      border-left: none;
+      border-top: 1px solid var(--color-border);
+    }
+
+    .composer__meta-body {
+      overflow-y: visible;
     }
   }
 </style>

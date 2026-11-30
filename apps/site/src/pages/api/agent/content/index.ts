@@ -29,11 +29,11 @@ export const GET: APIRoute = async ({ request, url }) => {
   }
   if (
     statusParam &&
-    !["draft", "public", "unlisted", "protected", "published"].includes(statusParam)
+    !["draft", "scheduled", "public", "unlisted", "protected", "published"].includes(statusParam)
   ) {
     return jsonError(
       400,
-      "Invalid status. Expected draft, public, unlisted, protected, or published",
+      "Invalid status. Expected draft, scheduled, public, unlisted, protected, or published",
     )
   }
 
@@ -61,8 +61,9 @@ export const POST: APIRoute = async ({ request }) => {
     coverMediaAssetId?: string | null
     tagNames?: unknown
     publish?: boolean
-    status?: "draft" | "public" | "unlisted" | "protected" | "published"
+    status?: "draft" | "scheduled" | "public" | "unlisted" | "protected" | "published"
     password?: string
+    scheduledAt?: string | null
     primaryLanguage?: string
     allowedLanguages?: unknown
     languageFallbacks?: unknown
@@ -135,12 +136,30 @@ export const POST: APIRoute = async ({ request }) => {
 
   let status: ContentStatus = "draft"
   if (data.status) {
-    if (!["draft", "public", "unlisted", "protected", "published"].includes(data.status)) {
-      return jsonError(400, "status must be draft, public, unlisted, or protected")
+    if (
+      !["draft", "scheduled", "public", "unlisted", "protected", "published"].includes(data.status)
+    ) {
+      return jsonError(400, "status must be draft, scheduled, public, unlisted, or protected")
     }
     status = data.status === "published" ? "public" : data.status
   } else if (data.publish === true) {
     status = "public"
+  }
+
+  let scheduledAt: Date | null = null
+  if (status === "scheduled") {
+    const raw = typeof data.scheduledAt === "string" ? data.scheduledAt.trim() : ""
+    if (!raw) {
+      return jsonError(400, "scheduledAt (ISO date string) is required for scheduled content")
+    }
+    const parsed = new Date(raw)
+    if (Number.isNaN(parsed.getTime())) {
+      return jsonError(400, "scheduledAt must be a valid ISO date string")
+    }
+    if (parsed.getTime() <= Date.now()) {
+      return jsonError(400, "scheduledAt must be in the future")
+    }
+    scheduledAt = parsed
   }
 
   let passwordHash: string | null = null
@@ -249,6 +268,7 @@ export const POST: APIRoute = async ({ request }) => {
     coverMediaAssetId,
     status,
     passwordHash,
+    scheduledAt,
     primaryLanguage,
     allowedLanguages,
     languageFallbacks,

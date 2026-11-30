@@ -116,7 +116,7 @@ export async function loadContentPageData({
     const candidate = await getBySlugAnyStatus(targetSlug)
     if (!candidate) return null
     if (isAdmin) {
-      isPreview = candidate.status === "draft"
+      isPreview = candidate.status === "draft" || candidate.status === "scheduled"
       return candidate
     }
     if (previewToken && verifyPreviewToken(candidate.id, previewToken)) {
@@ -134,7 +134,7 @@ export async function loadContentPageData({
   }
   if (!item) return { kind: "notFound" }
 
-  if (item.status === "draft") isPreview = true
+  if (item.status === "draft" || item.status === "scheduled") isPreview = true
 
   const isProtected = item.status === "protected"
   const isUnlisted = item.status === "unlisted"

@@ -635,6 +635,10 @@ label {
   background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
   color: var(--color-secondary);
 }
+.badge--scheduled {
+  background: color-mix(in srgb, #0284c7 14%, transparent);
+  color: #0284c7;
+}
 .badge--pending {
   background: color-mix(in srgb, #d4a017 15%, transparent);
   color: #b8861a;

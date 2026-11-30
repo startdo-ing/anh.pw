@@ -83,10 +83,12 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "list_content",
-    "List anh.pw content items. Filter by type and/or status (draft|public|unlisted|protected|published).",
+    "List anh.pw content items. Filter by type and/or status (draft|scheduled|public|unlisted|protected|published).",
     {
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
-      status: z.enum(["draft", "public", "unlisted", "protected", "published"]).optional(),
+      status: z
+        .enum(["draft", "scheduled", "public", "unlisted", "protected", "published"])
+        .optional(),
     },
     async (args) => {
       try {
@@ -110,7 +112,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .optional()
         .describe("Optional content type filter"),
       status: z
-        .enum(["all", "draft", "public", "unlisted", "protected", "published"])
+        .enum(["all", "draft", "scheduled", "public", "unlisted", "protected", "published"])
         .optional()
         .describe("Default all (includes drafts)"),
       limit: z.number().int().min(1).max(100).optional().describe("Max results (default 25)"),
@@ -191,10 +193,16 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .optional()
         .describe("If true, publish immediately. Prefer false (draft) unless asked."),
       status: z
-        .enum(["draft", "public", "unlisted", "protected"])
+        .enum(["draft", "scheduled", "public", "unlisted", "protected"])
         .optional()
-        .describe("Visibility status: draft | public | unlisted | protected (default: draft)"),
+        .describe(
+          "Visibility status: draft | scheduled | public | unlisted | protected (default: draft)",
+        ),
       password: z.string().optional().describe("Password for protected content"),
+      scheduledAt: z
+        .string()
+        .optional()
+        .describe("ISO-8601 publish date/time in the future when status is scheduled"),
       primaryLanguage: z.string().optional().describe("Primary content language (default: 'vi')."),
       allowedLanguages: z.array(z.string()).optional().describe("Allowed display languages."),
       languageFallbacks: z
@@ -223,6 +231,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
             publish: bool(args, "publish") ?? false,
             status: str(args, "status"),
             password: str(args, "password"),
+            scheduledAt: str(args, "scheduledAt"),
             primaryLanguage: str(args, "primaryLanguage"),
             allowedLanguages: strArray(args, "allowedLanguages"),
             languageFallbacks:
@@ -251,8 +260,13 @@ function registerTools(server: McpServer, api: AgentClient): void {
       seoDescription: z.string().nullable().optional(),
       slug: z.string().optional(),
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
-      status: z.enum(["draft", "public", "unlisted", "protected"]).optional(),
+      status: z.enum(["draft", "scheduled", "public", "unlisted", "protected"]).optional(),
       password: z.string().optional().describe("Password for protected content"),
+      scheduledAt: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("ISO-8601 publish date/time in the future when status is scheduled"),
       externalUrl: z.string().nullable().optional(),
       coverMediaAssetId: z.string().uuid().nullable().optional(),
       tagNames: z.array(z.string()).optional(),
@@ -286,6 +300,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
           "type",
           "status",
           "password",
+          "scheduledAt",
           "externalUrl",
           "coverMediaAssetId",
           "tagNames",
@@ -312,10 +327,14 @@ function registerTools(server: McpServer, api: AgentClient): void {
       id: z.string().uuid(),
       published: z.boolean().optional().describe("true to publish, false to revert to draft"),
       status: z
-        .enum(["draft", "public", "unlisted", "protected"])
+        .enum(["draft", "scheduled", "public", "unlisted", "protected"])
         .optional()
-        .describe("Target status: draft | public | unlisted | protected"),
+        .describe("Target status: draft | scheduled | public | unlisted | protected"),
       password: z.string().optional().describe("Password if setting to protected"),
+      scheduledAt: z
+        .string()
+        .optional()
+        .describe("ISO-8601 publish date/time in the future when status is scheduled"),
     },
     async (args) => {
       try {
@@ -323,10 +342,13 @@ function registerTools(server: McpServer, api: AgentClient): void {
         const published = bool(args, "published")
         const status = str(args, "status")
         const password = str(args, "password")
+        const scheduledAt = str(args, "scheduledAt")
         if (!id || (published === undefined && !status)) {
           return errorResult(new Error("id and either published or status are required"))
         }
-        return textResult(await api.publishContent(id, { published, status, password }))
+        return textResult(
+          await api.publishContent(id, { published, status, password, scheduledAt }),
+        )
       } catch (error) {
         return errorResult(error)
       }

@@ -54,6 +54,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     tagNames?: unknown
     status?: string
     password?: string
+    scheduledAt?: string | null
     primaryLanguage?: string
     allowedLanguages?: unknown
     languageFallbacks?: unknown
@@ -67,16 +68,35 @@ export const PATCH: APIRoute = async ({ params, request }) => {
   const patch: Parameters<typeof updateContent>[1] = {}
 
   if (data.status !== undefined) {
-    if (!["draft", "public", "unlisted", "protected", "published"].includes(data.status)) {
+    if (
+      !["draft", "scheduled", "public", "unlisted", "protected", "published"].includes(data.status)
+    ) {
       return jsonError(
         400,
-        "Invalid status. Expected draft, public, unlisted, protected, or published",
+        "Invalid status. Expected draft, scheduled, public, unlisted, protected, or published",
       )
     }
     patch.status = data.status === "published" ? "public" : (data.status as ContentStatus)
   }
 
   const targetStatus = patch.status ?? existing.status
+  if (targetStatus === "scheduled") {
+    if (data.scheduledAt !== undefined) {
+      const raw = typeof data.scheduledAt === "string" ? data.scheduledAt.trim() : ""
+      const parsed = raw ? new Date(raw) : null
+      if (!parsed || Number.isNaN(parsed.getTime())) {
+        return jsonError(400, "scheduledAt must be a valid ISO date string")
+      }
+      if (parsed.getTime() <= Date.now()) {
+        return jsonError(400, "scheduledAt must be in the future")
+      }
+      patch.scheduledAt = parsed
+    } else if (!existing.scheduledAt) {
+      return jsonError(400, "scheduledAt (ISO date string) is required for scheduled content")
+    }
+  } else if (patch.status && patch.status !== "scheduled") {
+    patch.scheduledAt = null
+  }
   if (targetStatus === "protected") {
     if (data.password) {
       const { hashPostPassword } = await import("../../../../../lib/auth/postPassword")
