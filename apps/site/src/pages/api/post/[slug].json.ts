@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro"
 import { parseVideoEmbed } from "../../../lib/contentDisplay"
 import { CACHE_NO_STORE, CACHE_SHORT } from "../../../lib/http/cacheControl"
+import { DEFAULT_LOCALE, resolveContentLocalization } from "../../../lib/i18n"
 import { getApprovedComments } from "../../../lib/models/comments"
 import { getPublishedBySlug, listTranslations } from "../../../lib/models/content"
 import { getMediaAssetForCover, listContentMedia } from "../../../lib/models/contentMedia"
@@ -48,55 +49,34 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
     getApprovedComments(item.id),
   ])
 
-  const primaryLocale = item.primaryLanguage || "vi"
-  const availableLocales = [primaryLocale]
+  const langParam = url.searchParams.get("lang")?.trim() || null
+  const requestedLang = langParam || locals.locale || item.primaryLanguage || DEFAULT_LOCALE
+  const loc = resolveContentLocalization(item, translations, requestedLang)
+
   const renderedTranslations: Record<
     string,
     { title: string; summary: string | null; bodyHtml: string; rawBody: string }
-  > = {
-    [primaryLocale]: {
-      title: item.title,
-      summary: item.summary,
-      bodyHtml: item.body ? await renderMarkdown(item.body) : "",
-      rawBody: item.body,
-    },
-  }
-
-  for (const tr of translations) {
-    if (tr.locale && tr.title) {
-      if (!availableLocales.includes(tr.locale)) {
-        availableLocales.push(tr.locale)
-      }
-      renderedTranslations[tr.locale] = {
-        title: tr.title,
-        summary: tr.summary,
-        bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
-        rawBody: tr.body,
-      }
+  > = {}
+  for (const code of loc.availableLocales) {
+    const tr = loc.translationByLocale[code]
+    if (!tr) continue
+    renderedTranslations[code] = {
+      title: tr.title,
+      summary: tr.summary,
+      bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
+      rawBody: tr.body,
     }
   }
 
-  const requestedLang = url.searchParams.get("lang") || locals.locale || primaryLocale
-  const rawAllowed = item.allowedLanguages?.length ? item.allowedLanguages : ["vi", "en", "zh"]
-  const allowed = Array.from(new Set([...availableLocales, ...rawAllowed]))
-
-  let activeLocale = primaryLocale
-  if (availableLocales.includes(requestedLang)) {
-    activeLocale = requestedLang
-  } else if (allowed.includes(requestedLang)) {
-    const customFallback = item.languageFallbacks?.[requestedLang]
-    if (customFallback && availableLocales.includes(customFallback)) {
-      activeLocale = customFallback
-    } else if (availableLocales.includes("en") && requestedLang !== "en") {
-      activeLocale = "en"
-    }
-  }
-
-  const words = `${item.summary ?? ""} ${item.body}`.trim().split(/\s+/).filter(Boolean).length
+  const activeText = `${loc.activeContent.summary ?? ""} ${loc.activeContent.body}`.trim()
+  const words = activeText.split(/\s+/).filter(Boolean).length
   const readingMinutes = Math.max(1, Math.round(words / 200))
 
   const videoEmbed =
     item.type === "video" && item.externalUrl ? parseVideoEmbed(item.externalUrl) : null
+
+  const cacheControl =
+    langParam || (locals.locale ?? DEFAULT_LOCALE) === DEFAULT_LOCALE ? CACHE_SHORT : CACHE_NO_STORE
 
   return Response.json(
     {
@@ -111,9 +91,9 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
       tagNames: item.tagNames,
       locked: false,
       readingMinutes,
-      primaryLocale,
-      activeLocale,
-      availableLocales,
+      primaryLocale: loc.primaryLocale,
+      activeLocale: loc.activeLocale,
+      availableLocales: loc.availableLocales,
       translations: renderedTranslations,
       coverImage: coverAsset
         ? {
@@ -135,6 +115,6 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
       commentCount: approvedComments.length,
       fullUrl: item.type === "quote" ? `/quotes/${item.slug}` : `/posts/${item.slug}`,
     },
-    { headers: { "Cache-Control": CACHE_SHORT } },
+    { headers: { "Cache-Control": cacheControl } },
   )
 }

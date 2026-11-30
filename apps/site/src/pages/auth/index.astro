@@ -4,7 +4,9 @@ import { getAuthDiagnostics } from "../../lib/auth/config"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY, RETURN_TO_PARAM } from "../../lib/auth/constants"
 import { adminLoginUrl, sanitizeReturnTo } from "../../lib/auth/returnTo"
 import { popFlash } from "../../lib/auth/session"
+import { createTranslator } from "../../lib/i18n"
 
+const { t } = createTranslator(Astro.locals.locale)
 const session = Astro.locals.session
 const returnTo = sanitizeReturnTo(Astro.url.searchParams.get(RETURN_TO_PARAM), "/dash")
 
@@ -24,12 +26,12 @@ const loginUrl = adminLoginUrl(returnTo)
 // /auth is an error landing page only — do not bounce back to /auth/login (avoids redirect loops)
 ---
 
-<BaseLayout title="Sign In — anh.pw" description="Admin sign in">
+<BaseLayout title={t("auth.title")} description={t("auth.description")}>
   <div class="shell" style="max-width:420px; padding-top:var(--spacing-xl);">
     <div class="card" style="padding:var(--spacing-lg);">
-      <h1 style="font-size:1.5rem; margin-bottom:var(--spacing-sm);">Admin Sign In</h1>
+      <h1 style="font-size:1.5rem; margin-bottom:var(--spacing-sm);">{t("auth.heading")}</h1>
       <p class="meta" style="margin-bottom:var(--spacing-lg);">
-        Sign in to manage your site.
+        {t("auth.lede")}
       </p>
 
       {flashError && (
@@ -37,7 +39,7 @@ const loginUrl = adminLoginUrl(returnTo)
           {flashError}
           {configured && diag.appUrl && (
             <p class="meta" style="margin-top:8px;">
-              Expected redirect URI:{" "}
+              {t("auth.expectedRedirect")}{" "}
               <code>{new URL("/auth/callback", diag.appUrl).toString()}</code>
             </p>
           )}
@@ -47,19 +49,19 @@ const loginUrl = adminLoginUrl(returnTo)
 
       {!configured ? (
         <div class="banner banner--error">
-          <strong>Sign-in is not configured.</strong>
+          <strong>{t("auth.notConfigured")}</strong>
           <ul style="margin:8px 0 0; padding-left:20px;">
             {diag.errors.map((e) => <li>{e}</li>)}
           </ul>
         </div>
       ) : (
         <a href={loginUrl} class="btn" style="width:100%; justify-content:center;">
-          Sign in
+          {t("auth.signIn")}
         </a>
       )}
 
       <p class="meta" style="margin-top:var(--spacing-md); text-align:center;">
-        <a href="/">← Back to site</a>
+        <a href="/">{t("auth.backToSite")}</a>
       </p>
     </div>
   </div>

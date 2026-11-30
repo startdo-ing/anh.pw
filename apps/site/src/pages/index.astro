@@ -25,7 +25,7 @@ let publicNotesResult: Awaited<ReturnType<typeof listPublicMemos>> = { notes: []
 try {
   ;[tagData, initialFeed, typeCounts, publicNotesResult] = await Promise.all([
     getTagsWithCounts(),
-    getFeedPage({ limit: 20 }),
+    getFeedPage({ limit: 20, locale: i18n.locale }),
     getPublicTypeCounts(),
     listPublicMemos({ limit: 24 }),
   ])

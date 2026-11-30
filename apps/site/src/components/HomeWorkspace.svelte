@@ -368,7 +368,10 @@
 
   function syncUrl() {
     if (typeof window === "undefined") return
+    const currentParams = new URLSearchParams(window.location.search)
     const params = new URLSearchParams()
+    const currentLang = currentParams.get("lang")
+    if (currentLang) params.set("lang", currentLang)
     if (activeView !== "stream") params.set("view", activeView)
     if (activeType !== "all") params.set("type", activeType)
     if (activeTag) params.set("tag", activeTag)
@@ -396,6 +399,7 @@
     feedError = null
 
     const params = new URLSearchParams()
+    params.set("lang", locale)
     if (activeType !== "all") params.set("type", activeType)
     if (activeTag) params.set("tag", activeTag)
     if (searchQuery.trim().length >= 2) params.set("q", searchQuery.trim())
@@ -424,6 +428,7 @@
     loadingMore = true
 
     const params = new URLSearchParams()
+    params.set("lang", locale)
     if (activeType !== "all") params.set("type", activeType)
     if (activeTag) params.set("tag", activeTag)
     if (searchQuery.trim().length >= 2) params.set("q", searchQuery.trim())
@@ -1327,7 +1332,7 @@
     <article class="spot-card spot-card--play">
       <div class="spot-card__head">
         <span class="spot-card__label">🧪 {messages["home.playgroundSpot"]}</span>
-        <span class="spot-chip">Interactive</span>
+        <span class="spot-chip">{messages["home.interactive"]}</span>
       </div>
       <p class="spot-desc">{messages["home.serendipityDesc"]}</p>
       <div class="spot-card__actions">
@@ -1629,7 +1634,7 @@
                   <div>
                     <strong>♟️ VietCoTuong.com</strong>
                     <p class="meta" style="margin: 2px 0 0;">
-                      Playable online Xiangqi platform with shareable & embeddable boards.
+                      {messages["home.projectVietCoTuongDesc"]}
                     </p>
                   </div>
                   <div class="film-card__actions">
@@ -1639,7 +1644,7 @@
                       rel="noopener noreferrer"
                       class="spot-action"
                     >
-                      Visit ↗
+                      {messages["home.visit"]}
                     </a>
                     <button
                       type="button"
@@ -1657,9 +1662,9 @@
 
                 <div class="project-row">
                   <div>
-                    <strong>🏡 anh.pw Digital Corner</strong>
+                    <strong>🏡 {messages["home.projectAnhPwTitle"]}</strong>
                     <p class="meta" style="margin: 2px 0 0;">
-                      Self-hosted Astro + Svelte 5 + Postgres workspace for writing, notes, and AI cinema.
+                      {messages["home.projectAnhPwDesc"]}
                     </p>
                   </div>
                   <div class="film-card__actions">

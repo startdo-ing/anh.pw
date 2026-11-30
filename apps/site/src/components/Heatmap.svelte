@@ -17,7 +17,7 @@
 
   const { onDateSelect, onLoaded, embedded = false, locale, messages }: Props = $props()
 
-  const dateLocale = localeToDateLocale(locale)
+  const dateLocale = $derived(localeToDateLocale(locale))
 
   let data = $state<HeatmapDay[]>([])
   let loading = $state(true)

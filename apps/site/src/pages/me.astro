@@ -37,7 +37,10 @@ function statusLabel(status: string) {
 }
 ---
 
-<BaseLayout title={`${t("me.title")} — anh.pw`} description={t("me.lede")}>
+<BaseLayout
+  title={`${t("me.title")} — anh.pw`}
+  description={t("me.lede", { name: reader.displayName })}
+>
   <div class="shell content-page">
     <PageIntro
       eyebrow={t("me.eyebrow")}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte"
-  import { localeFlag, localeLabel, type Locale } from "../lib/i18n"
+  import { localeFlag, localeLabel, type Locale, type Messages } from "../lib/i18n"
   import ShareButton from "./ShareButton.svelte"
 
   export interface ArticleTranslationData {
@@ -19,6 +19,7 @@
     unlocked?: boolean
     shareUrl?: string
     showShareButton?: boolean
+    messages?: Messages
   }
 
   const {
@@ -31,6 +32,7 @@
     unlocked = true,
     shareUrl,
     showShareButton = true,
+    messages,
   }: Props = $props()
 
   let selectedLocale = $state<string | null>(null)
@@ -42,18 +44,41 @@
   )
 
   const shareLabel = $derived(
-    currentLocale === "vi"
-      ? "Chia sẻ bài viết"
-      : currentLocale === "zh"
-        ? "分享文章"
-        : "Share article",
+    messages?.["post.share"] ??
+      (currentLocale === "vi"
+        ? "Chia sẻ bài viết"
+        : currentLocale === "zh"
+          ? "分享文章"
+          : "Share article"),
   )
   const copiedLabel = $derived(
-    currentLocale === "vi"
-      ? "Đã chép link SharedView!"
-      : currentLocale === "zh"
-        ? "已复制独立分享页链接！"
-        : "Copied SharedView link!",
+    messages?.["toast.copiedSharedView"] ??
+      (currentLocale === "vi"
+        ? "Đã chép link SharedView!"
+        : currentLocale === "zh"
+          ? "已复制独立分享页链接！"
+          : "Copied SharedView link!"),
+  )
+  const readInLabel = $derived(
+    messages?.["post.readIn"] ??
+      (currentLocale === "vi"
+        ? "Đọc bằng:"
+        : currentLocale === "zh"
+          ? "阅读语言："
+          : "Read in:"),
+  )
+  const articleLangLabel = $derived(
+    messages?.["post.articleLanguage"] ??
+      (currentLocale === "vi"
+        ? "Ngôn ngữ bài viết"
+        : currentLocale === "zh"
+          ? "文章语言"
+          : "Article Language"),
+  )
+  const effectiveShareUrl = $derived(
+    shareUrl && currentLocale !== primaryLocale
+      ? `${shareUrl}?lang=${encodeURIComponent(currentLocale)}`
+      : shareUrl,
   )
 
   function trackArticleView(localeToTrack: string, titleToTrack: string) {
@@ -109,9 +134,9 @@
 
 <div class="article-multilingual-wrapper">
   {#if availableLocales.length > 1}
-    <div class="article-lang-switcher" aria-label="Article Language">
+    <div class="article-lang-switcher" aria-label={articleLangLabel}>
       <span class="switcher-icon" aria-hidden="true">🌐</span>
-      <span class="switcher-label">Read in:</span>
+      <span class="switcher-label">{readInLabel}</span>
       <div class="switcher-pills" role="tablist">
         {#each availableLocales as loc (loc)}
           <button
@@ -135,7 +160,7 @@
       <ShareButton
         title={activeContent.title}
         text={activeContent.summary || activeContent.title}
-        url={shareUrl}
+        url={effectiveShareUrl}
         {shareLabel}
         {copiedLabel}
       />

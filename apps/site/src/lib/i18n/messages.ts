@@ -203,10 +203,37 @@ export interface Messages {
   "daily.description": string
 
   "post.preview": string
+  "post.previewMode": string
+  "post.unlistedBanner": string
+  "post.protectedBanner": string
+  "post.protectedAdminUnlocked": string
+  "post.protectedUnlocked": string
+  "post.protectedTitle": string
+  "post.protectedDesc": string
+  "post.protectedPlaceholder": string
+  "post.protectedIncorrect": string
+  "post.protectedEmpty": string
+  "post.unlock": string
+  "post.availableIn": string
+  "post.readIn": string
+  "post.articleLanguage": string
   "post.backToFeed": string
   "post.edit": string
   "post.share": string
   "post.shareSuccess": string
+
+  "note.protectedBadge": string
+  "note.privateBadge": string
+  "note.defaultTitle": string
+
+  "auth.title": string
+  "auth.description": string
+  "auth.heading": string
+  "auth.lede": string
+  "auth.notConfigured": string
+  "auth.expectedRedirect": string
+  "auth.signIn": string
+  "auth.backToSite": string
 
   "home.bioTagline": string
   "home.sidebarToggle": string
@@ -260,6 +287,11 @@ export interface Messages {
   "home.serendipityDesc": string
   "home.rollGem": string
   "home.projectsTitle": string
+  "home.projectVietCoTuongDesc": string
+  "home.projectAnhPwTitle": string
+  "home.projectAnhPwDesc": string
+  "home.visit": string
+  "home.interactive": string
   "home.colophon": string
   "home.shortcuts": string
   "home.filterTags": string
@@ -501,10 +533,38 @@ const en: Messages = {
   "daily.description": "Content published on {date}",
 
   "post.preview": "Preview — this {status} is not visible to the public.",
+  "post.previewMode": "Preview Mode ({status})",
+  "post.unlistedBanner":
+    "Unlisted Post — Only people with this link can view. Excluded from public feeds.",
+  "post.protectedBanner": "Protected Post",
+  "post.protectedAdminUnlocked": "Unlocked (Admin Access)",
+  "post.protectedUnlocked": "Content unlocked.",
+  "post.protectedTitle": "This post is password protected",
+  "post.protectedDesc": "Enter the password to view this content.",
+  "post.protectedPlaceholder": "Enter password…",
+  "post.protectedIncorrect": "Incorrect password. Please try again.",
+  "post.protectedEmpty": "Please enter the password.",
+  "post.unlock": "Unlock",
+  "post.availableIn": "Available languages",
+  "post.readIn": "Read in:",
+  "post.articleLanguage": "Article Language",
   "post.backToFeed": "← Back to feed",
   "post.edit": "Edit post",
   "post.share": "Share article",
   "post.shareSuccess": "Copied page link!",
+
+  "note.protectedBadge": "Protected",
+  "note.privateBadge": "Private",
+  "note.defaultTitle": "Note",
+
+  "auth.title": "Sign In — anh.pw",
+  "auth.description": "Admin sign in",
+  "auth.heading": "Admin Sign In",
+  "auth.lede": "Sign in to manage your site.",
+  "auth.notConfigured": "Sign-in is not configured.",
+  "auth.expectedRedirect": "Expected redirect URI:",
+  "auth.signIn": "Sign in",
+  "auth.backToSite": "← Back to site",
 
   "home.bioTagline":
     "Builder, note-taker & AI cinema curator. Not famous yet — just shipping fun things.",
@@ -562,6 +622,13 @@ const en: Messages = {
     "Bored? Roll the dice to uncover a random note, link, quote, or AI short film.",
   "home.rollGem": "Roll a random gem",
   "home.projectsTitle": "Side Projects & Links",
+  "home.projectVietCoTuongDesc":
+    "Playable online Xiangqi platform with shareable & embeddable boards.",
+  "home.projectAnhPwTitle": "anh.pw Digital Corner",
+  "home.projectAnhPwDesc":
+    "Self-hosted Astro + Svelte 5 + Postgres workspace for writing, notes, and AI cinema.",
+  "home.visit": "Visit ↗",
+  "home.interactive": "Interactive",
   "home.colophon": "Colophon & Shortcuts",
   "home.shortcuts": "Shortcuts",
   "home.filterTags": "Filter tags…",
@@ -799,10 +866,37 @@ const zh: Messages = {
   "daily.description": "{date} 发布的内容",
 
   "post.preview": "预览 — 此 {status} 内容对公众不可见。",
+  "post.previewMode": "预览模式（{status}）",
+  "post.unlistedBanner": "不公开链接 — 仅持有此链接的人可查看，不会出现在公开动态中。",
+  "post.protectedBanner": "受保护文章",
+  "post.protectedAdminUnlocked": "已解锁（管理员权限）",
+  "post.protectedUnlocked": "内容已解锁。",
+  "post.protectedTitle": "此内容受密码保护",
+  "post.protectedDesc": "请输入密码以查看此内容。",
+  "post.protectedPlaceholder": "输入密码…",
+  "post.protectedIncorrect": "密码错误，请重试。",
+  "post.protectedEmpty": "请输入密码。",
+  "post.unlock": "解锁",
+  "post.availableIn": "可用语言",
+  "post.readIn": "阅读语言：",
+  "post.articleLanguage": "文章语言",
   "post.backToFeed": "← 返回动态",
   "post.edit": "编辑",
   "post.share": "分享文章",
   "post.shareSuccess": "已复制页面链接！",
+
+  "note.protectedBadge": "密码保护",
+  "note.privateBadge": "私密",
+  "note.defaultTitle": "笔记",
+
+  "auth.title": "登录 — anh.pw",
+  "auth.description": "管理员登录",
+  "auth.heading": "管理员登录",
+  "auth.lede": "登录以管理你的网站。",
+  "auth.notConfigured": "登录功能尚未配置。",
+  "auth.expectedRedirect": "预期回调 URI：",
+  "auth.signIn": "登录",
+  "auth.backToSite": "← 返回首页",
 
   "home.bioTagline": "创造者、笔记收集者与 AI 短片策展人。还没出名，只是认真做有趣的东西。",
   "home.sidebarToggle": "切换侧边栏",
@@ -856,6 +950,11 @@ const zh: Messages = {
   "home.serendipityDesc": "无聊了？摇一摇随机发现一篇笔记、好链接、摘录或 AI 短片。",
   "home.rollGem": "随机发现一条",
   "home.projectsTitle": "个人项目与链接",
+  "home.projectVietCoTuongDesc": "可在线对弈、分享与嵌入棋盘的中国象棋平台。",
+  "home.projectAnhPwTitle": "anh.pw 数字角落",
+  "home.projectAnhPwDesc": "基于 Astro + Svelte 5 + Postgres 自托管的写作、笔记与 AI 短片空间。",
+  "home.visit": "访问 ↗",
+  "home.interactive": "互动",
   "home.colophon": "关于本站与快捷键",
   "home.shortcuts": "快捷键",
   "home.filterTags": "筛选标签…",
@@ -1097,10 +1196,38 @@ const vi: Messages = {
   "daily.description": "Nội dung đăng ngày {date}",
 
   "post.preview": "Xem trước — {status} này chưa công khai.",
+  "post.previewMode": "Chế độ xem trước ({status})",
+  "post.unlistedBanner":
+    "Bài không công khai — Chỉ ai có đường dẫn mới xem được. Không hiển thị trên bảng tin.",
+  "post.protectedBanner": "Bài viết có mật khẩu",
+  "post.protectedAdminUnlocked": "Đã mở khóa (Quyền quản trị)",
+  "post.protectedUnlocked": "Nội dung đã được mở khóa.",
+  "post.protectedTitle": "Nội dung này được bảo vệ bằng mật khẩu",
+  "post.protectedDesc": "Nhập mật khẩu để xem nội dung này.",
+  "post.protectedPlaceholder": "Nhập mật khẩu…",
+  "post.protectedIncorrect": "Sai mật khẩu. Vui lòng thử lại.",
+  "post.protectedEmpty": "Vui lòng nhập mật khẩu.",
+  "post.unlock": "Mở khóa",
+  "post.availableIn": "Ngôn ngữ hiện có",
+  "post.readIn": "Đọc bằng:",
+  "post.articleLanguage": "Ngôn ngữ bài viết",
   "post.backToFeed": "← Về bảng tin",
   "post.edit": "Chỉnh sửa",
   "post.share": "Chia sẻ bài viết",
   "post.shareSuccess": "Đã chép link trang!",
+
+  "note.protectedBadge": "Có mật khẩu",
+  "note.privateBadge": "Riêng tư",
+  "note.defaultTitle": "Ghi chú",
+
+  "auth.title": "Đăng nhập — anh.pw",
+  "auth.description": "Đăng nhập quản trị",
+  "auth.heading": "Đăng nhập quản trị",
+  "auth.lede": "Đăng nhập để quản lý trang web.",
+  "auth.notConfigured": "Đăng nhập chưa được cấu hình.",
+  "auth.expectedRedirect": "Redirect URI dự kiến:",
+  "auth.signIn": "Đăng nhập",
+  "auth.backToSite": "← Về trang chủ",
 
   "home.bioTagline":
     "Thích code, ghi chép & sưu tầm phim AI. Chưa nổi tiếng đâu, chỉ đang làm mấy thứ vui vui.",
@@ -1158,6 +1285,13 @@ const vi: Messages = {
     "Đang chán? Thử vận may để mở ngẫu nhiên một bài viết, link hay, trích dẫn hoặc phim AI.",
   "home.rollGem": "Quay ngay một món hay",
   "home.projectsTitle": "Dự án & Góc hay",
+  "home.projectVietCoTuongDesc":
+    "Nền tảng chơi cờ tướng trực tuyến với bàn cờ có thể chia sẻ và nhúng.",
+  "home.projectAnhPwTitle": "Góc số anh.pw",
+  "home.projectAnhPwDesc":
+    "Không gian tự host bằng Astro + Svelte 5 + Postgres để viết, ghi chú và lưu phim AI.",
+  "home.visit": "Mở trang ↗",
+  "home.interactive": "Tương tác",
   "home.colophon": "Thông tin & Phím tắt",
   "home.shortcuts": "Phím tắt",
   "home.filterTags": "Lọc thẻ…",

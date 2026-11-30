@@ -634,8 +634,12 @@
       }
     }
 
-    // Validate translations: if translation has any content, title is required
+    // Validate translations: if translation has any content, title is required,
+    // and translation locale cannot match primaryLanguage.
     for (const tr of translations) {
+      if (tr.locale === primaryLanguage) {
+        return `Translation locale "${tr.locale.toUpperCase()}" cannot be the same as the primary language.`
+      }
       const hasContent = Boolean(
         tr.title.trim() ||
           tr.body.trim() ||
@@ -824,7 +828,11 @@
                 if (val === "custom") {
                   const custom = prompt("Enter language code (e.g. ja, ko, fr, de):")?.trim().toLowerCase()
                   if (custom && /^[a-z]{2,5}$/.test(custom)) {
-                    addTranslation(custom)
+                    if (custom === primaryLanguage) {
+                      selectTab("primary")
+                    } else {
+                      addTranslation(custom)
+                    }
                   }
                 } else if (val) {
                   addTranslation(val)
@@ -1328,7 +1336,13 @@
   currentSeoTitle={seoTitle}
   currentSeoDescription={seoDescription}
   currentTags={tags}
-  language={primaryLanguage === "vi" ? "Vietnamese" : primaryLanguage === "en" ? "English" : "Chinese"}
+  language={primaryLanguage === "vi"
+    ? "Vietnamese"
+    : primaryLanguage === "en"
+      ? "English"
+      : primaryLanguage === "zh"
+        ? "Chinese"
+        : primaryLanguage}
   onclose={() => (showAiImproveModal = false)}
   onapply={onApplyAiImprove}
 />

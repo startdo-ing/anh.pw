@@ -10,9 +10,9 @@ if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
 }
 
 const i18n = createTranslator(Astro.locals.locale)
-const { t, locale } = i18n
+const { t, locale, messages } = i18n
 const dateLocale = localeToDateLocale(locale)
-const items = await getContentByDate(date)
+const items = await getContentByDate(date, locale)
 
 const formattedDate = new Date(`${date}T00:00:00`).toLocaleDateString(dateLocale, {
   weekday: "long",
@@ -40,7 +40,10 @@ const TYPE_ICONS: Record<string, string> = {
         <ul class="plain-list">
           {items.map((item) => (
             <li class="plain-list__item hit-area-card">
-              <span class="badge">{TYPE_ICONS[item.type] ?? ""} {item.type}</span>
+              <span class="badge">
+                {TYPE_ICONS[item.type] ?? ""}{" "}
+                {messages[`type.${item.type}` as keyof typeof messages] || item.type}
+              </span>
               <a class="plain-list__title hit-area-stretch" href={`/posts/${item.slug}`}>
                 {item.title}
               </a>

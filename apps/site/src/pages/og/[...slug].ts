@@ -1,36 +1,55 @@
 import type { APIRoute } from "astro"
 import { getBodyExcerpt } from "../../lib/contentDisplay"
 import { getQuoteExcerpt } from "../../lib/contentExcerpt"
-import { getPublishedBySlug } from "../../lib/models/content"
+import {
+  createTranslator,
+  DEFAULT_LOCALE,
+  isLocale,
+  localeToDateLocale,
+  resolveContentLocalization,
+} from "../../lib/i18n"
+import { getPublishedBySlug, listTranslations } from "../../lib/models/content"
 import { resolveSitePage } from "../../lib/models/sitePages"
 import { generateOgImage } from "../../lib/og/generateOgImage"
 
 const CACHE_HEADER = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
+const CACHE_PRIVATE = "private, max-age=3600"
 
-export const GET: APIRoute = async ({ params, locals }) => {
+export const GET: APIRoute = async ({ params, locals, url }) => {
   const rawSlug = (params.slug ?? "").trim()
   // Strip trailing .png or / if present
   const cleanSlug = rawSlug.replace(/\.png$/i, "").replace(/\/$/, "")
+  const langParam = url.searchParams.get("lang")
+  const hasExplicitLang = isLocale(langParam)
+  const locale = hasExplicitLang ? langParam : (locals.locale ?? DEFAULT_LOCALE)
+  const i18n = createTranslator(locale)
+  const cacheControl = hasExplicitLang || locale === DEFAULT_LOCALE ? CACHE_HEADER : CACHE_PRIVATE
+  const langParam = url.searchParams.get("lang")
+  const hasExplicitLang = isLocale(langParam)
+  const locale = hasExplicitLang ? langParam : (locals.locale ?? DEFAULT_LOCALE)
+  const i18n = createTranslator(locale)
+  const cacheControl =
+    hasExplicitLang || locale === DEFAULT_LOCALE ? CACHE_HEADER : CACHE_PRIVATE
 
   // 1. Homepage / Site brand card
   if (!cleanSlug || cleanSlug === "site" || cleanSlug === "index") {
     const png = await generateOgImage({
-      title: "anh.pw — Brian Cao",
-      description: "Personal notebook, thoughts, images, and links from Brian Cao (Cao Hồng Anh).",
+      title: i18n.t("site.title"),
+      description: i18n.t("site.description"),
       type: null,
     })
     return new Response(new Uint8Array(png), {
       status: 200,
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": CACHE_HEADER,
+        "Cache-Control": cacheControl,
       },
     })
   }
 
   // 2. Static Pages (about, legal, affiliate, tags)
   if (cleanSlug === "about" || cleanSlug === "legal" || cleanSlug === "affiliate") {
-    const page = await resolveSitePage(cleanSlug, locals.locale ?? "en")
+    const page = await resolveSitePage(cleanSlug, locale)
     const png = await generateOgImage({
       title: page.title ? `${page.title} — anh.pw` : `${cleanSlug} — anh.pw`,
       description: page.lede ?? null,
@@ -40,22 +59,22 @@ export const GET: APIRoute = async ({ params, locals }) => {
       status: 200,
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": CACHE_HEADER,
+        "Cache-Control": cacheControl,
       },
     })
   }
 
   if (cleanSlug === "tags") {
     const png = await generateOgImage({
-      title: "Tags Archive — anh.pw",
-      description: "Browse the ideas, places, and projects that recur across the site.",
+      title: `${i18n.t("tags.title")} — anh.pw`,
+      description: i18n.t("tags.lede"),
       type: null,
     })
     return new Response(new Uint8Array(png), {
       status: 200,
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": CACHE_HEADER,
+        "Cache-Control": cacheControl,
       },
     })
   }
@@ -63,8 +82,9 @@ export const GET: APIRoute = async ({ params, locals }) => {
   // 3. Daily archive
   if (cleanSlug.startsWith("daily-") || cleanSlug.startsWith("daily/")) {
     const dateStr = cleanSlug.replace(/^daily[-/]/, "")
+    const dateLocale = localeToDateLocale(locale)
     const dateFormatted = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
-      ? new Date(`${dateStr}T00:00:00`).toLocaleDateString("en-US", {
+      ? new Date(`${dateStr}T00:00:00`).toLocaleDateString(dateLocale, {
           year: "numeric",
           month: "long",
           day: "numeric",
@@ -72,8 +92,8 @@ export const GET: APIRoute = async ({ params, locals }) => {
       : dateStr
 
     const png = await generateOgImage({
-      title: `Daily Archive: ${dateFormatted}`,
-      description: `Notes, articles, links, and quotes published on ${dateFormatted}.`,
+      title: `${i18n.t("daily.eyebrow")}: ${dateFormatted}`,
+      description: i18n.t("daily.description", { date: dateFormatted }),
       type: null,
       date: dateFormatted,
     })
@@ -81,7 +101,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
       status: 200,
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": CACHE_HEADER,
+        "Cache-Control": cacheControl,
       },
     })
   }
@@ -90,13 +110,19 @@ export const GET: APIRoute = async ({ params, locals }) => {
   const contentSlug = cleanSlug.replace(/^posts\//, "")
   const item = await getPublishedBySlug(contentSlug)
   if (item) {
+    const translations = await listTranslations(item.id)
+    const loc = resolveContentLocalization(item, translations, locale)
+    const active = loc.activeContent
     const description =
-      item.summary ||
-      (item.type === "quote" ? getQuoteExcerpt(item.body) : getBodyExcerpt(item.body, 160)) ||
+      active.seoDescription?.trim() ||
+      active.summary ||
+      (item.type === "quote"
+        ? getQuoteExcerpt(active.body || item.body)
+        : getBodyExcerpt(active.body || item.body, 160)) ||
       null
 
     const formattedDate = item.publishedAt
-      ? new Date(item.publishedAt).toLocaleDateString("en-US", {
+      ? new Date(item.publishedAt).toLocaleDateString(localeToDateLocale(locale), {
           year: "numeric",
           month: "short",
           day: "numeric",
@@ -104,7 +130,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
       : null
 
     const png = await generateOgImage({
-      title: item.title,
+      title: active.seoTitle?.trim() || active.title,
       description,
       type: item.type,
       tags: item.tagNames,
@@ -115,7 +141,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
       status: 200,
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": CACHE_HEADER,
+        "Cache-Control": cacheControl,
       },
     })
   }
@@ -123,7 +149,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
   // 5. Fallback for unknown slugs
   const fallbackPng = await generateOgImage({
     title: `${cleanSlug} — anh.pw`,
-    description: "Personal notebook, thoughts, images, and links from Brian Cao.",
+    description: i18n.t("site.description"),
     type: null,
   })
 
@@ -131,7 +157,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
     status: 200,
     headers: {
       "Content-Type": "image/png",
-      "Cache-Control": CACHE_HEADER,
+      "Cache-Control": cacheControl,
     },
   })
 }

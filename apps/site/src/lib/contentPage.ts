@@ -8,7 +8,13 @@ import {
 import { verifyPreviewToken } from "./auth/preview"
 import { getBodyExcerpt, parseVideoEmbed, type VideoEmbed } from "./contentDisplay"
 import { getQuoteExcerpt } from "./contentExcerpt"
-import { createTranslator, type Locale, localeToDateLocale } from "./i18n"
+import {
+  createTranslator,
+  type Locale,
+  localeToDateLocale,
+  localeToHtmlLang,
+  resolveContentLocalization,
+} from "./i18n"
 import { getBySlugAnyStatus, getPublishedBySlug, listTranslations } from "./models/content"
 import { getMediaAssetForCover, listContentMedia } from "./models/contentMedia"
 
@@ -92,8 +98,13 @@ export async function loadContentPageData({
   const resolved = await resolveSlug(slug)
 
   if (resolved?.isAlias) {
-    const redirectUrl = previewToken
-      ? `${routePrefix}/${resolved.canonicalSlug}?preview=${previewToken}`
+    const redirectParams = new URLSearchParams()
+    if (previewToken) redirectParams.set("preview", previewToken)
+    const langParam = url.searchParams.get("lang")
+    if (langParam) redirectParams.set("lang", langParam)
+    const qs = redirectParams.toString()
+    const redirectUrl = qs
+      ? `${routePrefix}/${resolved.canonicalSlug}?${qs}`
       : `${routePrefix}/${resolved.canonicalSlug}`
     return { kind: "redirect", location: redirectUrl }
   }
@@ -151,65 +162,43 @@ export async function loadContentPageData({
           sameSite: "lax",
           maxAge: 24 * 60 * 60,
         })
-        return { kind: "redirect", location: url.pathname }
+        return { kind: "redirect", location: `${url.pathname}${url.search}` }
       }
-      passwordError = "Incorrect password. Please try again."
+      passwordError = i18n.t("post.protectedIncorrect")
     } else if (!inputPass) {
-      passwordError = "Please enter the password."
+      passwordError = i18n.t("post.protectedEmpty")
     }
   }
 
   const canonicalSlug = item.slug
   const translations = await listTranslations(item.id)
-  const primaryLocale = item.primaryLanguage || "vi"
+  const requestedLang = url.searchParams.get("lang") || i18n.locale || item.primaryLanguage || "vi"
+  const loc = resolveContentLocalization(item, translations, requestedLang)
+  const { primaryLocale, activeLocale, availableLocales } = loc
 
-  const availableLocales = [primaryLocale]
-  const renderedTranslations: Record<string, RenderedContentTranslation> = {
-    [primaryLocale]: {
-      title: item.title,
-      summary: item.summary,
-      bodyHtml: item.body ? await renderMarkdown(item.body) : "",
-      rawQuote: getQuoteExcerpt(item.body) || item.summary || "",
-      seoTitle: item.seoTitle,
-      seoDescription: item.seoDescription,
-    },
-  }
-
-  for (const tr of translations) {
-    if (tr.locale && tr.title) {
-      if (!availableLocales.includes(tr.locale)) {
-        availableLocales.push(tr.locale)
-      }
-      renderedTranslations[tr.locale] = {
-        title: tr.title,
-        summary: tr.summary,
-        bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
-        rawQuote: getQuoteExcerpt(tr.body) || tr.summary || "",
-        seoTitle: tr.seoTitle,
-        seoDescription: tr.seoDescription,
-      }
+  const renderedTranslations: Record<string, RenderedContentTranslation> = {}
+  for (const code of availableLocales) {
+    const tr = loc.translationByLocale[code]
+    if (!tr) continue
+    renderedTranslations[code] = {
+      title: tr.title,
+      summary: tr.summary,
+      bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
+      rawQuote: getQuoteExcerpt(tr.body) || tr.summary || "",
+      seoTitle: tr.seoTitle,
+      seoDescription: tr.seoDescription,
     }
   }
 
-  const rawAllowed = item.allowedLanguages?.length ? item.allowedLanguages : ["vi", "en", "zh"]
-  const allowed = Array.from(new Set([...availableLocales, ...rawAllowed]))
-  const requestedLang = url.searchParams.get("lang") || i18n.locale || primaryLocale
-
-  let activeLocale = primaryLocale
-  if (availableLocales.includes(requestedLang)) {
-    activeLocale = requestedLang
-  } else if (allowed.includes(requestedLang)) {
-    const customFallback = item.languageFallbacks?.[requestedLang]
-    if (customFallback && availableLocales.includes(customFallback)) {
-      activeLocale = customFallback
-    } else if (availableLocales.includes("en") && requestedLang !== "en") {
-      activeLocale = "en"
-    } else {
-      activeLocale = primaryLocale
-    }
+  const fallbackRendered: RenderedContentTranslation = renderedTranslations[primaryLocale] ?? {
+    title: item.title,
+    summary: item.summary,
+    bodyHtml: "",
+    rawQuote: item.summary || "",
+    seoTitle: item.seoTitle,
+    seoDescription: item.seoDescription,
   }
-
-  const activeContent = renderedTranslations[activeLocale] ?? renderedTranslations[primaryLocale]
+  const activeContent = renderedTranslations[activeLocale] ?? fallbackRendered
   const gallery = item.type === "image" ? await listContentMedia(item.id) : []
   const galleryImages = gallery.map((m) => ({
     src: m.cdnUrl,
@@ -228,7 +217,9 @@ export async function loadContentPageData({
   const description =
     activeContent.seoDescription?.trim() ||
     activeContent.summary ||
-    (item.type === "quote" ? getQuoteExcerpt(item.body) : getBodyExcerpt(item.body, 160)) ||
+    (item.type === "quote"
+      ? activeContent.rawQuote || getQuoteExcerpt(item.body)
+      : getBodyExcerpt(loc.activeContent.body || item.body, 160)) ||
     undefined
 
   let resolvedOgImage = coverAsset?.cdnUrl
@@ -254,11 +245,14 @@ export async function loadContentPageData({
   const canonicalUrl = `${siteUrl}${routePrefix}/${canonicalSlug}`
   const postOgAbsolute = new URL(resolvedOgImage, siteUrl).href
 
+  const inLanguage = localeToHtmlLang(activeLocale as Locale) ?? activeLocale
+
   const jsonLd =
     item.type === "quote"
       ? {
           "@context": "https://schema.org",
           "@type": "Quotation",
+          inLanguage,
           text: activeContent.rawQuote,
           author: activeTitle ? { "@type": "Person", name: activeTitle } : undefined,
           url: canonicalUrl,
@@ -267,6 +261,7 @@ export async function loadContentPageData({
       : {
           "@context": "https://schema.org",
           "@type": item.type === "article" ? "Article" : "BlogPosting",
+          inLanguage,
           headline: activeTitle,
           description,
           url: canonicalUrl,

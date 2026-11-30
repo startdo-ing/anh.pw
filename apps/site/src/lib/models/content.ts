@@ -9,6 +9,7 @@ import {
 import { and, desc, eq, gt, ilike, inArray, lt, or, sql } from "drizzle-orm"
 import { firstMarkdownImage, getBodyExcerpt } from "../contentDisplay"
 import { getQuoteExcerpt } from "../contentExcerpt"
+import { resolveContentLocalization } from "../i18n/content"
 import { listContentMediaForMany } from "./contentMedia"
 
 export type ContentType = "post" | "article" | "image" | "link" | "code" | "video" | "quote"
@@ -229,6 +230,7 @@ export async function getFeedPage(opts: {
   limit?: number
   before?: Date
   cursor?: string
+  locale?: string
 }): Promise<{ items: FeedItem[]; nextCursor: string | null }> {
   const pageSize = Math.min(Math.max(opts.limit ?? PAGE_SIZE, 1), 50)
   const conditions = [inArray(contentItems.status, ["public", "published"])]
@@ -242,6 +244,15 @@ export async function getFeedPage(opts: {
       ilike(contentItems.title, pattern),
       ilike(contentItems.summary, pattern),
       ilike(contentItems.body, pattern),
+      sql`EXISTS (
+        SELECT 1 FROM ${contentTranslations}
+        WHERE ${contentTranslations.contentItemId} = ${contentItems.id}
+          AND (
+            ${ilike(contentTranslations.title, pattern)}
+            OR ${ilike(contentTranslations.summary, pattern)}
+            OR ${ilike(contentTranslations.body, pattern)}
+          )
+      )`,
     )
     if (searchCond) conditions.push(searchCond)
   }
@@ -286,6 +297,9 @@ export async function getFeedPage(opts: {
       externalUrl: contentItems.externalUrl,
       coverMediaAssetId: contentItems.coverMediaAssetId,
       publishedAt: contentItems.publishedAt,
+      primaryLanguage: contentItems.primaryLanguage,
+      allowedLanguages: contentItems.allowedLanguages,
+      languageFallbacks: contentItems.languageFallbacks,
     })
     .from(contentItems)
     .where(and(...conditions))
@@ -295,8 +309,24 @@ export async function getFeedPage(opts: {
   const hasMore = rows.length > pageSize
   const page = rows.slice(0, pageSize)
 
+  const translationsMap =
+    opts.locale && page.length > 0
+      ? await listTranslationsForMany(page.map((r) => r.id))
+      : new Map<string, ContentTranslation[]>()
+
+  const localizedPage = page.map((row) => {
+    if (!opts.locale) return row
+    const resolved = resolveContentLocalization(row, translationsMap.get(row.id) ?? [], opts.locale)
+    return {
+      ...row,
+      title: resolved.activeContent.title,
+      summary: resolved.activeContent.summary,
+      body: resolved.activeContent.body || row.body,
+    }
+  })
+
   return {
-    items: await enrichFeedItems(page.map(toFeedItem)),
+    items: await enrichFeedItems(localizedPage.map(toFeedItem)),
     nextCursor: hasMore ? (page[page.length - 1]?.publishedAt?.toISOString() ?? null) : null,
   }
 }
@@ -357,7 +387,7 @@ export async function getHeatmapData(): Promise<{ date: string; count: number }[
 }
 
 /** All published items on a given calendar date (Asia/Ho_Chi_Minh), any type */
-export async function getContentByDate(date: string): Promise<ContentItem[]> {
+export async function getContentByDate(date: string, locale?: string): Promise<ContentItem[]> {
   const rows = await db
     .select()
     .from(contentItems)
@@ -369,7 +399,21 @@ export async function getContentByDate(date: string): Promise<ContentItem[]> {
     )
     .orderBy(desc(contentItems.publishedAt))
 
-  return enrichWithTags(rows)
+  const enriched = await enrichWithTags(rows)
+  if (!locale || enriched.length === 0) return enriched
+
+  const translationsMap = await listTranslationsForMany(enriched.map((r) => r.id))
+  return enriched.map((row) => {
+    const resolved = resolveContentLocalization(row, translationsMap.get(row.id) ?? [], locale)
+    return {
+      ...row,
+      title: resolved.activeContent.title,
+      summary: resolved.activeContent.summary,
+      body: resolved.activeContent.body || row.body,
+      seoTitle: resolved.activeContent.seoTitle,
+      seoDescription: resolved.activeContent.seoDescription,
+    }
+  })
 }
 
 /** Get a single published or accessible post by slug (public, unlisted, protected) */
@@ -678,6 +722,26 @@ export async function listTranslations(contentItemId: string): Promise<ContentTr
     .orderBy(desc(contentTranslations.updatedAt))
 
   return rows as ContentTranslation[]
+}
+
+export async function listTranslationsForMany(
+  contentItemIds: string[],
+): Promise<Map<string, ContentTranslation[]>> {
+  const map = new Map<string, ContentTranslation[]>()
+  if (contentItemIds.length === 0) return map
+
+  const rows = await db
+    .select()
+    .from(contentTranslations)
+    .where(inArray(contentTranslations.contentItemId, contentItemIds))
+    .orderBy(desc(contentTranslations.updatedAt))
+
+  for (const row of rows as ContentTranslation[]) {
+    const list = map.get(row.contentItemId)
+    if (list) list.push(row)
+    else map.set(row.contentItemId, [row])
+  }
+  return map
 }
 
 export async function getTranslation(

@@ -89,6 +89,7 @@
   const MY_COMMENTS_PREVIEW = 8
 
   let open = $state(false)
+  let liveSearch = $state<string | null>(null)
   let search = $state("")
   let theme = $state<Theme>("light")
   let contentResults = $state<ContentHit[]>([])
@@ -97,6 +98,14 @@
   let myPosts = $state<MyPostHit[]>([])
   let loading = $state(false)
   let activityLoading = $state(false)
+
+  const effectivePageSearch = $derived(liveSearch ?? pageSearch)
+
+  function syncLiveSearch() {
+    if (typeof window !== "undefined") {
+      liveSearch = window.location.search
+    }
+  }
 
   const pages = $derived<NavItem[]>([
     { href: "/", label: messages["nav.feed"], keywords: ["home", "feed", "index"] },
@@ -156,7 +165,7 @@
         id: `lang-${code}`,
         label: messages["search.switchLanguage"].replace("{lang}", localeLabel(code)),
         meta: localeFlag(code),
-        href: withLangParam(path, pageSearch, code),
+        href: withLangParam(path, effectivePageSearch, code),
         keywords: [
           "language",
           "lang",
@@ -167,6 +176,11 @@
           "english",
           "chinese",
           "vietnamese",
+          "tiếng việt",
+          "tieng viet",
+          "中文",
+          "ngôn ngữ",
+          "语言",
           code,
         ],
       }),
@@ -235,7 +249,7 @@
     } else if (!isAdmin) {
       actions.push({
         id: "sign-in",
-        href: readerLoginUrl(currentReturnTo(path, pageSearch)),
+        href: readerLoginUrl(currentReturnTo(path, effectivePageSearch)),
         label: messages["search.signIn"],
         keywords: ["sign", "in", "login", "comment", "auth"],
       })
@@ -351,8 +365,12 @@
     event.preventDefault()
     event.stopPropagation()
     open = !open
-    if (open) theme = readTheme()
-    else resetPanel()
+    if (open) {
+      syncLiveSearch()
+      theme = readTheme()
+    } else {
+      resetPanel()
+    }
   }
 
   function close() {
@@ -378,8 +396,12 @@
   }
 
   function onOpenChange(next: boolean) {
-    if (next) theme = readTheme()
-    else resetPanel()
+    if (next) {
+      syncLiveSearch()
+      theme = readTheme()
+    } else {
+      resetPanel()
+    }
   }
 
   function runAction(action: PanelAction) {
@@ -388,6 +410,7 @@
   }
 
   onMount(() => {
+    syncLiveSearch()
     theme = readTheme()
 
     const onThemeChange = (event: Event) => {
@@ -396,6 +419,7 @@
     }
 
     const onOpenPanel = () => {
+      syncLiveSearch()
       open = true
       theme = readTheme()
     }
@@ -461,9 +485,12 @@
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const response = await fetch(`/api/search.json?q=${encodeURIComponent(q)}`, {
-            signal: controller.signal,
-          })
+          const response = await fetch(
+            `/api/search.json?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(locale)}`,
+            {
+              signal: controller.signal,
+            },
+          )
           if (!response.ok) throw new Error("search failed")
           const data = (await response.json()) as { results: ContentHit[]; tags: TagHit[] }
           contentResults = data.results
@@ -634,7 +661,9 @@
                       class="command-item"
                       onSelect={close}
                     >
-                      <span class="command-item__type">{post.type}</span>
+                      <span class="command-item__type">
+                        {messages[`type.${post.type}` as keyof Messages] || post.type}
+                      </span>
                       <span class="command-item__label">{post.title}</span>
                       <span class="command-item__meta"
                         >{messages["me.commentCount"].replace(
@@ -662,7 +691,9 @@
                       class="command-item"
                       onSelect={close}
                     >
-                      <span class="command-item__type">{hit.type}</span>
+                      <span class="command-item__type">
+                        {messages[`type.${hit.type}` as keyof Messages] || hit.type}
+                      </span>
                       <span class="command-item__label">{hit.title}</span>
                       {#if hit.summary}
                         <span class="command-item__meta">{hit.summary}</span>

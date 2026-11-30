@@ -58,7 +58,14 @@ const pageTitle = title ?? i18n.t("site.title")
 const pageDescription = description ?? i18n.t("site.description")
 const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
 const canonicalUrl = canonical ?? `${siteUrl}${path}`
-const absoluteOgImage = ogImage ? new URL(ogImage, siteUrl).href : `${siteUrl}/og/site.png`
+const hasLangQuery = Astro.url.searchParams.has("lang")
+const resolvedOgPath =
+  ogImage && ogImage.startsWith("/og/") && hasLangQuery
+    ? withLangParam(ogImage, "", i18n.locale)
+    : ogImage
+const absoluteOgImage = resolvedOgPath
+  ? new URL(resolvedOgPath, siteUrl).href
+  : `${siteUrl}/og/site.png`
 const imageAlt = ogImageAlt ?? pageTitle
 
 const localeMap: Record<string, string> = {

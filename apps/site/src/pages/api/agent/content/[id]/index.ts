@@ -162,6 +162,8 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     patch.languageFallbacks = fallbacks
   }
 
+  const effectivePrimaryLanguage = patch.primaryLanguage ?? existing.primaryLanguage ?? "vi"
+
   type ParsedTranslation = {
     locale: string
     title: string
@@ -184,6 +186,12 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       const trTitle = typeof tr.title === "string" ? tr.title.trim() : ""
       if (!locale) {
         return jsonError(400, `translations[${idx}].locale is required`)
+      }
+      if (locale === effectivePrimaryLanguage) {
+        return jsonError(
+          400,
+          `translations[${idx}].locale cannot match primaryLanguage ("${effectivePrimaryLanguage}")`,
+        )
       }
       if (!trTitle) {
         return jsonError(400, `translations[${idx}].title is required`)

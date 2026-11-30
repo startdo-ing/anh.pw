@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte"
   import {
     LOCALES,
     localeFlag,
@@ -18,12 +19,20 @@
   const { locale, path, search, messages }: Props = $props()
 
   let open = $state(false)
+  let liveSearch = $state<string | null>(null)
   let rootEl = $state<HTMLDivElement | null>(null)
   let menuEl = $state<HTMLUListElement | null>(null)
   let hoveredIndex = $state<number | null>(null)
   let menuIndicator = $state({ top: 0, height: 0, visible: false })
 
   const activeIndex = $derived(LOCALES.indexOf(locale))
+  const effectiveSearch = $derived(liveSearch ?? search)
+
+  function syncLiveSearch() {
+    if (typeof window !== "undefined") {
+      liveSearch = window.location.search
+    }
+  }
 
   function syncMenuIndicator(index: number) {
     if (!menuEl || index < 0) {
@@ -50,10 +59,11 @@
   }
 
   function hrefFor(target: Locale) {
-    return withLangParam(path, search, target)
+    return withLangParam(path, effectiveSearch, target)
   }
 
   function toggle() {
+    syncLiveSearch()
     open = !open
   }
 
@@ -61,6 +71,13 @@
     open = false
     hoveredIndex = null
   }
+
+  onMount(() => {
+    syncLiveSearch()
+    const onPopState = () => syncLiveSearch()
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
+  })
 
   $effect(() => {
     if (!open) return
@@ -105,6 +122,7 @@
     data-variant="ghost"
     aria-haspopup="listbox"
     aria-expanded={open}
+    aria-label={`${messages["lang.switcher"]}: ${localeLabel(locale)}`}
     onclick={toggle}
   >
     <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(locale)}</span>

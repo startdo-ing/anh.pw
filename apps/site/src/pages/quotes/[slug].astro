@@ -3,7 +3,7 @@ import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { loadContentPageData } from "../../lib/contentPage"
-import { createTranslator } from "../../lib/i18n"
+import { createTranslator, type Locale, localeToHtmlLang } from "../../lib/i18n"
 
 const i18n = createTranslator(Astro.locals.locale)
 const { t, messages } = i18n
@@ -82,7 +82,7 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
         </form>
       </article>
     ) : (
-      <article class="quote-solo-card">
+      <article class="quote-solo-card" lang={localeToHtmlLang(activeLocale as Locale)}>
         <span class="quote-solo-watermark" aria-hidden="true">“</span>
 
         <div class="quote-solo-card__meta">

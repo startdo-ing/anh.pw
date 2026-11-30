@@ -222,6 +222,8 @@ export function normalizeDashContentInput(form: FormData):
             typeof t === "object" &&
             t !== null &&
             typeof t.locale === "string" &&
+            t.locale.trim() !== "" &&
+            t.locale.trim() !== primaryLanguage &&
             typeof t.title === "string",
         )
       }

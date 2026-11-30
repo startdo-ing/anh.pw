@@ -2,6 +2,13 @@ import { type Locale, localeToDateLocale, localeToHtmlLang } from "./locale"
 import { MESSAGES, type MessageKey, type Messages } from "./messages"
 
 export {
+  type ContentLocalizationInput,
+  type ContentLocalizationResult,
+  type ContentTranslationShape,
+  type LocalizedContentFields,
+  resolveContentLocalization,
+} from "./content"
+export {
   buildLocaleCookie,
   DEFAULT_LOCALE,
   isLocale,
@@ -38,7 +45,7 @@ export function createTranslator(locale: Locale): Translator {
     dateLocale: localeToDateLocale(locale),
     messages,
     t(key, vars) {
-      let text = messages[key]
+      let text = messages[key] ?? MESSAGES.en[key] ?? String(key)
       if (vars) {
         for (const [name, value] of Object.entries(vars)) {
           text = text.replaceAll(`{${name}}`, String(value))

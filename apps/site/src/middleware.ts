@@ -146,7 +146,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (!isAdminProtectedPath(pathname)) {
     // Public cacheable APIs must not get Set-Cookie or shared caches will skip them.
     if (isPublicCacheableApi(pathname, request.method)) {
-      return withLocaleCookie(await next(), langParam, locale)
+      return await next()
     }
     return finish(await next(), session, langParam, locale)
   }

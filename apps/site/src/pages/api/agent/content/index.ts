@@ -198,6 +198,12 @@ export const POST: APIRoute = async ({ request }) => {
       if (!locale) {
         return jsonError(400, `translations[${idx}].locale is required`)
       }
+      if (locale === primaryLanguage) {
+        return jsonError(
+          400,
+          `translations[${idx}].locale cannot match primaryLanguage ("${primaryLanguage}")`,
+        )
+      }
       if (!trTitle) {
         return jsonError(400, `translations[${idx}].title is required`)
       }

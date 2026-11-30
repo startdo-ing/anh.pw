@@ -1,235 +1,63 @@
 ---
-import BaseLayout from "../../layouts/BaseLayout.astro"
+import ArticleContent from "../../components/ArticleContent.svelte"
 import CommentSection from "../../components/CommentSection.svelte"
 import ImageGallery from "../../components/ImageGallery.svelte"
-import {
-  createUnlockToken,
-  getUnlockCookieName,
-  verifyPostPassword,
-  verifyUnlockToken,
-} from "../../lib/auth/postPassword"
-import { verifyPreviewToken } from "../../lib/auth/preview"
-import { getSocialProviders } from "../../lib/auth/socialProviders"
-import { currentReturnTo } from "../../lib/auth/returnTo"
-import { getBodyExcerpt, parseVideoEmbed } from "../../lib/contentDisplay"
-import { getQuoteExcerpt } from "../../lib/contentExcerpt"
-import { createTranslator, localeToDateLocale } from "../../lib/i18n"
-import { getBySlugAnyStatus, getPublishedBySlug, listTranslations } from "../../lib/models/content"
-import { getMediaAssetForCover, listContentMedia } from "../../lib/models/contentMedia"
-import { resolveSlug } from "../../lib/models/slug"
-import { renderMarkdown } from "../../lib/renderMarkdown"
-import ArticleContent from "../../components/ArticleContent.svelte"
 import ShareButton from "../../components/ShareButton.svelte"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import { currentReturnTo } from "../../lib/auth/returnTo"
+import { getSocialProviders } from "../../lib/auth/socialProviders"
+import { loadContentPageData } from "../../lib/contentPage"
+import { createTranslator, type Locale, localeToHtmlLang } from "../../lib/i18n"
 
 const i18n = createTranslator(Astro.locals.locale)
 const { t, locale, messages } = i18n
-const dateLocale = localeToDateLocale(locale)
-
 const isAdmin = Astro.locals.isAdmin === true
-const { slug } = Astro.params
-if (!slug) return new Response(null, { status: 404 })
 
-const previewToken = Astro.url.searchParams.get("preview")
+const result = await loadContentPageData({
+  slug: Astro.params.slug,
+  request: Astro.request,
+  cookies: Astro.cookies,
+  url: Astro.url,
+  locale,
+  isAdmin,
+  routePrefix: "/posts",
+})
 
-const resolved = await resolveSlug(slug)
-
-if (resolved?.isAlias) {
-  const redirectUrl = previewToken
-    ? `/posts/${resolved.canonicalSlug}?preview=${previewToken}`
-    : `/posts/${resolved.canonicalSlug}`
-  return Astro.redirect(redirectUrl, 301)
+if (result.kind === "redirect") {
+  return Astro.redirect(result.location, 301)
+}
+if (result.kind === "notFound") {
+  return new Response("Not found", { status: 404 })
 }
 
-let item = await getPublishedBySlug(slug)
-let isPreview = false
+const {
+  item,
+  canonicalSlug,
+  isPreview,
+  isProtected,
+  isUnlisted,
+  isUnlocked,
+  passwordError,
+  primaryLocale,
+  activeLocale,
+  availableLocales,
+  renderedTranslations,
+  activeContent,
+  coverAsset,
+  galleryImages,
+  videoEmbed,
+  activeTitle,
+  pageTitle,
+  description,
+  resolvedOgImage,
+  ogImageWidth,
+  ogImageHeight,
+  formattedDate,
+  siteUrl,
+  jsonLd,
+} = result
 
-if (!item && resolved) {
-  const candidate = await getBySlugAnyStatus(resolved.canonicalSlug)
-  if (candidate) {
-    if (isAdmin) {
-      item = candidate
-      isPreview = candidate.status === "draft"
-    } else if (previewToken && verifyPreviewToken(candidate.id, previewToken)) {
-      item = candidate
-      isPreview = true
-    }
-  }
-}
-
-if (!item) {
-  const candidate = await getBySlugAnyStatus(slug)
-  if (candidate) {
-    if (isAdmin) {
-      item = candidate
-      isPreview = candidate.status === "draft"
-    } else if (previewToken && verifyPreviewToken(candidate.id, previewToken)) {
-      item = candidate
-      isPreview = true
-    }
-  }
-}
-
-if (!item) return new Response("Not found", { status: 404 })
-
-if (item.status === "draft") {
-  isPreview = true
-}
-
-const isProtected = item.status === "protected"
-const isUnlisted = item.status === "unlisted"
-const unlockCookieName = getUnlockCookieName(item.id)
-let isUnlocked = !isProtected || isAdmin
-
-if (isProtected && !isUnlocked) {
-  const cookieVal = Astro.cookies.get(unlockCookieName)?.value
-  if (cookieVal && verifyUnlockToken(item.id, cookieVal)) {
-    isUnlocked = true
-  }
-}
-
-let passwordError = ""
-if (isProtected && !isUnlocked && Astro.request.method === "POST") {
-  const formData = await Astro.request.formData().catch(() => null)
-  const inputPass = formData?.get("post_password")?.toString()?.trim()
-  if (inputPass && item.passwordHash) {
-    const ok = await verifyPostPassword(inputPass, item.passwordHash)
-    if (ok) {
-      const token = createUnlockToken(item.id)
-      Astro.cookies.set(unlockCookieName, token, {
-        path: "/",
-        httpOnly: true,
-        sameSite: "lax",
-        maxAge: 24 * 60 * 60,
-      })
-      return Astro.redirect(Astro.url.pathname)
-    } else {
-      passwordError = "Incorrect password. Please try again."
-    }
-  } else if (!inputPass) {
-    passwordError = "Please enter the password."
-  }
-}
-
-const canonicalSlug = item.slug
-const translations = await listTranslations(item.id)
-const primaryLocale = item.primaryLanguage || "vi"
-
-const availableLocales = [primaryLocale]
-const renderedTranslations: Record<
-  string,
-  { title: string; summary: string | null; bodyHtml: string; seoTitle?: string | null; seoDescription?: string | null }
-> = {
-  [primaryLocale]: {
-    title: item.title,
-    summary: item.summary,
-    bodyHtml: item.body ? await renderMarkdown(item.body) : "",
-    seoTitle: item.seoTitle,
-    seoDescription: item.seoDescription,
-  },
-}
-
-for (const tr of translations) {
-  if (tr.locale && tr.title) {
-    if (!availableLocales.includes(tr.locale)) {
-      availableLocales.push(tr.locale)
-    }
-    renderedTranslations[tr.locale] = {
-      title: tr.title,
-      summary: tr.summary,
-      bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
-      seoTitle: tr.seoTitle,
-      seoDescription: tr.seoDescription,
-    }
-  }
-}
-
-// Permitted display languages: native locales are always allowed, plus allowedLanguages
-const rawAllowed = item.allowedLanguages?.length ? item.allowedLanguages : ["vi", "en", "zh"]
-const allowed = Array.from(new Set([...availableLocales, ...rawAllowed]))
-
-const requestedLang = Astro.url.searchParams.get("lang") || Astro.locals.locale || primaryLocale
-
-let activeLocale = primaryLocale
-if (availableLocales.includes(requestedLang)) {
-  activeLocale = requestedLang
-} else if (allowed.includes(requestedLang)) {
-  // Missing translation: resolve fallback from item.languageFallbacks
-  const customFallback = item.languageFallbacks?.[requestedLang]
-  if (customFallback && availableLocales.includes(customFallback)) {
-    activeLocale = customFallback
-  } else if (availableLocales.includes("en") && requestedLang !== "en") {
-    activeLocale = "en"
-  } else {
-    activeLocale = primaryLocale
-  }
-} else {
-  activeLocale = primaryLocale
-}
-
-const activeContent = renderedTranslations[activeLocale] ?? renderedTranslations[primaryLocale]
 const bodyHtml = activeContent.bodyHtml
-const gallery = item.type === "image" ? await listContentMedia(item.id) : []
-const galleryImages = gallery.map((m) => ({
-  src: m.cdnUrl,
-  msrc: m.previewUrl,
-  width: m.width,
-  height: m.height,
-  alt: m.filename,
-}))
-const showCover = item.type !== "image" && item.type !== "quote"
-const coverAsset = showCover ? await getMediaAssetForCover(item.coverMediaAssetId) : null
-const videoEmbed = item.type === "video" && item.externalUrl ? parseVideoEmbed(item.externalUrl) : null
-
-const activeTitle = activeContent.title || item.title
-const pageTitle = activeContent.seoTitle?.trim() || activeTitle
-const description =
-  activeContent.seoDescription?.trim() ||
-  activeContent.summary ||
-  (item.type === "quote" ? getQuoteExcerpt(item.body) : getBodyExcerpt(item.body, 160)) ||
-  undefined
-
-let resolvedOgImage = coverAsset?.cdnUrl
-if (!resolvedOgImage && item.type === "image" && galleryImages.length > 0) {
-  resolvedOgImage = galleryImages[0].src
-}
-if (!resolvedOgImage && item.type === "video" && videoEmbed?.kind === "youtube" && item.externalUrl) {
-  const ytId = item.externalUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([\w-]+)/)?.[1]
-  if (ytId) resolvedOgImage = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`
-}
-if (!resolvedOgImage) {
-  resolvedOgImage = `/og/posts/${canonicalSlug}.png`
-}
-
-const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
-const postUrl = `${siteUrl}/posts/${canonicalSlug}`
-const postOgAbsolute = new URL(resolvedOgImage, siteUrl).href
-
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": item.type === "article" ? "Article" : "BlogPosting",
-  headline: activeTitle,
-  description: description,
-  url: postUrl,
-  image: postOgAbsolute,
-  datePublished: item.publishedAt ? new Date(item.publishedAt).toISOString() : undefined,
-  dateModified: item.updatedAt ? new Date(item.updatedAt).toISOString() : undefined,
-  author: {
-    "@type": "Person",
-    name: "Brian Cao (Cao Hồng Anh)",
-    url: siteUrl,
-  },
-  publisher: {
-    "@type": "Person",
-    name: "Brian Cao",
-    url: siteUrl,
-  },
-  mainEntityOfPage: {
-    "@type": "WebPage",
-    "@id": postUrl,
-  },
-  keywords: item.tagNames.join(", "),
-}
-
 const readerAuth = Astro.locals.readerAuth
 const viewer = Astro.locals.viewer
 const adminAuth = viewer
@@ -238,21 +66,10 @@ const adminAuth = viewer
 const socialProviders = getSocialProviders()
 const returnTo = currentReturnTo(Astro.url.pathname, Astro.url.search)
 
-const formattedDate = item.publishedAt
-  ? new Date(item.publishedAt).toLocaleDateString(dateLocale, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    })
-  : null
-
 const editUrl =
   activeLocale && activeLocale !== primaryLocale
     ? `/dash/posts/${item.id}/edit?lang=${encodeURIComponent(activeLocale)}`
     : `/dash/posts/${item.id}/edit`
-
-const ogImageWidth = coverAsset?.width ?? 1200
-const ogImageHeight = coverAsset?.height ?? 630
 
 const TYPE_ICONS: Record<string, string> = {
   post: "✏️",
@@ -287,13 +104,14 @@ const TYPE_ICONS: Record<string, string> = {
         <div style="display:flex; align-items:center; gap:8px;">
           <span aria-hidden="true">👁️</span>
           <span>
-            <strong>Preview Mode ({item.status.toUpperCase()})</strong> — Only visible to you.
+            <strong>{t("post.previewMode", { status: item.status.toUpperCase() })}</strong> —{" "}
+            {t("post.preview", { status: item.status })}
           </span>
         </div>
         {viewer && (
           <div style="display:flex; gap:8px;">
             <a href={editUrl} class="btn post-edit-link" data-variant="secondary" data-size="sm">
-              ✏️ Edit Post
+              ✏️ {t("post.edit")}
             </a>
           </div>
         )}
@@ -302,20 +120,36 @@ const TYPE_ICONS: Record<string, string> = {
 
     {isUnlisted && !isPreview && (
       <div class="banner banner--notice" style="margin-bottom:var(--spacing-md);">
-        🔗 <strong>Unlisted Post</strong> — Only people with this link can view. Excluded from public feeds.
+        🔗 {t("post.unlistedBanner")}
       </div>
     )}
 
     {isProtected && isUnlocked && (
       <div class="banner banner--notice" style="margin-bottom:var(--spacing-md);">
-        🔒 <strong>Protected Post</strong> — {isAdmin ? "Unlocked (Admin Access)" : "Content unlocked."}
+        🔒 <strong>{t("post.protectedBanner")}</strong> —{" "}
+        {isAdmin ? t("post.protectedAdminUnlocked") : t("post.protectedUnlocked")}
       </div>
     )}
-    <article class="post-article" data-type={item.type}>
+    <article class="post-article" data-type={item.type} lang={localeToHtmlLang(activeLocale as Locale)}>
       <div class="post-meta">
-        <span class="badge">{TYPE_ICONS[item.type] ?? ""} {item.type}</span>
+        <span class="badge">
+          {TYPE_ICONS[item.type] ?? ""} {messages[`type.${item.type}` as keyof typeof messages] || item.type}
+        </span>
         {formattedDate && (
           <time class="meta" datetime={item.publishedAt?.toISOString()}>{formattedDate}</time>
+        )}
+        {item.type !== "article" && item.type !== "post" && availableLocales.length > 1 && (
+          <nav class="post-langs" aria-label={t("post.availableIn")}>
+            {availableLocales.map((loc) => (
+              <a
+                href={`?lang=${encodeURIComponent(loc)}`}
+                class="post-lang"
+                data-active={loc === activeLocale ? "true" : undefined}
+              >
+                {loc.toUpperCase()}
+              </a>
+            ))}
+          </nav>
         )}
         {viewer && (
           <a href={editUrl} class="post-edit post-edit-link" aria-label={messages["post.edit"]} title={messages["post.edit"]}>
@@ -335,10 +169,10 @@ const TYPE_ICONS: Record<string, string> = {
             <blockquote class="quote-block" set:html={bodyHtml} />
           ) : (
             <blockquote class="quote-block">
-              <p>{item.title}</p>
+              <p>{activeTitle}</p>
             </blockquote>
           )}
-          <figcaption class="quote-attr">— {item.title}</figcaption>
+          <figcaption class="quote-attr">— {activeTitle}</figcaption>
         </figure>
       ) : item.type === "article" || item.type === "post" ? (
         <>
@@ -364,6 +198,7 @@ const TYPE_ICONS: Record<string, string> = {
             translations={renderedTranslations}
             unlocked={!isProtected || isUnlocked}
             shareUrl={`${siteUrl}/share/${canonicalSlug}`}
+            messages={messages}
           />
         </>
       ) : (
@@ -385,13 +220,13 @@ const TYPE_ICONS: Record<string, string> = {
             <ShareButton
               client:load
               title={activeTitle}
-              text={activeContent.summary || item.summary}
-              url={`${siteUrl}/share/${canonicalSlug}`}
+              text={activeContent.summary}
+              url={`${siteUrl}/share/${canonicalSlug}${activeLocale !== primaryLocale ? `?lang=${encodeURIComponent(activeLocale)}` : ""}`}
               shareLabel={messages["post.share"]}
               copiedLabel={messages["toast.copiedSharedView"]}
             />
           </h1>
-          {item.summary && item.type !== "image" && <p class="post-summary">{activeContent.summary || item.summary}</p>}
+          {activeContent.summary && item.type !== "image" && <p class="post-summary">{activeContent.summary}</p>}
         </>
       )}
 
@@ -406,9 +241,9 @@ const TYPE_ICONS: Record<string, string> = {
       {isProtected && !isUnlocked ? (
         <div class="protected-gate" style="margin:var(--spacing-xl) 0; padding:var(--spacing-xl); background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-lg); text-align:center;">
           <div style="font-size:2.5rem; margin-bottom:var(--spacing-sm);" aria-hidden="true">🔒</div>
-          <h2 style="font-size:1.35rem; font-weight:700; margin-bottom:var(--spacing-xs);">This post is password protected</h2>
+          <h2 style="font-size:1.35rem; font-weight:700; margin-bottom:var(--spacing-xs);">{t("post.protectedTitle")}</h2>
           <p class="meta" style="margin-bottom:var(--spacing-md); max-width:440px; margin-left:auto; margin-right:auto;">
-            Enter the password to view this article.
+            {t("post.protectedDesc")}
           </p>
           {passwordError && (
             <div class="banner banner--error" style="margin-bottom:var(--spacing-md); max-width:380px; margin-left:auto; margin-right:auto;">
@@ -419,12 +254,13 @@ const TYPE_ICONS: Record<string, string> = {
             <input
               type="password"
               name="post_password"
-              placeholder="Enter password…"
+              placeholder={t("post.protectedPlaceholder")}
+              aria-label={t("post.protectedPlaceholder")}
               required
               autofocus
               style="flex:1;"
             />
-            <button type="submit" data-variant="secondary">Unlock</button>
+            <button type="submit" data-variant="secondary">{t("post.unlock")}</button>
           </form>
         </div>
       ) : (
@@ -443,7 +279,7 @@ const TYPE_ICONS: Record<string, string> = {
                 <div class="video-embed">
                   <iframe
                     src={videoEmbed.embedUrl}
-                    title={item.title}
+                    title={activeTitle}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowfullscreen
                     loading="lazy"
@@ -460,11 +296,11 @@ const TYPE_ICONS: Record<string, string> = {
             <ImageGallery client:load images={galleryImages} variant="detail" />
           )}
 
-          {item.type === "image" && item.body ? (
+          {item.type === "image" && bodyHtml ? (
             <div class="prose post-caption" set:html={bodyHtml} />
           ) : null}
 
-          {item.type !== "quote" && item.type !== "image" && item.type !== "article" && item.type !== "post" && item.body ? (
+          {item.type !== "quote" && item.type !== "image" && item.type !== "article" && item.type !== "post" && bodyHtml ? (
             <div class="prose" set:html={bodyHtml} />
           ) : null}
         </>
@@ -502,8 +338,31 @@ const TYPE_ICONS: Record<string, string> = {
   .post-meta {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
     margin-bottom: var(--spacing-md);
+  }
+
+  .post-langs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .post-lang {
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+    text-decoration: none;
+  }
+
+  .post-lang[data-active="true"],
+  .post-lang:hover {
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   .post-edit {

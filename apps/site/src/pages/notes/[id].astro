@@ -57,12 +57,12 @@ if (isProtected && !isUnlocked && Astro.request.method === "POST") {
         sameSite: "lax",
         maxAge: 24 * 60 * 60,
       })
-      return Astro.redirect(Astro.url.pathname)
+      return Astro.redirect(`${Astro.url.pathname}${Astro.url.search}`)
     } else {
-      passwordError = "Incorrect password. Please try again."
+      passwordError = t("post.protectedIncorrect")
     }
   } else if (!inputPass) {
-    passwordError = "Please enter the password."
+    passwordError = t("post.protectedEmpty")
   }
 }
 
@@ -70,7 +70,7 @@ const firstLine = memo.content
   .split("\n")
   .map((l) => l.trim().replace(/^[#\s\-*]+/, ""))
   .find((l) => l.length > 0)
-const displayTitle = firstLine ? firstLine.slice(0, 70) : "Note"
+const displayTitle = firstLine ? firstLine.slice(0, 70) : t("note.defaultTitle")
 
 const bodyHtml = isUnlocked ? await renderMarkdown(memo.content) : ""
 
@@ -88,7 +88,7 @@ const noteUrl = `${siteUrl}/notes/${memo.id}`
 <BaseLayout
   noHeader={true}
   noFooter={true}
-  title={`${displayTitle} — Notes`}
+  title={`${displayTitle} — ${t("nav.notes")}`}
   description={displayTitle}
   canonical={noteUrl}
   ogType="article"
@@ -120,7 +120,7 @@ const noteUrl = `${siteUrl}/notes/${memo.id}`
             required
             autofocus
             class="password-input"
-            aria-label="Note Password"
+            aria-label={t("post.protectedPlaceholder")}
           />
           <button type="submit" data-variant="primary">
             {t("post.unlock")}
@@ -134,10 +134,10 @@ const noteUrl = `${siteUrl}/notes/${memo.id}`
             <span class="badge">📝 {messages["home.viewNotes"]}</span>
             {memo.space && <span class="space-chip">📂 {memo.space}</span>}
             {memo.visibility === "protected" && (
-              <span class="vis-chip vis-protected">🛡️ Protected</span>
+              <span class="vis-chip vis-protected">🛡️ {t("note.protectedBadge")}</span>
             )}
             {memo.visibility === "private" && (
-              <span class="vis-chip vis-private">🔒 Private</span>
+              <span class="vis-chip vis-private">🔒 {t("note.privateBadge")}</span>
             )}
           </div>
           <div class="note-solo-header__right">

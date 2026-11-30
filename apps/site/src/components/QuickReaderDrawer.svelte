@@ -147,13 +147,23 @@
     })
   })
 
+  const postLangSuffix = $derived(
+    postDetail && selectedPostLocale !== (postDetail.primaryLocale || "vi")
+      ? `?lang=${encodeURIComponent(selectedPostLocale)}`
+      : "",
+  )
+
+  const resolvedPostFullUrl = $derived(
+    postDetail ? `${postDetail.fullUrl}${postLangSuffix}` : "",
+  )
+
   function getDrawerShareUrl(): string {
     if (typeof window === "undefined") return ""
     if (mode === "note" && noteDetail) {
       return `${window.location.origin}/?view=notes&note=${encodeURIComponent(noteDetail.id)}`
     }
     if (postDetail) {
-      return `${window.location.origin}/?item=${encodeURIComponent(postDetail.slug)}`
+      return `${window.location.origin}/?item=${encodeURIComponent(postDetail.slug)}&lang=${encodeURIComponent(selectedPostLocale)}`
     }
     return window.location.href
   }
@@ -164,7 +174,7 @@
       return `${window.location.origin}${noteDetail.fullUrl}`
     }
     if (postDetail) {
-      return `${window.location.origin}${postDetail.fullUrl}`
+      return `${window.location.origin}${resolvedPostFullUrl}`
     }
     return window.location.href
   }
@@ -176,8 +186,8 @@
     }
     if (postDetail) {
       return postDetail.type === "quote"
-        ? `${window.location.origin}/quotes/${encodeURIComponent(postDetail.slug)}`
-        : `${window.location.origin}/share/${encodeURIComponent(postDetail.slug)}`
+        ? `${window.location.origin}/quotes/${encodeURIComponent(postDetail.slug)}${postLangSuffix}`
+        : `${window.location.origin}/share/${encodeURIComponent(postDetail.slug)}${postLangSuffix}`
     }
     return window.location.href
   }
@@ -327,7 +337,7 @@
 
         {#if (mode === "post" && postDetail) || (mode === "note" && noteDetail)}
           <a
-            href={mode === "note" ? noteDetail?.fullUrl : postDetail?.fullUrl}
+            href={mode === "note" ? noteDetail?.fullUrl : resolvedPostFullUrl}
             class="drawer-icon-btn"
             title={messages["home.openFullPage"]}
           >
@@ -367,7 +377,7 @@
           </div>
         {:else}
           {#if (postDetail.availableLocales?.length ?? 0) > 1}
-            <div class="drawer-lang-row" role="tablist">
+            <div class="drawer-lang-row" role="tablist" aria-label={messages["post.availableIn"]}>
               {#each postDetail.availableLocales ?? [] as loc (loc)}
                 <button
                   type="button"
@@ -514,7 +524,7 @@
       </div>
 
       {#if mode === "post" && postDetail}
-        <a href={`${postDetail.fullUrl}#comments`} class="drawer-comments-link">
+        <a href={`${resolvedPostFullUrl}#comments`} class="drawer-comments-link">
           💬 {messages["home.commentsCount"].replace("{count}", String(postDetail.commentCount ?? 0))}
         </a>
       {/if}

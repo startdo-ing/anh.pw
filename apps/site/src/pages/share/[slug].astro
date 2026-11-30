@@ -5,7 +5,7 @@ import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { loadContentPageData } from "../../lib/contentPage"
-import { createTranslator } from "../../lib/i18n"
+import { createTranslator, type Locale, localeToHtmlLang } from "../../lib/i18n"
 
 const i18n = createTranslator(Astro.locals.locale)
 const { t, messages } = i18n
@@ -110,12 +110,25 @@ const TYPE_ICONS: Record<string, string> = {
         </form>
       </article>
     ) : (
-      <article class="shared-solo-card" data-type={item.type}>
+      <article class="shared-solo-card" data-type={item.type} lang={localeToHtmlLang(activeLocale as Locale)}>
         <div class="shared-solo-meta">
           <span class="badge" data-type={item.type}>
             {TYPE_ICONS[item.type] ?? ""} {messages[`type.${item.type}` as keyof typeof messages] || item.type}
           </span>
           <div class="shared-solo-meta__right">
+            {item.type !== "article" && item.type !== "post" && availableLocales.length > 1 && (
+              <nav class="shared-solo-langs" aria-label={t("post.availableIn")}>
+                {availableLocales.map((loc) => (
+                  <a
+                    href={`?lang=${encodeURIComponent(loc)}`}
+                    class="shared-solo-lang"
+                    data-active={loc === activeLocale ? "true" : undefined}
+                  >
+                    {loc.toUpperCase()}
+                  </a>
+                ))}
+              </nav>
+            )}
             {formattedDate && (
               <time class="meta" datetime={item.publishedAt?.toISOString()}>{formattedDate}</time>
             )}
@@ -155,6 +168,7 @@ const TYPE_ICONS: Record<string, string> = {
               unlocked={true}
               shareUrl={shareUrl}
               showShareButton={false}
+              messages={messages}
             />
           </>
         ) : (
@@ -172,8 +186,8 @@ const TYPE_ICONS: Record<string, string> = {
               </div>
             )}
             <h1 class="shared-solo-title">{activeTitle}</h1>
-            {item.summary && item.type !== "image" && (
-              <p class="shared-solo-summary">{activeContent.summary || item.summary}</p>
+            {activeContent.summary && item.type !== "image" && (
+              <p class="shared-solo-summary">{activeContent.summary}</p>
             )}
           </>
         )}
@@ -311,6 +325,29 @@ const TYPE_ICONS: Record<string, string> = {
     align-items: center;
     gap: 10px;
     margin-left: auto;
+    flex-wrap: wrap;
+  }
+
+  .shared-solo-langs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .shared-solo-lang {
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+    text-decoration: none;
+  }
+
+  .shared-solo-lang[data-active="true"],
+  .shared-solo-lang:hover {
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   .shared-solo-footer {
