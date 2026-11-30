@@ -1,50 +1,25 @@
 ---
-import HomeWorkspace from "../components/HomeWorkspace.svelte"
-import BaseLayout from "../layouts/BaseLayout.astro"
-import { loadHomePageData } from "../lib/home/loadHomePageData"
-import { createTranslator } from "../lib/i18n"
+import HomeWorkspacePage from "../components/HomeWorkspacePage.astro"
+import { getPathForFilterType, isHomeFilterType } from "../lib/home/homeRoute"
 
-const i18n = createTranslator(Astro.locals.locale)
-const isAdmin = Astro.locals.isAdmin === true
-const homeData = await loadHomePageData({
-  locale: i18n.locale,
-  url: Astro.url,
-})
+const rawType = Astro.url.searchParams.get("type")
+const rawView = Astro.url.searchParams.get("view")
 
-const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: "anh.pw",
-  alternateName: "Brian Cao's Online Corner",
-  url: siteUrl,
-  description: i18n.t("site.description"),
-  author: {
-    "@type": "Person",
-    name: "Brian Cao (Cao Hồng Anh)",
-    url: siteUrl,
-  },
+// Redirect legacy /?type=xxx URLs to /xxx (except link/quote which previously 301'd from /links and /quotes
+// and are normalized client-side via replaceState to avoid stale browser 301 redirect loops).
+if (
+  (!rawView || rawView === "stream") &&
+  isHomeFilterType(rawType) &&
+  rawType !== "all" &&
+  rawType !== "link" &&
+  rawType !== "quote"
+) {
+  const nextParams = new URLSearchParams(Astro.url.searchParams)
+  nextParams.delete("type")
+  const qs = nextParams.toString()
+  const target = getPathForFilterType(rawType)
+  return Astro.redirect(qs ? `${target}?${qs}` : target, 301)
 }
 ---
 
-<BaseLayout ogImage="/og/site.png" jsonLd={jsonLd} fullHeight={true} noFooter={true}>
-  <h1 class="sr-only">{i18n.t("nav.feed")}</h1>
-  <HomeWorkspace
-    initialItems={homeData.initialItems}
-    initialNextCursor={homeData.initialNextCursor}
-    initialTags={homeData.initialTags}
-    initialTypeCounts={homeData.initialTypeCounts}
-    initialPublicNotes={homeData.initialPublicNotes}
-    initialPublicNotesTotal={homeData.initialPublicNotesTotal}
-    initialView={homeData.initialView}
-    initialType={homeData.initialType}
-    initialTag={homeData.initialTag}
-    initialQuery={homeData.initialQuery}
-    initialCols={homeData.initialCols}
-    releaseLabel={homeData.releaseLabel}
-    {isAdmin}
-    locale={i18n.locale}
-    messages={i18n.messages}
-    client:load
-  />
-</BaseLayout>
+<HomeWorkspacePage />

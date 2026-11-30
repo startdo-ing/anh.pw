@@ -834,11 +834,14 @@
     const qParam = params.get("q")
     if (qParam !== null) searchOverride = qParam
 
-    // Normalize legacy /?type=link or /?type=quote URLs to /links or /quotes without a reload
+    // Normalize legacy /?type=xxx URLs to /xxx segments without a reload
     if (
       window.location.pathname === "/" &&
-      (activeType === "link" || activeType === "quote") &&
-      activeView === "stream"
+      typeParam !== null &&
+      activeView === "stream" &&
+      !params.has("item") &&
+      !params.has("note") &&
+      !params.has("film")
     ) {
       syncUrl()
     }

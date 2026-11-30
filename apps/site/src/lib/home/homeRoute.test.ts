@@ -1,5 +1,24 @@
 import { describe, expect, it } from "bun:test"
-import { buildHomeUrl, parseHomeRouteState, shouldFetchFeedOnMount } from "./homeRoute"
+import {
+  buildHomeUrl,
+  getPathForFilterType,
+  parseHomeRouteState,
+  shouldFetchFeedOnMount,
+} from "./homeRoute"
+
+describe("getPathForFilterType", () => {
+  it("maps every filter type to its URL segment", () => {
+    expect(getPathForFilterType("all")).toBe("/")
+    expect(getPathForFilterType("post")).toBe("/posts")
+    expect(getPathForFilterType("article")).toBe("/articles")
+    expect(getPathForFilterType("image")).toBe("/images")
+    expect(getPathForFilterType("link")).toBe("/links")
+    expect(getPathForFilterType("code")).toBe("/code")
+    expect(getPathForFilterType("video")).toBe("/videos")
+    expect(getPathForFilterType("quote")).toBe("/quotes")
+    expect(getPathForFilterType("note")).toBe("/public-notes")
+  })
+})
 
 describe("parseHomeRouteState", () => {
   it("defaults to stream / all / auto", () => {
@@ -13,7 +32,7 @@ describe("parseHomeRouteState", () => {
     })
   })
 
-  it("uses fixedType for /links and /quotes segments", () => {
+  it("uses fixedType for type URL segments", () => {
     const links = parseHomeRouteState({ searchParams: "?tag=dev&cols=2", fixedType: "link" })
     expect(links.initialType).toBe("link")
     expect(links.initialTag).toBe("dev")
@@ -22,6 +41,9 @@ describe("parseHomeRouteState", () => {
 
     const quotes = parseHomeRouteState({ searchParams: "?type=image", fixedType: "quote" })
     expect(quotes.initialType).toBe("quote")
+
+    const code = parseHomeRouteState({ searchParams: "", fixedType: "code" })
+    expect(code.initialType).toBe("code")
   })
 
   it("parses valid query params on /", () => {
@@ -50,7 +72,7 @@ describe("parseHomeRouteState", () => {
 })
 
 describe("buildHomeUrl", () => {
-  it("maps link and quote stream types to /links and /quotes URL segments", () => {
+  it("maps every stream filter type to its URL segment without ?type=", () => {
     expect(
       buildHomeUrl({
         activeView: "stream",
@@ -70,9 +92,7 @@ describe("buildHomeUrl", () => {
         lang: "en",
       }),
     ).toBe("/quotes?lang=en&tag=design")
-  })
 
-  it("keeps other types on / with ?type=", () => {
     expect(
       buildHomeUrl({
         activeView: "stream",
@@ -80,7 +100,52 @@ describe("buildHomeUrl", () => {
         columnMode: "2",
         searchQuery: "astro",
       }),
-    ).toBe("/?type=code&cols=2&q=astro")
+    ).toBe("/code?cols=2&q=astro")
+
+    expect(
+      buildHomeUrl({
+        activeView: "stream",
+        activeType: "image",
+        columnMode: "auto",
+        searchQuery: "",
+      }),
+    ).toBe("/images")
+
+    expect(
+      buildHomeUrl({
+        activeView: "stream",
+        activeType: "article",
+        columnMode: "auto",
+        searchQuery: "",
+      }),
+    ).toBe("/articles")
+
+    expect(
+      buildHomeUrl({
+        activeView: "stream",
+        activeType: "video",
+        columnMode: "auto",
+        searchQuery: "",
+      }),
+    ).toBe("/videos")
+
+    expect(
+      buildHomeUrl({
+        activeView: "stream",
+        activeType: "post",
+        columnMode: "auto",
+        searchQuery: "",
+      }),
+    ).toBe("/posts")
+
+    expect(
+      buildHomeUrl({
+        activeView: "stream",
+        activeType: "note",
+        columnMode: "auto",
+        searchQuery: "",
+      }),
+    ).toBe("/public-notes")
   })
 
   it("returns / when reset to unfiltered stream", () => {
@@ -94,7 +159,7 @@ describe("buildHomeUrl", () => {
     ).toBe("/")
   })
 
-  it("does not keep /links or /quotes when switching away from stream view", () => {
+  it("does not keep type segments when switching away from stream view", () => {
     expect(
       buildHomeUrl({
         activeView: "films",

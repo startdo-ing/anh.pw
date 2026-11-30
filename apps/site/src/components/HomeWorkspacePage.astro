@@ -1,0 +1,126 @@
+---
+import HomeWorkspace from "./HomeWorkspace.svelte"
+import BaseLayout from "../layouts/BaseLayout.astro"
+import type { HomeFilterType } from "../lib/home/homeRoute"
+import { loadHomePageData } from "../lib/home/loadHomePageData"
+import { createTranslator } from "../lib/i18n"
+
+interface Props {
+  fixedType?: Exclude<HomeFilterType, "all">
+}
+
+const { fixedType } = Astro.props
+const i18n = createTranslator(Astro.locals.locale)
+const isAdmin = Astro.locals.isAdmin === true
+const homeData = await loadHomePageData({
+  locale: i18n.locale,
+  url: Astro.url,
+  fixedType,
+})
+
+const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
+
+const pageMeta = (() => {
+  switch (fixedType) {
+    case "link":
+      return {
+        title: `${i18n.t("nav.links")} — anh.pw`,
+        description: i18n.t("nav.links.desc"),
+        heading: i18n.t("nav.links"),
+      }
+    case "quote":
+      return {
+        title: `${i18n.t("nav.quotes")} — anh.pw`,
+        description: i18n.t("nav.quotes.desc"),
+        heading: i18n.t("nav.quotes"),
+      }
+    case "article":
+      return {
+        title: `${i18n.t("filter.articles")} — anh.pw`,
+        description: i18n.t("site.description"),
+        heading: i18n.t("filter.articles"),
+      }
+    case "image":
+      return {
+        title: `${i18n.t("filter.images")} — anh.pw`,
+        description: i18n.t("site.description"),
+        heading: i18n.t("filter.images"),
+      }
+    case "code":
+      return {
+        title: `${i18n.t("filter.code")} — anh.pw`,
+        description: i18n.t("site.description"),
+        heading: i18n.t("filter.code"),
+      }
+    case "video":
+      return {
+        title: `${i18n.t("filter.videos")} — anh.pw`,
+        description: i18n.t("site.description"),
+        heading: i18n.t("filter.videos"),
+      }
+    case "post":
+      return {
+        title: `${i18n.t("type.post")} — anh.pw`,
+        description: i18n.t("site.description"),
+        heading: i18n.t("type.post"),
+      }
+    case "note":
+      return {
+        title: `${i18n.t("filter.notes")} — anh.pw`,
+        description: i18n.t("site.description"),
+        heading: i18n.t("filter.notes"),
+      }
+    default:
+      return {
+        title: undefined,
+        description: undefined,
+        heading: i18n.t("nav.feed"),
+      }
+  }
+})()
+
+const jsonLd = !fixedType
+  ? {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "anh.pw",
+      alternateName: "Brian Cao's Online Corner",
+      url: siteUrl,
+      description: i18n.t("site.description"),
+      author: {
+        "@type": "Person",
+        name: "Brian Cao (Cao Hồng Anh)",
+        url: siteUrl,
+      },
+    }
+  : undefined
+---
+
+<BaseLayout
+  title={pageMeta.title}
+  description={pageMeta.description}
+  ogImage="/og/site.png"
+  jsonLd={jsonLd}
+  fullHeight={true}
+  noFooter={true}
+>
+  <h1 class="sr-only">{pageMeta.heading}</h1>
+  <HomeWorkspace
+    initialItems={homeData.initialItems}
+    initialNextCursor={homeData.initialNextCursor}
+    initialTags={homeData.initialTags}
+    initialTypeCounts={homeData.initialTypeCounts}
+    initialPublicNotes={homeData.initialPublicNotes}
+    initialPublicNotesTotal={homeData.initialPublicNotesTotal}
+    initialView={homeData.initialView}
+    initialType={homeData.initialType}
+    initialTag={homeData.initialTag}
+    initialQuery={homeData.initialQuery}
+    initialCols={homeData.initialCols}
+    releaseLabel={homeData.releaseLabel}
+    {isAdmin}
+    locale={i18n.locale}
+    messages={i18n.messages}
+    client:load
+  />
+</BaseLayout>

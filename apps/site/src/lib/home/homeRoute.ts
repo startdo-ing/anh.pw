@@ -14,12 +14,28 @@ export interface HomeRouteState {
   hasExplicitCols: boolean
 }
 
+export const FILTER_TYPE_PATHS: Record<Exclude<HomeFilterType, "all">, string> = {
+  post: "/posts",
+  article: "/articles",
+  image: "/images",
+  link: "/links",
+  code: "/code",
+  video: "/videos",
+  quote: "/quotes",
+  note: "/public-notes",
+}
+
 const VALID_VIEWS: readonly HomeWorkspaceView[] = ["stream", "films", "notes", "playground"]
 const VALID_COLS: readonly HomeColumnMode[] = ["1", "2", "3", "auto"]
 
 export function isHomeFilterType(value: string | null | undefined): value is HomeFilterType {
   if (!value) return false
   return value === "all" || value === "note" || isContentType(value)
+}
+
+export function getPathForFilterType(type: HomeFilterType): string {
+  if (type === "all") return "/"
+  return FILTER_TYPE_PATHS[type]
 }
 
 export function parseHomeRouteState(opts: {
@@ -80,13 +96,7 @@ export function buildHomeUrl(opts: {
 
   let pathname = "/"
   if (opts.activeView === "stream") {
-    if (opts.activeType === "link") {
-      pathname = "/links"
-    } else if (opts.activeType === "quote") {
-      pathname = "/quotes"
-    } else if (opts.activeType !== "all") {
-      params.set("type", opts.activeType)
-    }
+    pathname = getPathForFilterType(opts.activeType)
   } else {
     params.set("view", opts.activeView)
   }
