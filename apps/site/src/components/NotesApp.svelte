@@ -2516,18 +2516,6 @@
       class:mobile-open={isMobileSidebarOpen}
       aria-label="Sidebar navigation and filters"
     >
-      <div class="mobile-sidebar-top">
-        <strong class="mobile-sidebar-title">Filters &amp; Views</strong>
-        <button
-          type="button"
-          class="mobile-sidebar-close"
-          aria-label="Close sidebar"
-          onclick={() => (isMobileSidebarOpen = false)}
-        >
-          ✕
-        </button>
-      </div>
-
       {#if hasActiveFilters}
         <div class="mobile-sidebar-filters">
           {@render activeFiltersBar()}
@@ -3992,10 +3980,6 @@
     display: none;
   }
 
-  .mobile-sidebar-top {
-    display: none;
-  }
-
   .mobile-card-more-btn {
     display: none;
   }
@@ -4079,37 +4063,6 @@
       transform: translateX(-100%);
       transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
       box-shadow: 4px 0 24px rgba(0, 0, 0, 0.2);
-    }
-
-    .mobile-sidebar-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding-bottom: 0.4rem;
-      border-bottom: 1px solid var(--color-border, #e2e8f0);
-      flex-shrink: 0;
-    }
-
-    .mobile-sidebar-title {
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: var(--color-primary, #0f172a);
-    }
-
-    .mobile-sidebar-close,
-    button.mobile-sidebar-close {
-      display: inline-flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      width: 34px !important;
-      height: 34px !important;
-      padding: 0 !important;
-      border-radius: 8px !important;
-      border: 1px solid var(--color-border, #e2e8f0) !important;
-      background: transparent !important;
-      color: var(--color-secondary, #64748b) !important;
-      font-size: 0.9rem !important;
-      cursor: pointer !important;
     }
 
     .tags-section {
