@@ -470,7 +470,106 @@
   const bodyRequired = $derived(type === "quote" || (!usesGallery && !usesExternalUrl && meta.requiresBody))
   const bodyListenForMediaPick = $derived(!usesGallery)
 
+  const RIGHT_SIDEBAR_STORAGE_KEY = "dash_right_sidebar_width"
+  const RIGHT_SIDEBAR_DEFAULT = 300
+  const RIGHT_SIDEBAR_MIN = 240
+  const RIGHT_SIDEBAR_MAX = 520
+  const COMPOSER_MIN_MAIN = 360
+
+  let composerEl = $state<HTMLFormElement | null>(null)
+  let rightSidebarEl = $state<HTMLElement | null>(null)
+  let rightSidebarWidth = $state(RIGHT_SIDEBAR_DEFAULT)
+  let rightResizing = $state(false)
+  let rightDragState: { pointerId: number; startX: number; startWidth: number } | null = null
+
+  function clampRightSidebarWidth(width: number): number {
+    const containerWidth = composerEl?.getBoundingClientRect().width
+    const maxAllowed =
+      containerWidth && containerWidth > RIGHT_SIDEBAR_MIN + COMPOSER_MIN_MAIN
+        ? Math.min(RIGHT_SIDEBAR_MAX, Math.round(containerWidth - COMPOSER_MIN_MAIN))
+        : RIGHT_SIDEBAR_MAX
+    return Math.min(maxAllowed, Math.max(RIGHT_SIDEBAR_MIN, Math.round(width)))
+  }
+
+  function readRightSidebarWidth(): number {
+    if (typeof document !== "undefined") {
+      const inlineVal = parseFloat(
+        document.documentElement.style.getPropertyValue("--dash-right-sidebar-width"),
+      )
+      if (Number.isFinite(inlineVal)) return inlineVal
+    }
+    const measured = rightSidebarEl?.getBoundingClientRect().width
+    return measured && measured > 0 ? measured : RIGHT_SIDEBAR_DEFAULT
+  }
+
+  function applyRightSidebarWidth(width: number, persist: boolean) {
+    const next = clampRightSidebarWidth(width)
+    rightSidebarWidth = next
+    if (typeof document !== "undefined") {
+      document.documentElement.style.setProperty("--dash-right-sidebar-width", `${next}px`)
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(RIGHT_SIDEBAR_STORAGE_KEY, String(next))
+      } catch {}
+    }
+  }
+
+  function onRightResizerPointerDown(e: PointerEvent) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const target = e.currentTarget as HTMLElement
+    rightDragState = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startWidth: readRightSidebarWidth(),
+    }
+    rightResizing = true
+    document.documentElement.setAttribute("data-sidebar-resizing", "true")
+    target.setPointerCapture(e.pointerId)
+  }
+
+  function onRightResizerPointerMove(e: PointerEvent) {
+    if (!rightDragState || e.pointerId !== rightDragState.pointerId) return
+    const delta = rightDragState.startX - e.clientX
+    applyRightSidebarWidth(rightDragState.startWidth + delta, false)
+  }
+
+  function stopRightResize(e?: PointerEvent) {
+    if (!rightDragState) return
+    if (e && e.pointerId !== rightDragState.pointerId) return
+    const target = e?.currentTarget as HTMLElement | undefined
+    if (e && target?.hasPointerCapture(e.pointerId)) {
+      target.releasePointerCapture(e.pointerId)
+    }
+    rightDragState = null
+    rightResizing = false
+    document.documentElement.removeAttribute("data-sidebar-resizing")
+    applyRightSidebarWidth(rightSidebarWidth, true)
+  }
+
+  function onRightResizerKeyDown(e: KeyboardEvent) {
+    const step = e.shiftKey ? 40 : 16
+    if (e.key === "ArrowLeft") {
+      e.preventDefault()
+      applyRightSidebarWidth(readRightSidebarWidth() + step, true)
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault()
+      applyRightSidebarWidth(readRightSidebarWidth() - step, true)
+    } else if (e.key === "Home") {
+      e.preventDefault()
+      applyRightSidebarWidth(RIGHT_SIDEBAR_MIN, true)
+    } else if (e.key === "End") {
+      e.preventDefault()
+      applyRightSidebarWidth(RIGHT_SIDEBAR_MAX, true)
+    } else if (e.key === "Enter") {
+      e.preventDefault()
+      applyRightSidebarWidth(RIGHT_SIDEBAR_DEFAULT, true)
+    }
+  }
+
   onMount(() => {
+    rightSidebarWidth = clampRightSidebarWidth(readRightSidebarWidth())
     localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""
     if (initialScheduledAt) {
       const parsed = new Date(initialScheduledAt)
@@ -844,7 +943,7 @@
   }
 </script>
 
-<form method="post" {action} class="composer" onsubmit={onSubmit}>
+<form method="post" {action} class="composer" onsubmit={onSubmit} bind:this={composerEl}>
   <input type="hidden" name="type" value={type} />
   <input type="hidden" name="primary_language" value={primaryLanguage} />
   <input type="hidden" name="allowed_languages" value={JSON.stringify(effectiveAllowed)} />
@@ -1198,7 +1297,25 @@
       {/if}
     </div>
 
-    <aside class="composer__meta" aria-label="Post settings">
+    <aside class="composer__meta" aria-label="Post settings" bind:this={rightSidebarEl}>
+      <div
+        class="composer__meta-resizer"
+        data-resizing={rightResizing ? "true" : undefined}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize post settings sidebar"
+        aria-valuemin={RIGHT_SIDEBAR_MIN}
+        aria-valuemax={RIGHT_SIDEBAR_MAX}
+        aria-valuenow={rightSidebarWidth}
+        tabindex="0"
+        title="Drag to resize sidebar (double-click to reset)"
+        onpointerdown={onRightResizerPointerDown}
+        onpointermove={onRightResizerPointerMove}
+        onpointerup={stopRightResize}
+        onpointercancel={stopRightResize}
+        ondblclick={() => applyRightSidebarWidth(RIGHT_SIDEBAR_DEFAULT, true)}
+        onkeydown={onRightResizerKeyDown}
+      ></div>
       <div class="composer__meta-body">
         <div class="form-row">
         <CoverImageField bind:item={cover} />
@@ -1666,7 +1783,7 @@
 
   .composer__grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) var(--dash-right-sidebar-width, 300px);
     gap: 0;
     flex: 1;
     min-height: 0;
@@ -1689,8 +1806,35 @@
     position: sticky;
     top: var(--dash-topbar-height, 52px);
     height: calc(100dvh - var(--dash-topbar-height, 52px));
-    overflow: hidden;
+    overflow: visible;
     min-width: 0;
+  }
+
+  .composer__meta-resizer {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -4px;
+    width: 8px;
+    z-index: 30;
+    cursor: col-resize;
+    touch-action: none;
+    display: flex;
+    justify-content: center;
+    outline: none;
+  }
+
+  .composer__meta-resizer::after {
+    content: "";
+    width: 2px;
+    height: 100%;
+    background: transparent;
+    transition: background-color 0.15s ease;
+  }
+
+  .composer__meta-resizer:hover::after,
+  .composer__meta-resizer:focus-visible::after,
+  .composer__meta-resizer[data-resizing="true"]::after {
+    background: var(--color-tertiary);
   }
 
   .composer__meta-body {
@@ -2185,6 +2329,10 @@
       overflow: visible;
       border-left: none;
       border-top: 1px solid var(--color-border);
+    }
+
+    .composer__meta-resizer {
+      display: none;
     }
 
     .composer__meta-body {

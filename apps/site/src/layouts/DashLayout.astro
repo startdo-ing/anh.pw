@@ -60,12 +60,24 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
               document.documentElement.style.setProperty("--dash-sidebar-width", `${clamped}px`)
             }
           }
+          const rawRightWidth = localStorage.getItem("dash_right_sidebar_width")
+          if (rawRightWidth) {
+            const parsed = Number(rawRightWidth)
+            if (Number.isFinite(parsed)) {
+              const clamped = Math.min(520, Math.max(240, Math.round(parsed)))
+              document.documentElement.style.setProperty(
+                "--dash-right-sidebar-width",
+                `${clamped}px`,
+              )
+            }
+          }
         } catch {}
       })()
     </script>
     <style>
       :root {
         --dash-sidebar-width: 220px;
+        --dash-right-sidebar-width: 300px;
         --dash-topbar-height: 52px;
       }
       :root[data-sidebar-resizing="true"],
