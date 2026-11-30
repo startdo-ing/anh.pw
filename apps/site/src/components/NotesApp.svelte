@@ -4103,12 +4103,14 @@
   @media (max-width: 679px) {
     .notes-header {
       flex-wrap: wrap;
-      gap: 0.5rem;
+      align-items: center;
+      align-items: safe center;
+      gap: 0.5rem 0.65rem;
       padding: 0.55rem 0.75rem;
     }
 
     .header-left {
-      flex: 1 1 auto;
+      flex: 0 0 auto;
       order: 1;
       gap: 0.5rem;
     }
@@ -4125,24 +4127,37 @@
       display: contents;
     }
 
-    .install-btn,
+    .search-box {
+      order: 2;
+      flex: 1 1 80px;
+      min-inline-size: 0;
+      min-width: 0;
+      width: auto;
+    }
+
+    .search-box input {
+      inline-size: 100%;
+      width: 100%;
+      min-inline-size: 0;
+      min-width: 0;
+      height: 36px;
+      padding: 0 1.75rem 0 0.7rem;
+      font-size: 16px;
+    }
+
     .new-note-btn,
     button.new-note-btn {
-      order: 2;
+      order: 3;
+      flex-shrink: 0;
       height: 36px !important;
       padding: 0 0.8rem !important;
     }
 
-    .search-box {
-      order: 3;
-      flex: 1 1 100%;
-      width: 100%;
-    }
-
-    .search-box input {
-      width: 100%;
-      height: 38px;
-      font-size: 16px;
+    .install-btn {
+      order: 4;
+      flex: 0 0 auto;
+      height: 36px;
+      padding: 0 0.8rem;
     }
   }
 
