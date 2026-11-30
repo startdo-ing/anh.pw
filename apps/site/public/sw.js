@@ -1,9 +1,21 @@
-const CACHE_NAME = "notes-cache-v2"
-const ASSETS_TO_CACHE = ["/notes", "/manifest.webmanifest", "/images/brian-avatar.jpg"]
+const CACHE_NAME = "notes-cache-v3"
+const PRECACHE_ASSETS = ["/manifest.webmanifest", "/images/brian-avatar.jpg"]
+const NOTES_SHELL_PATH = "/notes"
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE)))
-  self.skipWaiting()
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(PRECACHE_ASSETS)
+      try {
+        const res = await fetch(NOTES_SHELL_PATH, { credentials: "same-origin" })
+        if (res.ok && !res.redirected && new URL(res.url).pathname === NOTES_SHELL_PATH) {
+          await cache.put(NOTES_SHELL_PATH, res)
+        }
+      } catch {
+        // Ignore offline/auth errors while warming the notes shell
+      }
+    }),
+  )
 })
 
 self.addEventListener("activate", (event) => {
@@ -12,9 +24,15 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
-      ),
+      )
+      .then(() => self.clients.claim()),
   )
-  self.clients.claim()
+})
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting()
+  }
 })
 
 self.addEventListener("fetch", (event) => {
@@ -28,14 +46,32 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) {
     return
   }
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) {
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/auth/") ||
+    url.pathname === "/health" ||
+    url.pathname === "/version.json"
+  ) {
     return
   }
 
   event.respondWith(
-    fetch(event.request).catch(async () => {
-      const cached = await caches.match(event.request)
-      return cached ?? Response.error()
-    }),
+    fetch(event.request)
+      .then((response) => {
+        if (
+          url.pathname === NOTES_SHELL_PATH &&
+          response.ok &&
+          !response.redirected &&
+          response.type === "basic"
+        ) {
+          const clone = response.clone()
+          void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
+        }
+        return response
+      })
+      .catch(async () => {
+        const cached = await caches.match(event.request)
+        return cached ?? Response.error()
+      }),
   )
 })

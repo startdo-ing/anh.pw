@@ -73,7 +73,7 @@ jobs:
           PUBLIC_APP_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # Writes apps/site/public/version.json and prints MAJOR.MINOR.<commit-count>.
+          # Writes apps/site/public/version.json and prints YYYY.MM.<month-commit-count>-<short-sha>.
           VERSION="$(bun scripts/resolve-release-version.mjs)"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Release version: v${VERSION} (${GITHUB_SHA:0:7})"

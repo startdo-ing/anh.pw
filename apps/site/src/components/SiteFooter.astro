@@ -11,6 +11,8 @@ interface Props {
 
 const { messages, isAdmin, path = "/" } = Astro.props
 const release = getReleaseInfo()
+const showSeparateSha =
+  release.shortSha !== "dev" && !release.version.endsWith(`-${release.shortSha}`)
 
 const footerLinks = [
   {
@@ -47,7 +49,7 @@ function isActive(href: string): boolean {
         <span aria-hidden="true">/</span>
         <span class="site-footer__release-version">
           <span>v{release.version}</span>
-          {release.shortSha !== "dev" && (
+          {showSeparateSha && (
             <>
               <span aria-hidden="true">·</span>
               <span>{release.shortSha}</span>

@@ -1,8 +1,14 @@
 <script lang="ts">
   import { flushSync, onMount, tick } from "svelte"
   import { Marked } from "marked"
+  import { getReleaseInfo } from "../lib/release"
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
+  import {
+    checkRemoteRelease,
+    formatUpdateLabel,
+    type ReleaseSnapshot,
+  } from "../lib/notes/pwaUpdate"
   import {
     buildNotesQueryParams,
     DEFAULT_UNSPACED_SPACE_ID,
@@ -486,9 +492,22 @@
     }
   }
 
-  // PWA Install Prompt
+  // PWA Install & Update Prompt
+  const currentRelease = getReleaseInfo()
   let deferredPrompt = $state<any>(null)
   let canInstall = $state(false)
+  let swRegistration = $state<ServiceWorkerRegistration | null>(null)
+  let waitingWorker = $state<ServiceWorker | null>(null)
+  let remoteRelease = $state<ReleaseSnapshot | null>(null)
+  let isUpdatingApp = $state(false)
+  let isCheckingUpdates = $state(false)
+  const hasAppUpdate = $derived(Boolean(waitingWorker || remoteRelease))
+  const updateBadgeLabel = $derived(formatUpdateLabel(remoteRelease))
+
+  let reloadOnControllerChange = false
+  let lastNotifiedUpdateKey: string | null = null
+  let lastUpdateCheckAt = 0
+  let updateFallbackTimer: ReturnType<typeof setTimeout> | null = null
 
   // Custom Marked parser for memos with GFM, task checklists, and hashtags
   const memoMarked = new Marked({
@@ -925,20 +944,81 @@
     }
 
     // PWA Install Event Listener
-    window.addEventListener("beforeinstallprompt", (e) => {
+    const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault()
       deferredPrompt = e
       canInstall = true
-    })
-
-    // Register Service Worker for PWA
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {})
     }
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
+
+    // Register Service Worker & wire update detection for PWA
+    let updateInterval: ReturnType<typeof setInterval> | null = null
+    const handleControllerChange = () => {
+      if (!reloadOnControllerChange) return
+      reloadOnControllerChange = false
+      if (updateFallbackTimer) {
+        clearTimeout(updateFallbackTimer)
+        updateFallbackTimer = null
+      }
+      window.location.reload()
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange)
+      navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then((reg) => {
+          swRegistration = reg
+          if (reg.waiting) {
+            setWaitingServiceWorker(reg.waiting)
+          }
+          reg.addEventListener("updatefound", () => {
+            const installing = reg.installing
+            if (!installing) return
+            installing.addEventListener("statechange", () => {
+              if (installing.state === "installed" && navigator.serviceWorker.controller) {
+                setWaitingServiceWorker(reg.waiting ?? installing)
+              }
+            })
+          })
+        })
+        .catch(() => {})
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void checkForPwaUpdates()
+      }
+    }
+    const handleWindowFocus = () => {
+      void checkForPwaUpdates()
+    }
+    const handleWindowOnline = () => {
+      void checkForPwaUpdates(true)
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    window.addEventListener("focus", handleWindowFocus)
+    window.addEventListener("online", handleWindowOnline)
+    updateInterval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void checkForPwaUpdates()
+      }
+    }, 10 * 60 * 1000)
+    void checkForPwaUpdates(true)
 
     return () => {
       window.removeEventListener("resize", handleResize)
       window.removeEventListener("popstate", handlePopState)
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+      window.removeEventListener("focus", handleWindowFocus)
+      window.removeEventListener("online", handleWindowOnline)
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange)
+      }
+      if (updateInterval) clearInterval(updateInterval)
+      if (updateFallbackTimer) clearTimeout(updateFallbackTimer)
       activeFetchController?.abort()
       activeCalendarController?.abort()
       activeAttachmentsController?.abort()
@@ -1171,6 +1251,104 @@
       canInstall = false
     }
     deferredPrompt = null
+  }
+
+  function notifyPwaUpdate(updateKey: string, versionLabel?: string) {
+    if (lastNotifiedUpdateKey === updateKey) return
+    lastNotifiedUpdateKey = updateKey
+    const label = versionLabel || updateBadgeLabel
+    toast.info(label ? `New version released (${label})` : "New version released", {
+      id: "pwa-update-available",
+      duration: Number.POSITIVE_INFINITY,
+      action: {
+        label: "Update",
+        onClick: () => {
+          void applyPwaUpdate()
+        },
+      },
+    })
+  }
+
+  function setWaitingServiceWorker(worker: ServiceWorker | null) {
+    if (!worker) return
+    waitingWorker = worker
+    const key = remoteRelease ? `release:${remoteRelease.sha}` : "sw-waiting"
+    notifyPwaUpdate(key)
+  }
+
+  async function checkForPwaUpdates(force = false, manual = false) {
+    const now = Date.now()
+    if (!force && now - lastUpdateCheckAt < 30_000) return
+    lastUpdateCheckAt = now
+    if (manual) isCheckingUpdates = true
+
+    try {
+      if (swRegistration) {
+        await swRegistration.update().catch(() => {})
+        if (swRegistration.waiting) {
+          setWaitingServiceWorker(swRegistration.waiting)
+        }
+      }
+
+      const next = await checkRemoteRelease(currentRelease)
+      if (next) {
+        remoteRelease = next
+        const label = formatUpdateLabel(next)
+        notifyPwaUpdate(`release:${next.sha}:${next.version}`, label)
+      } else if (manual && !waitingWorker) {
+        toast.success(`Up to date (${currentRelease.label})`)
+      }
+    } finally {
+      if (manual) isCheckingUpdates = false
+    }
+  }
+
+  function hasUnsavedModalChanges(): boolean {
+    if (!isNoteModalOpen) return false
+    if (modalMode === "create") {
+      return modalContent.trim().length > 0 && modalContent !== newContent
+    }
+    if (modalMode === "edit" && modalMemoId) {
+      const original =
+        memos.find((m) => m.id === modalMemoId) ??
+        calendarMemos.find((m) => m.id === modalMemoId) ??
+        (drawerMemo?.id === modalMemoId ? drawerMemo : undefined)
+      return original ? modalContent !== original.content : modalContent.trim().length > 0
+    }
+    return false
+  }
+
+  async function applyPwaUpdate() {
+    if (isUpdatingApp) return
+    if (
+      hasUnsavedModalChanges() &&
+      !window.confirm("You have unsaved changes in the note editor. Reload to update now?")
+    ) {
+      return
+    }
+
+    isUpdatingApp = true
+    toast.dismiss("pwa-update-available")
+
+    if (swRegistration && !waitingWorker) {
+      await swRegistration.update().catch(() => {})
+      if (swRegistration.waiting) {
+        waitingWorker = swRegistration.waiting
+      }
+    }
+
+    const targetWorker = waitingWorker ?? swRegistration?.waiting ?? null
+    if (targetWorker) {
+      reloadOnControllerChange = true
+      targetWorker.postMessage({ type: "SKIP_WAITING" })
+      updateFallbackTimer = setTimeout(() => {
+        reloadOnControllerChange = false
+        window.location.reload()
+      }, 1500)
+      return
+    }
+
+    window.location.reload()
   }
 
   async function fetchMemos(
@@ -2500,6 +2678,22 @@
     </div>
 
     <div class="header-right">
+      {#if hasAppUpdate}
+        <button
+          type="button"
+          class="update-btn"
+          disabled={isUpdatingApp}
+          title={updateBadgeLabel
+            ? `New version ${updateBadgeLabel} available — click to update`
+            : "New version available — click to update"}
+          aria-label={updateBadgeLabel
+            ? `Update to ${updateBadgeLabel}`
+            : "Update to new version"}
+          onclick={applyPwaUpdate}
+        >
+          {isUpdatingApp ? "Updating..." : "↻ Update"}
+        </button>
+      {/if}
       {#if canInstall}
         <button class="install-btn" onclick={handleInstallApp}>
           📲 Install App
@@ -2915,6 +3109,36 @@
             {/each}
           {/if}
         </div>
+      </div>
+
+      <!-- Sidebar Version Footer (Desktop & Mobile Drawer) -->
+      <div class="sidebar-version-footer">
+        <button
+          type="button"
+          class="sidebar-version-btn"
+          disabled={isCheckingUpdates}
+          title={hasAppUpdate && updateBadgeLabel
+            ? `Current: ${currentRelease.label} · New: ${updateBadgeLabel}`
+            : `Current version ${currentRelease.label} — click to check for updates`}
+          aria-label={`Version ${currentRelease.label}. Click to check for updates`}
+          onclick={() => void checkForPwaUpdates(true, true)}
+        >
+          <span class="sidebar-version-dot" data-update={hasAppUpdate ? "true" : undefined} aria-hidden="true"></span>
+          <span class="sidebar-version-text">
+            {isCheckingUpdates ? "Checking..." : currentRelease.label}
+          </span>
+        </button>
+
+        {#if hasAppUpdate}
+          <button
+            type="button"
+            class="sidebar-version-update"
+            disabled={isUpdatingApp}
+            onclick={() => void applyPwaUpdate()}
+          >
+            {isUpdatingApp ? "Updating..." : "Update"}
+          </button>
+        {/if}
       </div>
     </aside>
 
@@ -3937,6 +4161,33 @@
     opacity: 0.9;
   }
 
+  .update-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 0.75rem;
+    background: #16a34a;
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.15s;
+    white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(22, 163, 74, 0.28);
+  }
+  .update-btn:hover:not(:disabled) {
+    opacity: 0.92;
+    transform: translateY(-1px);
+  }
+  .update-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
   .search-box {
     position: relative;
     display: flex;
@@ -4056,6 +4307,113 @@
   :global(html.dark) .sidebar-column {
     background: #18181b;
     border-right-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .sidebar-version-footer {
+    flex-shrink: 0;
+    margin-top: auto;
+    padding-top: 0.65rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 75%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .sidebar-version-btn,
+  button.sidebar-version-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.4rem !important;
+    min-width: 0;
+    padding: 0.2rem 0.35rem !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    color: var(--color-secondary, #64748b) !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+    font-size: 0.72rem !important;
+    line-height: 1.2 !important;
+    cursor: pointer !important;
+    transition: color 0.15s ease, background-color 0.15s ease !important;
+  }
+
+  .sidebar-version-btn:hover:not(:disabled),
+  button.sidebar-version-btn:hover:not(:disabled) {
+    color: var(--color-primary, #0f172a) !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+  }
+
+  .sidebar-version-btn:disabled,
+  button.sidebar-version-btn:disabled {
+    opacity: 0.7;
+    cursor: wait !important;
+  }
+
+  .sidebar-version-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sidebar-version-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 45%, transparent);
+  }
+
+  .sidebar-version-dot[data-update="true"] {
+    background: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+  }
+
+  .sidebar-version-update,
+  button.sidebar-version-update {
+    flex-shrink: 0;
+    padding: 0.2rem 0.55rem !important;
+    border: none !important;
+    border-radius: 9999px !important;
+    background: #16a34a !important;
+    color: #ffffff !important;
+    font-size: 0.7rem !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    cursor: pointer !important;
+    transition: opacity 0.15s ease !important;
+  }
+
+  .sidebar-version-update:hover:not(:disabled),
+  button.sidebar-version-update:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  .sidebar-version-update:disabled,
+  button.sidebar-version-update:disabled {
+    opacity: 0.65;
+    cursor: wait !important;
+  }
+
+  :global(html[data-theme="dark"]) .sidebar-version-footer,
+  :global(html.dark) .sidebar-version-footer {
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+
+  :global(html[data-theme="dark"]) .sidebar-version-btn,
+  :global(html.dark) .sidebar-version-btn,
+  :global(html[data-theme="dark"]) button.sidebar-version-btn,
+  :global(html.dark) button.sidebar-version-btn {
+    color: #94a3b8 !important;
+  }
+
+  :global(html[data-theme="dark"]) .sidebar-version-btn:hover:not(:disabled),
+  :global(html.dark) .sidebar-version-btn:hover:not(:disabled),
+  :global(html[data-theme="dark"]) button.sidebar-version-btn:hover:not(:disabled),
+  :global(html.dark) button.sidebar-version-btn:hover:not(:disabled) {
+    color: #f1f5f9 !important;
+    background: rgba(255, 255, 255, 0.06) !important;
   }
 
   /* Main Feed Column (Content Block): The ONLY element that scrolls! */
@@ -4277,7 +4635,8 @@
       padding: 0 0.8rem !important;
     }
 
-    .install-btn {
+    .install-btn,
+    .update-btn {
       order: 4;
       flex: 0 0 auto;
       height: 36px;
