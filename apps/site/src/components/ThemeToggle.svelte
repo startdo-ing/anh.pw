@@ -30,8 +30,8 @@
     return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
   })
 
-  function toggle() {
-    theme = toggleTheme()
+  function toggle(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    toggleTheme(event.currentTarget)
   }
 
   const ariaLabel = $derived(

@@ -54,9 +54,18 @@
   --color-border-pressed: color-mix(in srgb, #706a60 40%, transparent);
 }
 
+:root {
+  color-scheme: light dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 /* ── Dark Mode Variables ── */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --color-primary: #e8e6e1;
     --color-secondary: #9a9288;
     --color-tertiary: #d4786a;
@@ -73,6 +82,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --color-primary: #e8e6e1;
   --color-secondary: #9a9288;
   --color-tertiary: #d4786a;
@@ -85,6 +95,36 @@
   --shadow-card-pressed: 0 1px 2px color-mix(in srgb, #000 40%, transparent);
   --shadow-modal: 0 20px 60px color-mix(in srgb, #000 40%, transparent);
   --color-border-pressed: color-mix(in srgb, #9a9288 45%, transparent);
+}
+
+/* ── Circular Theme View Transition ── */
+:root[data-theme-transition="true"],
+:root[data-theme-transition="true"] *,
+:root[data-theme-transition="true"] *::before,
+:root[data-theme-transition="true"] *::after {
+  transition: none !important;
+}
+
+:root[data-theme-transition="true"]::view-transition-old(root),
+:root[data-theme-transition="true"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-transition="true"]::view-transition-old(root) {
+  z-index: 1;
+}
+
+:root[data-theme-transition="true"]::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 /* ── Base Reset ── */

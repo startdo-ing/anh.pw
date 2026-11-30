@@ -147,7 +147,7 @@
         theme === "light" ? messages["search.themeToDark"] : messages["search.themeToLight"],
       keywords: ["theme", "dark", "light", "mode", "appearance"],
       run: () => {
-        theme = toggleTheme()
+        toggleTheme()
       },
     }
 
