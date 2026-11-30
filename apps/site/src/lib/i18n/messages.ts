@@ -5,21 +5,34 @@ export interface Messages {
   "site.description": string
 
   "nav.feed": string
+  "nav.feed.desc": string
   "nav.links": string
+  "nav.links.desc": string
   "nav.quotes": string
+  "nav.quotes.desc": string
   "nav.tags": string
+  "nav.tags.desc": string
   "nav.about": string
+  "nav.about.desc": string
   "nav.affiliate": string
+  "nav.affiliate.desc": string
   "nav.legal": string
+  "nav.legal.desc": string
   "nav.mainMenu": string
   "nav.openMenu": string
   "nav.closeMenu": string
   "nav.main": string
   "nav.login": string
+  "nav.login.desc": string
   "nav.signOut": string
   "nav.signedInAs": string
   "nav.notes": string
+  "nav.notes.desc": string
   "nav.dash": string
+  "nav.dash.desc": string
+  "nav.sectionExplore": string
+  "nav.sectionDesk": string
+  "nav.todayArchive": string
 
   "footer.tagline": string
   "footer.release": string
@@ -276,21 +289,34 @@ const en: Messages = {
     "Personal notebook, thoughts, images, and links from Brian Cao (Cao Hồng Anh).",
 
   "nav.feed": "Feed",
+  "nav.feed.desc": "Notes, essays, media & daily thoughts",
   "nav.links": "Links",
+  "nav.links.desc": "Curated web bookmarks",
   "nav.quotes": "Quotes",
+  "nav.quotes.desc": "Lines worth keeping",
   "nav.tags": "Tags",
+  "nav.tags.desc": "Topics across the archive",
   "nav.about": "About",
+  "nav.about.desc": "Brian & this digital desk",
   "nav.affiliate": "Affiliate",
+  "nav.affiliate.desc": "How referral links work",
   "nav.legal": "Legal",
+  "nav.legal.desc": "Terms & content notes",
   "nav.mainMenu": "Main menu",
   "nav.openMenu": "Open menu",
   "nav.closeMenu": "Close menu",
   "nav.main": "Main",
   "nav.login": "Login",
+  "nav.login.desc": "Sign in to admin desk",
   "nav.signOut": "Sign out",
   "nav.signedInAs": "Signed in as",
   "nav.notes": "Notes",
+  "nav.notes.desc": "Quick memos & scratchpad",
   "nav.dash": "Dashboard",
+  "nav.dash.desc": "Posts, media & settings",
+  "nav.sectionExplore": "Explore",
+  "nav.sectionDesk": "Desk & Info",
+  "nav.todayArchive": "Today",
 
   "footer.tagline": "Brian Cao’s Online Corner",
   "footer.release": "Release",
@@ -564,21 +590,34 @@ const zh: Messages = {
   "site.description": "Brian Cao（曹红英）的个人笔记、想法、图片与链接。",
 
   "nav.feed": "动态",
+  "nav.feed.desc": "笔记、文章、影像与日常随想",
   "nav.links": "链接",
+  "nav.links.desc": "精选网页书签与去处",
   "nav.quotes": "摘录",
+  "nav.quotes.desc": "值得留存的句子与灵感",
   "nav.tags": "标签",
+  "nav.tags.desc": "按主题浏览归档脉络",
   "nav.about": "关于",
+  "nav.about.desc": "关于 Brian 与这座小站",
   "nav.affiliate": "联盟链接",
+  "nav.affiliate.desc": "透明的联盟链接说明",
   "nav.legal": "法律条款",
+  "nav.legal.desc": "使用条款与版权声明",
   "nav.mainMenu": "主菜单",
   "nav.openMenu": "打开菜单",
   "nav.closeMenu": "关闭菜单",
   "nav.main": "主导航",
   "nav.login": "登录",
+  "nav.login.desc": "登录管理员工作台",
   "nav.signOut": "退出",
   "nav.signedInAs": "登录身份",
   "nav.notes": "笔记",
+  "nav.notes.desc": "随手记与私人草稿箱",
   "nav.dash": "管理后台",
+  "nav.dash.desc": "管理文章、媒体与设置",
+  "nav.sectionExplore": "浏览空间",
+  "nav.sectionDesk": "站点与工具",
+  "nav.todayArchive": "今日归档",
 
   "footer.tagline": "Brian Cao 的网络角落",
   "footer.release": "版本",
@@ -846,21 +885,34 @@ const vi: Messages = {
     "Nhật ký cá nhân, suy nghĩ, hình ảnh và liên kết của Cao Hồng Anh (Brian Cao).",
 
   "nav.feed": "Bảng tin",
+  "nav.feed.desc": "Ghi chú, bài viết, ảnh & dòng suy nghĩ",
   "nav.links": "Liên kết",
+  "nav.links.desc": "Liên kết hay chọn lọc",
   "nav.quotes": "Trích dẫn",
+  "nav.quotes.desc": "Câu nói đáng giữ lại",
   "nav.tags": "Thẻ",
+  "nav.tags.desc": "Chủ đề xuyên suốt",
   "nav.about": "Giới thiệu",
+  "nav.about.desc": "Về Brian & góc nhỏ này",
   "nav.affiliate": "Affiliate",
+  "nav.affiliate.desc": "Minh bạch liên kết",
   "nav.legal": "Pháp lý",
+  "nav.legal.desc": "Điều khoản sử dụng",
   "nav.mainMenu": "Menu chính",
   "nav.openMenu": "Mở menu",
   "nav.closeMenu": "Đóng menu",
   "nav.main": "Chính",
   "nav.login": "Đăng nhập",
+  "nav.login.desc": "Vào khu vực quản trị",
   "nav.signOut": "Đăng xuất",
   "nav.signedInAs": "Đăng nhập với tư cách",
   "nav.notes": "Ghi chú",
+  "nav.notes.desc": "Sổ tay & nháp nhanh",
   "nav.dash": "Quản trị",
+  "nav.dash.desc": "Bài viết, media & cài đặt",
+  "nav.sectionExplore": "Khám phá",
+  "nav.sectionDesk": "Tiện ích & Thông tin",
+  "nav.todayArchive": "Hôm nay",
 
   "footer.tagline": "Góc online của Brian Cao",
   "footer.release": "Phiên bản",

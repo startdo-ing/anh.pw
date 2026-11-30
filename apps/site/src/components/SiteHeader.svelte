@@ -3,9 +3,25 @@
   import type { Messages } from "../lib/i18n"
   import { adminLoginUrl } from "../lib/auth/returnTo"
 
+  type NavIconKind =
+    | "feed"
+    | "links"
+    | "quotes"
+    | "tags"
+    | "about"
+    | "affiliate"
+    | "legal"
+    | "notes"
+    | "dash"
+    | "login"
+
   interface NavLink {
     href: string
     label: string
+    description: string
+    icon: NavIconKind
+    indexLabel?: string
+    featured?: boolean
     isActive: boolean
   }
 
@@ -45,6 +61,8 @@
 
   const avatarSrc = "/images/brian-avatar.jpg"
   const avatarAlt = "Brian Cao"
+  const todayIsoDate = new Date().toISOString().slice(0, 10)
+  const todayShortLabel = `${todayIsoDate.slice(8, 10)}/${todayIsoDate.slice(5, 7)}`
 
   let pendingNavHref = $state<string | null>(null)
   const effectiveLocation = $derived.by(() => {
@@ -56,26 +74,42 @@
     {
       href: "/",
       label: messages["nav.feed"],
+      description: messages["nav.feed.desc"],
+      icon: "feed",
+      indexLabel: "01",
+      featured: true,
       isActive: isNavLinkActive("/", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
       href: "/?type=link",
       label: messages["nav.links"],
+      description: messages["nav.links.desc"],
+      icon: "links",
+      indexLabel: "02",
       isActive: isNavLinkActive("/?type=link", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
       href: "/?type=quote",
       label: messages["nav.quotes"],
+      description: messages["nav.quotes.desc"],
+      icon: "quotes",
+      indexLabel: "03",
       isActive: isNavLinkActive("/?type=quote", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
       href: "/tags",
       label: messages["nav.tags"],
+      description: messages["nav.tags.desc"],
+      icon: "tags",
+      indexLabel: "04",
       isActive: isNavLinkActive("/tags", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
       href: "/about",
       label: messages["nav.about"],
+      description: messages["nav.about.desc"],
+      icon: "about",
+      indexLabel: "05",
       isActive: isNavLinkActive("/about", effectiveLocation.pathname, effectiveLocation.search),
     },
   ])
@@ -85,6 +119,8 @@
       ? {
           href: "/notes",
           label: messages["nav.notes"],
+          description: messages["nav.notes.desc"],
+          icon: "notes",
           isActive: isNavLinkActive("/notes", effectiveLocation.pathname, effectiveLocation.search),
         }
       : null,
@@ -95,6 +131,8 @@
       ? {
           href: "/dash",
           label: messages["nav.dash"],
+          description: messages["nav.dash.desc"],
+          icon: "dash",
           isActive: isNavLinkActive("/dash", effectiveLocation.pathname, effectiveLocation.search),
         }
       : null,
@@ -104,27 +142,39 @@
     {
       href: "/affiliate",
       label: messages["nav.affiliate"],
+      description: messages["nav.affiliate.desc"],
+      icon: "affiliate",
       isActive: isNavLinkActive("/affiliate", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
       href: "/legal",
       label: messages["nav.legal"],
+      description: messages["nav.legal.desc"],
+      icon: "legal",
       isActive: isNavLinkActive("/legal", effectiveLocation.pathname, effectiveLocation.search),
     },
     ...(notesLink ? [notesLink] : []),
     dashLink ?? {
       href: adminLoginUrl(),
       label: messages["nav.login"],
+      description: messages["nav.login.desc"],
+      icon: "login",
       isActive: isNavLinkActive("/auth/login", effectiveLocation.pathname, effectiveLocation.search),
     },
   ])
 
   let menuOpen = $state(false)
+  let menuPanelEl: HTMLDivElement | undefined = $state()
+  let menuButtonEl: HTMLButtonElement | undefined = $state()
   let navDesktopEl: HTMLDivElement | undefined = $state()
   let hoveredNavIndex = $state<number | null>(null)
   let navIndicator = $state({ left: 0, width: 0, visible: false })
 
   const activeNavIndex = $derived(links.findIndex((link) => link.isActive))
+
+  function supportsNativePopover(): boolean {
+    return typeof HTMLElement !== "undefined" && Object.hasOwn(HTMLElement.prototype, "popover")
+  }
 
   function syncNavIndicator(index: number) {
     if (!navDesktopEl || index < 0) {
@@ -191,102 +241,240 @@
     }
   })
 
-  function toggleMenu() {
+  function closeMenu() {
+    if (supportsNativePopover() && menuPanelEl?.matches(":popover-open")) {
+      menuPanelEl.hidePopover()
+    }
+    menuOpen = false
+  }
+
+  function handleMenuButtonClick() {
+    if (supportsNativePopover()) return
     menuOpen = !menuOpen
   }
 
-  function closeMenu() {
-    menuOpen = false
+  function handlePanelToggle(event: ToggleEvent) {
+    menuOpen = event.newState === "open"
+  }
+
+  function handleWindowResize() {
+    if (menuOpen && window.innerWidth > 640) {
+      closeMenu()
+    }
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (event.key === "Escape" && menuOpen && !supportsNativePopover()) {
+      closeMenu()
+      menuButtonEl?.focus()
+    }
+  }
+
+  function openSearchPanel() {
+    closeMenu()
+    window.dispatchEvent(new CustomEvent("anh:open-command-panel"))
   }
 
   $effect(() => {
     document.body.classList.toggle("site-nav-open", menuOpen)
-
-    if (!menuOpen) return
-
-    const backdrop = document.createElement("div")
-    backdrop.className = "site-nav-backdrop"
-    const onBackdropClick = () => closeMenu()
-    backdrop.addEventListener("click", onBackdropClick)
-
-    const panel = document.createElement("div")
-    panel.id = "site-nav-panel"
-    panel.className = "site-nav-panel"
-    panel.setAttribute("role", "dialog")
-    panel.setAttribute("aria-modal", "true")
-    panel.setAttribute("aria-label", messages["nav.mainMenu"])
-
-    const nav = document.createElement("nav")
-    nav.className = "site-nav-panel__nav"
-    nav.setAttribute("aria-label", messages["nav.main"])
-
-    for (let index = 0; index < links.length; index++) {
-      const link = links[index]
-      const a = document.createElement("a")
-      a.href = link.href
-      a.className = "site-nav-panel__link"
-      a.textContent = link.label
-      if (link.isActive) a.setAttribute("data-active", "true")
-      a.addEventListener("click", () => {
-        onNavClick(link.href, index)
-        closeMenu()
-      })
-      nav.appendChild(a)
-    }
-
-    panel.appendChild(nav)
-
-    const footer = document.createElement("div")
-    footer.className = "site-nav-panel__footer"
-
-    for (const link of panelFooterLinks) {
-      const a = document.createElement("a")
-      a.href = link.href
-      a.className = "site-nav-panel__link"
-      a.textContent = link.label
-      if (link.isActive) a.setAttribute("data-active", "true")
-      a.addEventListener("click", () => {
-        closeMenu()
-      })
-      footer.appendChild(a)
-    }
-
-    panel.appendChild(footer)
-
-    document.body.appendChild(backdrop)
-    document.body.appendChild(panel)
-
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeMenu()
-    }
-    window.addEventListener("keydown", onKeyDown)
-
     return () => {
-      backdrop.removeEventListener("click", onBackdropClick)
-      backdrop.remove()
-      panel.remove()
       document.body.classList.remove("site-nav-open")
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener("keydown", onKeyDown)
     }
   })
 </script>
 
+<svelte:window onresize={handleWindowResize} onkeydown={handleWindowKeydown} />
+
+{#snippet navIcon(kind: NavIconKind, size = 18)}
+  {#if kind === "feed"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="7" height="9" rx="2" />
+      <rect x="14" y="3" width="7" height="5" rx="2" />
+      <rect x="14" y="12" width="7" height="9" rx="2" />
+      <rect x="3" y="16" width="7" height="5" rx="2" />
+    </svg>
+  {:else if kind === "links"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+    </svg>
+  {:else if kind === "quotes"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path
+        d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"
+      />
+      <path
+        d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"
+      />
+    </svg>
+  {:else if kind === "tags"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
+      <circle cx="7.5" cy="7.5" r=".75" fill="currentColor" />
+    </svg>
+  {:else if kind === "about"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+    </svg>
+  {:else if kind === "affiliate"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M19 5 5 19" />
+      <circle cx="6.5" cy="6.5" r="2.5" />
+      <circle cx="17.5" cy="17.5" r="2.5" />
+    </svg>
+  {:else if kind === "legal"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  {:else if kind === "notes"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z" />
+      <path d="M15 3v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
+    </svg>
+  {:else if kind === "dash"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 21v-7" />
+      <path d="M4 10V3" />
+      <path d="M12 21v-9" />
+      <path d="M12 8V3" />
+      <path d="M20 21v-5" />
+      <path d="M20 12V3" />
+      <path d="M1 14h6" />
+      <path d="M9 8h6" />
+      <path d="M17 16h6" />
+    </svg>
+  {:else}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+      <polyline points="10 17 15 12 10 7" />
+      <line x1="15" x2="3" y1="12" y2="12" />
+    </svg>
+  {/if}
+{/snippet}
+
 <div class="site-header-start">
   <div class="brand">
     <button
+      bind:this={menuButtonEl}
       type="button"
       class="brand__menu"
       data-variant="ghost"
+      popovertarget="site-nav-panel"
+      popovertargetaction="toggle"
       aria-expanded={menuOpen}
       aria-controls="site-nav-panel"
       aria-label={menuOpen ? messages["nav.closeMenu"] : messages["nav.openMenu"]}
-      onclick={toggleMenu}
+      onclick={handleMenuButtonClick}
     >
       <Avatar src={avatarSrc} alt={avatarAlt} size={28} />
+      <span class="brand__menu-badge" data-open={menuOpen ? "true" : undefined} aria-hidden="true">
+        <span class="brand__menu-bar"></span>
+        <span class="brand__menu-bar"></span>
+      </span>
     </button>
     <a href="/" class="brand__avatar" aria-label={avatarAlt}>
       <Avatar src={avatarSrc} alt={avatarAlt} size={28} />
@@ -308,12 +496,178 @@
           href={link.href}
           class="site-nav__link"
           data-active={link.isActive ? "true" : undefined}
+          aria-current={link.isActive ? "page" : undefined}
           onmouseenter={() => onNavHover(index)}
           onclick={() => onNavClick(link.href, index)}>{link.label}</a
         >
       {/each}
     </div>
   </nav>
+
+  <div
+    bind:this={menuPanelEl}
+    id="site-nav-panel"
+    class="site-nav-panel"
+    data-open={menuOpen ? "true" : undefined}
+    popover="auto"
+    aria-label={messages["nav.mainMenu"]}
+    ontoggle={handlePanelToggle}
+  >
+    <div class="site-nav-panel__inner">
+      <div class="site-nav-panel__top">
+        <button
+          type="button"
+          class="site-nav-panel__search"
+          data-variant="ghost"
+          onclick={openSearchPanel}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <span class="site-nav-panel__search-text">{messages["search.placeholder"]}</span>
+          <kbd class="site-nav-panel__kbd">⌘K</kbd>
+        </button>
+
+        <a
+          href={`/daily/${todayIsoDate}`}
+          class="site-nav-panel__today site-nav-panel__link"
+          onclick={closeMenu}
+        >
+          <span class="site-nav-panel__today-dot" aria-hidden="true"></span>
+          <span class="site-nav-panel__today-text">
+            <span class="site-nav-panel__today-label">{messages["nav.todayArchive"]}</span>
+            <span class="site-nav-panel__today-date">{todayShortLabel}</span>
+          </span>
+        </a>
+      </div>
+
+      <section class="site-nav-panel__section" aria-labelledby="mobile-nav-explore-heading">
+        <div class="site-nav-panel__section-head">
+          <span id="mobile-nav-explore-heading" class="site-nav-panel__eyebrow">
+            {messages["nav.sectionExplore"]}
+          </span>
+          <span class="site-nav-panel__count">{String(links.length).padStart(2, "0")}</span>
+        </div>
+
+        <nav class="site-nav-panel__nav" aria-label={messages["nav.main"]}>
+          <div class="site-nav-panel__bento">
+            {#each links as link, index (link.href)}
+              <a
+                href={link.href}
+                class="site-nav-panel__link"
+                class:site-nav-panel__link--featured={link.featured}
+                class:site-nav-panel__link--tile={!link.featured}
+                style:--stagger={index}
+                data-active={link.isActive ? "true" : undefined}
+                aria-current={link.isActive ? "page" : undefined}
+                onclick={() => {
+                  onNavClick(link.href, index)
+                  closeMenu()
+                }}
+              >
+                {#if link.featured}
+                  <span class="site-nav-panel__icon site-nav-panel__icon--lg" aria-hidden="true">
+                    {@render navIcon(link.icon, 20)}
+                  </span>
+                  <span class="site-nav-panel__rows">
+                    <span class="site-nav-panel__title-row">
+                      <span class="site-nav-panel__title">{link.label}</span>
+                      {#if link.isActive}
+                        <span class="site-nav-panel__active-dot" aria-hidden="true"></span>
+                      {:else if link.indexLabel}
+                        <span class="site-nav-panel__index">{link.indexLabel}</span>
+                      {/if}
+                    </span>
+                    <span class="site-nav-panel__desc">{link.description}</span>
+                  </span>
+                  <span class="site-nav-panel__arrow" aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M5 12h14" />
+                      <path d="m12 5 7 7-7 7" />
+                    </svg>
+                  </span>
+                {:else}
+                  <span class="site-nav-panel__title-row">
+                    <span class="site-nav-panel__icon" aria-hidden="true">
+                      {@render navIcon(link.icon, 16)}
+                    </span>
+                    <span class="site-nav-panel__title">{link.label}</span>
+                    {#if link.isActive}
+                      <span class="site-nav-panel__active-dot" aria-hidden="true"></span>
+                    {:else if link.indexLabel}
+                      <span class="site-nav-panel__index">{link.indexLabel}</span>
+                    {/if}
+                  </span>
+                  <span class="site-nav-panel__desc">{link.description}</span>
+                {/if}
+              </a>
+            {/each}
+          </div>
+        </nav>
+      </section>
+
+      <section class="site-nav-panel__section" aria-labelledby="mobile-nav-desk-heading">
+        <div class="site-nav-panel__section-head">
+          <span id="mobile-nav-desk-heading" class="site-nav-panel__eyebrow">
+            {messages["nav.sectionDesk"]}
+          </span>
+          <span class="site-nav-panel__count">
+            {String(panelFooterLinks.length).padStart(2, "0")}
+          </span>
+        </div>
+
+        <div class="site-nav-panel__footer-grid">
+          {#each panelFooterLinks as link, index (link.href)}
+            <a
+              href={link.href}
+              class="site-nav-panel__link site-nav-panel__link--utility"
+              style:--stagger={links.length + index}
+              data-active={link.isActive ? "true" : undefined}
+              aria-current={link.isActive ? "page" : undefined}
+              onclick={closeMenu}
+            >
+              <span class="site-nav-panel__title-row">
+                <span class="site-nav-panel__icon site-nav-panel__icon--sm" aria-hidden="true">
+                  {@render navIcon(link.icon, 14)}
+                </span>
+                <span class="site-nav-panel__title">{link.label}</span>
+                {#if link.isActive}
+                  <span class="site-nav-panel__active-dot" aria-hidden="true"></span>
+                {/if}
+              </span>
+              <span class="site-nav-panel__desc">{link.description}</span>
+            </a>
+          {/each}
+        </div>
+      </section>
+
+      <footer class="site-nav-panel__colophon">
+        <span class="site-nav-panel__colophon-mark">anh.pw</span>
+        <span aria-hidden="true">·</span>
+        <span>{messages["footer.tagline"]}</span>
+      </footer>
+    </div>
+  </div>
 </div>
 
 <style>
@@ -348,6 +702,7 @@
   }
 
   .brand__menu {
+    position: relative;
     display: none;
     align-items: center;
     justify-content: center;
@@ -363,6 +718,47 @@
     outline-offset: 2px;
   }
 
+  .brand__menu-badge {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    border: 1.5px solid var(--color-surface);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2.5px;
+    pointer-events: none;
+    transition:
+      background-color 0.2s ease,
+      transform 0.2s ease;
+  }
+
+  .brand__menu-badge[data-open="true"] {
+    background: var(--color-tertiary);
+  }
+
+  .brand__menu-bar {
+    display: block;
+    width: 7px;
+    height: 1.5px;
+    border-radius: 1px;
+    background: var(--color-on-primary);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .brand__menu-badge[data-open="true"] .brand__menu-bar:first-child {
+    transform: translateY(2px) rotate(45deg);
+  }
+
+  .brand__menu-badge[data-open="true"] .brand__menu-bar:last-child {
+    transform: translateY(-2px) rotate(-45deg);
+  }
+
   .brand__avatar {
     display: flex;
     align-items: center;
@@ -376,9 +772,11 @@
       opacity 0.15s ease;
   }
 
-  .brand__avatar:hover {
-    outline-color: var(--color-tertiary);
-    opacity: 0.88;
+  @media (hover: hover) and (pointer: fine) {
+    .brand__avatar:hover {
+      outline-color: var(--color-tertiary);
+      opacity: 0.88;
+    }
   }
 
   .brand__avatar:focus-visible {
@@ -405,6 +803,10 @@
 
     .site-nav__desktop {
       height: 100%;
+    }
+
+    .site-nav-panel {
+      display: none !important;
     }
   }
 
@@ -445,19 +847,15 @@
     transition: color 0.15s ease, font-weight 0.15s ease;
   }
 
-  .site-nav__link:hover {
-    color: var(--color-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .site-nav__link:hover {
+      color: var(--color-primary);
+    }
   }
 
   .site-nav__link[data-active="true"] {
     color: var(--color-primary);
     font-weight: 700;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .site-nav__indicator {
-      transition: none;
-    }
   }
 
   @media (max-width: 640px) {
@@ -485,105 +883,482 @@
     -webkit-backdrop-filter: none;
   }
 
-  :global(.site-nav-backdrop) {
+  .site-nav-panel {
     position: fixed;
-    top: 56px;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 48;
-    background: var(--color-surface);
-    animation: site-nav-fade-in 0.2s ease both;
-  }
-
-  :global(.site-nav-panel) {
-    position: fixed;
-    top: 56px;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 49;
-    display: flex;
-    flex-direction: column;
+    inset: 56px 0 0 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    padding: 0;
+    background: var(--color-neutral);
+    color: var(--color-primary);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: var(--spacing-sm);
-    padding-bottom: max(var(--spacing-md), env(safe-area-inset-bottom, 0px));
-    background: var(--color-surface);
-    border-top: 1px solid var(--color-border);
-    animation: site-nav-slide-in 0.22s ease both;
+    opacity: 0;
+    translate: 0 -8px;
+    transition:
+      display 0.22s,
+      overlay 0.22s,
+      opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      translate 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
   }
 
-  :global(.site-nav-panel__nav) {
+  .site-nav-panel::backdrop {
+    background: transparent;
+  }
+
+  @supports not selector(:popover-open) {
+    .site-nav-panel:not([data-open="true"]) {
+      display: none;
+    }
+  }
+
+  .site-nav-panel:is(:popover-open, [data-open="true"]) {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    flex: 1;
-    min-height: 0;
+    opacity: 1;
+    translate: 0 0;
   }
 
-  :global(.site-nav-panel__footer) {
+  @starting-style {
+    .site-nav-panel:is(:popover-open, [data-open="true"]) {
+      opacity: 0;
+      translate: 0 -8px;
+    }
+  }
+
+  .site-nav-panel__inner {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    flex-shrink: 0;
-    margin-top: auto;
-    padding-top: var(--spacing-sm);
-    border-top: 1px solid color-mix(in srgb, var(--color-secondary) 14%, transparent);
+    gap: 18px;
+    min-height: 100%;
+    padding: 14px max(var(--spacing-md), env(safe-area-inset-left, 0px))
+      max(20px, env(safe-area-inset-bottom, 0px))
+      max(var(--spacing-md), env(safe-area-inset-right, 0px));
   }
 
-  :global(.site-nav-panel__link) {
+  .site-nav-panel__top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .site-nav-panel__search {
     display: flex;
     align-items: center;
-    padding: 14px var(--spacing-md);
-    border-radius: var(--radius-md);
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-card);
     color: var(--color-secondary);
-    font-size: var(--font-size-label);
-    letter-spacing: var(--letter-spacing-label);
+    font-size: 0.85rem;
+    font-weight: 400;
+    text-align: left;
+    justify-content: flex-start;
+  }
+
+  .site-nav-panel__search:active {
+    transform: scale(0.985);
+    border-color: var(--color-border-pressed);
+  }
+
+  .site-nav-panel__search-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .site-nav-panel__kbd {
+    flex-shrink: 0;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--color-neutral);
+    border: 1px solid var(--color-border);
+    color: var(--color-secondary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.68rem;
+    line-height: 1.2;
+  }
+
+  .site-nav-panel__today {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-card);
+    color: var(--color-primary);
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+
+  .site-nav-panel__today-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-tertiary);
+    flex-shrink: 0;
+  }
+
+  .site-nav-panel__today-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+
+  .site-nav-panel__today-label {
+    font-size: 0.68rem;
+    font-weight: 600;
     text-transform: uppercase;
-    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary);
+  }
+
+  .site-nav-panel__today-date {
+    font-size: 0.82rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-primary);
+  }
+
+  .site-nav-panel__section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .site-nav-panel__section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+
+  .site-nav-panel__eyebrow {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-secondary);
+  }
+
+  .site-nav-panel__count {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.68rem;
+    color: var(--color-secondary);
+    opacity: 0.78;
+  }
+
+  .site-nav-panel__nav {
+    display: block;
+  }
+
+  .site-nav-panel__bento {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .site-nav-panel__footer-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .site-nav-panel__link {
+    display: flex;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-card);
+    color: var(--color-primary);
     text-decoration: none;
     transition:
-      color 0.15s ease,
+      transform var(--press-dur) var(--press-ease),
+      border-color 0.15s ease,
       background-color 0.15s ease,
-      font-weight 0.15s ease;
+      box-shadow 0.15s ease;
   }
 
-  :global(.site-nav-panel__link:hover) {
+  .site-nav-panel:is(:popover-open, [data-open="true"]) .site-nav-panel__link {
+    animation: site-nav-card-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--stagger, 0) * 26ms);
+  }
+
+  .site-nav-panel__link--featured {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .site-nav-panel__link--tile {
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 9px;
+    padding: 13px;
+    min-width: 0;
+  }
+
+  .site-nav-panel__link--utility {
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 11px 12px;
+    min-width: 0;
+    background: color-mix(in srgb, var(--color-surface) 78%, var(--color-neutral));
+    box-shadow: none;
+  }
+
+  .site-nav-panel__link--utility:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .site-nav-panel__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .site-nav-panel__title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .site-nav-panel__title {
+    font-size: 0.92rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
     color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  :global(.site-nav-panel__link[data-active="true"]) {
-    color: var(--color-primary);
-    font-weight: 700;
-    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
+  .site-nav-panel__link--utility .site-nav-panel__title {
+    font-size: 0.85rem;
   }
 
-  :global(.site-nav-panel__signed-in) {
-    margin: 0;
-    padding: 8px var(--spacing-md) 4px;
+  .site-nav-panel__desc {
+    font-size: 0.76rem;
+    line-height: 1.38;
     color: var(--color-secondary);
-    font-size: 0.8rem;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
-  @keyframes site-nav-fade-in {
-    from {
-      opacity: 0;
+  .site-nav-panel__link--utility .site-nav-panel__desc {
+    font-size: 0.72rem;
+  }
+
+  .site-nav-panel__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-md);
+    background: var(--color-neutral);
+    border: 1px solid color-mix(in srgb, var(--color-secondary) 14%, transparent);
+    color: var(--color-secondary);
+    flex-shrink: 0;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease;
+  }
+
+  .site-nav-panel__icon--lg {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-md);
+  }
+
+  .site-nav-panel__icon--sm {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  .site-nav-panel__index {
+    margin-left: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.66rem;
+    color: var(--color-secondary);
+    opacity: 0.62;
+    flex-shrink: 0;
+  }
+
+  .site-nav-panel__active-dot {
+    margin-left: auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-tertiary);
+    flex-shrink: 0;
+  }
+
+  .site-nav-panel__link--featured .site-nav-panel__active-dot,
+  .site-nav-panel__link--featured .site-nav-panel__index {
+    margin-left: 2px;
+  }
+
+  .site-nav-panel__arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-secondary);
+    opacity: 0.72;
+    flex-shrink: 0;
+    transition:
+      transform 0.15s ease,
+      color 0.15s ease,
+      opacity 0.15s ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .site-nav-panel__link:hover,
+    .site-nav-panel__search:hover {
+      border-color: color-mix(in srgb, var(--color-secondary) 36%, transparent);
+      box-shadow: var(--shadow-card-hover);
     }
-    to {
+
+    .site-nav-panel__link--featured:hover .site-nav-panel__arrow {
+      transform: translateX(2px);
+      color: var(--color-primary);
       opacity: 1;
     }
   }
 
-  @keyframes site-nav-slide-in {
+  .site-nav-panel__link:active {
+    transform: scale(0.985);
+    border-color: var(--color-border-pressed);
+  }
+
+  .site-nav-panel__link[data-active="true"],
+  .site-nav-panel__link[aria-current="page"] {
+    border-color: color-mix(in srgb, var(--color-tertiary) 48%, transparent);
+    background: color-mix(in srgb, var(--color-tertiary) 7%, var(--color-surface));
+    box-shadow: inset 3px 0 0 var(--color-tertiary), var(--shadow-card);
+  }
+
+  .site-nav-panel__link[data-active="true"] .site-nav-panel__title,
+  .site-nav-panel__link[aria-current="page"] .site-nav-panel__title {
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  .site-nav-panel__link[data-active="true"] .site-nav-panel__icon,
+  .site-nav-panel__link[aria-current="page"] .site-nav-panel__icon {
+    background: color-mix(in srgb, var(--color-tertiary) 15%, transparent);
+    border-color: color-mix(in srgb, var(--color-tertiary) 32%, transparent);
+    color: var(--color-tertiary);
+  }
+
+  .site-nav-panel__link[data-active="true"] .site-nav-panel__arrow,
+  .site-nav-panel__link[aria-current="page"] .site-nav-panel__arrow {
+    color: var(--color-tertiary);
+    opacity: 1;
+  }
+
+  .site-nav-panel__link:focus-visible,
+  .site-nav-panel__search:focus-visible {
+    outline: 2px solid var(--color-tertiary);
+    outline-offset: 2px;
+  }
+
+  .site-nav-panel__colophon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 6px;
+    font-size: 0.72rem;
+    color: var(--color-secondary);
+    opacity: 0.78;
+    text-align: center;
+  }
+
+  .site-nav-panel__colophon-mark {
+    font-weight: 700;
+    color: var(--color-primary);
+    letter-spacing: -0.01em;
+  }
+
+  @media (max-width: 340px) {
+    .site-nav-panel__bento,
+    .site-nav-panel__footer-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .site-nav-panel__link[aria-current="page"] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+
+  @keyframes site-nav-card-in {
     from {
       opacity: 0;
-      transform: translateY(-6px);
+      translate: 0 8px;
     }
     to {
       opacity: 1;
-      transform: translateY(0);
+      translate: 0 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-nav__indicator,
+    .brand__menu-badge,
+    .brand__menu-bar,
+    .site-nav-panel__link,
+    .site-nav-panel__arrow {
+      transition: none;
+    }
+
+    .site-nav-panel {
+      translate: none;
+      transition-duration: 0.1s;
+    }
+
+    @starting-style {
+      .site-nav-panel:is(:popover-open, [data-open="true"]) {
+        translate: none;
+      }
+    }
+
+    .site-nav-panel:is(:popover-open, [data-open="true"]) .site-nav-panel__link {
+      animation: none;
     }
   }
 </style>
