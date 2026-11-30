@@ -19,6 +19,7 @@
   const { locale, path, search, messages }: Props = $props()
 
   let open = $state(false)
+  let livePath = $state<string | null>(null)
   let liveSearch = $state<string | null>(null)
   let rootEl = $state<HTMLDivElement | null>(null)
   let menuEl = $state<HTMLUListElement | null>(null)
@@ -26,10 +27,12 @@
   let menuIndicator = $state({ top: 0, height: 0, visible: false })
 
   const activeIndex = $derived(LOCALES.indexOf(locale))
+  const effectivePath = $derived(livePath ?? path)
   const effectiveSearch = $derived(liveSearch ?? search)
 
   function syncLiveSearch() {
     if (typeof window !== "undefined") {
+      livePath = window.location.pathname
       liveSearch = window.location.search
     }
   }
@@ -59,7 +62,7 @@
   }
 
   function hrefFor(target: Locale) {
-    return withLangParam(path, effectiveSearch, target)
+    return withLangParam(effectivePath, effectiveSearch, target)
   }
 
   function toggle() {
@@ -76,7 +79,11 @@
     syncLiveSearch()
     const onPopState = () => syncLiveSearch()
     window.addEventListener("popstate", onPopState)
-    return () => window.removeEventListener("popstate", onPopState)
+    window.addEventListener("anh:locationchange", onPopState)
+    return () => {
+      window.removeEventListener("popstate", onPopState)
+      window.removeEventListener("anh:locationchange", onPopState)
+    }
   })
 
   $effect(() => {

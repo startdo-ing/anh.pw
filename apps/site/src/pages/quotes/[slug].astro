@@ -142,7 +142,7 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
         )}
 
         <footer class="quote-solo-footer">
-          <a href={`/?type=quote&item=${encodeURIComponent(canonicalSlug)}`} class="quote-solo-origin">
+          <a href={`/quotes?item=${encodeURIComponent(canonicalSlug)}`} class="quote-solo-origin">
             <span>anh.pw</span>
             <span aria-hidden="true">↗</span>
           </a>

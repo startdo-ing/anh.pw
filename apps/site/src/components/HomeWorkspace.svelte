@@ -12,13 +12,22 @@
   import { buildAiFilmCollection, type AiFilmItem } from "../lib/collections/aiFilms"
   import { adminLoginUrl } from "../lib/auth/returnTo"
   import type { Locale, Messages } from "../lib/i18n"
+  import {
+    buildHomeUrl,
+    isHomeFilterType,
+    shouldFetchFeedOnMount,
+    type HomeColumnMode,
+    type HomeFilterType,
+    type HomeWorkspaceView,
+  } from "../lib/home/homeRoute"
+  import type { ContentType } from "../lib/models/content"
   import { sortMemos } from "../lib/notes/listing"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import { toast } from "../lib/toast"
 
-  type WorkspaceView = "stream" | "films" | "notes" | "playground"
-  type FilterType = "all" | FeedItemType
-  type ColumnMode = "1" | "2" | "3" | "auto"
+  type WorkspaceView = HomeWorkspaceView
+  type FilterType = HomeFilterType
+  type ColumnMode = HomeColumnMode
 
   interface TagData {
     id?: string
@@ -31,9 +40,14 @@
     initialItems: BentoFeedItemData[]
     initialNextCursor: string | null
     initialTags: TagData[]
-    initialTypeCounts: { total: number; byType: Record<FeedItemType, number> }
+    initialTypeCounts: { total: number; byType: Record<ContentType, number> }
     initialPublicNotes: DrawerNoteDetail[]
     initialPublicNotesTotal: number
+    initialView?: WorkspaceView
+    initialType?: FilterType
+    initialTag?: string
+    initialQuery?: string
+    initialCols?: ColumnMode
     releaseLabel: string
     isAdmin: boolean
     locale: Locale
@@ -47,15 +61,22 @@
     initialTypeCounts,
     initialPublicNotes = [],
     initialPublicNotesTotal = 0,
+    initialView = "stream",
+    initialType = "all",
+    initialTag = undefined,
+    initialQuery = "",
+    initialCols = "auto",
     releaseLabel,
     isAdmin,
     locale,
     messages,
   }: Props = $props()
 
-  // Core workspace state
-  let activeView = $state<WorkspaceView>("stream")
-  let columnMode = $state<ColumnMode>("auto")
+  // Core workspace state (derived fallback to initial SSR props so props remain reactive)
+  let viewOverride = $state<WorkspaceView | undefined>(undefined)
+  let colsOverride = $state<ColumnMode | undefined>(undefined)
+  const activeView = $derived(viewOverride ?? initialView)
+  const columnMode = $derived(colsOverride ?? initialCols)
   let sidebarOpen = $state(true)
   let mobileSidebarOpen = $state(false)
   let activityOpen = $state(false) // Collapsed by default on desktop
@@ -72,13 +93,17 @@
   // Stream / feed state (derived fallback to initial SSR props so props remain reactive)
   let fetchedItems = $state.raw<BentoFeedItemData[] | null>(null)
   let fetchedNextCursor = $state<string | null | undefined>(undefined)
+  let typeOverride = $state<FilterType | undefined>(undefined)
+  let tagOverride = $state<string | null | undefined>(undefined)
+  let searchOverride = $state<string | undefined>(undefined)
   const items = $derived(fetchedItems ?? initialItems)
   const nextCursor = $derived(fetchedNextCursor !== undefined ? fetchedNextCursor : initialNextCursor)
   let loading = $state(false)
   let loadingMore = $state(false)
-  let activeType = $state<FilterType>("all")
-  let activeTag = $state<string | undefined>(undefined)
-  let searchQuery = $state("")
+  let feedRequestSeq = 0
+  const activeType = $derived(typeOverride ?? initialType)
+  const activeTag = $derived(tagOverride === undefined ? initialTag : (tagOverride ?? undefined))
+  const searchQuery = $derived(searchOverride ?? initialQuery)
   let tagSearch = $state("")
   let feedError = $state<string | null>(null)
   let dateJumpTarget = $state<string | null>(null)
@@ -369,29 +394,25 @@
   function syncUrl() {
     if (typeof window === "undefined") return
     const currentParams = new URLSearchParams(window.location.search)
-    const params = new URLSearchParams()
-    const currentLang = currentParams.get("lang")
-    if (currentLang) params.set("lang", currentLang)
-    if (activeView !== "stream") params.set("view", activeView)
-    if (activeType !== "all") params.set("type", activeType)
-    if (activeTag) params.set("tag", activeTag)
-    if (columnMode !== "auto") params.set("cols", columnMode)
-    if (searchQuery.trim()) params.set("q", searchQuery.trim())
-    if (drawerOpen && drawerMode === "post" && drawerPost) {
-      params.set("item", drawerPost.slug)
-    } else if (drawerOpen && drawerMode === "note" && drawerNote) {
-      params.set("note", drawerNote.id)
-    }
-    if (activeFilm) {
-      params.set("film", activeFilm.slug)
-    }
-    const qs = params.toString()
-    const next = qs ? `/?${qs}` : window.location.pathname
+    const next = buildHomeUrl({
+      activeView,
+      activeType,
+      activeTag,
+      columnMode,
+      searchQuery,
+      drawerOpen,
+      drawerMode,
+      drawerPostSlug: drawerPost?.slug,
+      drawerNoteId: drawerNote?.id,
+      activeFilmSlug: activeFilm?.slug,
+      lang: currentParams.get("lang"),
+    })
     window.history.replaceState(null, "", next)
+    window.dispatchEvent(new Event("anh:locationchange"))
   }
 
   async function loadFeed(reset = true) {
-    if (loading) return
+    const seq = ++feedRequestSeq
     if (reset) {
       loading = true
       fetchedNextCursor = null
@@ -414,17 +435,22 @@
       const res = await fetch(`/api/feed.json?${params}`)
       if (!res.ok) throw new Error("Feed load failed")
       const data = (await res.json()) as { items: BentoFeedItemData[]; nextCursor: string | null }
+      if (seq !== feedRequestSeq) return
       fetchedItems = data.items
       fetchedNextCursor = data.nextCursor
     } catch {
+      if (seq !== feedRequestSeq) return
       feedError = messages["feed.loadError"]
     } finally {
-      loading = false
+      if (seq === feedRequestSeq) {
+        loading = false
+      }
     }
   }
 
   async function loadMore() {
     if (loadingMore || !nextCursor) return
+    const seq = feedRequestSeq
     loadingMore = true
 
     const params = new URLSearchParams()
@@ -437,6 +463,7 @@
     try {
       const res = await fetch(`/api/feed.json?${params}`)
       const data = (await res.json()) as { items: BentoFeedItemData[]; nextCursor: string | null }
+      if (seq !== feedRequestSeq) return
       fetchedItems = [...items, ...data.items]
       fetchedNextCursor = data.items.length === 0 ? null : data.nextCursor
     } catch {
@@ -567,7 +594,7 @@
   }
 
   function switchView(view: WorkspaceView) {
-    activeView = view
+    viewOverride = view
     closeMobileSidebar()
     if (view === "notes") {
       void ensurePublicNotesLoaded()
@@ -577,10 +604,12 @@
   }
 
   function onTypeChange(type: FilterType) {
-    activeView = "stream"
-    activeType = type
+    viewOverride = "stream"
+    typeOverride = type
     syncUrl()
     if (type === "note") {
+      feedRequestSeq++
+      loading = false
       void ensurePublicNotesLoaded()
       return
     }
@@ -588,8 +617,8 @@
   }
 
   function onTagClick(slug: string) {
-    activeView = "stream"
-    activeTag = activeTag === slug ? undefined : slug
+    viewOverride = "stream"
+    tagOverride = activeTag === slug ? null : slug
     closeMobileSidebar()
     syncUrl()
     if (activeType !== "note") {
@@ -598,16 +627,16 @@
   }
 
   function onHeatmapDateSelect(date: string) {
-    activeView = "stream"
+    viewOverride = "stream"
     dateJumpTarget = date
-    activeType = "all"
-    activeTag = undefined
+    typeOverride = "all"
+    tagOverride = null
     syncUrl()
     void loadFeed(true)
   }
 
   function setColumns(cols: ColumnMode) {
-    columnMode = cols
+    colsOverride = cols
     try {
       localStorage.setItem("anh_home_cols", cols)
     } catch {
@@ -777,12 +806,12 @@
     // Restore saved column preference unless URL specifies one
     const colsParam = params.get("cols") as ColumnMode | null
     if (colsParam && ["1", "2", "3", "auto"].includes(colsParam)) {
-      columnMode = colsParam
-    } else {
+      colsOverride = colsParam
+    } else if (initialCols === "auto") {
       try {
         const saved = localStorage.getItem("anh_home_cols") as ColumnMode | null
         if (saved && ["1", "2", "3", "auto"].includes(saved)) {
-          columnMode = saved
+          colsOverride = saved
         }
       } catch {
         // ignore
@@ -791,32 +820,36 @@
 
     const viewParam = params.get("view") as WorkspaceView | null
     if (viewParam && ["stream", "films", "notes", "playground"].includes(viewParam)) {
-      activeView = viewParam
+      viewOverride = viewParam
     }
 
-    const typeParam = params.get("type") as FilterType | null
-    const validTypes: FilterType[] = [
-      "post",
-      "article",
-      "image",
-      "link",
-      "code",
-      "video",
-      "quote",
-      "note",
-    ]
-    if (typeParam && validTypes.includes(typeParam)) {
-      activeType = typeParam
+    const typeParam = params.get("type")
+    if (isHomeFilterType(typeParam) && initialType === "all") {
+      typeOverride = typeParam
     }
 
-    const tagParam = params.get("tag")
-    if (tagParam) activeTag = tagParam
+    const tagParam = params.get("tag")?.trim()
+    if (tagParam) tagOverride = tagParam
 
     const qParam = params.get("q")
-    if (qParam) searchQuery = qParam
+    if (qParam !== null) searchOverride = qParam
 
-    // Reload feed if URL has filters differing from initial SSR payload
-    if ((activeType !== "all" && activeType !== "note") || activeTag || searchQuery.trim().length >= 2) {
+    // Normalize legacy /?type=link or /?type=quote URLs to /links or /quotes without a reload
+    if (
+      window.location.pathname === "/" &&
+      (activeType === "link" || activeType === "quote") &&
+      activeView === "stream"
+    ) {
+      syncUrl()
+    }
+
+    // Reload feed only if client URL filter differs from the initial SSR payload
+    if (
+      shouldFetchFeedOnMount(
+        { type: initialType, tag: initialTag, query: initialQuery },
+        { type: activeType, tag: activeTag, query: searchQuery },
+      )
+    ) {
       void loadFeed(true)
     }
 
@@ -968,7 +1001,7 @@
           type="button"
           class="side-tags__clear"
           onclick={() => {
-            activeTag = undefined
+            tagOverride = null
             syncUrl()
             void loadFeed(true)
           }}
@@ -1206,8 +1239,8 @@
                 type="button"
                 class="spot-mini-btn"
                 onclick={() => {
-                  activeTag = undefined
-                  searchQuery = ""
+                  tagOverride = null
+                  searchOverride = ""
                   syncUrl()
                   void loadFeed(true)
                 }}

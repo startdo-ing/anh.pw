@@ -1,3 +1,42 @@
 ---
-return Astro.redirect("/?type=link", 301)
+import HomeWorkspace from "../../components/HomeWorkspace.svelte"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import { loadHomePageData } from "../../lib/home/loadHomePageData"
+import { createTranslator } from "../../lib/i18n"
+
+const i18n = createTranslator(Astro.locals.locale)
+const isAdmin = Astro.locals.isAdmin === true
+const homeData = await loadHomePageData({
+  locale: i18n.locale,
+  url: Astro.url,
+  fixedType: "link",
+})
 ---
+
+<BaseLayout
+  title={`${i18n.t("nav.links")} — anh.pw`}
+  description={i18n.t("nav.links.desc")}
+  ogImage="/og/site.png"
+  fullHeight={true}
+  noFooter={true}
+>
+  <h1 class="sr-only">{i18n.t("nav.links")}</h1>
+  <HomeWorkspace
+    initialItems={homeData.initialItems}
+    initialNextCursor={homeData.initialNextCursor}
+    initialTags={homeData.initialTags}
+    initialTypeCounts={homeData.initialTypeCounts}
+    initialPublicNotes={homeData.initialPublicNotes}
+    initialPublicNotesTotal={homeData.initialPublicNotesTotal}
+    initialView={homeData.initialView}
+    initialType={homeData.initialType}
+    initialTag={homeData.initialTag}
+    initialQuery={homeData.initialQuery}
+    initialCols={homeData.initialCols}
+    releaseLabel={homeData.releaseLabel}
+    {isAdmin}
+    locale={i18n.locale}
+    messages={i18n.messages}
+    client:load
+  />
+</BaseLayout>

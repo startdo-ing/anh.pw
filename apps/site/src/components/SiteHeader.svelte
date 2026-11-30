@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte"
   import Avatar from "./Avatar.svelte"
   import type { Messages } from "../lib/i18n"
   import { adminLoginUrl } from "../lib/auth/returnTo"
@@ -56,6 +57,14 @@
       return currentType === hrefType
     }
 
+    if (hrefPath === "/links" && currentPath === "/" && currentType === "link") {
+      return true
+    }
+
+    if (hrefPath === "/quotes" && currentPath === "/" && currentType === "quote") {
+      return true
+    }
+
     return currentPath.startsWith(hrefPath)
   }
 
@@ -65,9 +74,29 @@
   const todayShortLabel = `${todayIsoDate.slice(8, 10)}/${todayIsoDate.slice(5, 7)}`
 
   let pendingNavHref = $state<string | null>(null)
+  let liveLocation = $state<{ pathname: string; search: string } | null>(null)
   const effectiveLocation = $derived.by(() => {
     if (pendingNavHref !== null) return parseHref(pendingNavHref)
+    if (liveLocation !== null) return liveLocation
     return { pathname: path, search }
+  })
+
+  function syncLiveLocation() {
+    if (typeof window === "undefined") return
+    pendingNavHref = null
+    liveLocation = {
+      pathname: window.location.pathname,
+      search: window.location.search,
+    }
+  }
+
+  onMount(() => {
+    window.addEventListener("anh:locationchange", syncLiveLocation)
+    window.addEventListener("popstate", syncLiveLocation)
+    return () => {
+      window.removeEventListener("anh:locationchange", syncLiveLocation)
+      window.removeEventListener("popstate", syncLiveLocation)
+    }
   })
 
   const links = $derived<NavLink[]>([
@@ -81,20 +110,20 @@
       isActive: isNavLinkActive("/", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
-      href: "/?type=link",
+      href: "/links",
       label: messages["nav.links"],
       description: messages["nav.links.desc"],
       icon: "links",
       indexLabel: "02",
-      isActive: isNavLinkActive("/?type=link", effectiveLocation.pathname, effectiveLocation.search),
+      isActive: isNavLinkActive("/links", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
-      href: "/?type=quote",
+      href: "/quotes",
       label: messages["nav.quotes"],
       description: messages["nav.quotes.desc"],
       icon: "quotes",
       indexLabel: "03",
-      isActive: isNavLinkActive("/?type=quote", effectiveLocation.pathname, effectiveLocation.search),
+      isActive: isNavLinkActive("/quotes", effectiveLocation.pathname, effectiveLocation.search),
     },
     {
       href: "/tags",

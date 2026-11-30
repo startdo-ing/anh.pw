@@ -1,67 +1,15 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro"
 import HomeWorkspace from "../components/HomeWorkspace.svelte"
-import type { BentoFeedItemData } from "../components/BentoFeedCard.svelte"
-import type { DrawerNoteDetail } from "../components/QuickReaderDrawer.svelte"
+import BaseLayout from "../layouts/BaseLayout.astro"
+import { loadHomePageData } from "../lib/home/loadHomePageData"
 import { createTranslator } from "../lib/i18n"
-import { getFeedPage, getPublicTypeCounts } from "../lib/models/content"
-import { listPublicMemos } from "../lib/models/memos"
-import { getTagsWithCounts } from "../lib/models/tags"
-import { getReleaseInfo } from "../lib/release"
-import { renderMarkdown } from "../lib/renderMarkdown"
 
 const i18n = createTranslator(Astro.locals.locale)
 const isAdmin = Astro.locals.isAdmin === true
-const release = getReleaseInfo()
-
-let tagData: Awaited<ReturnType<typeof getTagsWithCounts>> = []
-let initialFeed: Awaited<ReturnType<typeof getFeedPage>> = { items: [], nextCursor: null }
-let typeCounts: Awaited<ReturnType<typeof getPublicTypeCounts>> = {
-  total: 0,
-  byType: { post: 0, article: 0, image: 0, link: 0, code: 0, video: 0, quote: 0 },
-}
-let publicNotesResult: Awaited<ReturnType<typeof listPublicMemos>> = { notes: [], total: 0 }
-
-try {
-  ;[tagData, initialFeed, typeCounts, publicNotesResult] = await Promise.all([
-    getTagsWithCounts(),
-    getFeedPage({ limit: 20, locale: i18n.locale }),
-    getPublicTypeCounts(),
-    listPublicMemos({ limit: 24 }),
-  ])
-} catch (err) {
-  console.error("[Homepage] Failed to load initial data:", err)
-}
-
-const serializedItems: BentoFeedItemData[] = initialFeed.items.map((item) => ({
-  ...item,
-  publishedAt: item.publishedAt ? item.publishedAt.toISOString() : null,
-}))
-
-const serializedNotes: DrawerNoteDetail[] = await Promise.all(
-  publicNotesResult.notes.map(async (note) => {
-    const bodyHtml = note.content ? await renderMarkdown(note.content) : ""
-    const firstLine =
-      note.content
-        .split("\n")
-        .map((l) => l.replace(/^#+\s*/, "").trim())
-        .find(Boolean) ?? "Public Note"
-    const excerpt = note.content.replace(/\s+/g, " ").trim().slice(0, 180)
-    return {
-      id: note.id,
-      title: firstLine.length > 72 ? `${firstLine.slice(0, 72)}…` : firstLine,
-      excerpt,
-      rawContent: note.content,
-      bodyHtml,
-      isPinned: note.isPinned,
-      space: note.space,
-      tags: note.metadata?.tags ?? [],
-      links: note.metadata?.links ?? [],
-      createdAt: note.createdAt.toISOString(),
-      fullUrl: `/notes/${note.id}`,
-    }
-  }),
-)
+const homeData = await loadHomePageData({
+  locale: i18n.locale,
+  url: Astro.url,
+})
 
 const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
 const jsonLd = {
@@ -82,13 +30,18 @@ const jsonLd = {
 <BaseLayout ogImage="/og/site.png" jsonLd={jsonLd} fullHeight={true} noFooter={true}>
   <h1 class="sr-only">{i18n.t("nav.feed")}</h1>
   <HomeWorkspace
-    initialItems={serializedItems}
-    initialNextCursor={initialFeed.nextCursor}
-    initialTags={tagData.slice(0, 60)}
-    initialTypeCounts={typeCounts}
-    initialPublicNotes={serializedNotes}
-    initialPublicNotesTotal={publicNotesResult.total}
-    releaseLabel={release.label}
+    initialItems={homeData.initialItems}
+    initialNextCursor={homeData.initialNextCursor}
+    initialTags={homeData.initialTags}
+    initialTypeCounts={homeData.initialTypeCounts}
+    initialPublicNotes={homeData.initialPublicNotes}
+    initialPublicNotesTotal={homeData.initialPublicNotesTotal}
+    initialView={homeData.initialView}
+    initialType={homeData.initialType}
+    initialTag={homeData.initialTag}
+    initialQuery={homeData.initialQuery}
+    initialCols={homeData.initialCols}
+    releaseLabel={homeData.releaseLabel}
     {isAdmin}
     locale={i18n.locale}
     messages={i18n.messages}

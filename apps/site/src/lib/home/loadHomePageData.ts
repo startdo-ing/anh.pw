@@ -1,0 +1,131 @@
+import { isContentType } from "../contentTypes"
+import type { Locale } from "../i18n"
+import {
+  type ContentType,
+  type FeedItem,
+  getFeedPage,
+  getPublicTypeCounts,
+} from "../models/content"
+import { listPublicMemos } from "../models/memos"
+import { getTagsWithCounts } from "../models/tags"
+import { getReleaseInfo } from "../release"
+import { renderMarkdown } from "../renderMarkdown"
+import { type HomeFilterType, type HomeRouteState, parseHomeRouteState } from "./homeRoute"
+
+export type SerializedFeedItem = Omit<FeedItem, "publishedAt"> & {
+  publishedAt: string | null
+}
+
+export interface SerializedPublicNote {
+  id: string
+  title: string
+  excerpt: string
+  rawContent: string
+  bodyHtml: string
+  isPinned: boolean
+  space: string | null
+  tags: string[]
+  links: Array<{
+    url: string
+    title?: string | null
+    description?: string | null
+    imageUrl?: string | null
+    siteName?: string | null
+  }>
+  createdAt: string
+  fullUrl: string
+}
+
+export interface HomePageData extends HomeRouteState {
+  initialItems: SerializedFeedItem[]
+  initialNextCursor: string | null
+  initialTags: Awaited<ReturnType<typeof getTagsWithCounts>>
+  initialTypeCounts: { total: number; byType: Record<ContentType, number> }
+  initialPublicNotes: SerializedPublicNote[]
+  initialPublicNotesTotal: number
+  releaseLabel: string
+}
+
+export async function loadHomePageData(opts: {
+  locale: Locale
+  url: URL
+  fixedType?: Exclude<HomeFilterType, "all">
+}): Promise<HomePageData> {
+  const routeState = parseHomeRouteState({
+    searchParams: opts.url.searchParams,
+    fixedType: opts.fixedType,
+  })
+  const release = getReleaseInfo()
+
+  let tagData: Awaited<ReturnType<typeof getTagsWithCounts>> = []
+  let initialFeed: Awaited<ReturnType<typeof getFeedPage>> = { items: [], nextCursor: null }
+  let typeCounts: Awaited<ReturnType<typeof getPublicTypeCounts>> = {
+    total: 0,
+    byType: { post: 0, article: 0, image: 0, link: 0, code: 0, video: 0, quote: 0 },
+  }
+  let publicNotesResult: Awaited<ReturnType<typeof listPublicMemos>> = { notes: [], total: 0 }
+
+  const trimmedQuery = routeState.initialQuery.trim()
+  const feedPromise =
+    routeState.initialType === "note"
+      ? Promise.resolve({ items: [], nextCursor: null })
+      : getFeedPage({
+          type: isContentType(routeState.initialType) ? routeState.initialType : undefined,
+          tag: routeState.initialTag,
+          q: trimmedQuery.length >= 2 ? trimmedQuery : undefined,
+          limit: 20,
+          locale: opts.locale,
+        })
+
+  try {
+    ;[tagData, initialFeed, typeCounts, publicNotesResult] = await Promise.all([
+      getTagsWithCounts(),
+      feedPromise,
+      getPublicTypeCounts(),
+      listPublicMemos({ limit: 24 }),
+    ])
+  } catch (err) {
+    console.error("[Homepage] Failed to load initial data:", err)
+  }
+
+  const serializedItems: SerializedFeedItem[] = initialFeed.items.map((item) => ({
+    ...item,
+    publishedAt: item.publishedAt ? item.publishedAt.toISOString() : null,
+  }))
+
+  const serializedNotes: SerializedPublicNote[] = await Promise.all(
+    publicNotesResult.notes.map(async (note) => {
+      const bodyHtml = note.content ? await renderMarkdown(note.content) : ""
+      const firstLine =
+        note.content
+          .split("\n")
+          .map((l) => l.replace(/^#+\s*/, "").trim())
+          .find(Boolean) ?? "Public Note"
+      const excerpt = note.content.replace(/\s+/g, " ").trim().slice(0, 180)
+      return {
+        id: note.id,
+        title: firstLine.length > 72 ? `${firstLine.slice(0, 72)}…` : firstLine,
+        excerpt,
+        rawContent: note.content,
+        bodyHtml,
+        isPinned: note.isPinned,
+        space: note.space,
+        tags: note.metadata?.tags ?? [],
+        links: note.metadata?.links ?? [],
+        createdAt: note.createdAt.toISOString(),
+        fullUrl: `/notes/${note.id}`,
+      }
+    }),
+  )
+
+  return {
+    ...routeState,
+    initialItems: serializedItems,
+    initialNextCursor: initialFeed.nextCursor,
+    initialTags: tagData.slice(0, 60),
+    initialTypeCounts: typeCounts,
+    initialPublicNotes: serializedNotes,
+    initialPublicNotesTotal: publicNotesResult.total,
+    releaseLabel: release.label,
+  }
+}

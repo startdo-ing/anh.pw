@@ -89,6 +89,7 @@
   const MY_COMMENTS_PREVIEW = 8
 
   let open = $state(false)
+  let livePath = $state<string | null>(null)
   let liveSearch = $state<string | null>(null)
   let search = $state("")
   let theme = $state<Theme>("light")
@@ -99,18 +100,20 @@
   let loading = $state(false)
   let activityLoading = $state(false)
 
+  const effectivePagePath = $derived(livePath ?? path)
   const effectivePageSearch = $derived(liveSearch ?? pageSearch)
 
   function syncLiveSearch() {
     if (typeof window !== "undefined") {
+      livePath = window.location.pathname
       liveSearch = window.location.search
     }
   }
 
   const pages = $derived<NavItem[]>([
     { href: "/", label: messages["nav.feed"], keywords: ["home", "feed", "index"] },
-    { href: "/?type=link", label: messages["nav.links"], keywords: ["links"] },
-    { href: "/?type=quote", label: messages["nav.quotes"], keywords: ["quotes"] },
+    { href: "/links", label: messages["nav.links"], keywords: ["links"] },
+    { href: "/quotes", label: messages["nav.quotes"], keywords: ["quotes"] },
     { href: "/tags", label: messages["nav.tags"], keywords: ["tags"] },
     { href: "/about", label: messages["nav.about"], keywords: ["about"] },
     { href: "/affiliate", label: messages["nav.affiliate"], keywords: ["affiliate"] },
@@ -165,7 +168,7 @@
         id: `lang-${code}`,
         label: messages["search.switchLanguage"].replace("{lang}", localeLabel(code)),
         meta: localeFlag(code),
-        href: withLangParam(path, effectivePageSearch, code),
+        href: withLangParam(effectivePagePath, effectivePageSearch, code),
         keywords: [
           "language",
           "lang",
@@ -249,7 +252,7 @@
     } else if (!isAdmin) {
       actions.push({
         id: "sign-in",
-        href: readerLoginUrl(currentReturnTo(path, effectivePageSearch)),
+        href: readerLoginUrl(currentReturnTo(effectivePagePath, effectivePageSearch)),
         label: messages["search.signIn"],
         keywords: ["sign", "in", "login", "comment", "auth"],
       })
