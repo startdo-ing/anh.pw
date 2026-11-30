@@ -48,7 +48,6 @@
   /* ── App-like press feedback ── */
   --press-dur: 90ms;
   --press-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --press-scale: 0.97;
   --press-link-opacity: 0.64;
   --press-brightness: 0.92;
   --color-border-pressed: color-mix(in srgb, #706a60 40%, transparent);
@@ -526,7 +525,6 @@ button:active,
 .btn:active,
 button.is-pressed,
 .btn.is-pressed {
-  transform: scale(var(--press-scale));
   filter: brightness(var(--press-brightness));
   opacity: 1;
 }
@@ -1262,7 +1260,7 @@ button,
   touch-action: manipulation;
   transition:
     opacity 0.15s ease,
-    transform var(--press-dur) var(--press-ease),
+    transform 0.1s ease,
     filter var(--press-dur) var(--press-ease),
     background-color 0.15s ease,
     border-color 0.15s ease,
@@ -1270,11 +1268,8 @@ button,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button.is-pressed,
-  .btn.is-pressed {
-    transform: none;
-  }
-
+  button,
+  .btn,
   .hit-area-card {
     transition: none;
   }

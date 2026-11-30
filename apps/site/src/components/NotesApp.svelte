@@ -3012,7 +3012,19 @@
                   aria-label="Previous month"
                   onclick={prevMonth}
                 >
-                  ‹
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
                 </button>
                 <button
                   type="button"
@@ -3021,7 +3033,19 @@
                   aria-label="Next month"
                   onclick={nextMonth}
                 >
-                  ›
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
                 </button>
               </div>
             {/if}
@@ -4074,15 +4098,25 @@
     background: transparent !important;
     color: var(--color-secondary, #475569) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
     white-space: nowrap !important;
     box-sizing: border-box !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .view-btn:hover,
-  button.view-btn:hover {
+  button.view-btn:hover,
+  .view-btn:active,
+  button.view-btn:active,
+  .view-btn.is-pressed,
+  button.view-btn.is-pressed {
     color: var(--color-primary, #0f172a) !important;
     background: rgba(0, 0, 0, 0.05) !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .view-btn.active,
@@ -4241,13 +4275,23 @@
     padding: 0.35rem !important;
     color: var(--color-secondary, #64748b) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .sidebar-toggle-btn:hover,
-  button.sidebar-toggle-btn:hover {
+  button.sidebar-toggle-btn:hover,
+  .sidebar-toggle-btn:active,
+  button.sidebar-toggle-btn:active,
+  .sidebar-toggle-btn.is-pressed,
+  button.sidebar-toggle-btn.is-pressed {
     color: var(--color-primary, #0f172a) !important;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .sidebar-toggle-btn.active,
@@ -4672,13 +4716,23 @@
     background: transparent !important;
     color: var(--color-secondary, #64748b) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
     white-space: nowrap !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
   .segmented-btn:hover,
-  button.segmented-btn:hover {
+  button.segmented-btn:hover,
+  .segmented-btn:active,
+  button.segmented-btn:active,
+  .segmented-btn.is-pressed,
+  button.segmented-btn.is-pressed {
     color: var(--color-primary, #0f172a) !important;
     background: rgba(0, 0, 0, 0.04) !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
   .segmented-btn.active,
   button.segmented-btn.active {
@@ -4728,6 +4782,7 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
+    min-width: 0;
   }
 
   .cal-heading {
@@ -4768,30 +4823,52 @@
   .cal-nav-group {
     display: flex;
     align-items: center;
-    gap: 0.2rem;
+    flex-shrink: 0;
+    gap: 0.35rem;
+    margin-block: -3px;
   }
 
   .cal-nav-btn,
   button.cal-nav-btn {
+    position: relative !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    width: 22px !important;
-    height: 22px !important;
-    padding: 0 !important;
-    border-radius: 6px !important;
+    min-inline-size: 40px !important;
+    min-block-size: 28px !important;
+    padding: 0 0.5rem !important;
+    border-radius: 7px !important;
     background: transparent !important;
     border: 1px solid var(--color-border, #e2e8f0) !important;
     color: var(--color-secondary, #64748b) !important;
     cursor: pointer !important;
-    font-size: 1.1rem !important;
     line-height: 1 !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
   .cal-nav-btn:hover,
-  button.cal-nav-btn:hover {
+  button.cal-nav-btn:hover,
+  .cal-nav-btn:active,
+  button.cal-nav-btn:active,
+  .cal-nav-btn.is-pressed,
+  button.cal-nav-btn.is-pressed {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    border-color: color-mix(in srgb, var(--color-secondary, #64748b) 35%, transparent) !important;
     color: var(--color-primary, #0f172a) !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+  }
+  @media (pointer: coarse) {
+    .cal-nav-btn::after,
+    button.cal-nav-btn::after {
+      content: "";
+      position: absolute;
+      inset-block: -8px;
+      inset-inline: -2px;
+    }
   }
 
   .calendar-table {
@@ -5622,15 +5699,21 @@
     font-size: 0.85rem !important;
     border-radius: 6px !important;
     color: inherit !important;
-    transition: background 0.15s ease, transform 0.1s ease !important;
+    transition: background-color 0.15s ease !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
   .action-btn:hover,
-  button.action-btn:hover {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
-  }
+  button.action-btn:hover,
   .action-btn:active,
-  button.action-btn:active {
-    transform: scale(0.95);
+  button.action-btn:active,
+  .action-btn.is-pressed,
+  button.action-btn.is-pressed {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .article-btn,
@@ -6045,12 +6128,22 @@
     color: #0284c7 !important;
     cursor: pointer !important;
     border-radius: 4px !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
   .manage-spaces-btn:hover,
-  button.manage-spaces-btn:hover {
+  button.manage-spaces-btn:hover,
+  .manage-spaces-btn:active,
+  button.manage-spaces-btn:active,
+  .manage-spaces-btn.is-pressed,
+  button.manage-spaces-btn.is-pressed {
     background: #e0f2fe !important;
     color: #0369a1 !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
   :global(html[data-theme="dark"]) .manage-spaces-btn,
   :global(html[data-theme="dark"]) button.manage-spaces-btn,
@@ -6996,11 +7089,19 @@
       text-align: left !important;
       cursor: pointer !important;
       color: var(--color-primary, #0f172a) !important;
+      transform: none !important;
+      filter: none !important;
+      opacity: 1 !important;
     }
 
     .card-context-item:active,
-    button.card-context-item:active {
+    button.card-context-item:active,
+    .card-context-item.is-pressed,
+    button.card-context-item.is-pressed {
       background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+      transform: none !important;
+      filter: none !important;
+      opacity: 1 !important;
     }
 
     .card-context-item.active,
@@ -7250,8 +7351,11 @@
     touch-action: manipulation !important;
     user-select: none !important;
     -webkit-user-select: none !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
     white-space: nowrap !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .primary-view-tab svg {
@@ -7259,9 +7363,16 @@
   }
 
   .primary-view-tab:hover,
-  button.primary-view-tab:hover {
+  button.primary-view-tab:hover,
+  .primary-view-tab:active,
+  button.primary-view-tab:active,
+  .primary-view-tab.is-pressed,
+  button.primary-view-tab.is-pressed {
     background: rgba(0, 0, 0, 0.04) !important;
     color: var(--color-primary, #0f172a) !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .primary-view-tab.active,
@@ -7321,12 +7432,21 @@
     transition: background 0.15s ease, color 0.15s ease !important;
     user-select: none !important;
     -webkit-user-select: none !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .section-collapse-btn:hover,
-  button.section-collapse-btn:hover {
+  button.section-collapse-btn:hover,
+  .section-collapse-btn:active,
+  button.section-collapse-btn:active,
+  .section-collapse-btn.is-pressed,
+  button.section-collapse-btn.is-pressed {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
     color: var(--color-primary, #0f172a) !important;
+    transform: none !important;
+    filter: none !important;
     opacity: 1 !important;
   }
 
@@ -7415,20 +7535,39 @@
     font-weight: 500 !important;
     font-family: inherit !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .att-nav-btn:hover,
-  button.att-nav-btn:hover {
+  button.att-nav-btn:hover,
+  .att-nav-btn:active,
+  button.att-nav-btn:active,
+  .att-nav-btn.is-pressed,
+  button.att-nav-btn.is-pressed {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
     color: var(--color-primary, #0f172a) !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   .att-nav-btn.active,
-  button.att-nav-btn.active {
+  button.att-nav-btn.active,
+  .att-nav-btn.active:hover,
+  button.att-nav-btn.active:hover,
+  .att-nav-btn.active:active,
+  button.att-nav-btn.active:active,
+  .att-nav-btn.active.is-pressed,
+  button.att-nav-btn.active.is-pressed {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent) !important;
     color: var(--color-primary, #0f172a) !important;
     font-weight: 700 !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
   }
 
   :global(html[data-theme="dark"]) .att-nav-btn,
@@ -7436,8 +7575,24 @@
     color: #94a3b8 !important;
   }
 
+  :global(html[data-theme="dark"]) .att-nav-btn:hover,
+  :global(html.dark) .att-nav-btn:hover,
+  :global(html[data-theme="dark"]) .att-nav-btn:active,
+  :global(html.dark) .att-nav-btn:active,
+  :global(html[data-theme="dark"]) .att-nav-btn.is-pressed,
+  :global(html.dark) .att-nav-btn.is-pressed {
+    background: rgba(255, 255, 255, 0.06) !important;
+    color: #f8fafc !important;
+  }
+
   :global(html[data-theme="dark"]) .att-nav-btn.active,
-  :global(html.dark) .att-nav-btn.active {
+  :global(html.dark) .att-nav-btn.active,
+  :global(html[data-theme="dark"]) .att-nav-btn.active:hover,
+  :global(html.dark) .att-nav-btn.active:hover,
+  :global(html[data-theme="dark"]) .att-nav-btn.active:active,
+  :global(html.dark) .att-nav-btn.active:active,
+  :global(html[data-theme="dark"]) .att-nav-btn.active.is-pressed,
+  :global(html.dark) .att-nav-btn.active.is-pressed {
     background: rgba(255, 255, 255, 0.1) !important;
     color: #f8fafc !important;
   }
