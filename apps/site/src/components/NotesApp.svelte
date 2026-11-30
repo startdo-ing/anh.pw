@@ -1,6 +1,6 @@
 <script lang="ts">
   import { flushSync, onMount, tick } from "svelte"
-  import { Marked } from "marked"
+  import { Marked, Renderer, type Tokens } from "marked"
   import { getReleaseInfo } from "../lib/release"
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
@@ -31,6 +31,13 @@
     type NotesViewMode,
     parseNotesUrlState,
   } from "../lib/notes/urlState"
+  import {
+    isPrimaryUnmodifiedClick,
+    type LinkContextTarget,
+    MOBILE_LINK_MENU_MEDIA_QUERY,
+  } from "../lib/notes/linkMenu"
+  import { extractTaskAriaLabel, resolveTaskCheckboxTarget } from "../lib/notes/taskList"
+  import LinkContextMenu from "./LinkContextMenu.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
@@ -275,6 +282,35 @@
     }
   }
 
+  // Active link context menu (mobile tap on note links)
+  let activeLinkMenu = $state<LinkContextTarget | null>(null)
+
+  function isMobileLinkMenuMode(): boolean {
+    if (typeof window === "undefined") return false
+    return window.matchMedia(MOBILE_LINK_MENU_MEDIA_QUERY).matches
+  }
+
+  function openLinkContextMenu(e: MouseEvent, linkEl: HTMLAnchorElement) {
+    closeCardContextMenu()
+    const rect = linkEl.getBoundingClientRect()
+    activeLinkMenu = {
+      url: linkEl.href,
+      label: (linkEl.textContent || "").trim(),
+      anchorRect: {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        right: rect.right,
+      },
+      tapX: e.clientX,
+      tapY: e.clientY,
+    }
+  }
+
+  function closeLinkContextMenu() {
+    activeLinkMenu = null
+  }
+
   // Active card for mobile tap-to-show floating action menu
   let activeCardMenuId = $state<string | null>(null)
   let cardMenuPos = $state<{
@@ -463,6 +499,12 @@
 
     // 6. Escape: Close topmost modal or context menu if open; blur search if focused
     if (e.key === "Escape") {
+      if (activeLinkMenu) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        closeLinkContextMenu()
+        return
+      }
       if (activeCardMenuId) {
         e.preventDefault()
         e.stopImmediatePropagation()
@@ -510,12 +552,22 @@
   let updateFallbackTimer: ReturnType<typeof setTimeout> | null = null
 
   // Custom Marked parser for memos with GFM, task checklists, and hashtags
+  let pendingTaskAriaLabel = "Task item"
   const memoMarked = new Marked({
     gfm: true,
     breaks: true,
     renderer: {
+      listitem(this: Renderer, item: Tokens.ListItem) {
+        pendingTaskAriaLabel = item.task ? extractTaskAriaLabel(item.text) : "Task item"
+        try {
+          return Renderer.prototype.listitem.call(this, item)
+        } finally {
+          pendingTaskAriaLabel = "Task item"
+        }
+      },
       checkbox({ checked }) {
-        return `<input type="checkbox" class="task-checkbox" ${checked ? "checked" : ""} aria-label="Task item" />`
+        const label = escapeHtml(pendingTaskAriaLabel)
+        return `<input type="checkbox" class="task-checkbox" ${checked ? "checked" : ""} aria-label="${label}" />`
       },
       link({ href, title, text }) {
         const titleAttr = title ? ` title="${title}"` : ""
@@ -1765,16 +1817,20 @@
     const target = e.target as HTMLElement
     if (!target) return
 
-    // Interactive Checklist toggle
-    if (target.matches("input.task-checkbox")) {
-      const checkbox = target as HTMLInputElement
-      const container = checkbox.closest(".memo-html-content")
-      if (!container) return
-      const allCheckboxes = Array.from(container.querySelectorAll("input.task-checkbox"))
-      const taskIndex = allCheckboxes.indexOf(checkbox)
-      if (taskIndex !== -1) {
-        handleToggleTask(memo.id, taskIndex, !checkbox.checked)
+    // Interactive Checklist toggle (both checkbox square and its item text)
+    const taskTarget = resolveTaskCheckboxTarget(target, window.getSelection())
+    if (taskTarget) {
+      if (!taskTarget.isCheckboxInput && !isPrimaryUnmodifiedClick(e)) {
+        return
       }
+      e.stopPropagation()
+      const currentStatus = taskTarget.isCheckboxInput
+        ? !taskTarget.checkbox.checked
+        : taskTarget.checkbox.checked
+      if (!taskTarget.isCheckboxInput) {
+        taskTarget.checkbox.checked = !currentStatus
+      }
+      handleToggleTask(memo.id, taskTarget.taskIndex, currentStatus)
       return
     }
 
@@ -1787,11 +1843,21 @@
         activeTag = activeTag === tag ? null : tag
         applyFilterChange()
       }
+      return
+    }
+
+    // Mobile link tap -> open link context menu instead of navigating directly
+    const linkEl = target.closest<HTMLAnchorElement>("a[href]")
+    if (linkEl && isMobileLinkMenuMode() && isPrimaryUnmodifiedClick(e)) {
+      e.preventDefault()
+      e.stopPropagation()
+      openLinkContextMenu(e, linkEl)
     }
   }
 
   async function handleToggleTask(memoId: string, taskIndex: number, currentStatus: boolean) {
     const previousMemos = memos
+    const previousCalendarMemos = calendarMemos
     const previousDrawerMemo = drawerMemo
     const toggleTaskLine = (m: MemoItem): MemoItem => {
       if (m.id !== memoId) return m
@@ -1811,6 +1877,9 @@
     }
     // Optimistic UI update
     memos = memos.map(toggleTaskLine)
+    if (calendarMemos.length > 0) {
+      calendarMemos = calendarMemos.map(toggleTaskLine)
+    }
     if (drawerMemo?.id === memoId) {
       drawerMemo = toggleTaskLine(drawerMemo)
     }
@@ -1827,6 +1896,7 @@
       if (!res.ok) throw new Error("Failed to update task")
     } catch {
       memos = previousMemos
+      calendarMemos = previousCalendarMemos
       drawerMemo = previousDrawerMemo
       toast.error("Failed to update task")
     }
@@ -3204,12 +3274,13 @@
           isLoading={isLoadingCalendar}
           selectedDate={calendarSelectedDate}
           onSelectedDateChange={setCalendarSelectedDate}
-          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || drawerOpen}
+          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || drawerOpen || Boolean(activeLinkMenu)}
           onPrevMonth={prevMonth}
           onNextMonth={nextMonth}
           onGoToday={goToToday}
           onEditMemo={(m) => startEdit(m)}
           onOpenDateInTimeline={openDateInTimeline}
+          onContentClick={handleContentClick}
           {renderMemoHtml}
         />
       {:else}
@@ -3949,6 +4020,8 @@
     onContentClick={handleContentClick}
     onSelectDate={openDateInTimeline}
   />
+
+  <LinkContextMenu target={activeLinkMenu} onClose={closeLinkContextMenu} />
 </div>
 
 <style>
@@ -5823,6 +5896,10 @@
   /* Interactive Task Checkboxes & Lists */
   :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
     list-style: none !important;
+    cursor: pointer;
+  }
+  :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) :is(li:not(:has(> input.task-checkbox, > p > input.task-checkbox)), pre, ul, ol)) {
+    cursor: auto;
   }
   :global(.memo-html-content li:not(:has(> input.task-checkbox, > p > input.task-checkbox)) + li:has(> input.task-checkbox, > p > input.task-checkbox)),
   :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) + li:not(:has(> input.task-checkbox, > p > input.task-checkbox))) {
@@ -5839,6 +5916,15 @@
     vertical-align: -0.18em;
     margin: 0 0.25rem 0 -1.25rem;
     accent-color: #0284c7;
+  }
+  :global(.memo-html-content input.task-checkbox:focus-visible) {
+    outline: 2px solid #0284c7;
+    outline-offset: 2px;
+  }
+  @media (pointer: coarse) {
+    :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
+      padding-block: 0.15rem;
+    }
   }
 
   /* Blockquotes */

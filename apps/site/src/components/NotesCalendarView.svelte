@@ -16,6 +16,7 @@
     onEditMemo: (memo: MemoItem) => void
     onOpenDateInTimeline: (dateStr: string) => void
     renderMemoHtml: (content: string) => string
+    onContentClick?: (e: MouseEvent, memo: MemoItem) => void
     selectedDate?: string | null
     onSelectedDateChange?: (dateStr: string | null) => void
     hasUpperModalOpen?: boolean
@@ -34,6 +35,7 @@
     onEditMemo,
     onOpenDateInTimeline,
     renderMemoHtml,
+    onContentClick,
     selectedDate = undefined,
     onSelectedDateChange,
     hasUpperModalOpen = false,
@@ -364,7 +366,12 @@
                   </button>
                 </div>
               </div>
-              <div class="cal-day-note-content memo-html-content">
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div
+                class="cal-day-note-content memo-html-content"
+                onclick={(e) => onContentClick?.(e, memo)}
+              >
                 {@html renderMemoHtml(memo.content)}
               </div>
             </article>

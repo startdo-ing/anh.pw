@@ -1,0 +1,109 @@
+import { describe, expect, test } from "bun:test"
+import { computeLinkMenuPosition, isPrimaryUnmodifiedClick } from "./linkMenu"
+
+describe("computeLinkMenuPosition", () => {
+  test("opens below link and clamps horizontally within narrow mobile viewport", () => {
+    const pos = computeLinkMenuPosition(
+      {
+        url: "https://example.com/article",
+        label: "article",
+        anchorRect: { top: 120, bottom: 140, left: 10, right: 90 },
+        tapX: 20,
+        tapY: 130,
+      },
+      { width: 390, height: 844 },
+    )
+
+    expect(pos.width).toBe(300)
+    expect(pos.left).toBe(12)
+    expect(pos.top).toBe(148)
+    expect(pos.bottom).toBeNull()
+    expect(pos.maxHeight).toBe(844 - 148 - 12)
+  })
+
+  test("clamps right edge when tapped near right side of screen", () => {
+    const pos = computeLinkMenuPosition(
+      {
+        url: "https://example.com",
+        label: "Example",
+        anchorRect: { top: 200, bottom: 220, left: 320, right: 380 },
+        tapX: 375,
+        tapY: 210,
+      },
+      { width: 390, height: 844 },
+    )
+
+    expect(pos.left).toBe(390 - 300 - 12)
+    expect(pos.top).toBe(228)
+    expect(pos.bottom).toBeNull()
+  })
+
+  test("flips above link when near bottom of viewport", () => {
+    const pos = computeLinkMenuPosition(
+      {
+        url: "https://example.com",
+        label: "Example",
+        anchorRect: { top: 760, bottom: 782, left: 120, right: 240 },
+        tapX: 180,
+        tapY: 770,
+      },
+      { width: 390, height: 844 },
+    )
+
+    expect(pos.top).toBeNull()
+    expect(pos.bottom).toBe(844 - 760 + 8)
+    expect(pos.maxHeight).toBeGreaterThanOrEqual(180)
+  })
+
+  test("falls back to anchorRect center when tap coordinates are 0 (keyboard activation)", () => {
+    const pos = computeLinkMenuPosition(
+      {
+        url: "https://example.com",
+        label: "Example",
+        anchorRect: { top: 300, bottom: 324, left: 140, right: 260 },
+        tapX: 0,
+        tapY: 0,
+      },
+      { width: 390, height: 844 },
+    )
+
+    expect(pos.left).toBe(50)
+    expect(pos.top).toBe(332)
+    expect(pos.bottom).toBeNull()
+  })
+})
+
+describe("isPrimaryUnmodifiedClick", () => {
+  test("returns true for plain primary tap/click", () => {
+    expect(
+      isPrimaryUnmodifiedClick({
+        button: 0,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toBe(true)
+  })
+
+  test("returns false for modified or secondary clicks", () => {
+    expect(
+      isPrimaryUnmodifiedClick({
+        button: 0,
+        metaKey: true,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toBe(false)
+    expect(
+      isPrimaryUnmodifiedClick({
+        button: 2,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toBe(false)
+  })
+})
