@@ -24,12 +24,6 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
   const locale = hasExplicitLang ? langParam : (locals.locale ?? DEFAULT_LOCALE)
   const i18n = createTranslator(locale)
   const cacheControl = hasExplicitLang || locale === DEFAULT_LOCALE ? CACHE_HEADER : CACHE_PRIVATE
-  const langParam = url.searchParams.get("lang")
-  const hasExplicitLang = isLocale(langParam)
-  const locale = hasExplicitLang ? langParam : (locals.locale ?? DEFAULT_LOCALE)
-  const i18n = createTranslator(locale)
-  const cacheControl =
-    hasExplicitLang || locale === DEFAULT_LOCALE ? CACHE_HEADER : CACHE_PRIVATE
 
   // 1. Homepage / Site brand card
   if (!cleanSlug || cleanSlug === "site" || cleanSlug === "index") {
