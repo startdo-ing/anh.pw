@@ -40,6 +40,15 @@
     type LinkContextTarget,
     MOBILE_LINK_MENU_MEDIA_QUERY,
   } from "../lib/notes/linkMenu"
+  import {
+    appendClipboardContent,
+    type ClipboardCaptureMode,
+    combineClipboardParts,
+    consumeClipboardPrefill,
+    NOTES_CLIPBOARD_EVENT,
+    readClipboardContent,
+    uploadNoteMediaFile,
+  } from "../lib/notes/clipboard"
   import { extractTaskAriaLabel, resolveTaskCheckboxTarget } from "../lib/notes/taskList"
   import { resolveClickedLightboxImages } from "../lib/ui/imageViewer"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
@@ -193,6 +202,7 @@
   let modalTextarea = $state<HTMLTextAreaElement | null>(null)
   let modalFileInput = $state<HTMLInputElement | null>(null)
   let isSaving = $state(false)
+  let isReadingClipboard = $state(false)
 
   // Copy link feedback state
   let copiedNoteId = $state<string | null>(null)
@@ -513,7 +523,7 @@
       return
     }
 
-    // 4. Shortcut "n" or "N": Create new note when not typing in an input/textarea and no modal open
+    // 4. Shortcut "n" / "N": Create new note (or from clipboard with Shift+N) when not typing in an input/textarea and no modal open
     if (
       (e.key === "n" || e.key === "N") &&
       !e.ctrlKey &&
@@ -533,7 +543,11 @@
           activeEl.getAttribute("contenteditable") === "true")
       if (!isInput) {
         e.preventDefault()
-        openNewNoteModal()
+        if (e.shiftKey) {
+          void createNoteFromClipboard("modal")
+        } else {
+          openNewNoteModal()
+        }
         return
       }
     }
@@ -1079,6 +1093,14 @@
       }
     }
 
+    // Draft recovery (before restoring ?new=1 so drafts & clipboard prefill merge cleanly)
+    const savedDraft = localStorage.getItem("notes_draft_content")
+    if (savedDraft) {
+      newContent = savedDraft
+      if (composerTextarea) autoResize(composerTextarea)
+    }
+    const clipboardPrefill = consumeClipboardPrefill()
+
     // Restore deep-linked overlays from URL
     if (initialUrlState.noteId) {
       void openNoteRightDrawer(initialUrlState.noteId, { skipUrlSync: true })
@@ -1087,15 +1109,19 @@
       void openEditModalById(initialUrlState.editId)
     } else if (initialUrlState.isNewModal) {
       pendingNewModal = false
-      openNewNoteModal({ skipUrlSync: true })
+      openNewNoteModal({
+        skipUrlSync: true,
+        initialContent: clipboardPrefill
+          ? appendClipboardContent(newContent, clipboardPrefill)
+          : undefined,
+      })
     }
 
-    // Draft recovery
-    const savedDraft = localStorage.getItem("notes_draft_content")
-    if (savedDraft) {
-      newContent = savedDraft
-      if (composerTextarea) autoResize(composerTextarea)
+    const handleClipboardShortcutEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode?: ClipboardCaptureMode }>).detail
+      void createNoteFromClipboard(detail?.mode === "quick" ? "quick" : "modal")
     }
+    window.addEventListener(NOTES_CLIPBOARD_EVENT, handleClipboardShortcutEvent)
 
     // PWA Install Event Listener
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -1165,6 +1191,7 @@
       window.removeEventListener("resize", handleResize)
       window.removeEventListener("popstate", handlePopState)
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
+      window.removeEventListener(NOTES_CLIPBOARD_EVENT, handleClipboardShortcutEvent)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       window.removeEventListener("focus", handleWindowFocus)
       window.removeEventListener("online", handleWindowOnline)
@@ -1687,19 +1714,10 @@
   async function uploadImageFile(file: File): Promise<string | null> {
     isUploadingImage = true
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      const res = await fetch("/api/dash/media/upload.json", {
-        method: "POST",
-        body: fd,
-      })
-      const data = await res.json()
-      if (data.ok && data.url) return data.url
+      const result = await uploadNoteMediaFile(file)
+      if (result.url) return result.url
 
-      toast.error(data.error || "Upload failed")
-      return null
-    } catch (err: any) {
-      toast.error(err?.message || "Upload error")
+      toast.error(result.error || "Upload failed")
       return null
     } finally {
       isUploadingImage = false
@@ -2242,23 +2260,168 @@
     }
   }
 
-  function openNewNoteModal(options: { skipUrlSync?: boolean } = {}) {
+  function openNewNoteModal(options: { skipUrlSync?: boolean; initialContent?: string } = {}) {
     lastFocusedBeforeNoteModal =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     pendingEditMemoId = null
     pendingNewModal = false
     modalMode = "create"
     modalMemoId = null
-    modalContent = newContent || ""
+    modalContent = options.initialContent !== undefined ? options.initialContent : newContent || ""
     modalVisibility = newVisibility ? (newVisibility.toUpperCase() as "PRIVATE" | "PROTECTED" | "PUBLIC") : "PRIVATE"
     modalPassword = ""
-    modalSpace = activeSpace || ""
+    modalSpace = activeSpace && activeSpace !== DEFAULT_UNSPACED_SPACE_ID ? activeSpace : ""
     modalIsPinned = false
     isNoteModalOpen = true
     if (!options.skipUrlSync) {
       syncUrl()
     }
     focusModalEditor()
+  }
+
+  async function createNoteFromClipboard(mode: ClipboardCaptureMode = "modal") {
+    if (isReadingClipboard || isSubmitting || isSaving) return
+    isReadingClipboard = true
+
+    try {
+      const payload = await readClipboardContent()
+      if (payload.unsupported) {
+        toast.error("Clipboard access is not supported in this browser.")
+        if (mode === "modal") openNewNoteModal()
+        return
+      }
+      if (payload.permissionDenied) {
+        toast.error("Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually.")
+        if (mode === "modal") openNewNoteModal()
+        return
+      }
+      if (!payload.text && payload.images.length === 0) {
+        toast.info("Clipboard is empty.")
+        return
+      }
+
+      if (mode === "modal") {
+        if (payload.images.length === 0) {
+          openNewNoteModal({
+            initialContent: appendClipboardContent(newContent, payload.text),
+          })
+          return
+        }
+
+        const placeholders = payload.images.map(
+          (file, idx) => `![Uploading ${file.name || `image-${idx + 1}`}...]()`,
+        )
+        const initialDraft = combineClipboardParts([payload.text, ...placeholders])
+        openNewNoteModal({
+          initialContent: appendClipboardContent(newContent, initialDraft),
+        })
+
+        let uploadedCount = 0
+        for (let i = 0; i < payload.images.length; i++) {
+          const file = payload.images[i]
+          const placeholder = placeholders[i]
+          const url = await uploadImageFile(file)
+          if (url) {
+            uploadedCount += 1
+            modalContent = modalContent.replace(
+              placeholder,
+              `![${file.name || "clipboard-image"}](${url})`,
+            )
+          } else {
+            modalContent = modalContent.replace(placeholder, "").replace(/\n{3,}/g, "\n\n").trim()
+          }
+        }
+        if (uploadedCount > 0) {
+          toast.success(
+            uploadedCount === 1 ? "Clipboard image added!" : `${uploadedCount} clipboard images added!`,
+          )
+        }
+        return
+      }
+
+      // Quick-save mode: immediately save as private note (into active space if applicable)
+      isSubmitting = true
+      const pendingToastId =
+        payload.images.length > 0 ? toast.loading("Uploading clipboard image...") : undefined
+      try {
+        const imageMarkdowns: string[] = []
+        for (const file of payload.images) {
+          const url = await uploadImageFile(file)
+          if (url) {
+            imageMarkdowns.push(`![${file.name || "clipboard-image"}](${url})`)
+          }
+        }
+        const finalContent = combineClipboardParts([payload.text, ...imageMarkdowns])
+        if (!finalContent) {
+          if (pendingToastId !== undefined) toast.dismiss(pendingToastId)
+          return
+        }
+
+        const targetSpace =
+          activeSpace && activeSpace !== DEFAULT_UNSPACED_SPACE_ID ? activeSpace.trim() : null
+
+        const res = await fetch("/api/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: finalContent,
+            visibility: "private",
+            isPinned: false,
+            space: targetSpace,
+          }),
+        })
+
+        if (!res.ok) throw new Error("Failed to save note")
+        const data = await res.json()
+        const created = (data.memo || data) as MemoItem
+        applyCreatedMemo(created)
+        toast.success("Note saved from clipboard!", {
+          id: pendingToastId,
+          action: {
+            label: "Edit",
+            onClick: () => startEdit(created),
+          },
+        })
+        void fetchMemos({ silent: true })
+        fetchStats()
+      } catch {
+        toast.error("Failed to save clipboard note", { id: pendingToastId })
+      } finally {
+        isSubmitting = false
+      }
+    } finally {
+      isReadingClipboard = false
+    }
+  }
+
+  async function pasteClipboardIntoModal() {
+    if (isReadingClipboard || isSaving) return
+    isReadingClipboard = true
+    try {
+      const payload = await readClipboardContent()
+      if (payload.unsupported) {
+        toast.error("Clipboard access is not supported in this browser.")
+        return
+      }
+      if (payload.permissionDenied) {
+        toast.error("Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually.")
+        return
+      }
+      if (!payload.text && payload.images.length === 0) {
+        toast.info("Clipboard is empty.")
+        return
+      }
+
+      if (payload.text) {
+        modalContent = appendClipboardContent(modalContent, payload.text)
+      }
+      for (const file of payload.images) {
+        await insertModalImageFile(file)
+      }
+      focusModalEditor()
+    } finally {
+      isReadingClipboard = false
+    }
   }
 
   function startEdit(memo: MemoItem, options: { skipUrlSync?: boolean } = {}) {
@@ -3034,6 +3197,20 @@
           📲 Install App
         </button>
       {/if}
+      <button
+        type="button"
+        class="clipboard-note-btn"
+        disabled={isReadingClipboard || isSubmitting}
+        aria-label="Create note from clipboard"
+        title="New note from clipboard (Shift+N · Shift+Click to quick-save)"
+        onclick={(e) => void createNoteFromClipboard(e.shiftKey ? "quick" : "modal")}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+        </svg>
+        <span class="clipboard-note-label">{isReadingClipboard ? "Reading..." : "Clipboard"}</span>
+      </button>
       <button
         type="button"
         class="new-note-btn"
@@ -3850,6 +4027,16 @@
                 {copiedNoteId === modalMemoId ? "✓ Copied" : "🔗 Copy Link"}
               </button>
             {/if}
+            <button
+              type="button"
+              class="dialog-clipboard-btn"
+              disabled={isReadingClipboard || isUploadingImage || isSaving}
+              title="Append text or image from clipboard"
+              aria-label="Paste from clipboard"
+              onclick={() => void pasteClipboardIntoModal()}
+            >
+              📋 <span class="dialog-clipboard-label">{isReadingClipboard ? "Reading..." : "Clipboard"}</span>
+            </button>
             <span class="hint">⌘+Enter to save</span>
             <button
               type="button"
@@ -4512,6 +4699,51 @@
     transform: translateY(-1px);
     box-shadow: 0 3px 6px rgba(2, 132, 199, 0.4) !important;
   }
+  .clipboard-note-btn,
+  button.clipboard-note-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.35rem !important;
+    height: 36px !important;
+    box-sizing: border-box !important;
+    padding: 0 0.75rem !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    font-family: inherit !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--color-border, #cbd5e1) !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    white-space: nowrap !important;
+  }
+  .clipboard-note-btn:hover:not(:disabled),
+  button.clipboard-note-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent) !important;
+    border-color: #0284c7 !important;
+    color: #0284c7 !important;
+  }
+  .clipboard-note-btn:disabled,
+  button.clipboard-note-btn:disabled {
+    opacity: 0.55 !important;
+    cursor: not-allowed !important;
+  }
+  :global(html[data-theme="dark"]) .clipboard-note-btn,
+  :global(html.dark) .clipboard-note-btn,
+  :global(html[data-theme="dark"]) button.clipboard-note-btn,
+  :global(html.dark) button.clipboard-note-btn {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #f1f5f9 !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+  }
+  :global(html[data-theme="dark"]) .clipboard-note-btn:hover:not(:disabled),
+  :global(html.dark) .clipboard-note-btn:hover:not(:disabled) {
+    background: rgba(56, 189, 248, 0.14) !important;
+    border-color: #38bdf8 !important;
+    color: #38bdf8 !important;
+  }
   .plus-icon {
     font-size: 1.1rem;
     font-weight: 700;
@@ -5012,6 +5244,19 @@
       height: 36px;
       padding: 0 1.75rem 0 0.7rem;
       font-size: 16px;
+    }
+
+    .clipboard-note-btn,
+    button.clipboard-note-btn {
+      order: 3;
+      flex-shrink: 0;
+      width: 36px !important;
+      height: 36px !important;
+      padding: 0 !important;
+    }
+
+    .clipboard-note-label {
+      display: none;
     }
 
     .new-note-btn,
@@ -7148,7 +7393,9 @@
   }
 
   .dialog-copy-link-btn,
-  button.dialog-copy-link-btn {
+  button.dialog-copy-link-btn,
+  .dialog-clipboard-btn,
+  button.dialog-clipboard-btn {
     display: inline-flex !important;
     align-items: center !important;
     gap: 0.25rem !important;
@@ -7164,8 +7411,15 @@
     transform: none !important;
   }
   .dialog-copy-link-btn:hover,
-  button.dialog-copy-link-btn:hover {
+  button.dialog-copy-link-btn:hover,
+  .dialog-clipboard-btn:hover:not(:disabled),
+  button.dialog-clipboard-btn:hover:not(:disabled) {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent) !important;
+  }
+  .dialog-clipboard-btn:disabled,
+  button.dialog-clipboard-btn:disabled {
+    opacity: 0.55 !important;
+    cursor: not-allowed !important;
   }
   .dialog-copy-link-btn.copied,
   button.dialog-copy-link-btn.copied {
@@ -7174,7 +7428,9 @@
     border-color: #059669 !important;
   }
   :global(html[data-theme="dark"]) .dialog-copy-link-btn,
-  :global(html.dark) .dialog-copy-link-btn {
+  :global(html.dark) .dialog-copy-link-btn,
+  :global(html[data-theme="dark"]) .dialog-clipboard-btn,
+  :global(html.dark) .dialog-clipboard-btn {
     background: rgba(255, 255, 255, 0.08) !important;
     color: #f1f5f9 !important;
     border-color: rgba(255, 255, 255, 0.15) !important;
@@ -7725,7 +7981,8 @@
       flex-shrink: 0;
     }
 
-    .dialog-header-actions .hint {
+    .dialog-header-actions .hint,
+    .dialog-clipboard-label {
       display: none;
     }
 

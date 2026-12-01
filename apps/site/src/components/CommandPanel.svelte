@@ -16,6 +16,15 @@
     type Messages,
   } from "../lib/i18n"
   import { readTheme, THEME_CHANGE_EVENT, toggleTheme, type Theme } from "../lib/theme"
+  import { toast } from "../lib/toast"
+  import {
+    type ClipboardCaptureMode,
+    combineClipboardParts,
+    NOTES_CLIPBOARD_EVENT,
+    readClipboardContent,
+    stashClipboardPrefill,
+    uploadNoteMediaFile,
+  } from "../lib/notes/clipboard"
 
   interface ContentHit {
     id: string
@@ -152,6 +161,90 @@
     form.submit()
   }
 
+  async function createNoteFromClipboard(mode: ClipboardCaptureMode) {
+    if (typeof window === "undefined") return
+
+    if (window.location.pathname === "/notes") {
+      window.dispatchEvent(new CustomEvent(NOTES_CLIPBOARD_EVENT, { detail: { mode } }))
+      return
+    }
+
+    const payload = await readClipboardContent()
+    if (payload.unsupported) {
+      toast.error("Clipboard access is not supported in this browser.")
+      if (mode === "modal") window.location.href = "/notes?new=1"
+      return
+    }
+    if (payload.permissionDenied) {
+      toast.error("Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually.")
+      if (mode === "modal") window.location.href = "/notes?new=1"
+      return
+    }
+    if (!payload.text && payload.images.length === 0) {
+      toast.info("Clipboard is empty.")
+      return
+    }
+
+    const pendingToastId =
+      payload.images.length > 0 || mode === "quick"
+        ? toast.loading(
+            mode === "quick" ? "Saving note from clipboard..." : "Preparing clipboard note...",
+          )
+        : undefined
+
+    try {
+      const imageMarkdowns: string[] = []
+      for (const file of payload.images) {
+        const uploaded = await uploadNoteMediaFile(file)
+        if (uploaded.url) {
+          imageMarkdowns.push(`![${file.name || "clipboard-image"}](${uploaded.url})`)
+        } else if (uploaded.error) {
+          toast.error(uploaded.error)
+        }
+      }
+
+      const markdown = combineClipboardParts([payload.text, ...imageMarkdowns])
+      if (!markdown) {
+        if (pendingToastId !== undefined) toast.dismiss(pendingToastId)
+        return
+      }
+
+      if (mode === "modal") {
+        if (pendingToastId !== undefined) toast.dismiss(pendingToastId)
+        stashClipboardPrefill(markdown)
+        window.location.href = "/notes?new=1"
+        return
+      }
+
+      const res = await fetch("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: markdown,
+          visibility: "private",
+          isPinned: false,
+        }),
+      })
+      if (!res.ok) throw new Error("Failed to save note")
+
+      const data = (await res.json()) as { memo?: { id: string }; id?: string }
+      const createdId = data.memo?.id ?? data.id
+      toast.success("Note saved from clipboard!", {
+        id: pendingToastId,
+        action: createdId
+          ? {
+              label: "Edit",
+              onClick: () => {
+                window.location.href = `/notes?edit=${encodeURIComponent(createdId)}`
+              },
+            }
+          : undefined,
+      })
+    } catch {
+      toast.error("Failed to create note from clipboard", { id: pendingToastId })
+    }
+  }
+
   const preferenceActions = $derived.by((): PanelAction[] => {
     const themeAction: PanelAction = {
       id: "theme-toggle",
@@ -197,6 +290,24 @@
 
     if (isAdmin) {
       actions.push(
+        {
+          id: "new-note-from-clipboard",
+          label: "New note from clipboard",
+          meta: "Notes",
+          keywords: ["create", "note", "memo", "clipboard", "paste", "new", "add"],
+          run: () => {
+            void createNoteFromClipboard("modal")
+          },
+        },
+        {
+          id: "quick-note-from-clipboard",
+          label: "Quick save note from clipboard",
+          meta: "Private note",
+          keywords: ["create", "note", "memo", "clipboard", "paste", "quick", "save", "capture"],
+          run: () => {
+            void createNoteFromClipboard("quick")
+          },
+        },
         {
           id: "new-quote",
           href: "/dash/posts/new?type=quote",
