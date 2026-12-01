@@ -453,6 +453,7 @@
 
   .cal-ctrl-icon-btn,
   .cal-ctrl-today-btn {
+    position: relative;
     height: 30px;
     border-radius: 7px;
     border: 1px solid var(--color-border, #e2e8f0);
@@ -465,6 +466,16 @@
     user-select: none;
     -webkit-user-select: none;
     transition: all 0.15s ease;
+  }
+
+  /* Seamless hit area: extends half the 0.35rem gap beyond the 1px border box */
+  .cal-ctrl-icon-btn::before,
+  .cal-ctrl-today-btn::before {
+    content: "";
+    position: absolute;
+    inset: calc(-0.175rem - 1px);
+    border-radius: 0;
+    pointer-events: inherit;
   }
 
   .cal-ctrl-icon-btn {

@@ -559,6 +559,7 @@
 
   /* 14×14 cell; 12×12 visual dot inside */
   .heatmap-cell-btn {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -573,6 +574,14 @@
     transition: outline-color 0.1s ease;
     outline: 2px solid transparent;
     outline-offset: 1px;
+  }
+
+  /* Seamless hit area: extends by half the 1px grid gap to eliminate dead gaps */
+  .heatmap-cell-btn::before {
+    content: "";
+    position: absolute;
+    inset: -0.5px;
+    pointer-events: inherit;
   }
 
   .heatmap-cell-btn[data-has-posts="true"] {

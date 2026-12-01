@@ -904,6 +904,7 @@ label {
 }
 .button-group a,
 .button-group button {
+  position: relative;
   padding: 6px 12px;
   color: var(--color-secondary);
   text-decoration: none;
@@ -922,6 +923,23 @@ label {
   transition:
     color 0.15s ease,
     background-color 0.15s ease;
+}
+/* Seamless hit area: eliminate 1px gap and 1px track padding */
+.button-group a::before,
+.button-group button::before {
+  content: "";
+  position: absolute;
+  inset: -1px -0.5px;
+  border-radius: 0;
+  pointer-events: inherit;
+}
+.button-group > a:first-child::before,
+.button-group > button:first-child::before {
+  left: -1px;
+}
+.button-group > a:last-child::before,
+.button-group > button:last-child::before {
+  right: -1px;
 }
 .button-group > :first-child {
   border-radius: calc(var(--radius-md) - 1px) 0 0 calc(var(--radius-md) - 1px);

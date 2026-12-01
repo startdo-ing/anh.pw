@@ -2237,9 +2237,18 @@
   }
 
   .side-tags__cloud .tag {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 4px;
+  }
+
+  .side-tags__cloud .tag::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: 0;
+    pointer-events: inherit;
   }
 
   .side-tag-count {
@@ -2310,6 +2319,7 @@
   }
 
   .toolbar-pill {
+    position: relative;
     padding: 5px 10px;
     border-radius: var(--radius-sm);
     border: none;
@@ -2318,6 +2328,21 @@
     font-size: 0.78rem;
     font-weight: 500;
     white-space: nowrap;
+  }
+
+  /* Seamless hit area: eliminate 2px gap and 2px track padding */
+  .toolbar-pill::before {
+    content: "";
+    position: absolute;
+    inset: -2px -1px;
+    border-radius: 0;
+    pointer-events: inherit;
+  }
+  .toolbar-pill:first-child::before {
+    left: -2px;
+  }
+  .toolbar-pill:last-child::before {
+    right: -2px;
   }
 
   .toolbar-pill[data-active="true"] {
@@ -2387,12 +2412,28 @@
   }
 
   .cols-btn {
+    position: relative;
     padding: 4px 8px;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-secondary);
     font-size: 0.74rem;
     font-weight: 600;
+  }
+
+  /* Seamless hit area: eliminate 2px gap and 2px track padding */
+  .cols-btn::before {
+    content: "";
+    position: absolute;
+    inset: -2px -1px;
+    border-radius: 0;
+    pointer-events: inherit;
+  }
+  .cols-btn:first-child::before {
+    left: -2px;
+  }
+  .cols-btn:last-child::before {
+    right: -2px;
   }
 
   .cols-btn:hover {

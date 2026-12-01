@@ -248,6 +248,7 @@
   }
 
   .seg-btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -267,6 +268,22 @@
       color 0.15s ease,
       background-color 0.15s ease,
       box-shadow 0.15s ease;
+  }
+
+  /* Seamless hit area: eliminate 2px gap and 2px track padding */
+  .seg-control .seg-btn::before {
+    content: "";
+    position: absolute;
+    inset: -2px -1px;
+    border-radius: 0;
+    pointer-events: inherit;
+  }
+  .seg-control > .seg-btn:first-child::before {
+    left: -2px;
+  }
+  .seg-control > .seg-btn:last-child::before,
+  .seg-control > .seg-more-wrap:last-child > .seg-more-btn::before {
+    right: -2px;
   }
 
   .seg-btn:hover {

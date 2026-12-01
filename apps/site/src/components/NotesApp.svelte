@@ -4243,6 +4243,7 @@
 
   .view-btn,
   button.view-btn {
+    position: relative !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -4264,6 +4265,24 @@
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
+  }
+
+  /* Seamless hit area: eliminate 3px gap and 3px track padding */
+  .view-btn::before,
+  button.view-btn::before {
+    content: "";
+    position: absolute;
+    inset: -3px -1.5px;
+    border-radius: 0;
+    pointer-events: inherit;
+  }
+  .view-btn:first-child::before,
+  button.view-btn:first-child::before {
+    left: -3px;
+  }
+  .view-btn:last-child::before,
+  button.view-btn:last-child::before {
+    right: -3px;
   }
 
   .view-btn:hover,
@@ -4862,6 +4881,7 @@
   }
   .segmented-btn,
   button.segmented-btn {
+    position: relative !important;
     flex: 1 !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -4881,6 +4901,24 @@
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
+  }
+
+  /* Seamless hit area: eliminate 3px gap and 3px track padding */
+  .segmented-btn::before,
+  button.segmented-btn::before {
+    content: "";
+    position: absolute;
+    inset: -3px -1.5px;
+    border-radius: 0;
+    pointer-events: inherit;
+  }
+  .segmented-btn:first-child::before,
+  button.segmented-btn:first-child::before {
+    left: -3px;
+  }
+  .segmented-btn:last-child::before,
+  button.segmented-btn:last-child::before {
+    right: -3px;
   }
   .segmented-btn:hover,
   button.segmented-btn:hover,
@@ -5021,13 +5059,22 @@
     filter: none !important;
     opacity: 1 !important;
   }
+  /* Seamless hit area: extends half the 0.35rem gap beyond the 1px border box */
+  .cal-nav-btn::before,
+  button.cal-nav-btn::before {
+    content: "";
+    position: absolute;
+    inset: calc(-0.175rem - 1px);
+    border-radius: 0;
+    pointer-events: inherit;
+  }
   @media (pointer: coarse) {
     .cal-nav-btn::after,
     button.cal-nav-btn::after {
       content: "";
       position: absolute;
       inset-block: -8px;
-      inset-inline: -2px;
+      inset-inline: calc(-0.175rem - 1px);
     }
   }
 
@@ -5071,14 +5118,14 @@
     transform: none !important;
   }
 
-  /* Seamless hit area: extends by half the grid gap (3px / 2 = 1.5px) to eliminate touching gaps */
+  /* Seamless hit area: extends half the 3px grid gap beyond the 1px border box */
   .cal-day-cell::before,
   button.cal-day-cell::before {
     content: "";
     position: absolute;
-    inset: -1.5px;
-    border-radius: 8px;
-    pointer-events: auto;
+    inset: calc(-1.5px - 1px);
+    border-radius: 0;
+    pointer-events: inherit;
   }
 
   .cal-day-cell .cal-num,
@@ -5524,6 +5571,7 @@
 
   .vis-seg-btn,
   button.vis-seg-btn {
+    position: relative !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -5542,6 +5590,24 @@
     transition: all 0.15s ease !important;
     white-space: nowrap !important;
     box-sizing: border-box !important;
+  }
+
+  /* Seamless hit area: eliminate 2px gap and 2px track padding */
+  .vis-seg-btn::before,
+  button.vis-seg-btn::before {
+    content: "";
+    position: absolute;
+    inset: -2px -1px;
+    border-radius: 0;
+    pointer-events: inherit;
+  }
+  .vis-seg-btn:first-child::before,
+  button.vis-seg-btn:first-child::before {
+    left: -2px;
+  }
+  .vis-seg-btn:last-child::before,
+  button.vis-seg-btn:last-child::before {
+    right: -2px;
   }
 
   .vis-seg-btn:hover,
@@ -6203,9 +6269,9 @@
   :global(.memo-html-content button.inline-tag-pill::before) {
     content: "";
     position: absolute;
-    inset: -3px;
-    border-radius: inherit;
-    pointer-events: auto;
+    inset: calc(-0.15rem - 1px);
+    border-radius: 4px;
+    pointer-events: inherit;
   }
 
   :global(.memo-html-content button.inline-tag-pill:hover),
@@ -6648,14 +6714,14 @@
     transform: none !important;
   }
 
-  /* Seamless hit area: extends by half the gap (0.4rem / 2 = 0.2rem) to eliminate touching gaps */
+  /* Seamless hit area: extends half the 0.4rem gap beyond the 1px border box */
   .tag-badge::before,
   button.tag-badge::before {
     content: "";
     position: absolute;
-    inset: -0.2rem;
-    border-radius: 10px;
-    pointer-events: auto;
+    inset: calc(-0.2rem - 1px);
+    border-radius: 0;
+    pointer-events: inherit;
   }
 
   .tag-badge:hover,
@@ -7546,6 +7612,7 @@
 
   .primary-view-tab,
   button.primary-view-tab {
+    position: relative !important;
     flex: 1 1 0 !important;
     min-width: 0 !important;
     display: inline-flex !important;
@@ -7570,6 +7637,24 @@
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
+  }
+
+  /* Seamless hit area: eliminate 3px gap and 3px track padding */
+  .primary-view-tab::before,
+  button.primary-view-tab::before {
+    content: "";
+    position: absolute;
+    inset: -3px -1.5px;
+    border-radius: 0;
+    pointer-events: inherit;
+  }
+  .primary-view-tab:first-child::before,
+  button.primary-view-tab:first-child::before {
+    left: -3px;
+  }
+  .primary-view-tab:last-child::before,
+  button.primary-view-tab:last-child::before {
+    right: -3px;
   }
 
   .primary-view-tab svg {
