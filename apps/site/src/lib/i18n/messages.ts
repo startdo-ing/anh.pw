@@ -60,6 +60,7 @@ export interface Messages {
   "feed.filteringBy": string
   "feed.clear": string
   "feed.loadError": string
+  "feed.retry": string
   "feed.empty": string
   "feed.emptyTryClear": string
   "feed.endMarker": string
@@ -376,6 +377,7 @@ const en: Messages = {
   "feed.filteringBy": "Filtering by:",
   "feed.clear": "Clear",
   "feed.loadError": "Could not load feed. Please try again.",
+  "feed.retry": "Retry",
   "feed.empty": "No posts yet.",
   "feed.emptyTryClear": " Try clearing the filter?",
   "feed.endMarker": "— That's all —",
@@ -712,6 +714,7 @@ const zh: Messages = {
   "feed.filteringBy": "筛选：",
   "feed.clear": "清除",
   "feed.loadError": "无法加载动态，请重试。",
+  "feed.retry": "重试",
   "feed.empty": "暂无内容。",
   "feed.emptyTryClear": " 试试清除筛选？",
   "feed.endMarker": "— 到底了 —",
@@ -1039,6 +1042,7 @@ const vi: Messages = {
   "feed.filteringBy": "Đang lọc:",
   "feed.clear": "Xóa",
   "feed.loadError": "Không tải được bảng tin. Vui lòng thử lại.",
+  "feed.retry": "Thử lại",
   "feed.empty": "Chưa có bài viết nào.",
   "feed.emptyTryClear": " Thử bỏ bộ lọc?",
   "feed.endMarker": "— Hết rồi —",

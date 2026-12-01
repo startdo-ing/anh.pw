@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte"
+  import { onMount, tick } from "svelte"
   import BentoFeedCard, { type BentoFeedItemData, type FeedItemType } from "./BentoFeedCard.svelte"
   import ColophonModal from "./ColophonModal.svelte"
   import FilmCinemaModal from "./FilmCinemaModal.svelte"
@@ -100,6 +100,7 @@
   const nextCursor = $derived(fetchedNextCursor !== undefined ? fetchedNextCursor : initialNextCursor)
   let loading = $state(false)
   let loadingMore = $state(false)
+  let loadMoreError = $state(false)
   let feedRequestSeq = 0
   const activeType = $derived(typeOverride ?? initialType)
   const activeTag = $derived(tagOverride === undefined ? initialTag : (tagOverride ?? undefined))
@@ -376,19 +377,49 @@
     activeFilm ? filteredFilms.findIndex((f) => f.slug === activeFilm?.slug) : -1,
   )
 
+  const LOAD_MORE_ROOT_MARGIN_PX = 450
+  let scrollLoadRaf: number | null = null
+
+  function isSentinelNearViewport(): boolean {
+    if (activeView !== "stream" || activeType === "note" || !sentinelEl || !contentScrollEl) {
+      return false
+    }
+    if (loading || loadingMore || loadMoreError || !nextCursor) return false
+    const rootRect = contentScrollEl.getBoundingClientRect()
+    const sentinelRect = sentinelEl.getBoundingClientRect()
+    if (rootRect.height <= 0) return false
+    return sentinelRect.top <= rootRect.bottom + LOAD_MORE_ROOT_MARGIN_PX
+  }
+
+  function scheduleLoadMoreCheck() {
+    if (scrollLoadRaf !== null || typeof requestAnimationFrame === "undefined") return
+    scrollLoadRaf = requestAnimationFrame(() => {
+      scrollLoadRaf = null
+      if (isSentinelNearViewport()) {
+        void loadMore()
+      }
+    })
+  }
+
   // Infinite scroll inside the internal scroll container
   $effect(() => {
-    if (activeView !== "stream" || !sentinelEl || !contentScrollEl) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting && !loadingMore && nextCursor) {
-          void loadMore()
-        }
-      },
-      { root: contentScrollEl, rootMargin: "220px" },
-    )
-    observer.observe(sentinelEl)
-    return () => observer.disconnect()
+    if (activeView !== "stream" || activeType === "note" || !sentinelEl || !contentScrollEl || !nextCursor) {
+      return
+    }
+    if (typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0]?.isIntersecting && !loadingMore && !loadMoreError && nextCursor) {
+            void loadMore()
+          }
+        },
+        { root: contentScrollEl, rootMargin: `${LOAD_MORE_ROOT_MARGIN_PX}px` },
+      )
+      observer.observe(sentinelEl)
+      scheduleLoadMoreCheck()
+      return () => observer.disconnect()
+    }
+    scheduleLoadMoreCheck()
   })
 
   function syncUrl() {
@@ -418,6 +449,7 @@
       fetchedNextCursor = null
     }
     feedError = null
+    loadMoreError = false
 
     const params = new URLSearchParams()
     params.set("lang", locale)
@@ -444,14 +476,18 @@
     } finally {
       if (seq === feedRequestSeq) {
         loading = false
+        await tick()
+        scheduleLoadMoreCheck()
       }
     }
   }
 
-  async function loadMore() {
+  async function loadMore(options: { manual?: boolean } = {}) {
     if (loadingMore || !nextCursor) return
+    if (!options.manual && loadMoreError) return
     const seq = feedRequestSeq
     loadingMore = true
+    loadMoreError = false
 
     const params = new URLSearchParams()
     params.set("lang", locale)
@@ -462,14 +498,27 @@
 
     try {
       const res = await fetch(`/api/feed.json?${params}`)
+      if (!res.ok) throw new Error("Feed load more failed")
       const data = (await res.json()) as { items: BentoFeedItemData[]; nextCursor: string | null }
       if (seq !== feedRequestSeq) return
-      fetchedItems = [...items, ...data.items]
-      fetchedNextCursor = data.items.length === 0 ? null : data.nextCursor
+      const seen = new Set(items.map((item) => item.id))
+      const rawItems = Array.isArray(data.items) ? data.items : []
+      const incoming = rawItems.filter((item) => !seen.has(item.id))
+      fetchedItems = [...items, ...incoming]
+      fetchedNextCursor = rawItems.length === 0 || incoming.length === 0 ? null : data.nextCursor
     } catch {
-      // ignore load more network hiccup
+      if (seq !== feedRequestSeq) return
+      loadMoreError = true
     } finally {
-      loadingMore = false
+      if (seq === feedRequestSeq) {
+        loadingMore = false
+        if (!loadMoreError && nextCursor) {
+          await tick()
+          if (isSentinelNearViewport()) {
+            void loadMore()
+          }
+        }
+      }
     }
   }
 
@@ -889,6 +938,13 @@
         })
       }
     }
+
+    return () => {
+      if (scrollLoadRaf !== null && typeof cancelAnimationFrame !== "undefined") {
+        cancelAnimationFrame(scrollLoadRaf)
+        scrollLoadRaf = null
+      }
+    }
   })
 </script>
 
@@ -1212,7 +1268,7 @@
       </div>
 
       <!-- Independent Internal Scroll Area -->
-      <div class="content-scroll box-scroll" bind:this={contentScrollEl}>
+      <div class="content-scroll box-scroll" bind:this={contentScrollEl} onscroll={scheduleLoadMoreCheck}>
         {#if activeView === "stream"}
           <!-- Spotlight Visibility Toggle (shown on unfiltered All stream) -->
           {#if activeType === "all" && !activeTag && !searchQuery.trim()}
@@ -1454,6 +1510,17 @@
               {#if loadingMore}
                 <div class="load-more-row">
                   <div class="skeleton" style="width: 100%; height: 84px;"></div>
+                </div>
+              {:else if loadMoreError}
+                <div class="load-more-error-row" aria-live="polite">
+                  <span class="meta">{messages["feed.loadError"]}</span>
+                  <button
+                    type="button"
+                    class="spot-action"
+                    onclick={() => void loadMore({ manual: true })}
+                  >
+                    ↻ {messages["feed.retry"]}
+                  </button>
                 </div>
               {/if}
             {:else}
@@ -2978,6 +3045,14 @@
 
   .load-more-row {
     margin-top: 12px;
+  }
+
+  .load-more-error-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px 12px;
   }
 
   .end-marker {

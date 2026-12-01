@@ -9,6 +9,7 @@
     formatUpdateLabel,
     type ReleaseSnapshot,
   } from "../lib/notes/pwaUpdate"
+  import { getMessages, resolveLocale } from "../lib/i18n"
   import {
     buildNotesQueryParams,
     DEFAULT_UNSPACED_SPACE_ID,
@@ -17,6 +18,8 @@
     getUnspacedNoteCount,
     hasTaskChecklist,
     mergeAndSortMemos,
+    mergePreservingPagedTail,
+    NOTES_PAGE_SIZE,
     resolveActiveSidebarStats,
     type SidebarStats,
     sortMemos,
@@ -69,7 +72,10 @@
     initialUrlSearch = "",
     initialAttachments,
     initialCalendar,
+    locale,
   }: Props = $props()
+
+  const messages = $derived(getMessages(resolveLocale(locale, undefined)))
 
   const calendarNow = new Date()
   const initialUrlState = parseNotesUrlState(
@@ -847,8 +853,11 @@
   // Filtered memos derived (always kept in pinned-first, newest-first order)
   const filteredMemos = $derived.by(() => filterAndSortMemos(memos, getActiveFilterOptions()))
   const hasMoreMemos = $derived(
-    !isFiltering && !hasExhaustedMore && filteredMemos.length < filteredTotal,
+    !isLoading && !isFiltering && !hasExhaustedMore && filteredMemos.length < filteredTotal,
   )
+
+  const LOAD_MORE_ROOT_MARGIN_PX = 500
+  let scrollLoadCheckRaf: number | null = null
 
   function isLoadMoreSentinelNearViewport(): boolean {
     if (activeView !== "timeline" || !feedScrollEl || !loadMoreSentinelEl) return false
@@ -856,22 +865,35 @@
     const rootRect = feedScrollEl.getBoundingClientRect()
     const sentinelRect = loadMoreSentinelEl.getBoundingClientRect()
     if (rootRect.height <= 0) return false
-    return sentinelRect.top <= rootRect.bottom + 360
+    return sentinelRect.top <= rootRect.bottom + LOAD_MORE_ROOT_MARGIN_PX
+  }
+
+  function scheduleLoadMoreCheck() {
+    if (scrollLoadCheckRaf !== null || typeof requestAnimationFrame === "undefined") return
+    scrollLoadCheckRaf = requestAnimationFrame(() => {
+      scrollLoadCheckRaf = null
+      if (isLoadMoreSentinelNearViewport()) {
+        void loadMoreMemos()
+      }
+    })
   }
 
   $effect(() => {
     if (activeView !== "timeline" || !feedScrollEl || !loadMoreSentinelEl || !hasMoreMemos) return
-    if (typeof IntersectionObserver === "undefined") return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          void loadMoreMemos()
-        }
-      },
-      { root: feedScrollEl, rootMargin: "360px 0px" },
-    )
-    observer.observe(loadMoreSentinelEl)
-    return () => observer.disconnect()
+    if (typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0]?.isIntersecting) {
+            void loadMoreMemos()
+          }
+        },
+        { root: feedScrollEl, rootMargin: `${LOAD_MORE_ROOT_MARGIN_PX}px 0px` },
+      )
+      observer.observe(loadMoreSentinelEl)
+      scheduleLoadMoreCheck()
+      return () => observer.disconnect()
+    }
+    scheduleLoadMoreCheck()
   })
 
   // Derived Column Count & Left-to-Right Fluid Masonry Data
@@ -1138,6 +1160,10 @@
       activeCalendarController?.abort()
       activeAttachmentsController?.abort()
       if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+      if (scrollLoadCheckRaf !== null && typeof cancelAnimationFrame !== "undefined") {
+        cancelAnimationFrame(scrollLoadCheckRaf)
+        scrollLoadCheckRaf = null
+      }
     }
   })
 
@@ -1486,8 +1512,10 @@
     }
 
     try {
-      const limit = options.resetPagination ? 50 : Math.min(Math.max(memos.length, 50), 200)
-      const params = buildNotesQueryParams(getActiveFilterOptions(), { limit })
+      const refreshLimit = options.resetPagination
+        ? NOTES_PAGE_SIZE
+        : Math.min(Math.max(memos.length, NOTES_PAGE_SIZE), 200)
+      const params = buildNotesQueryParams(getActiveFilterOptions(), { limit: refreshLimit })
 
       const res = await fetch(`/api/notes?${params.toString()}`, {
         signal: controller.signal,
@@ -1496,7 +1524,11 @@
       const data = await res.json()
       if (seq !== latestFetchSeq) return
 
-      memos = sortMemos(data.memos)
+      const incomingMemos = Array.isArray(data.memos) ? (data.memos as MemoItem[]) : []
+      memos =
+        !options.resetPagination && memos.length > 200
+          ? mergePreservingPagedTail(memos, incomingMemos, 200)
+          : sortMemos(incomingMemos)
       stats = data.stats
       filteredTotal = typeof data.filteredTotal === "number" ? data.filteredTotal : data.stats.total
     } catch (err) {
@@ -1508,6 +1540,8 @@
         isFiltering = false
         isLoading = false
         activeFetchController = null
+        await tick()
+        scheduleLoadMoreCheck()
       }
     }
   }
@@ -1532,7 +1566,7 @@
 
     try {
       const params = buildNotesQueryParams(getActiveFilterOptions(), {
-        limit: 50,
+        limit: NOTES_PAGE_SIZE,
         offset: filteredMemos.length,
       })
       const res = await fetch(`/api/notes?${params.toString()}`, {
@@ -1548,7 +1582,7 @@
       stats = data.stats
       filteredTotal = typeof data.filteredTotal === "number" ? data.filteredTotal : data.stats.total
 
-      if (incomingMemos.length === 0 || memos.length <= prevCount) {
+      if (incomingMemos.length < NOTES_PAGE_SIZE || memos.length <= prevCount) {
         hasExhaustedMore = true
       }
     } catch (err) {
@@ -1561,7 +1595,7 @@
         activeLoadMoreController = null
         isLoadingMore = false
       }
-      if (seq === latestFetchSeq && !loadMoreError) {
+      if (seq === latestFetchSeq && !loadMoreError && hasMoreMemos) {
         await tick()
         if (isLoadMoreSentinelNearViewport()) {
           void loadMoreMemos()
@@ -3343,6 +3377,7 @@
     <!-- Center / Main: Feed / Calendar / Attachments (The ONLY element that scrolls!) -->
     <main
       bind:this={feedScrollEl}
+      onscroll={scheduleLoadMoreCheck}
       class="feed-column"
       class:view-single={activeView === "timeline" && viewMode === "single"}
       class:view-calendar={activeView === "calendar"}
@@ -3565,13 +3600,15 @@
             {:else}
               <button
                 type="button"
-                class="load-more-btn"
+                class="load-more-quiet"
                 onclick={() => void loadMoreMemos({ manual: true })}
               >
                 Load older notes ({filteredMemos.length} / {filteredTotal})
               </button>
             {/if}
           </div>
+        {:else if !isLoading && !isFiltering && filteredMemos.length > 0}
+          <div class="end-marker meta" role="status">{messages["feed.endMarker"]}</div>
         {/if}
       {/if}
       {/if}
@@ -7317,6 +7354,51 @@
     background: #18181b !important;
     border-color: rgba(255, 255, 255, 0.14) !important;
     color: #f1f5f9 !important;
+  }
+
+  .load-more-quiet,
+  button.load-more-quiet {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0.4rem 0.9rem !important;
+    font-size: 0.82rem !important;
+    font-weight: 500 !important;
+    border-radius: 9999px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--color-secondary, #64748b) !important;
+    cursor: pointer !important;
+    transition: background 0.15s ease, color 0.15s ease !important;
+  }
+  .load-more-quiet:hover,
+  button.load-more-quiet:hover {
+    color: var(--color-primary, #0f172a) !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+  }
+  :global(html[data-theme="dark"]) .load-more-quiet,
+  :global(html[data-theme="dark"]) button.load-more-quiet,
+  :global(html.dark) .load-more-quiet,
+  :global(html.dark) button.load-more-quiet {
+    color: #94a3b8 !important;
+  }
+  :global(html[data-theme="dark"]) .load-more-quiet:hover,
+  :global(html[data-theme="dark"]) button.load-more-quiet:hover,
+  :global(html.dark) .load-more-quiet:hover,
+  :global(html.dark) button.load-more-quiet:hover {
+    color: #f1f5f9 !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  .end-marker {
+    text-align: center;
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.85rem;
+    color: var(--color-secondary, #64748b);
+  }
+  :global(html[data-theme="dark"]) .end-marker,
+  :global(html.dark) .end-marker {
+    color: #94a3b8;
   }
 
   /* ── Mobile Full-Viewport Dialogs (placed after desktop base rules) ── */

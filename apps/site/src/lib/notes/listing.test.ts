@@ -12,6 +12,7 @@ import {
   isReservedSpaceName,
   type MemoFilterable,
   mergeAndSortMemos,
+  mergePreservingPagedTail,
   parseNotesQueryParams,
   resolveActiveSidebarStats,
   sortMemos,
@@ -312,5 +313,28 @@ describe("notes listing helpers", () => {
         attachmentViewStats,
       }),
     ).toBe(timelineStats)
+  })
+
+  test("mergePreservingPagedTail preserves paged notes beyond the refresh window while dropping deleted items inside it", () => {
+    const existing = [
+      makeMemo({ id: "1", createdAt: "2026-11-10T10:00:00.000Z" }),
+      makeMemo({ id: "2-deleted", createdAt: "2026-11-09T10:00:00.000Z" }),
+      makeMemo({ id: "3", createdAt: "2026-11-08T10:00:00.000Z" }),
+      makeMemo({ id: "4-tail", createdAt: "2026-11-05T10:00:00.000Z" }),
+    ]
+    const refreshedTop = [
+      makeMemo({ id: "1", content: "edited", createdAt: "2026-11-10T10:00:00.000Z" }),
+      makeMemo({ id: "3", createdAt: "2026-11-08T10:00:00.000Z" }),
+      makeMemo({ id: "3b", createdAt: "2026-11-07T10:00:00.000Z" }),
+    ]
+
+    const merged = mergePreservingPagedTail(existing, refreshedTop, 3)
+    expect(merged.map((m) => m.id)).toEqual(["1", "3", "3b", "4-tail"])
+    expect(merged[0]?.content).toBe("edited")
+
+    // When server returned fewer than window limit, do not resurrect stale items
+    expect(
+      mergePreservingPagedTail(existing, refreshedTop.slice(0, 2), 3).map((m) => m.id),
+    ).toEqual(["1", "3"])
   })
 })

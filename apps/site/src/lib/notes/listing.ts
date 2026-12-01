@@ -30,17 +30,22 @@ export function toLocalDateKey(dateInput: Date | string): string {
   return `${yyyy}-${mm}-${dd}`
 }
 
+export const NOTES_PAGE_SIZE = 50
+
+/** Compare two memos in canonical pinned-first, newest createdAt first, id ascending order. */
+export function compareMemos<T extends SortableMemo>(a: T, b: T): number {
+  const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned))
+  if (pinDiff !== 0) return pinDiff
+  const timeA = new Date(a.createdAt).getTime()
+  const timeB = new Date(b.createdAt).getTime()
+  const timeDiff = (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA)
+  if (timeDiff !== 0) return timeDiff
+  return a.id.localeCompare(b.id)
+}
+
 /** Sort memos with pinned items first, then newest createdAt first, with deterministic id tie-breaker. */
 export function sortMemos<T extends SortableMemo>(list: readonly T[]): T[] {
-  return [...list].sort((a, b) => {
-    const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned))
-    if (pinDiff !== 0) return pinDiff
-    const timeA = new Date(a.createdAt).getTime()
-    const timeB = new Date(b.createdAt).getTime()
-    const timeDiff = (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA)
-    if (timeDiff !== 0) return timeDiff
-    return a.id.localeCompare(b.id)
-  })
+  return [...list].sort(compareMemos)
 }
 
 const TASK_CHECKLIST_RE = /^\s*[-*+]\s+\[[ xX]\]\s/m
@@ -280,4 +285,26 @@ export function mergeAndSortMemos<T extends SortableMemo>(
     byId.set(m.id, m)
   }
   return sortMemos(Array.from(byId.values()))
+}
+
+/**
+ * Refresh the top window of memos without dropping older items that were already paged in
+ * when `existing` holds more items than the server refresh window (`refreshWindowLimit`).
+ */
+export function mergePreservingPagedTail<T extends SortableMemo>(
+  existing: readonly T[],
+  refreshedTop: readonly T[],
+  refreshWindowLimit: number,
+): T[] {
+  const sortedTop = sortMemos(refreshedTop)
+  if (existing.length <= refreshWindowLimit || sortedTop.length < refreshWindowLimit) {
+    return sortedTop
+  }
+
+  const boundary = sortedTop[sortedTop.length - 1]
+  if (!boundary) return sortedTop
+
+  const topIds = new Set(sortedTop.map((m) => m.id))
+  const preservedTail = existing.filter((m) => !topIds.has(m.id) && compareMemos(m, boundary) > 0)
+  return sortMemos([...sortedTop, ...preservedTail])
 }
