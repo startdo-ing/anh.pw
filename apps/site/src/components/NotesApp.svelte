@@ -2662,9 +2662,7 @@
           <path d="M12 19V5" />
           <path d="m16 6 4 13" />
         </svg>
-        {#if activeView === "timeline"}
-          <span class="primary-view-label">Timeline</span>
-        {/if}
+        <span class="primary-view-label">Timeline</span>
       </button>
 
       <button
@@ -2683,9 +2681,7 @@
           <line x1="8" y1="2" x2="8" y2="6" />
           <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
-        {#if activeView === "calendar"}
-          <span class="primary-view-label">Calendar</span>
-        {/if}
+        <span class="primary-view-label">Calendar</span>
       </button>
 
       <button
@@ -2701,9 +2697,7 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
         </svg>
-        {#if activeView === "attachments"}
-          <span class="primary-view-label">Attachments</span>
-        {/if}
+        <span class="primary-view-label">Attachments</span>
       </button>
     </div>
   {/snippet}
@@ -2971,12 +2965,7 @@
         {@render primaryViewTabsControl()}
       </div>
 
-      <!-- Segmented Navigation: All Notes | Pinned | Tasks (Applies to all views) -->
-      <div class="sidebar-section nav-section">
-        {@render categoryFilterControl()}
-      </div>
-
-      <!-- Spaces Dropdown with Management Trigger (Sidebar on mobile/tablet) -->
+      <!-- Spaces Dropdown with Management Trigger -->
       <div class="sidebar-section space-section">
         <div class="section-header">
           <label for="space-select-sidebar" class="section-title">Spaces</label>
@@ -2985,6 +2974,11 @@
         <div class="space-select-wrapper">
           {@render spaceSelectControl("space-select-sidebar")}
         </div>
+      </div>
+
+      <!-- Segmented Navigation: All Notes | Pinned | Tasks (Applies to all views) -->
+      <div class="sidebar-section nav-section">
+        {@render categoryFilterControl()}
       </div>
 
       {#if activeView === "attachments"}
@@ -4177,13 +4171,13 @@
   .header-pc-filters button.primary-view-tab {
     flex: 0 0 auto !important;
     height: 100% !important;
-    padding: 0 0.55rem !important;
+    padding: 0 0.65rem !important;
   }
 
   .header-pc-filters .primary-view-tab.active,
   .header-pc-filters button.primary-view-tab.active {
     flex: 0 0 auto !important;
-    padding: 0 0.7rem !important;
+    padding: 0 0.65rem !important;
   }
 
   .header-space-control {
@@ -7602,6 +7596,10 @@
   /* Primary View Mode Switcher (Timeline | Calendar | Attachments) */
   .primary-views-section {
     flex-shrink: 0;
+  }
+
+  .primary-views-section .primary-view-tab:not(.active) .primary-view-label {
+    display: none;
   }
 
   .primary-view-tabs {
