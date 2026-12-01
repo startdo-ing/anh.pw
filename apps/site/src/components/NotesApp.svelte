@@ -2644,6 +2644,70 @@
     </div>
   {/snippet}
 
+  {#snippet primaryViewTabsControl()}
+    <div class="primary-view-tabs" role="tablist" aria-label="Notes view mode">
+      <button
+        type="button"
+        class="primary-view-tab"
+        class:active={activeView === "timeline"}
+        role="tab"
+        aria-selected={activeView === "timeline"}
+        title="Timeline"
+        aria-label="Timeline view"
+        onclick={() => switchPrimaryView("timeline")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19V5" />
+          <path d="M8 19V5" />
+          <path d="M12 19V5" />
+          <path d="m16 6 4 13" />
+        </svg>
+        {#if activeView === "timeline"}
+          <span class="primary-view-label">Timeline</span>
+        {/if}
+      </button>
+
+      <button
+        type="button"
+        class="primary-view-tab"
+        class:active={activeView === "calendar"}
+        role="tab"
+        aria-selected={activeView === "calendar"}
+        title="Calendar"
+        aria-label="Calendar view"
+        onclick={() => switchPrimaryView("calendar")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+        {#if activeView === "calendar"}
+          <span class="primary-view-label">Calendar</span>
+        {/if}
+      </button>
+
+      <button
+        type="button"
+        class="primary-view-tab"
+        class:active={activeView === "attachments"}
+        role="tab"
+        aria-selected={activeView === "attachments"}
+        title="Attachments"
+        aria-label="Attachments view"
+        onclick={() => switchPrimaryView("attachments")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+        </svg>
+        {#if activeView === "attachments"}
+          <span class="primary-view-label">Attachments</span>
+        {/if}
+      </button>
+    </div>
+  {/snippet}
+
   {#snippet categoryFilterControl()}
     <div class="segmented-control" role="tablist" aria-label="Filter notes category">
       <button
@@ -2758,7 +2822,7 @@
       <h1 class="header-title">Notes</h1>
 
       <div class="header-pc-filters">
-        {@render categoryFilterControl()}
+        {@render primaryViewTabsControl()}
         <div class="header-space-control">
           {@render spaceSelectControl("space-select-header")}
           {@render manageSpacesButton()}
@@ -2902,72 +2966,12 @@
         </div>
       {/if}
 
-      <!-- Primary View Mode Switcher: Timeline | Calendar | Attachments -->
+      <!-- Primary View Mode Switcher: Timeline | Calendar | Attachments (Sidebar on mobile/tablet) -->
       <div class="sidebar-section primary-views-section">
-        <div class="primary-view-tabs" role="tablist" aria-label="Notes view mode">
-          <button
-            type="button"
-            class="primary-view-tab"
-            class:active={activeView === "timeline"}
-            role="tab"
-            aria-selected={activeView === "timeline"}
-            title="Timeline"
-            aria-label="Timeline view"
-            onclick={() => switchPrimaryView("timeline")}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 19V5" />
-              <path d="M8 19V5" />
-              <path d="M12 19V5" />
-              <path d="m16 6 4 13" />
-            </svg>
-            {#if activeView === "timeline"}
-              <span class="primary-view-label">Timeline</span>
-            {/if}
-          </button>
-
-          <button
-            type="button"
-            class="primary-view-tab"
-            class:active={activeView === "calendar"}
-            role="tab"
-            aria-selected={activeView === "calendar"}
-            title="Calendar"
-            aria-label="Calendar view"
-            onclick={() => switchPrimaryView("calendar")}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="18" rx="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            {#if activeView === "calendar"}
-              <span class="primary-view-label">Calendar</span>
-            {/if}
-          </button>
-
-          <button
-            type="button"
-            class="primary-view-tab"
-            class:active={activeView === "attachments"}
-            role="tab"
-            aria-selected={activeView === "attachments"}
-            title="Attachments"
-            aria-label="Attachments view"
-            onclick={() => switchPrimaryView("attachments")}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-            </svg>
-            {#if activeView === "attachments"}
-              <span class="primary-view-label">Attachments</span>
-            {/if}
-          </button>
-        </div>
+        {@render primaryViewTabsControl()}
       </div>
 
-      <!-- Segmented Navigation: All Notes | Pinned | Tasks (Sidebar on mobile/tablet) -->
+      <!-- Segmented Navigation: All Notes | Pinned | Tasks (Applies to all views) -->
       <div class="sidebar-section nav-section">
         {@render categoryFilterControl()}
       </div>
@@ -4163,16 +4167,23 @@
     min-width: 0;
   }
 
-  .header-pc-filters .segmented-control {
+  .header-pc-filters .primary-view-tabs {
+    width: auto;
     height: 36px;
     box-sizing: border-box;
   }
 
-  .header-pc-filters .segmented-btn,
-  .header-pc-filters button.segmented-btn {
+  .header-pc-filters .primary-view-tab,
+  .header-pc-filters button.primary-view-tab {
     flex: 0 0 auto !important;
     height: 100% !important;
     padding: 0 0.55rem !important;
+  }
+
+  .header-pc-filters .primary-view-tab.active,
+  .header-pc-filters button.primary-view-tab.active {
+    flex: 0 0 auto !important;
+    padding: 0 0.7rem !important;
   }
 
   .header-space-control {
@@ -4690,8 +4701,7 @@
   }
 
   @media (min-width: 900px) {
-    .nav-section,
-    .space-section {
+    .sidebar-section.primary-views-section {
       display: none;
     }
   }
