@@ -16,6 +16,12 @@
   import PhotoSwipeLightbox from "photoswipe/lightbox"
   import type PhotoSwipe from "photoswipe"
   import "photoswipe/style.css"
+  import {
+    computeStepZoomLevel,
+    formatZoomPercent,
+    isZoomLevelNear,
+    MIN_ZOOM_FLOOR,
+  } from "../lib/ui/imageViewer"
 
   interface Props {
     images: LightboxImage[]
@@ -24,21 +30,64 @@
 
   let { images, openIndex = $bindable(null) }: Props = $props()
 
+  let dialogHostEl = $state<HTMLDialogElement | null>(null)
   let lightbox: PhotoSwipeLightbox | null = null
   let opening = false
+  let lastFocusedEl: HTMLElement | null = null
 
   function toSlideData(image: LightboxImage) {
+    const hasKnownSize =
+      typeof image.width === "number" &&
+      image.width > 0 &&
+      typeof image.height === "number" &&
+      image.height > 0
     return {
       src: image.src,
-      width: image.width && image.width > 0 ? image.width : DEFAULT_WIDTH,
-      height: image.height && image.height > 0 ? image.height : DEFAULT_HEIGHT,
+      width: hasKnownSize ? image.width! : DEFAULT_WIDTH,
+      height: hasKnownSize ? image.height! : DEFAULT_HEIGHT,
       alt: image.alt ?? "",
       msrc: image.msrc ?? image.src,
+      _needsNaturalSize: !hasKnownSize,
     }
   }
 
   function buildDataSource() {
     return images.map(toSlideData)
+  }
+
+  function stepZoom(pswp: PhotoSwipe, direction: "in" | "out") {
+    const slide = pswp.currSlide
+    if (!slide || !slide.isZoomable()) return
+    const dest = computeStepZoomLevel({
+      current: slide.currZoomLevel,
+      direction,
+      fit: slide.zoomLevels.fit,
+      min: slide.zoomLevels.min,
+      max: slide.zoomLevels.max,
+    })
+    slide.zoomTo(dest, undefined, pswp.options.zoomAnimationDuration)
+  }
+
+  function zoomToActual(pswp: PhotoSwipe) {
+    const slide = pswp.currSlide
+    if (!slide || !slide.isZoomable()) return
+    slide.zoomTo(1, undefined, pswp.options.zoomAnimationDuration)
+  }
+
+  function zoomToFit(pswp: PhotoSwipe) {
+    const slide = pswp.currSlide
+    if (!slide || !slide.isZoomable()) return
+    slide.zoomTo(slide.zoomLevels.fit, undefined, pswp.options.zoomAnimationDuration)
+  }
+
+  function closeDialogHost() {
+    if (dialogHostEl?.open) {
+      dialogHostEl.close()
+    }
+    if (lastFocusedEl && lastFocusedEl.isConnected) {
+      lastFocusedEl.focus({ preventScroll: true })
+    }
+    lastFocusedEl = null
   }
 
   function ensureLightbox() {
@@ -47,6 +96,7 @@
     lightbox = new PhotoSwipeLightbox({
       dataSource: buildDataSource(),
       pswpModule: () => import("photoswipe"),
+      appendToEl: dialogHostEl ?? undefined,
       showHideAnimationType: "fade",
       wheelToZoom: true,
       pinchToClose: true,
@@ -55,16 +105,145 @@
       arrowKeys: true,
       loop: images.length > 2,
       bgOpacity: 0.92,
-      padding: { top: 24, bottom: 88, left: 16, right: 16 },
-      // Default UI already includes zoom, close, counter, arrows
+      paddingFn: () => ({
+        top: 64,
+        bottom: images.length > 1 ? 88 : 24,
+        left: 16,
+        right: 16,
+      }),
+      zoom: false,
+      secondaryZoomLevel: (zl) => (zl.fit < 0.98 ? 1 : Math.min(2, zl.max)),
+      maxZoomLevel: (zl) => Math.max(4, zl.fit * 6),
       imageClickAction: "zoom",
       tapAction: "toggle-controls",
       doubleTapAction: "zoom",
     })
 
+    lightbox.on("zoomLevelsUpdate", ({ zoomLevels }) => {
+      zoomLevels.min = Math.min(zoomLevels.fit, MIN_ZOOM_FLOOR)
+    })
+
+    lightbox.on("keydown", (event) => {
+      const pswp = lightbox?.pswp
+      const e = event.originalEvent
+      if (!pswp || e.metaKey || e.ctrlKey || e.altKey) return
+
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault()
+        event.preventDefault()
+        stepZoom(pswp, "in")
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault()
+        event.preventDefault()
+        stepZoom(pswp, "out")
+      } else if (e.key === "0") {
+        e.preventDefault()
+        event.preventDefault()
+        zoomToFit(pswp)
+      } else if (e.key === "1") {
+        e.preventDefault()
+        event.preventDefault()
+        zoomToActual(pswp)
+      }
+    })
+
     lightbox.on("uiRegister", () => {
       const pswp = lightbox?.pswp
       if (!pswp) return
+
+      pswp.ui?.registerElement({
+        name: "zoomControls",
+        className: "pswp__zoom-controls",
+        appendTo: "bar",
+        order: 12,
+        onInit: (el, instance) => {
+          el.setAttribute("role", "toolbar")
+          el.setAttribute("aria-label", "Image zoom controls")
+
+          const zoomOutBtn = document.createElement("button")
+          zoomOutBtn.type = "button"
+          zoomOutBtn.className = "pswp__zoom-btn"
+          zoomOutBtn.textContent = "−"
+          zoomOutBtn.title = "Zoom out (-)"
+          zoomOutBtn.setAttribute("aria-label", "Zoom out")
+
+          const pctLabel = document.createElement("span")
+          pctLabel.className = "pswp__zoom-pct"
+          pctLabel.setAttribute("aria-live", "polite")
+          pctLabel.textContent = "100%"
+
+          const zoomInBtn = document.createElement("button")
+          zoomInBtn.type = "button"
+          zoomInBtn.className = "pswp__zoom-btn"
+          zoomInBtn.textContent = "+"
+          zoomInBtn.title = "Zoom in (+)"
+          zoomInBtn.setAttribute("aria-label", "Zoom in")
+
+          const divider = document.createElement("span")
+          divider.className = "pswp__zoom-sep"
+          divider.setAttribute("aria-hidden", "true")
+
+          const actualBtn = document.createElement("button")
+          actualBtn.type = "button"
+          actualBtn.className = "pswp__zoom-pill"
+          actualBtn.textContent = "100%"
+          actualBtn.title = "Actual size 100% (1)"
+          actualBtn.setAttribute("aria-label", "Zoom to 100%")
+
+          const fitBtn = document.createElement("button")
+          fitBtn.type = "button"
+          fitBtn.className = "pswp__zoom-pill"
+          fitBtn.textContent = "Fit"
+          fitBtn.title = "Fit to screen (0)"
+          fitBtn.setAttribute("aria-label", "Fit image to screen")
+
+          zoomOutBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation()
+            stepZoom(instance, "out")
+          })
+          zoomInBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation()
+            stepZoom(instance, "in")
+          })
+          actualBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation()
+            zoomToActual(instance)
+          })
+          fitBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation()
+            zoomToFit(instance)
+          })
+
+          el.append(zoomOutBtn, pctLabel, zoomInBtn, divider, actualBtn, fitBtn)
+
+          const syncZoomUi = () => {
+            const slide = instance.currSlide
+            if (!slide) return
+            const zoomable = slide.isZoomable()
+            const curr = slide.currZoomLevel || slide.zoomLevels.initial
+            const { fit, min, max } = slide.zoomLevels
+
+            pctLabel.textContent = formatZoomPercent(curr)
+            zoomOutBtn.disabled = !zoomable || curr <= min + 0.005
+            zoomInBtn.disabled = !zoomable || curr >= max - 0.005
+            actualBtn.disabled = !zoomable
+            fitBtn.disabled = !zoomable
+
+            const isActual = isZoomLevelNear(curr, 1)
+            const isFit = isZoomLevelNear(curr, fit)
+            actualBtn.classList.toggle("is-active", isActual)
+            actualBtn.setAttribute("aria-pressed", String(isActual))
+            fitBtn.classList.toggle("is-active", isFit)
+            fitBtn.setAttribute("aria-pressed", String(isFit))
+          }
+
+          instance.on("zoomPanUpdate", syncZoomUi)
+          instance.on("zoomLevelsUpdate", syncZoomUi)
+          instance.on("change", syncZoomUi)
+          instance.on("afterSetContent", syncZoomUi)
+          syncZoomUi()
+        },
+      })
 
       pswp.ui?.registerElement({
         name: "thumbnails",
@@ -82,6 +261,12 @@
             el.replaceChildren()
             thumbs.length = 0
             const items = buildDataSource()
+
+            if (items.length <= 1) {
+              el.style.display = "none"
+              return
+            }
+            el.style.display = "flex"
 
             for (let i = 0; i < items.length; i++) {
               const item = items[i]!
@@ -140,18 +325,28 @@
       if (isError || content.type !== "image") return
       const img = content.element as HTMLImageElement | undefined
       if (!img?.naturalWidth || !img.naturalHeight) return
-      const data = content.data
-      const usedDefault =
-        data.width === DEFAULT_WIDTH && data.height === DEFAULT_HEIGHT
-      if (!usedDefault) return
-      data.width = img.naturalWidth
-      data.height = img.naturalHeight
-      slide.updateContentSize(true)
+      const data = content.data as ReturnType<typeof toSlideData>
+      const usedFallback =
+        data._needsNaturalSize ||
+        (data.width === DEFAULT_WIDTH && data.height === DEFAULT_HEIGHT)
+      if (!usedFallback) return
+      data._needsNaturalSize = false
+      if (data.width !== img.naturalWidth || data.height !== img.naturalHeight) {
+        data.width = img.naturalWidth
+        data.height = img.naturalHeight
+        slide.resize()
+      }
     })
 
     lightbox.on("close", () => {
       opening = false
       openIndex = null
+    })
+
+    lightbox.on("destroy", () => {
+      if (openIndex === null) {
+        closeDialogHost()
+      }
     })
 
     lightbox.init()
@@ -189,7 +384,13 @@
       if (opening) return
       opening = true
 
+      if (dialogHostEl && !dialogHostEl.open) {
+        lastFocusedEl = document.activeElement as HTMLElement | null
+        dialogHostEl.showModal()
+      }
+
       const lb = ensureLightbox()
+      lb.options.appendToEl = dialogHostEl ?? undefined
       lb.options.dataSource = buildDataSource()
       lb.options.loop = count > 2
 
@@ -200,7 +401,10 @@
         return
       }
 
-      lb.loadAndOpen(index)
+      const started = lb.loadAndOpen(index)
+      if (!started) {
+        closeDialogHost()
+      }
       queueMicrotask(() => {
         opening = false
       })
@@ -210,10 +414,155 @@
   onDestroy(() => {
     lightbox?.destroy()
     lightbox = null
+    closeDialogHost()
   })
 </script>
 
+<dialog
+  bind:this={dialogHostEl}
+  class="pswp-dialog-host"
+  aria-label="Image viewer"
+  oncancel={(e) => {
+    e.preventDefault()
+    lightbox?.pswp?.close()
+  }}
+></dialog>
+
 <style>
+  .pswp-dialog-host {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    background: transparent;
+    overflow: hidden;
+  }
+
+  .pswp-dialog-host::backdrop {
+    background: transparent;
+  }
+
+  :global(.pswp__zoom-controls) {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 36px;
+    margin: 12px 6px 0 0;
+    padding: 3px 5px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, #191918 74%, transparent);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #f7f6f3;
+    touch-action: manipulation;
+  }
+
+  :global(.pswp__zoom-btn),
+  :global(.pswp__zoom-pill) {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: rgba(247, 246, 243, 0.9);
+    font-family: var(--font-family-sans, system-ui, sans-serif);
+    font-weight: 600;
+    line-height: 1;
+    height: 28px;
+    border-radius: 9999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      opacity 0.15s ease;
+    touch-action: manipulation;
+  }
+
+  :global(.pswp__zoom-btn) {
+    width: 28px;
+    font-size: 16px;
+    padding: 0;
+  }
+
+  :global(.pswp__zoom-pill) {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+
+  :global(.pswp__zoom-btn:hover:not(:disabled)),
+  :global(.pswp__zoom-pill:hover:not(:disabled)) {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+
+  :global(.pswp__zoom-btn:focus-visible),
+  :global(.pswp__zoom-pill:focus-visible) {
+    outline: 2px solid #38bdf8;
+    outline-offset: 1px;
+  }
+
+  :global(.pswp__zoom-btn:disabled),
+  :global(.pswp__zoom-pill:disabled) {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  :global(.pswp__zoom-pill.is-active) {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+  }
+
+  :global(.pswp__zoom-pct) {
+    min-width: 44px;
+    text-align: center;
+    font-family: var(--font-family-sans, system-ui, sans-serif);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: rgba(247, 246, 243, 0.92);
+    user-select: none;
+    padding: 0 2px;
+  }
+
+  :global(.pswp__zoom-sep) {
+    width: 1px;
+    height: 16px;
+    background: rgba(255, 255, 255, 0.18);
+    margin: 0 2px;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 560px) {
+    :global(.pswp__zoom-controls) {
+      height: 34px;
+      margin: 13px 2px 0 0;
+      padding: 2px 4px;
+      gap: 1px;
+    }
+
+    :global(.pswp__zoom-btn) {
+      width: 26px;
+      height: 26px;
+      font-size: 15px;
+    }
+
+    :global(.pswp__zoom-pill) {
+      height: 26px;
+      font-size: 11px;
+      padding: 0 7px;
+    }
+
+    :global(.pswp__zoom-pct) {
+      min-width: 38px;
+      font-size: 11px;
+    }
+  }
+
   :global(.pswp__thumbnails) {
     position: absolute;
     left: 50%;

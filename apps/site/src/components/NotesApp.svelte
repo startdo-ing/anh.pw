@@ -41,6 +41,8 @@
     MOBILE_LINK_MENU_MEDIA_QUERY,
   } from "../lib/notes/linkMenu"
   import { extractTaskAriaLabel, resolveTaskCheckboxTarget } from "../lib/notes/taskList"
+  import { resolveClickedLightboxImages } from "../lib/ui/imageViewer"
+  import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
   import LinkContextMenu from "./LinkContextMenu.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
@@ -321,6 +323,10 @@
   // Active link context menu (mobile tap on note links)
   let activeLinkMenu = $state<LinkContextTarget | null>(null)
 
+  // Image Lightbox viewer state (shared across grid, calendar modal, and detail drawer)
+  let lightboxImages = $state.raw<LightboxImage[]>([])
+  let lightboxOpenIndex = $state<number | null>(null)
+
   function isMobileLinkMenuMode(): boolean {
     if (typeof window === "undefined") return false
     return window.matchMedia(MOBILE_LINK_MENU_MEDIA_QUERY).matches
@@ -463,6 +469,10 @@
   }
 
   function handleWindowKeydown(e: KeyboardEvent) {
+    if (lightboxOpenIndex !== null) {
+      return
+    }
+
     // 1. Ctrl+F / Cmd+F: Focus search input
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
       e.preventDefault()
@@ -608,6 +618,11 @@
       link({ href, title, text }) {
         const titleAttr = title ? ` title="${title}"` : ""
         return `<a href="${href}"${titleAttr} target="_blank" rel="noopener noreferrer" class="memo-link">${text}</a>`
+      },
+      image(this: Renderer, token: Tokens.Image) {
+        const html = Renderer.prototype.image.call(this, token)
+        if (!html.startsWith("<img ")) return html
+        return html.replace("<img ", '<img loading="lazy" decoding="async" ')
       },
       code({ text, lang, escaped }: { text: string; lang?: string; escaped?: boolean }) {
         const cleanLang = lang ? escapeHtml(lang) : ""
@@ -1979,6 +1994,17 @@
         activeTag = activeTag === tag ? null : tag
         applyFilterChange()
       }
+      return
+    }
+
+    // Image click/tap -> open image in lightbox viewer
+    const clickedImages = resolveClickedLightboxImages(target, ".memo-html-content")
+    if (clickedImages && isPrimaryUnmodifiedClick(e)) {
+      e.preventDefault()
+      e.stopPropagation()
+      closeCardContextMenu()
+      lightboxImages = clickedImages.images
+      lightboxOpenIndex = clickedImages.index
       return
     }
 
@@ -3414,7 +3440,7 @@
           isLoading={isLoadingCalendar}
           selectedDate={calendarSelectedDate}
           onSelectedDateChange={setCalendarSelectedDate}
-          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || drawerOpen || Boolean(activeLinkMenu)}
+          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || drawerOpen || Boolean(activeLinkMenu) || lightboxOpenIndex !== null}
           onPrevMonth={prevMonth}
           onNextMonth={nextMonth}
           onGoToday={goToToday}
@@ -4177,6 +4203,8 @@
   />
 
   <LinkContextMenu target={activeLinkMenu} onClose={closeLinkContextMenu} />
+
+  <ImageLightbox images={lightboxImages} bind:openIndex={lightboxOpenIndex} />
 </div>
 
 <style>
@@ -6299,6 +6327,14 @@
     margin: 0.5rem 0;
     border: 1px solid var(--color-border, #e2e8f0);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    cursor: zoom-in;
+    transition: filter 0.15s ease;
+  }
+  :global(.memo-html-content img:hover) {
+    filter: brightness(0.97);
+  }
+  :global(.memo-html-content a img) {
+    cursor: pointer;
   }
 
   /* Horizontal Rules */

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte"
   import ImageGallery from "./ImageGallery.svelte"
-  import type { LightboxImage } from "./ImageLightbox.svelte"
+  import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
+  import { resolveClickedLightboxImages } from "../lib/ui/imageViewer"
+  import { isPrimaryUnmodifiedClick } from "../lib/notes/linkMenu"
   import { localeFlag, localeLabel, localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import { toast } from "../lib/toast"
@@ -88,6 +90,18 @@
   let dialogEl = $state<HTMLDialogElement | null>(null)
   let userLocaleChoice = $state<{ slug: string; locale: string } | null>(null)
   let shareMenuOpen = $state(false)
+  let proseLightboxImages = $state.raw<LightboxImage[]>([])
+  let proseLightboxOpenIndex = $state<number | null>(null)
+
+  function handleProseClick(e: MouseEvent) {
+    if (!isPrimaryUnmodifiedClick(e)) return
+    const resolved = resolveClickedLightboxImages(e.target, ".drawer-prose")
+    if (!resolved) return
+    e.preventDefault()
+    e.stopPropagation()
+    proseLightboxImages = resolved.images
+    proseLightboxOpenIndex = resolved.index
+  }
 
   const selectedPostLocale = $derived(
     postDetail && userLocaleChoice?.slug === postDetail.slug
@@ -109,6 +123,7 @@
     if (!dialogEl) return
     return wireDialogDismiss(dialogEl, () => {
       shareMenuOpen = false
+      proseLightboxOpenIndex = null
       onClose()
     })
   })
@@ -454,7 +469,9 @@
           {/if}
 
           {#if displayBodyHtml}
-            <div class="prose drawer-prose">
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="prose drawer-prose" onclick={handleProseClick}>
               {@html displayBodyHtml}
             </div>
           {/if}
@@ -486,7 +503,9 @@
           <p class="meta" style="margin: 0 0 12px;">📁 {noteDetail.space}</p>
         {/if}
 
-        <div class="prose drawer-prose">
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="prose drawer-prose" onclick={handleProseClick}>
           {@html displayBodyHtml}
         </div>
 
@@ -531,6 +550,8 @@
     </div>
   </div>
 </dialog>
+
+<ImageLightbox images={proseLightboxImages} bind:openIndex={proseLightboxOpenIndex} />
 
 <style>
   .reader-drawer {
@@ -831,6 +852,14 @@
 
   .drawer-prose {
     margin-top: 8px;
+  }
+
+  .drawer-prose :global(img) {
+    cursor: zoom-in;
+  }
+
+  .drawer-prose :global(a img) {
+    cursor: pointer;
   }
 
   .drawer-tags {

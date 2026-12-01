@@ -408,6 +408,11 @@
     height: auto;
     border-radius: 10px;
     margin: 0.5rem 0;
+    cursor: zoom-in;
+  }
+
+  .note-drawer-content :global(a img) {
+    cursor: pointer;
   }
 
   .note-drawer-tags {
