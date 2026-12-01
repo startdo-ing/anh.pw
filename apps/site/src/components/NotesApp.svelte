@@ -75,10 +75,16 @@
   let isUploadingImage = $state(false)
   let isLoadingMore = $state(false)
   let isFiltering = $state(false)
+  let loadMoreError = $state(false)
+  let hasExhaustedMore = $state(false)
 
   let latestFetchSeq = 0
   let activeFetchController: AbortController | null = null
+  let activeLoadMoreController: AbortController | null = null
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+  let feedScrollEl = $state<HTMLElement | null>(null)
+  let loadMoreSentinelEl = $state<HTMLDivElement | null>(null)
 
   // Primary Views: timeline | calendar | attachments
   let activeView = $state<NotesPrimaryView>(initialUrlState.view)
@@ -816,6 +822,33 @@
 
   // Filtered memos derived (always kept in pinned-first, newest-first order)
   const filteredMemos = $derived.by(() => filterAndSortMemos(memos, getActiveFilterOptions()))
+  const hasMoreMemos = $derived(
+    !isFiltering && !hasExhaustedMore && filteredMemos.length < filteredTotal,
+  )
+
+  function isLoadMoreSentinelNearViewport(): boolean {
+    if (activeView !== "timeline" || !feedScrollEl || !loadMoreSentinelEl) return false
+    if (isFiltering || isLoading || isLoadingMore || loadMoreError || !hasMoreMemos) return false
+    const rootRect = feedScrollEl.getBoundingClientRect()
+    const sentinelRect = loadMoreSentinelEl.getBoundingClientRect()
+    if (rootRect.height <= 0) return false
+    return sentinelRect.top <= rootRect.bottom + 360
+  }
+
+  $effect(() => {
+    if (activeView !== "timeline" || !feedScrollEl || !loadMoreSentinelEl || !hasMoreMemos) return
+    if (typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadMoreMemos()
+        }
+      },
+      { root: feedScrollEl, rootMargin: "360px 0px" },
+    )
+    observer.observe(loadMoreSentinelEl)
+    return () => observer.disconnect()
+  })
 
   // Derived Column Count & Left-to-Right Fluid Masonry Data
   let columnCount = $derived.by(() => {
@@ -1072,6 +1105,7 @@
       if (updateInterval) clearInterval(updateInterval)
       if (updateFallbackTimer) clearTimeout(updateFallbackTimer)
       activeFetchController?.abort()
+      activeLoadMoreController?.abort()
       activeCalendarController?.abort()
       activeAttachmentsController?.abort()
       if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
@@ -1408,6 +1442,11 @@
   ) {
     const seq = ++latestFetchSeq
     activeFetchController?.abort()
+    activeLoadMoreController?.abort()
+    activeLoadMoreController = null
+    isLoadingMore = false
+    loadMoreError = false
+    hasExhaustedMore = false
     const controller = new AbortController()
     activeFetchController = controller
 
@@ -1444,27 +1483,61 @@
     }
   }
 
-  async function loadMoreMemos() {
-    if (isLoadingMore || isFiltering || filteredMemos.length >= filteredTotal) return
+  async function loadMoreMemos(options: { manual?: boolean } = {}) {
+    if (
+      isLoadingMore ||
+      isFiltering ||
+      hasExhaustedMore ||
+      filteredMemos.length >= filteredTotal
+    ) {
+      return
+    }
+    if (!options.manual && loadMoreError) return
+
     const seq = latestFetchSeq
+    activeLoadMoreController?.abort()
+    const controller = new AbortController()
+    activeLoadMoreController = controller
     isLoadingMore = true
+    loadMoreError = false
+
     try {
       const params = buildNotesQueryParams(getActiveFilterOptions(), {
         limit: 50,
-        offset: memos.length,
+        offset: filteredMemos.length,
       })
-      const res = await fetch(`/api/notes?${params.toString()}`)
+      const res = await fetch(`/api/notes?${params.toString()}`, {
+        signal: controller.signal,
+      })
       if (!res.ok) throw new Error("Failed to load older notes")
       const data = await res.json()
       if (seq !== latestFetchSeq) return
-      memos = mergeAndSortMemos(memos, data.memos)
+
+      const incomingMemos = Array.isArray(data.memos) ? (data.memos as MemoItem[]) : []
+      const prevCount = memos.length
+      memos = mergeAndSortMemos(memos, incomingMemos)
       stats = data.stats
       filteredTotal = typeof data.filteredTotal === "number" ? data.filteredTotal : data.stats.total
-    } catch {
+
+      if (incomingMemos.length === 0 || memos.length <= prevCount) {
+        hasExhaustedMore = true
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return
       if (seq !== latestFetchSeq) return
+      loadMoreError = true
       toast.error("Could not load older notes")
     } finally {
-      isLoadingMore = false
+      if (activeLoadMoreController === controller) {
+        activeLoadMoreController = null
+        isLoadingMore = false
+      }
+      if (seq === latestFetchSeq && !loadMoreError) {
+        await tick()
+        if (isLoadMoreSentinelNearViewport()) {
+          void loadMoreMemos()
+        }
+      }
     }
   }
 
@@ -3238,6 +3311,7 @@
 
     <!-- Center / Main: Feed / Calendar / Attachments (The ONLY element that scrolls!) -->
     <main
+      bind:this={feedScrollEl}
       class="feed-column"
       class:view-single={activeView === "timeline" && viewMode === "single"}
       class:view-calendar={activeView === "calendar"}
@@ -3441,18 +3515,31 @@
             </div>
           {/each}
         </div>
-        {#if !isFiltering && filteredMemos.length < filteredTotal}
-          <div class="load-more-row">
-            <button
-              type="button"
-              class="load-more-btn"
-              disabled={isLoadingMore}
-              onclick={loadMoreMemos}
-            >
-              {isLoadingMore
-                ? "Loading older notes..."
-                : `Load older notes (${filteredMemos.length} / ${filteredTotal})`}
-            </button>
+        {#if hasMoreMemos}
+          <div class="load-more-sentinel" bind:this={loadMoreSentinelEl} aria-hidden="true"></div>
+          <div class="load-more-row" aria-live="polite">
+            {#if isLoadingMore}
+              <div class="load-more-status">
+                <span class="load-more-spinner" aria-hidden="true"></span>
+                <span>Loading older notes ({filteredMemos.length} / {filteredTotal})...</span>
+              </div>
+            {:else if loadMoreError}
+              <button
+                type="button"
+                class="load-more-btn"
+                onclick={() => void loadMoreMemos({ manual: true })}
+              >
+                Retry loading older notes ({filteredMemos.length} / {filteredTotal})
+              </button>
+            {:else}
+              <button
+                type="button"
+                class="load-more-btn"
+                onclick={() => void loadMoreMemos({ manual: true })}
+              >
+                Load older notes ({filteredMemos.length} / {filteredTotal})
+              </button>
+            {/if}
           </div>
         {/if}
       {/if}
@@ -7047,10 +7134,51 @@
     background: color-mix(in srgb, #38bdf8 8%, var(--color-surface, #18181b));
   }
 
+  .load-more-sentinel {
+    width: 100%;
+    height: 1px;
+    pointer-events: none;
+  }
+
   .load-more-row {
     display: flex;
     justify-content: center;
     padding: 0.75rem 0 0.25rem;
+  }
+
+  .load-more-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.95rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .load-more-spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid color-mix(in srgb, var(--color-secondary, #64748b) 30%, transparent);
+    border-top-color: #0284c7;
+    border-radius: 9999px;
+    animation: loadMoreSpin 0.75s linear infinite;
+  }
+
+  @keyframes loadMoreSpin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  :global(html[data-theme="dark"]) .load-more-status,
+  :global(html.dark) .load-more-status {
+    color: #94a3b8;
+  }
+
+  :global(html[data-theme="dark"]) .load-more-spinner,
+  :global(html.dark) .load-more-spinner {
+    border-top-color: #38bdf8;
   }
 
   .load-more-btn,
@@ -7596,6 +7724,10 @@
     .sidebar-collapsible,
     .section-collapse-chevron {
       transition: none !important;
+    }
+
+    .load-more-spinner {
+      animation: none !important;
     }
   }
 
