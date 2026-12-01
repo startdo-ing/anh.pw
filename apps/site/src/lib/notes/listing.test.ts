@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   aggregateSidebarStats,
   buildNotesQueryParams,
+  createPendingSidebarStats,
   DEFAULT_UNSPACED_SPACE_ID,
   filterAndSortMemos,
   getSaigonDayBounds,
@@ -12,6 +13,7 @@ import {
   type MemoFilterable,
   mergeAndSortMemos,
   parseNotesQueryParams,
+  resolveActiveSidebarStats,
   sortMemos,
   toLocalDateKey,
 } from "./listing"
@@ -235,5 +237,80 @@ describe("notes listing helpers", () => {
     expect(isReservedSpaceName("no space")).toBe(true)
     expect(isReservedSpaceName(" No Space ")).toBe(true)
     expect(isReservedSpaceName("work")).toBe(false)
+  })
+
+  test("resolveActiveSidebarStats avoids leaking timeline tags while view stats are pending", () => {
+    const timelineStats = {
+      total: 12,
+      pinnedCount: 2,
+      tasksCount: 4,
+      tags: [{ name: "journal", count: 8 }],
+      spaces: [{ name: "work", count: 5 }],
+    }
+    const attachmentViewStats = {
+      total: 2,
+      pinnedCount: 0,
+      tasksCount: 1,
+      tags: [],
+      spaces: [{ name: "work", count: 1 }],
+    }
+    const calendarStats = {
+      total: 3,
+      pinnedCount: 1,
+      tasksCount: 1,
+      tags: [{ name: "month-tag", count: 2 }],
+      spaces: [{ name: "work", count: 2 }],
+    }
+
+    expect(
+      resolveActiveSidebarStats({
+        activeView: "attachments",
+        timelineStats,
+        calendarStats: null,
+        attachmentViewStats: null,
+      }),
+    ).toEqual(createPendingSidebarStats(timelineStats.spaces))
+
+    expect(
+      resolveActiveSidebarStats({
+        activeView: "attachments",
+        timelineStats,
+        calendarStats: null,
+        attachmentViewStats,
+      }),
+    ).toBe(attachmentViewStats)
+
+    expect(
+      resolveActiveSidebarStats({
+        activeView: "calendar",
+        timelineStats,
+        calendarStats: null,
+        attachmentViewStats: null,
+      }),
+    ).toEqual({
+      total: 0,
+      pinnedCount: 0,
+      tasksCount: 0,
+      tags: [],
+      spaces: [{ name: "work", count: 0 }],
+    })
+
+    expect(
+      resolveActiveSidebarStats({
+        activeView: "calendar",
+        timelineStats,
+        calendarStats,
+        attachmentViewStats: null,
+      }),
+    ).toBe(calendarStats)
+
+    expect(
+      resolveActiveSidebarStats({
+        activeView: "timeline",
+        timelineStats,
+        calendarStats,
+        attachmentViewStats,
+      }),
+    ).toBe(timelineStats)
   })
 })

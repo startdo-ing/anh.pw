@@ -1,7 +1,13 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import NotesApp from "../../components/NotesApp.svelte"
-import { countMemos, getMemosStats, listMemos } from "../../lib/models/memos"
+import { listMemoAttachments } from "../../lib/models/memoAttachments"
+import {
+  countMemos,
+  getMemosMonthStats,
+  getMemosStats,
+  listMemos,
+} from "../../lib/models/memos"
 import { parseNotesUrlState } from "../../lib/notes/urlState"
 
 const initialUrlSearch = Astro.url.search
@@ -15,11 +21,42 @@ const filterOptions = {
   onlyTasks: urlState.onlyTasks,
 }
 
-const [initialMemos, initialFilteredTotal, initialStats] = await Promise.all([
-  listMemos({ ...filterOptions, limit: 50 }),
-  countMemos(filterOptions),
-  getMemosStats(),
-])
+const now = new Date()
+const initialCalendarMonth =
+  urlState.monthYear !== null && urlState.monthZero !== null
+    ? `${urlState.monthYear}-${String(urlState.monthZero + 1).padStart(2, "0")}`
+    : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+
+const [initialMemos, initialFilteredTotal, initialStats, initialAttachments, initialCalendar] =
+  await Promise.all([
+    listMemos({ ...filterOptions, limit: 50 }),
+    countMemos(filterOptions),
+    getMemosStats(),
+    urlState.view === "attachments"
+      ? listMemoAttachments({
+          tag: filterOptions.tag,
+          space: filterOptions.space,
+          date: filterOptions.date,
+          onlyPinned: filterOptions.onlyPinned,
+          onlyTasks: filterOptions.onlyTasks,
+        })
+      : Promise.resolve(undefined),
+    urlState.view === "calendar"
+      ? Promise.all([
+          listMemos({
+            ...filterOptions,
+            date: undefined,
+            month: initialCalendarMonth,
+            limit: 500,
+          }),
+          getMemosMonthStats(initialCalendarMonth),
+        ]).then(([memos, viewStats]) => ({
+          month: initialCalendarMonth,
+          memos,
+          viewStats,
+        }))
+      : Promise.resolve(undefined),
+  ])
 ---
 
 <BaseLayout
@@ -34,6 +71,8 @@ const [initialMemos, initialFilteredTotal, initialStats] = await Promise.all([
     initialStats={initialStats}
     initialFilteredTotal={initialFilteredTotal}
     initialUrlSearch={initialUrlSearch}
+    initialAttachments={initialAttachments}
+    initialCalendar={initialCalendar}
     locale={Astro.locals.locale}
     client:load
   />

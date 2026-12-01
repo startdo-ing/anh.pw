@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, onMount, tick } from "svelte"
+  import { flushSync, onMount, tick, untrack } from "svelte"
   import { Marked, Renderer, type Tokens } from "marked"
   import { getReleaseInfo } from "../lib/release"
   import { toast } from "../lib/toast"
@@ -17,6 +17,7 @@
     getUnspacedNoteCount,
     hasTaskChecklist,
     mergeAndSortMemos,
+    resolveActiveSidebarStats,
     type SidebarStats,
     sortMemos,
   } from "../lib/notes/listing"
@@ -48,6 +49,16 @@
     initialStats: MemosStats
     initialFilteredTotal?: number
     initialUrlSearch?: string
+    initialAttachments?: {
+      items: NoteAttachmentItem[]
+      counts: AttachmentsCounts
+      viewStats: SidebarStats
+    }
+    initialCalendar?: {
+      month: string
+      memos: MemoItem[]
+      viewStats: SidebarStats
+    }
     locale?: string
   }
 
@@ -56,6 +67,8 @@
     initialStats,
     initialFilteredTotal,
     initialUrlSearch = "",
+    initialAttachments,
+    initialCalendar,
   }: Props = $props()
 
   const calendarNow = new Date()
@@ -94,28 +107,39 @@
   let viewMode = $state<ViewMode>(initialUrlState.layout ?? "auto")
 
   // Calendar & Attachments view state
-  let calendarMemos = $state<MemoItem[]>([])
-  let calendarStats = $state<SidebarStats | null>(null)
+  const ssrCalendar = untrack(() => initialCalendar)
+  const ssrAttachments = untrack(() => initialAttachments)
+  let calendarMemos = $state<MemoItem[]>(ssrCalendar ? sortMemos(ssrCalendar.memos) : [])
+  let calendarStats = $state<SidebarStats | null>(ssrCalendar?.viewStats ?? null)
   let isLoadingCalendar = $state(false)
   let calendarSelectedDate = $state<string | null>(initialUrlState.day)
-  let attachmentItems = $state<NoteAttachmentItem[]>([])
-  let attachmentCounts = $state<AttachmentsCounts>({
-    all: 0,
-    media: 0,
-    audio: 0,
-    documents: 0,
-    unused: 0,
-  })
-  let attachmentViewStats = $state<SidebarStats | null>(null)
+  let attachmentItems = $state<NoteAttachmentItem[]>(ssrAttachments?.items ?? [])
+  let attachmentCounts = $state<AttachmentsCounts>(
+    ssrAttachments?.counts ?? {
+      all: 0,
+      media: 0,
+      audio: 0,
+      documents: 0,
+      unused: 0,
+    },
+  )
+  let attachmentViewStats = $state<SidebarStats | null>(ssrAttachments?.viewStats ?? null)
   let attachmentFilter = $state<AttachmentFilter>(initialUrlState.att)
   let attachmentPreviewId = $state<string | null>(initialUrlState.preview)
   let isLoadingAttachments = $state(false)
 
-  const activeSidebarStats = $derived.by((): SidebarStats => {
-    if (activeView === "calendar" && calendarStats) return calendarStats
-    if (activeView === "attachments" && attachmentViewStats) return attachmentViewStats
-    return stats
-  })
+  const activeSidebarStats = $derived.by((): SidebarStats =>
+    resolveActiveSidebarStats({
+      activeView,
+      timelineStats: stats,
+      calendarStats,
+      attachmentViewStats,
+    }),
+  )
+  const isSidebarViewStatsPending = $derived(
+    (activeView === "calendar" && !calendarStats && isLoadingCalendar) ||
+      (activeView === "attachments" && !attachmentViewStats && isLoadingAttachments),
+  )
   let latestCalendarSeq = 0
   let activeCalendarController: AbortController | null = null
   let latestAttachmentsSeq = 0
@@ -1003,11 +1027,16 @@
       syncUrl("replace")
     }
 
-    // Load initial data for active URL view
+    // Load initial data for active URL view unless SSR already preloaded matching data
     if (activeView === "calendar") {
-      void fetchCalendarMemos()
+      const activeMonthKey = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}`
+      if (!initialCalendar || initialCalendar.month !== activeMonthKey) {
+        void fetchCalendarMemos()
+      }
     } else if (activeView === "attachments") {
-      void fetchAttachments()
+      if (!initialAttachments) {
+        void fetchAttachments()
+      }
     }
 
     // Restore deep-linked overlays from URL
@@ -3251,10 +3280,14 @@
       <!-- Tags Cloud (Dynamic Remaining Height, Independent Scroll, Rebuilt per View) -->
       <div class="sidebar-section tags-section">
         <div class="section-header">
-          <h2 class="section-title">Tags ({activeSidebarStats.tags.length})</h2>
+          <h2 class="section-title">
+            Tags{#if !isSidebarViewStatsPending} ({activeSidebarStats.tags.length}){/if}
+          </h2>
         </div>
         <div class="tags-cloud">
-          {#if activeSidebarStats.tags.length === 0}
+          {#if isSidebarViewStatsPending}
+            <div class="tags-empty">Loading tags...</div>
+          {:else if activeSidebarStats.tags.length === 0}
             <div class="tags-empty">No tags in this view</div>
           {:else}
             {#each activeSidebarStats.tags as t}

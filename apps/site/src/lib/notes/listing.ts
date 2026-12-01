@@ -240,6 +240,33 @@ export function aggregateSidebarStats(
   }
 }
 
+/** Build an empty/pending SidebarStats snapshot preserving known space names with zero counts. */
+export function createPendingSidebarStats(spaces: readonly { name: string }[] = []): SidebarStats {
+  return {
+    total: 0,
+    pinnedCount: 0,
+    tasksCount: 0,
+    tags: [],
+    spaces: spaces.map((sp) => ({ name: sp.name, count: 0 })),
+  }
+}
+
+/** Resolve which SidebarStats to display for the active primary view without leaking timeline tags into other views. */
+export function resolveActiveSidebarStats(options: {
+  activeView: "timeline" | "calendar" | "attachments"
+  timelineStats: SidebarStats
+  calendarStats: SidebarStats | null
+  attachmentViewStats: SidebarStats | null
+}): SidebarStats {
+  if (options.activeView === "calendar") {
+    return options.calendarStats ?? createPendingSidebarStats(options.timelineStats.spaces)
+  }
+  if (options.activeView === "attachments") {
+    return options.attachmentViewStats ?? createPendingSidebarStats(options.timelineStats.spaces)
+  }
+  return options.timelineStats
+}
+
 /** Merge incoming memos by ID (preferring newer entries) and keep canonical pinned-first order. */
 export function mergeAndSortMemos<T extends SortableMemo>(
   existing: readonly T[],
