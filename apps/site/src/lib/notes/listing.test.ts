@@ -13,7 +13,9 @@ import {
   type MemoFilterable,
   mergeAndSortMemos,
   mergePreservingPagedTail,
+  normalizeRegisteredSpaces,
   parseNotesQueryParams,
+  parseRegisteredSpaces,
   resolveActiveSidebarStats,
   sortMemos,
   toLocalDateKey,
@@ -219,8 +221,8 @@ describe("notes listing helpers", () => {
     expect(viewStats.pinnedCount).toBe(1)
     expect(viewStats.tasksCount).toBe(2)
     expect(viewStats.spaces).toEqual([
-      { name: "work", count: 2 },
-      { name: "life", count: 0 },
+      { name: "work", count: 2, locked: false },
+      { name: "life", count: 0, locked: false },
     ])
     expect(viewStats.tags).toEqual([
       { name: "design", count: 2 },
@@ -229,9 +231,89 @@ describe("notes listing helpers", () => {
     expect(getUnspacedNoteCount(viewStats.total, viewStats.spaces)).toBe(1)
   })
 
+  test("locked spaces are excluded from All Spaces totals, tags, counters, and unfiltered lists", () => {
+    const viewStats = aggregateSidebarStats(
+      [
+        { isPinned: true, hasTask: true, space: "work", tags: ["design"] },
+        { isPinned: true, hasTask: true, space: "vault", tags: ["secret", "design"] },
+        { isPinned: false, hasTask: false, space: "vault", tags: ["secret"] },
+        { isPinned: false, hasTask: true, space: null, tags: [] },
+      ],
+      [
+        { name: "work", locked: false },
+        { name: "vault", locked: true },
+        { name: "empty-vault", locked: true },
+      ],
+    )
+
+    expect(viewStats.total).toBe(2)
+    expect(viewStats.pinnedCount).toBe(1)
+    expect(viewStats.tasksCount).toBe(2)
+    expect(viewStats.tags).toEqual([{ name: "design", count: 1 }])
+    expect(viewStats.spaces).toEqual([
+      { name: "vault", count: 2, locked: true },
+      { name: "work", count: 1, locked: false },
+      { name: "empty-vault", count: 0, locked: true },
+    ])
+    expect(getUnspacedNoteCount(viewStats.total, viewStats.spaces)).toBe(1)
+
+    const items: MemoFilterable[] = [
+      makeMemo({
+        id: "w1",
+        space: "work",
+        metadata: { tags: ["design"] },
+        createdAt: "2026-11-21T10:00:00.000Z",
+      }),
+      makeMemo({
+        id: "v1",
+        space: "vault",
+        isPinned: true,
+        metadata: { tags: ["secret"] },
+        createdAt: "2026-11-22T10:00:00.000Z",
+      }),
+      makeMemo({ id: "u1", space: null, createdAt: "2026-11-20T10:00:00.000Z" }),
+    ]
+
+    expect(filterAndSortMemos(items, { lockedSpaces: ["vault"] }).map((m) => m.id)).toEqual([
+      "w1",
+      "u1",
+    ])
+    expect(
+      filterAndSortMemos(items, { space: "vault", lockedSpaces: ["vault"] }).map((m) => m.id),
+    ).toEqual(["v1"])
+  })
+
+  test("parseRegisteredSpaces and normalizeRegisteredSpaces support legacy strings and locked metadata", () => {
+    expect(parseRegisteredSpaces(null)).toEqual([])
+    expect(parseRegisteredSpaces("invalid json")).toEqual([])
+    expect(parseRegisteredSpaces('["work", "life"]')).toEqual([
+      { name: "work", locked: false },
+      { name: "life", locked: false },
+    ])
+    expect(
+      normalizeRegisteredSpaces([
+        " work ",
+        { name: "work", locked: true },
+        { name: "vault", locked: true },
+        { name: "__UNSPACED__", locked: true },
+        { name: "No Space", locked: true },
+        "",
+      ]),
+    ).toEqual([
+      { name: "work", locked: true },
+      { name: "vault", locked: true },
+    ])
+  })
+
   test("getUnspacedNoteCount and isReservedSpaceName handle default unspaced bucket", () => {
-    expect(getUnspacedNoteCount(5, [{ name: "work", count: 2 }])).toBe(3)
-    expect(getUnspacedNoteCount(2, [{ name: "work", count: 5 }])).toBe(0)
+    expect(getUnspacedNoteCount(5, [{ name: "work", count: 2, locked: false }])).toBe(3)
+    expect(
+      getUnspacedNoteCount(3, [
+        { name: "work", count: 2, locked: false },
+        { name: "vault", count: 5, locked: true },
+      ]),
+    ).toBe(1)
+    expect(getUnspacedNoteCount(2, [{ name: "work", count: 5, locked: false }])).toBe(0)
     expect(getUnspacedNoteCount(4, [])).toBe(4)
 
     expect(isReservedSpaceName(DEFAULT_UNSPACED_SPACE_ID)).toBe(true)
@@ -246,21 +328,21 @@ describe("notes listing helpers", () => {
       pinnedCount: 2,
       tasksCount: 4,
       tags: [{ name: "journal", count: 8 }],
-      spaces: [{ name: "work", count: 5 }],
+      spaces: [{ name: "work", count: 5, locked: false }],
     }
     const attachmentViewStats = {
       total: 2,
       pinnedCount: 0,
       tasksCount: 1,
       tags: [],
-      spaces: [{ name: "work", count: 1 }],
+      spaces: [{ name: "work", count: 1, locked: false }],
     }
     const calendarStats = {
       total: 3,
       pinnedCount: 1,
       tasksCount: 1,
       tags: [{ name: "month-tag", count: 2 }],
-      spaces: [{ name: "work", count: 2 }],
+      spaces: [{ name: "work", count: 2, locked: false }],
     }
 
     expect(
@@ -293,7 +375,7 @@ describe("notes listing helpers", () => {
       pinnedCount: 0,
       tasksCount: 0,
       tags: [],
-      spaces: [{ name: "work", count: 0 }],
+      spaces: [{ name: "work", count: 0, locked: false }],
     })
 
     expect(

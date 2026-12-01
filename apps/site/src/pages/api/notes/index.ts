@@ -3,6 +3,7 @@ import { jsonError } from "../../../lib/api/jsonResponse"
 import {
   countMemos,
   createMemo,
+  getLockedSpaceNames,
   getMemosMonthStats,
   getMemosStats,
   listMemos,
@@ -17,7 +18,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
   try {
     const { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset } =
       parseNotesQueryParams(url.searchParams)
-    const filterOptions = { tag, space, search, date, month, onlyPinned, onlyTasks }
+    const lockedSpaces = space ? [] : await getLockedSpaceNames()
+    const filterOptions = { tag, space, lockedSpaces, search, date, month, onlyPinned, onlyTasks }
 
     const [items, filteredTotal, stats, viewStats] = await Promise.all([
       listMemos({ ...filterOptions, limit, offset }),

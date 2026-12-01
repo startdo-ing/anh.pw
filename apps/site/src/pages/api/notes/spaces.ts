@@ -6,6 +6,7 @@ import {
   getMemosStats,
   mergeSpaces,
   renameSpace,
+  setSpaceLocked,
 } from "../../../lib/models/memos"
 import { DEFAULT_UNSPACED_SPACE_ID, isReservedSpaceName } from "../../../lib/notes/listing"
 
@@ -18,6 +19,7 @@ export const GET: APIRoute = async ({ locals }) => {
   return Response.json({
     ok: true,
     spaces: stats.spaces,
+    stats,
   })
 }
 
@@ -36,6 +38,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       targetName?: unknown
       spaceName?: unknown
       deleteNotes?: unknown
+      locked?: unknown
     }
 
     const action = typeof body.action === "string" ? body.action.toLowerCase() : ""
@@ -46,7 +49,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (isReservedSpaceName(name)) {
         return jsonError(`"${name}" is reserved for the default unspaced notes space.`)
       }
-      await createSpace(name)
+      await createSpace(name, Boolean(body.locked))
+    } else if (action === "set_locked") {
+      const spaceName = typeof body.spaceName === "string" ? body.spaceName.trim() : ""
+      if (!spaceName) return jsonError("Space name is required.")
+      if (spaceName === DEFAULT_UNSPACED_SPACE_ID || isReservedSpaceName(spaceName)) {
+        return jsonError("Default space cannot be locked.")
+      }
+      if (typeof body.locked !== "boolean") {
+        return jsonError("Locked state must be a boolean.")
+      }
+      await setSpaceLocked(spaceName, body.locked)
     } else if (action === "rename") {
       const oldName = typeof body.oldName === "string" ? body.oldName.trim() : ""
       const newName = typeof body.newName === "string" ? body.newName.trim() : ""
@@ -80,6 +93,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return Response.json({
       ok: true,
       spaces: stats.spaces,
+      stats,
     })
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to process space action."

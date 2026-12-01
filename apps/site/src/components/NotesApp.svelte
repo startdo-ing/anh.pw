@@ -207,6 +207,8 @@
   let mergeTargetSpace = $state("")
   let isSpaceActionLoading = $state(false)
   const unspacedCount = $derived(getUnspacedNoteCount(stats.total, stats.spaces))
+  const lockedSpaces = $derived(stats.spaces.filter((sp) => sp.locked).map((sp) => sp.name))
+  const lockedSpaceSet = $derived(new Set(lockedSpaces))
 
   // Sidebar state (Responsive & Collapsible on desktop)
   let isMobileSidebarOpen = $state(false)
@@ -817,6 +819,7 @@
       onlyTasks: filterOnlyTasks,
       tag: activeTag,
       space: activeSpace,
+      lockedSpaces,
       date: activeDate,
       searchQuery,
     }
@@ -1620,15 +1623,21 @@
   }
 
   function applyCreatedMemo(created: MemoItem) {
+    const isCreatedInLockedSpace = Boolean(created.space && lockedSpaceSet.has(created.space))
     memos = sortMemos([created, ...memos])
-    if (activeView === "calendar" || calendarMemos.length > 0) {
+    if (
+      (activeView === "calendar" || calendarMemos.length > 0) &&
+      (!isCreatedInLockedSpace || activeSpace === created.space)
+    ) {
       calendarMemos = sortMemos([created, ...calendarMemos.filter((m) => m.id !== created.id)])
     }
-    stats = {
-      ...stats,
-      total: stats.total + 1,
-      pinnedCount: created.isPinned ? stats.pinnedCount + 1 : stats.pinnedCount,
-      tasksCount: hasTaskChecklist(created.content) ? stats.tasksCount + 1 : stats.tasksCount,
+    if (!isCreatedInLockedSpace) {
+      stats = {
+        ...stats,
+        total: stats.total + 1,
+        pinnedCount: created.isPinned ? stats.pinnedCount + 1 : stats.pinnedCount,
+        tasksCount: hasTaskChecklist(created.content) ? stats.tasksCount + 1 : stats.tasksCount,
+      }
     }
     if (filterAndSortMemos([created], getActiveFilterOptions()).length > 0) {
       filteredTotal += 1
@@ -2081,9 +2090,12 @@
     if (drawerMemo?.id === memo.id) {
       drawerMemo = { ...drawerMemo, isPinned: updated }
     }
-    stats = {
-      ...stats,
-      pinnedCount: Math.max(0, stats.pinnedCount + (updated ? 1 : -1)),
+    const isLockedMemo = Boolean(memo.space && lockedSpaceSet.has(memo.space))
+    if (!isLockedMemo) {
+      stats = {
+        ...stats,
+        pinnedCount: Math.max(0, stats.pinnedCount + (updated ? 1 : -1)),
+      }
     }
     if (filterOnlyPinned && !updated) {
       filteredTotal = Math.max(0, filteredTotal - 1)
@@ -2128,15 +2140,18 @@
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
     const targetMemo = memos.find((m) => m.id === id)
+    const isLockedMemo = Boolean(targetMemo?.space && lockedSpaceSet.has(targetMemo.space))
     memos = memos.filter((m) => m.id !== id)
-    stats = {
-      ...stats,
-      total: Math.max(0, stats.total - 1),
-      pinnedCount: targetMemo?.isPinned ? Math.max(0, stats.pinnedCount - 1) : stats.pinnedCount,
-      tasksCount:
-        targetMemo && hasTaskChecklist(targetMemo.content)
-          ? Math.max(0, stats.tasksCount - 1)
-          : stats.tasksCount,
+    if (!isLockedMemo) {
+      stats = {
+        ...stats,
+        total: Math.max(0, stats.total - 1),
+        pinnedCount: targetMemo?.isPinned ? Math.max(0, stats.pinnedCount - 1) : stats.pinnedCount,
+        tasksCount:
+          targetMemo && hasTaskChecklist(targetMemo.content)
+            ? Math.max(0, stats.tasksCount - 1)
+            : stats.tasksCount,
+      }
     }
     filteredTotal = Math.max(0, filteredTotal - 1)
 
@@ -2372,7 +2387,7 @@
       })
       if (res.ok) {
         const data = await res.json()
-        stats = { ...stats, spaces: data.spaces }
+        stats = data.stats ?? { ...stats, spaces: data.spaces }
         toast.success(`Space "${name}" created!`)
         return true
       }
@@ -2397,7 +2412,7 @@
       })
       if (res.ok) {
         const data = await res.json()
-        stats = { ...stats, spaces: data.spaces }
+        stats = data.stats ?? { ...stats, spaces: data.spaces }
         newSpaceInput = ""
         toast.success(`Space "${name}" created!`)
       } else {
@@ -2406,6 +2421,34 @@
       }
     } catch {
       toast.error("Error creating space")
+    } finally {
+      isSpaceActionLoading = false
+    }
+  }
+
+  async function handleToggleSpaceLock(spaceName: string, locked: boolean) {
+    isSpaceActionLoading = true
+    try {
+      const res = await fetch("/api/notes/spaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set_locked", spaceName, locked }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        stats = data.stats ?? { ...stats, spaces: data.spaces }
+        toast.success(
+          locked
+            ? `Space "${spaceName}" locked (excluded from All Spaces)`
+            : `Space "${spaceName}" unlocked (included in All Spaces)`,
+        )
+        fetchStats()
+      } else {
+        const errData = await res.json().catch(() => null)
+        toast.error(errData?.message || "Failed to update space lock")
+      }
+    } catch {
+      toast.error("Error updating space lock")
     } finally {
       isSpaceActionLoading = false
     }
@@ -2426,7 +2469,7 @@
       })
       if (res.ok) {
         const data = await res.json()
-        stats = { ...stats, spaces: data.spaces }
+        stats = data.stats ?? { ...stats, spaces: data.spaces }
         if (activeSpace === oldName) {
           activeSpace = newName
           syncUrl()
@@ -2470,7 +2513,7 @@
       })
       if (res.ok) {
         const data = await res.json()
-        stats = { ...stats, spaces: data.spaces }
+        stats = data.stats ?? { ...stats, spaces: data.spaces }
         if (activeSpace === sourceName) {
           activeSpace = targetName === DEFAULT_UNSPACED_SPACE_ID ? null : targetName
           syncUrl()
@@ -2511,7 +2554,7 @@
       })
       if (res.ok) {
         const data = await res.json()
-        stats = { ...stats, spaces: data.spaces }
+        stats = data.stats ?? { ...stats, spaces: data.spaces }
         if (activeSpace === spaceName) {
           activeSpace = null
           syncUrl()
@@ -2693,7 +2736,9 @@
             applyFilterChange()
           }}
         >
-          <span class="chip-text">Space: {activeSpace}</span>
+          <span class="chip-text">
+            Space: {lockedSpaceSet.has(activeSpace) ? "🔒 " : ""}{activeSpace}
+          </span>
           <span class="chip-remove" aria-hidden="true">✕</span>
         </button>
       {/if}
@@ -2865,7 +2910,7 @@
     >
       <option value="">All Spaces ({activeSidebarStats.total})</option>
       {#each activeSidebarStats.spaces as sp}
-        <option value={sp.name}>{sp.name} ({sp.count})</option>
+        <option value={sp.name}>{sp.locked ? "🔒 " : ""}{sp.name} ({sp.count})</option>
       {/each}
     </select>
   {/snippet}
@@ -3859,7 +3904,7 @@
             >
               <option value="">📂 No Space</option>
               {#each stats.spaces as sp}
-                <option value={sp.name}>📂 {sp.name}</option>
+                <option value={sp.name}>{sp.locked ? "🔒" : "📂"} {sp.name}</option>
               {/each}
               <option value="__NEW_SPACE__">➕ New Space...</option>
             </select>
@@ -4122,11 +4167,28 @@
                   {:else}
                     <!-- Normal Space Item Row -->
                     <div class="space-info">
-                      <span class="space-name-text">📂 {sp.name}</span>
+                      <span class="space-name-text">{sp.locked ? "🔒" : "📂"} {sp.name}</span>
+                      {#if sp.locked}
+                        <span class="space-locked-badge" title="Excluded from All Spaces">Locked</span>
+                      {/if}
                       <span class="space-note-count">{sp.count} note{sp.count === 1 ? "" : "s"}</span>
                     </div>
 
                     <div class="space-actions-group">
+                      <button
+                        type="button"
+                        class="space-btn-action"
+                        class:is-locked={sp.locked}
+                        title={sp.locked
+                          ? "Unlock space (include in All Spaces)"
+                          : "Lock space (exclude from All Spaces)"}
+                        aria-label={sp.locked ? `Unlock space ${sp.name}` : `Lock space ${sp.name}`}
+                        aria-pressed={sp.locked}
+                        disabled={isSpaceActionLoading}
+                        onclick={() => handleToggleSpaceLock(sp.name, !sp.locked)}
+                      >
+                        {sp.locked ? "🔓 Unlock" : "🔒 Lock"}
+                      </button>
                       <button
                         type="button"
                         class="space-btn-action"
@@ -4175,7 +4237,7 @@
 
         <div class="dialog-footer space-manager-footer">
           <span class="hint">
-            Removing a space preserves all notes safely in {DEFAULT_UNSPACED_SPACE_LABEL}.
+            Locked spaces are excluded from All Spaces. Removing a space preserves all notes safely in {DEFAULT_UNSPACED_SPACE_LABEL}.
           </span>
           <button
             type="button"
@@ -6537,7 +6599,7 @@
 
   /* Space Manager Dialog & Components */
   .space-manager-dialog {
-    max-width: 540px !important;
+    max-width: 600px !important;
   }
   .space-manager-body {
     gap: 1rem;
@@ -6649,6 +6711,22 @@
     color: #38bdf8;
     background: rgba(56, 189, 248, 0.15);
   }
+  .space-locked-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #b45309;
+    background: #fef3c7;
+    padding: 0.1rem 0.4rem;
+    border-radius: 9999px;
+    white-space: nowrap;
+  }
+  :global(html[data-theme="dark"]) .space-locked-badge,
+  :global(html.dark) .space-locked-badge {
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.15);
+  }
   .space-info {
     display: flex;
     align-items: center;
@@ -6701,6 +6779,18 @@
     color: #0369a1 !important;
     border-color: #0284c7 !important;
   }
+  .space-btn-action.is-locked,
+  button.space-btn-action.is-locked {
+    background: #fef3c7 !important;
+    color: #b45309 !important;
+    border-color: #f59e0b !important;
+  }
+  .space-btn-action.is-locked:hover:not(:disabled),
+  button.space-btn-action.is-locked:hover:not(:disabled) {
+    background: #fde68a !important;
+    color: #92400e !important;
+    border-color: #d97706 !important;
+  }
   .space-btn-action.delete:hover:not(:disabled),
   button.space-btn-action.delete:hover:not(:disabled) {
     background: #fee2e2 !important;
@@ -6719,6 +6809,12 @@
     background: #1e293b !important;
     border-color: #334155 !important;
     color: #e2e8f0 !important;
+  }
+  :global(html[data-theme="dark"]) .space-btn-action.is-locked,
+  :global(html.dark) .space-btn-action.is-locked {
+    background: rgba(251, 191, 36, 0.15) !important;
+    border-color: rgba(251, 191, 36, 0.4) !important;
+    color: #fbbf24 !important;
   }
 
   .space-inline-edit,

@@ -170,9 +170,11 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
     })
   }
 
+  const lockedSpaceSet = new Set(registeredSpaces.filter((s) => s.locked).map((s) => s.name))
   const viewStats = aggregateSidebarStats(allEntries, registeredSpaces)
 
   const filteredEntries = allEntries.filter((entry) => {
+    if (!filters.space && entry.space && lockedSpaceSet.has(entry.space)) return false
     if (!hasMemoFilters) return true
     if (entry.item.isUnused) return false
     if (filters.onlyPinned && !entry.isPinned) return false

@@ -1,6 +1,12 @@
 import type { APIRoute } from "astro"
 import { jsonError, jsonOk, requireManagementToken } from "../../../../lib/auth/managementToken"
-import { countMemos, createMemo, getMemosStats, listMemos } from "../../../../lib/models/memos"
+import {
+  countMemos,
+  createMemo,
+  getLockedSpaceNames,
+  getMemosStats,
+  listMemos,
+} from "../../../../lib/models/memos"
 import { parseNotesQueryParams } from "../../../../lib/notes/listing"
 
 export const GET: APIRoute = async ({ request, url }) => {
@@ -10,7 +16,8 @@ export const GET: APIRoute = async ({ request, url }) => {
   const { tag, space, search, date, onlyPinned, onlyTasks, limit, offset } = parseNotesQueryParams(
     url.searchParams,
   )
-  const filterOptions = { tag, space, search, date, onlyPinned, onlyTasks }
+  const lockedSpaces = space ? [] : await getLockedSpaceNames()
+  const filterOptions = { tag, space, lockedSpaces, search, date, onlyPinned, onlyTasks }
 
   const [items, filteredTotal, stats] = await Promise.all([
     listMemos({ ...filterOptions, limit, offset }),

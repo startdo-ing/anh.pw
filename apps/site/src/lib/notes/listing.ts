@@ -15,6 +15,7 @@ export interface MemoFilterOptions {
   onlyTasks?: boolean
   tag?: string | null
   space?: string | null
+  lockedSpaces?: readonly string[]
   date?: string | null
   month?: string | null
   searchQuery?: string
@@ -61,6 +62,10 @@ export function filterAndSortMemos<T extends MemoFilterable>(
   options: MemoFilterOptions,
 ): T[] {
   const normalizedSearch = options.searchQuery?.trim().toLowerCase() ?? ""
+  const lockedSpaceSet =
+    !options.space && options.lockedSpaces && options.lockedSpaces.length > 0
+      ? new Set(options.lockedSpaces)
+      : null
   const filtered = list.filter((m) => {
     if (options.onlyPinned && !m.isPinned) return false
     if (options.onlyTasks && !hasTaskChecklist(m.content)) {
@@ -70,7 +75,11 @@ export function filterAndSortMemos<T extends MemoFilterable>(
       const tags = m.metadata?.tags ?? []
       if (!tags.includes(options.tag)) return false
     }
-    if (options.space && m.space !== options.space) return false
+    if (options.space) {
+      if (m.space !== options.space) return false
+    } else if (lockedSpaceSet && m.space && lockedSpaceSet.has(m.space)) {
+      return false
+    }
     if (options.date && toLocalDateKey(m.createdAt) !== options.date) return false
     if (normalizedSearch && !m.content.toLowerCase().includes(normalizedSearch)) return false
     return true
@@ -174,13 +183,56 @@ export function isReservedSpaceName(name: string): boolean {
   )
 }
 
-/** Compute the number of notes not assigned to any space from total and per-space counts. */
+export interface RegisteredSpace {
+  name: string
+  locked: boolean
+}
+
+export interface SidebarSpaceStat {
+  name: string
+  count: number
+  locked: boolean
+}
+
+/** Normalize raw space entries (legacy string names or `{ name, locked }` objects), deduplicating by trimmed name. */
+export function normalizeRegisteredSpaces(
+  items: readonly (string | { name?: unknown; locked?: unknown })[],
+): RegisteredSpace[] {
+  const byName = new Map<string, RegisteredSpace>()
+  for (const item of items) {
+    const rawName =
+      typeof item === "string" ? item : typeof item?.name === "string" ? item.name : ""
+    const name = rawName.trim()
+    if (!name || isReservedSpaceName(name)) continue
+    const locked = typeof item === "object" && item !== null ? Boolean(item.locked) : false
+    const existing = byName.get(name)
+    byName.set(name, {
+      name,
+      locked: Boolean(existing?.locked || locked),
+    })
+  }
+  return Array.from(byName.values())
+}
+
+/** Parse persisted JSON from `memo_spaces` into normalized `RegisteredSpace[]`, supporting legacy `string[]`. */
+export function parseRegisteredSpaces(raw: string | null | undefined): RegisteredSpace[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return normalizeRegisteredSpaces(parsed)
+  } catch {
+    return []
+  }
+}
+
+/** Compute the number of notes not assigned to any space from unlocked total and per-space counts. */
 export function getUnspacedNoteCount(
   total: number,
-  spaces: readonly { name: string; count: number }[],
+  spaces: readonly { name: string; count: number; locked?: boolean }[],
 ): number {
-  const spacedTotal = spaces.reduce((sum, sp) => sum + sp.count, 0)
-  return Math.max(0, total - spacedTotal)
+  const unlockedSpacedTotal = spaces.reduce((sum, sp) => (sp.locked ? sum : sum + sp.count), 0)
+  return Math.max(0, total - unlockedSpacedTotal)
 }
 
 export interface SidebarStats {
@@ -188,7 +240,7 @@ export interface SidebarStats {
   pinnedCount: number
   tasksCount: number
   tags: Array<{ name: string; count: number }>
-  spaces: Array<{ name: string; count: number }>
+  spaces: SidebarSpaceStat[]
 }
 
 export interface SidebarStatsEntry {
@@ -198,23 +250,38 @@ export interface SidebarStatsEntry {
   tags: readonly string[]
 }
 
-/** Aggregate total, pinned, task, space, and tag counts for a specific view scope. */
+/** Aggregate total, pinned, task, space, and tag counts for a specific view scope, excluding locked spaces from All Spaces totals. */
 export function aggregateSidebarStats(
   entries: readonly SidebarStatsEntry[],
-  registeredSpaces: readonly string[] = [],
+  registeredSpaces: readonly (string | { name: string; locked?: boolean })[] = [],
 ): SidebarStats {
   const tagsCount = new Map<string, number>()
   const spacesCount = new Map<string, number>()
+  const lockedSpaceSet = new Set<string>()
+
+  for (const sp of registeredSpaces) {
+    if (typeof sp !== "string" && sp.locked) {
+      const trimmed = sp.name.trim()
+      if (trimmed) lockedSpaceSet.add(trimmed)
+    }
+  }
+
+  let unlockedTotal = 0
   let pinnedCount = 0
   let tasksCount = 0
 
   for (const entry of entries) {
-    if (entry.isPinned) pinnedCount++
-    if (entry.hasTask) tasksCount++
-
     if (entry.space) {
       spacesCount.set(entry.space, (spacesCount.get(entry.space) || 0) + 1)
     }
+
+    if (entry.space && lockedSpaceSet.has(entry.space)) {
+      continue
+    }
+
+    unlockedTotal++
+    if (entry.isPinned) pinnedCount++
+    if (entry.hasTask) tasksCount++
 
     for (const rawTag of entry.tags) {
       const t = rawTag.trim()
@@ -222,9 +289,10 @@ export function aggregateSidebarStats(
     }
   }
 
-  for (const s of registeredSpaces) {
-    if (!spacesCount.has(s)) {
-      spacesCount.set(s, 0)
+  for (const rawSpace of registeredSpaces) {
+    const name = (typeof rawSpace === "string" ? rawSpace : rawSpace.name).trim()
+    if (name && !spacesCount.has(name)) {
+      spacesCount.set(name, 0)
     }
   }
 
@@ -233,11 +301,11 @@ export function aggregateSidebarStats(
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 
   const spaces = Array.from(spacesCount.entries())
-    .map(([name, count]) => ({ name, count }))
+    .map(([name, count]) => ({ name, count, locked: lockedSpaceSet.has(name) }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 
   return {
-    total: entries.length,
+    total: unlockedTotal,
     pinnedCount,
     tasksCount,
     tags,
@@ -245,14 +313,16 @@ export function aggregateSidebarStats(
   }
 }
 
-/** Build an empty/pending SidebarStats snapshot preserving known space names with zero counts. */
-export function createPendingSidebarStats(spaces: readonly { name: string }[] = []): SidebarStats {
+/** Build an empty/pending SidebarStats snapshot preserving known space names and lock states with zero counts. */
+export function createPendingSidebarStats(
+  spaces: readonly { name: string; locked?: boolean }[] = [],
+): SidebarStats {
   return {
     total: 0,
     pinnedCount: 0,
     tasksCount: 0,
     tags: [],
-    spaces: spaces.map((sp) => ({ name: sp.name, count: 0 })),
+    spaces: spaces.map((sp) => ({ name: sp.name, count: 0, locked: Boolean(sp.locked) })),
   }
 }
 

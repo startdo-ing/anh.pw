@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
 import { memos } from "@anh-pw/db/schema"
-import { and, asc, count, desc, eq, gte, ilike, isNull, lt, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, ilike, isNull, lt, notInArray, or, sql } from "drizzle-orm"
 import {
   aggregateSidebarStats,
   DEFAULT_UNSPACED_SPACE_ID,
@@ -8,6 +8,9 @@ import {
   getSaigonMonthBounds,
   hasTaskChecklist,
   isReservedSpaceName,
+  normalizeRegisteredSpaces,
+  parseRegisteredSpaces,
+  type RegisteredSpace,
   type SidebarStats,
 } from "../notes/listing"
 import { getSetting, setSetting } from "./siteSettings"
@@ -31,6 +34,7 @@ export type MemoItem = typeof memos.$inferSelect
 export interface ListMemosOptions {
   tag?: string
   space?: string
+  lockedSpaces?: readonly string[]
   search?: string
   date?: string // YYYY-MM-DD
   month?: string // YYYY-MM
@@ -47,6 +51,7 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
   const {
     tag,
     space,
+    lockedSpaces,
     search,
     date,
     month,
@@ -70,6 +75,8 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
 
   if (space) {
     conditions.push(eq(memos.space, space))
+  } else if (lockedSpaces && lockedSpaces.length > 0) {
+    conditions.push(or(isNull(memos.space), notInArray(memos.space, [...lockedSpaces])))
   }
 
   if (search?.trim()) {
@@ -110,9 +117,16 @@ export function extractTags(content: string, existingTags: string[] = []): strin
   return Array.from(tagsSet).filter(Boolean)
 }
 
+async function resolveLockedSpacesOption(options: ListMemosOptions): Promise<readonly string[]> {
+  if (options.space) return []
+  if (options.lockedSpaces !== undefined) return options.lockedSpaces
+  return getLockedSpaceNames()
+}
+
 export async function listMemos(options: ListMemosOptions = {}): Promise<MemoItem[]> {
   const { limit = 50, offset = 0 } = options
-  const whereClause = buildMemosWhereClause(options)
+  const lockedSpaces = await resolveLockedSpacesOption(options)
+  const whereClause = buildMemosWhereClause({ ...options, lockedSpaces })
 
   return db
     .select()
@@ -124,7 +138,8 @@ export async function listMemos(options: ListMemosOptions = {}): Promise<MemoIte
 }
 
 export async function countMemos(options: ListMemosOptions = {}): Promise<number> {
-  const whereClause = buildMemosWhereClause(options)
+  const lockedSpaces = await resolveLockedSpacesOption(options)
+  const whereClause = buildMemosWhereClause({ ...options, lockedSpaces })
   const rows = await db.select({ value: count() }).from(memos).where(whereClause)
   return Number(rows[0]?.value ?? 0)
 }
@@ -337,15 +352,18 @@ export async function getMemosStats(): Promise<MemosStats> {
     getRegisteredSpaces(),
   ])
 
+  const lockedSpaceSet = new Set(registered.filter((s) => s.locked).map((s) => s.name))
   const heatmap: Record<string, number> = {}
   const entries = allMemos.map((m) => {
     const meta = (m.metadata || {}) as MemoMetadata
-    const d = new Date(m.createdAt)
-    const yyyy = d.getFullYear()
-    const mm = String(d.getMonth() + 1).padStart(2, "0")
-    const dd = String(d.getDate()).padStart(2, "0")
-    const dateStr = `${yyyy}-${mm}-${dd}`
-    heatmap[dateStr] = (heatmap[dateStr] || 0) + 1
+    if (!m.space || !lockedSpaceSet.has(m.space)) {
+      const d = new Date(m.createdAt)
+      const yyyy = d.getFullYear()
+      const mm = String(d.getMonth() + 1).padStart(2, "0")
+      const dd = String(d.getDate()).padStart(2, "0")
+      const dateStr = `${yyyy}-${mm}-${dd}`
+      heatmap[dateStr] = (heatmap[dateStr] || 0) + 1
+    }
 
     return {
       isPinned: m.isPinned,
@@ -393,34 +411,57 @@ export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
 // ─── Spaces Management Functions ──────────────────────────────────────────────
 
 export const MEMO_SPACES_SETTING_KEY = "memo_spaces"
+export { normalizeRegisteredSpaces, parseRegisteredSpaces }
 
-export async function getRegisteredSpaces(): Promise<string[]> {
+export async function getRegisteredSpaces(): Promise<RegisteredSpace[]> {
   try {
     const raw = await getSetting(MEMO_SPACES_SETTING_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string") : []
+    return parseRegisteredSpaces(raw)
   } catch {
     return []
   }
 }
 
-export async function saveRegisteredSpaces(spacesList: string[]): Promise<void> {
-  const unique = Array.from(new Set(spacesList.map((s) => s.trim()).filter(Boolean)))
-  await setSetting(MEMO_SPACES_SETTING_KEY, JSON.stringify(unique))
+export async function getLockedSpaceNames(
+  registeredSpaces?: readonly RegisteredSpace[],
+): Promise<string[]> {
+  const spaces = registeredSpaces ?? (await getRegisteredSpaces())
+  return spaces.filter((s) => s.locked).map((s) => s.name)
 }
 
-export async function createSpace(name: string): Promise<string> {
+export async function saveRegisteredSpaces(
+  spacesList: readonly (string | RegisteredSpace)[],
+): Promise<void> {
+  const normalized = normalizeRegisteredSpaces(spacesList)
+  await setSetting(MEMO_SPACES_SETTING_KEY, JSON.stringify(normalized))
+}
+
+export async function createSpace(name: string, locked = false): Promise<string> {
   const trimmed = name.trim()
   if (!trimmed) throw new Error("Space name cannot be empty.")
   if (isReservedSpaceName(trimmed)) {
     throw new Error(`"${trimmed}" is reserved for the default unspaced notes space.`)
   }
   const current = await getRegisteredSpaces()
-  if (!current.includes(trimmed)) {
-    await saveRegisteredSpaces([...current, trimmed])
+  if (!current.some((s) => s.name === trimmed)) {
+    await saveRegisteredSpaces([...current, { name: trimmed, locked }])
   }
   return trimmed
+}
+
+export async function setSpaceLocked(spaceName: string, locked: boolean): Promise<void> {
+  const trimmed = spaceName.trim()
+  if (!trimmed) throw new Error("Space name cannot be empty.")
+  if (trimmed === DEFAULT_UNSPACED_SPACE_ID || isReservedSpaceName(trimmed)) {
+    throw new Error("Default space cannot be locked.")
+  }
+
+  const current = await getRegisteredSpaces()
+  const exists = current.some((s) => s.name === trimmed)
+  const updated = exists
+    ? current.map((s) => (s.name === trimmed ? { ...s, locked } : s))
+    : [...current, { name: trimmed, locked }]
+  await saveRegisteredSpaces(updated)
 }
 
 export async function renameSpace(oldName: string, newName: string): Promise<void> {
@@ -441,11 +482,14 @@ export async function renameSpace(oldName: string, newName: string): Promise<voi
     .set({ space: trimmedNew, updatedAt: new Date() })
     .where(eq(memos.space, trimmedOld))
 
-  // 2. Update in registered spaces list
+  // 2. Update in registered spaces list (preserve lock state)
   const current = await getRegisteredSpaces()
-  const updated = current.map((s) => (s === trimmedOld ? trimmedNew : s))
-  if (!updated.includes(trimmedNew)) {
-    updated.push(trimmedNew)
+  const oldEntry = current.find((s) => s.name === trimmedOld)
+  const updated = current.map((s) =>
+    s.name === trimmedOld ? { name: trimmedNew, locked: s.locked } : s,
+  )
+  if (!updated.some((s) => s.name === trimmedNew)) {
+    updated.push({ name: trimmedNew, locked: Boolean(oldEntry?.locked) })
   }
   await saveRegisteredSpaces(updated)
 }
@@ -471,9 +515,9 @@ export async function mergeSpaces(sourceName: string, targetName: string): Promi
 
   // 2. Update registered spaces list (never add or remove the built-in default space)
   const current = await getRegisteredSpaces()
-  const updated = isSourceDefault ? [...current] : current.filter((s) => s !== trimmedSource)
-  if (!isTargetDefault && !updated.includes(trimmedTarget)) {
-    updated.push(trimmedTarget)
+  const updated = isSourceDefault ? [...current] : current.filter((s) => s.name !== trimmedSource)
+  if (!isTargetDefault && !updated.some((s) => s.name === trimmedTarget)) {
+    updated.push({ name: trimmedTarget, locked: false })
   }
   await saveRegisteredSpaces(updated)
 }
@@ -498,5 +542,5 @@ export async function deleteSpace(spaceName: string, deleteNotes = false): Promi
 
   // Remove from registered spaces list
   const current = await getRegisteredSpaces()
-  await saveRegisteredSpaces(current.filter((s) => s !== trimmed))
+  await saveRegisteredSpaces(current.filter((s) => s.name !== trimmed))
 }

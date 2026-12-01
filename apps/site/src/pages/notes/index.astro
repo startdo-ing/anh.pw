@@ -4,6 +4,7 @@ import NotesApp from "../../components/NotesApp.svelte"
 import { listMemoAttachments } from "../../lib/models/memoAttachments"
 import {
   countMemos,
+  getLockedSpaceNames,
   getMemosMonthStats,
   getMemosStats,
   listMemos,
@@ -12,9 +13,11 @@ import { parseNotesUrlState } from "../../lib/notes/urlState"
 
 const initialUrlSearch = Astro.url.search
 const urlState = parseNotesUrlState(Astro.url.searchParams)
+const lockedSpaces = urlState.space ? [] : await getLockedSpaceNames()
 const filterOptions = {
   tag: urlState.tag ?? undefined,
   space: urlState.space ?? undefined,
+  lockedSpaces,
   search: urlState.q || undefined,
   date: urlState.date ?? undefined,
   onlyPinned: urlState.onlyPinned,
