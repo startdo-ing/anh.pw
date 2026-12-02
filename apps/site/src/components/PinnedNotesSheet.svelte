@@ -404,9 +404,8 @@
   }
 
   .pinned-sheet-card {
-    background: color-mix(in srgb, #0284c7 3.5%, var(--color-surface, #ffffff));
-    border: 1px solid var(--color-border, #e2e8f0);
-    border-left: 3.5px solid #0284c7;
+    background: color-mix(in srgb, #0284c7 12%, var(--color-surface, #ffffff));
+    border: 2px solid #0284c7;
     border-radius: 12px;
     padding: 0.75rem 0.85rem 0.85rem;
     display: flex;
@@ -416,9 +415,8 @@
 
   :global(html[data-theme="dark"]) .pinned-sheet-card,
   :global(html.dark) .pinned-sheet-card {
-    background: rgba(2, 132, 199, 0.08);
-    border-color: rgba(255, 255, 255, 0.1);
-    border-left-color: #38bdf8;
+    background: color-mix(in srgb, #0284c7 18%, var(--color-surface, #242320));
+    border-color: #38bdf8;
   }
 
   .pinned-card-header {

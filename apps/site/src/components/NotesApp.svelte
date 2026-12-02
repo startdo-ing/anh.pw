@@ -6557,8 +6557,8 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
   }
   .memo-card.pinned {
-    border-left: 4px solid #0284c7;
-    background: color-mix(in srgb, #0284c7 3%, var(--color-surface, #ffffff));
+    border: 2px solid #0284c7;
+    background: color-mix(in srgb, #0284c7 12%, var(--color-surface, #ffffff));
   }
 
   .memo-header {
@@ -8222,8 +8222,8 @@
 
   :global(html[data-theme="dark"]) .memo-card.pinned,
   :global(html.dark) .memo-card.pinned {
-    border-left-color: #38bdf8;
-    background: color-mix(in srgb, #38bdf8 8%, var(--color-surface, #18181b));
+    border-color: #38bdf8;
+    background: color-mix(in srgb, #0284c7 18%, var(--color-surface, #18181b));
   }
 
   .load-more-sentinel {
