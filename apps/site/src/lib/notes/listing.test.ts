@@ -16,6 +16,7 @@ import {
   normalizeRegisteredSpaces,
   parseNotesQueryParams,
   parseRegisteredSpaces,
+  partitionMobilePinnedMemos,
   resolveActiveSidebarStats,
   sortMemos,
   toLocalDateKey,
@@ -418,5 +419,54 @@ describe("notes listing helpers", () => {
     expect(
       mergePreservingPagedTail(existing, refreshedTop.slice(0, 2), 3).map((m) => m.id),
     ).toEqual(["1", "3"])
+  })
+
+  test("partitionMobilePinnedMemos collapses pinned notes on mobile (< 680px) unless searching or filtering pinned", () => {
+    const items = [
+      makeMemo({ id: "p1", isPinned: true, createdAt: "2026-11-10T10:00:00.000Z" }),
+      makeMemo({ id: "p2", isPinned: true, createdAt: "2026-11-09T10:00:00.000Z" }),
+      makeMemo({ id: "r1", isPinned: false, createdAt: "2026-11-12T10:00:00.000Z" }),
+    ]
+
+    const mobileDefault = partitionMobilePinnedMemos({ memos: items, windowWidth: 390 })
+    expect(mobileDefault.isGrouped).toBe(true)
+    expect(mobileDefault.pinnedMemos.map((m) => m.id)).toEqual(["p1", "p2"])
+    expect(mobileDefault.feedMemos.map((m) => m.id)).toEqual(["r1"])
+
+    const desktop = partitionMobilePinnedMemos({ memos: items, windowWidth: 680 })
+    expect(desktop.isGrouped).toBe(false)
+    expect(desktop.pinnedMemos).toEqual([])
+    expect(desktop.feedMemos.map((m) => m.id)).toEqual(["p1", "p2", "r1"])
+
+    const mobilePinnedOnly = partitionMobilePinnedMemos({
+      memos: items,
+      windowWidth: 390,
+      onlyPinned: true,
+    })
+    expect(mobilePinnedOnly.isGrouped).toBe(false)
+    expect(mobilePinnedOnly.feedMemos.map((m) => m.id)).toEqual(["p1", "p2", "r1"])
+
+    const mobileSearch = partitionMobilePinnedMemos({
+      memos: items,
+      windowWidth: 390,
+      searchQuery: "note",
+    })
+    expect(mobileSearch.isGrouped).toBe(false)
+    expect(mobileSearch.feedMemos.map((m) => m.id)).toEqual(["p1", "p2", "r1"])
+
+    const mobileWhitespaceSearch = partitionMobilePinnedMemos({
+      memos: items,
+      windowWidth: 390,
+      searchQuery: "   ",
+    })
+    expect(mobileWhitespaceSearch.isGrouped).toBe(true)
+
+    const mobileNoPinned = partitionMobilePinnedMemos({
+      memos: [makeMemo({ id: "r1", isPinned: false })],
+      windowWidth: 390,
+    })
+    expect(mobileNoPinned.isGrouped).toBe(false)
+    expect(mobileNoPinned.pinnedMemos).toEqual([])
+    expect(mobileNoPinned.feedMemos.map((m) => m.id)).toEqual(["r1"])
   })
 })

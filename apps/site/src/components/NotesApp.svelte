@@ -20,6 +20,7 @@
     mergeAndSortMemos,
     mergePreservingPagedTail,
     NOTES_PAGE_SIZE,
+    partitionMobilePinnedMemos,
     resolveActiveSidebarStats,
     type SidebarStats,
     sortMemos,
@@ -57,6 +58,7 @@
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
   import NotesCalendarView from "./NotesCalendarView.svelte"
+  import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
 
   interface Props {
     initialMemos: MemoItem[]
@@ -499,7 +501,8 @@
       !isNoteModalOpen &&
       !isSpaceManagerOpen &&
       !calendarSelectedDate &&
-      !drawerOpen
+      !drawerOpen &&
+      !isPinnedSheetOpen
     ) {
       const activeEl = document.activeElement
       const isInput =
@@ -532,7 +535,8 @@
       !isNoteModalOpen &&
       !isSpaceManagerOpen &&
       !calendarSelectedDate &&
-      !drawerOpen
+      !drawerOpen &&
+      !isPinnedSheetOpen
     ) {
       const activeEl = document.activeElement
       const isInput =
@@ -884,8 +888,20 @@
 
   // Filtered memos derived (always kept in pinned-first, newest-first order)
   const filteredMemos = $derived.by(() => filterAndSortMemos(memos, getActiveFilterOptions()))
+  let isPinnedSheetOpen = $state(false)
+  const mobilePinnedPartition = $derived.by(() =>
+    partitionMobilePinnedMemos({
+      memos: filteredMemos,
+      windowWidth,
+      onlyPinned: filterOnlyPinned,
+      searchQuery,
+    }),
+  )
   const hasMoreMemos = $derived(
     !isLoading && !isFiltering && !hasExhaustedMore && filteredMemos.length < filteredTotal,
+  )
+  const hasMorePinnedOnServer = $derived(
+    hasMoreMemos && Boolean(filteredMemos[filteredMemos.length - 1]?.isPinned),
   )
 
   const LOAD_MORE_ROOT_MARGIN_PX = 500
@@ -911,6 +927,7 @@
   }
 
   $effect(() => {
+    void mobilePinnedPartition.feedMemos.length
     if (activeView !== "timeline" || !feedScrollEl || !loadMoreSentinelEl || !hasMoreMemos) return
     if (typeof IntersectionObserver !== "undefined") {
       const observer = new IntersectionObserver(
@@ -947,7 +964,7 @@
   let columnsData = $derived.by(() => {
     const count = columnCount
     const cols: MemoItem[][] = Array.from({ length: count }, () => [])
-    const list = filteredMemos
+    const list = mobilePinnedPartition.feedMemos
     list.forEach((memo, index) => {
       cols[index % count].push(memo)
     })
@@ -2018,6 +2035,7 @@
       const tag = target.getAttribute("data-tag")
       if (tag) {
         if (drawerOpen) closeNoteRightDrawer()
+        if (isPinnedSheetOpen) isPinnedSheetOpen = false
         activeTag = activeTag === tag ? null : tag
         applyFilterChange()
       }
@@ -3685,7 +3703,43 @@
           </button>
         </div>
       {:else}
-        <div class="masonry-grid" class:view-single={viewMode === "single"}>
+        {#if mobilePinnedPartition.isGrouped}
+          <div class="mobile-pinned-strip">
+            <button
+              type="button"
+              class="mobile-pinned-pill"
+              aria-haspopup="dialog"
+              aria-expanded={isPinnedSheetOpen}
+              onclick={() => (isPinnedSheetOpen = true)}
+            >
+              <span class="mobile-pinned-pin" aria-hidden="true">📌</span>
+              <span class="mobile-pinned-count">
+                {mobilePinnedPartition.pinnedMemos.length}{hasMorePinnedOnServer ? "+" : ""} pinned
+              </span>
+              <span class="mobile-pinned-sep" aria-hidden="true">·</span>
+              <span class="mobile-pinned-action">View ▾</span>
+            </button>
+          </div>
+        {/if}
+
+        {#if mobilePinnedPartition.isGrouped && mobilePinnedPartition.feedMemos.length === 0}
+          {#if !hasMoreMemos}
+            <div class="empty-state mobile-only-pinned-empty">
+              <p>
+                All {mobilePinnedPartition.pinnedMemos.length}
+                {mobilePinnedPartition.pinnedMemos.length === 1 ? "note" : "notes"} here are pinned.
+              </p>
+              <button
+                type="button"
+                class="mobile-only-pinned-btn"
+                onclick={() => (isPinnedSheetOpen = true)}
+              >
+                View pinned
+              </button>
+            </div>
+          {/if}
+        {:else}
+          <div class="masonry-grid" class:view-single={viewMode === "single"}>
           {#each columnsData as columnMemos, colIndex (colIndex)}
             <div class="masonry-col">
               {#each columnMemos as memo (memo.id)}
@@ -3829,6 +3883,7 @@
             </div>
           {/each}
         </div>
+        {/if}
         {#if hasMoreMemos}
           <div class="load-more-sentinel" bind:this={loadMoreSentinelEl} aria-hidden="true"></div>
           <div class="load-more-row" aria-live="polite">
@@ -3855,7 +3910,7 @@
               </button>
             {/if}
           </div>
-        {:else if !isLoading && !isFiltering && filteredMemos.length > 0}
+        {:else if !isLoading && !isFiltering && mobilePinnedPartition.feedMemos.length > 0}
           <div class="end-marker meta" role="status">{messages["feed.endMarker"]}</div>
         {/if}
       {/if}
@@ -4449,6 +4504,23 @@
     onTogglePin={handleTogglePin}
     onContentClick={handleContentClick}
     onSelectDate={openDateInTimeline}
+  />
+
+  <PinnedNotesSheet
+    open={isPinnedSheetOpen && activeView === "timeline" && mobilePinnedPartition.isGrouped}
+    memos={mobilePinnedPartition.pinnedMemos}
+    {copiedNoteId}
+    hasMorePinned={hasMorePinnedOnServer}
+    {isLoadingMore}
+    {renderMemoHtml}
+    {formatRelativeDate}
+    onClose={() => (isPinnedSheetOpen = false)}
+    onTogglePin={handleTogglePin}
+    onEdit={(m) => startEdit(m)}
+    onDelete={(id) => void handleDelete(id)}
+    onCopyLink={copyPublicLink}
+    onContentClick={handleContentClick}
+    onLoadMore={() => void loadMoreMemos({ manual: true })}
   />
 
   <LinkContextMenu target={activeLinkMenu} onClose={closeLinkContextMenu} />
@@ -7787,6 +7859,97 @@
   :global(html[data-theme="dark"]) .end-marker,
   :global(html.dark) .end-marker {
     color: #94a3b8;
+  }
+
+  .mobile-pinned-strip {
+    display: flex;
+    align-items: center;
+    padding: 0.05rem 0 0.15rem;
+  }
+
+  .mobile-pinned-pill,
+  button.mobile-pinned-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.35rem !important;
+    width: fit-content !important;
+    max-width: 100%;
+    padding: 0.3rem 0.7rem !important;
+    border-radius: 9999px !important;
+    border: 1px solid color-mix(in srgb, #0284c7 24%, var(--color-border, #cbd5e1)) !important;
+    background: color-mix(in srgb, #0284c7 8%, var(--color-surface, #ffffff)) !important;
+    color: #0369a1 !important;
+    font-size: 0.79rem !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    cursor: pointer !important;
+    touch-action: manipulation;
+    transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease !important;
+  }
+
+  .mobile-pinned-pill:active,
+  button.mobile-pinned-pill:active {
+    transform: scale(0.97) !important;
+    background: color-mix(in srgb, #0284c7 14%, var(--color-surface, #ffffff)) !important;
+  }
+
+  .mobile-pinned-count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobile-pinned-sep {
+    opacity: 0.55;
+  }
+
+  .mobile-pinned-action {
+    font-weight: 500;
+    opacity: 0.9;
+  }
+
+  :global(html[data-theme="dark"]) .mobile-pinned-pill,
+  :global(html[data-theme="dark"]) button.mobile-pinned-pill,
+  :global(html.dark) .mobile-pinned-pill,
+  :global(html.dark) button.mobile-pinned-pill {
+    background: rgba(56, 189, 248, 0.1) !important;
+    border-color: rgba(56, 189, 248, 0.28) !important;
+    color: #7dd3fc !important;
+  }
+
+  :global(html[data-theme="dark"]) .mobile-pinned-pill:active,
+  :global(html[data-theme="dark"]) button.mobile-pinned-pill:active,
+  :global(html.dark) .mobile-pinned-pill:active,
+  :global(html.dark) button.mobile-pinned-pill:active {
+    background: rgba(56, 189, 248, 0.18) !important;
+  }
+
+  .mobile-only-pinned-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 2rem 1rem;
+  }
+
+  .mobile-only-pinned-empty p {
+    margin: 0;
+  }
+
+  .mobile-only-pinned-btn,
+  button.mobile-only-pinned-btn {
+    padding: 0.35rem 0.85rem !important;
+    border-radius: 9999px !important;
+    border: 1px solid var(--color-border, #cbd5e1) !important;
+    background: transparent !important;
+    color: var(--color-primary, #0f172a) !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+  }
+
+  :global(html[data-theme="dark"]) .mobile-only-pinned-btn,
+  :global(html.dark) .mobile-only-pinned-btn {
+    color: #f8fafc !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
   }
 
   /* ── Mobile Full-Viewport Dialogs (placed after desktop base rules) ── */

@@ -378,3 +378,59 @@ export function mergePreservingPagedTail<T extends SortableMemo>(
   const preservedTail = existing.filter((m) => !topIds.has(m.id) && compareMemos(m, boundary) > 0)
   return sortMemos([...sortedTop, ...preservedTail])
 }
+
+export const MOBILE_SINGLE_COL_BREAKPOINT_PX = 680
+
+export interface MobilePinnedPartition<T extends SortableMemo> {
+  isGrouped: boolean
+  pinnedMemos: T[]
+  feedMemos: T[]
+}
+
+/**
+ * On single-column mobile viewphones (< 680px), collapse pinned memos out of the main feed
+ * so recent unpinned notes appear immediately, unless the user explicitly filters by Pinned or Search.
+ */
+export function partitionMobilePinnedMemos<T extends SortableMemo>(options: {
+  memos: readonly T[]
+  windowWidth: number
+  onlyPinned?: boolean
+  searchQuery?: string
+}): MobilePinnedPartition<T> {
+  const { memos, windowWidth, onlyPinned = false, searchQuery = "" } = options
+  if (
+    windowWidth >= MOBILE_SINGLE_COL_BREAKPOINT_PX ||
+    onlyPinned ||
+    searchQuery.trim().length > 0
+  ) {
+    return {
+      isGrouped: false,
+      pinnedMemos: [],
+      feedMemos: [...memos],
+    }
+  }
+
+  const pinnedMemos: T[] = []
+  const feedMemos: T[] = []
+  for (const memo of memos) {
+    if (memo.isPinned) {
+      pinnedMemos.push(memo)
+    } else {
+      feedMemos.push(memo)
+    }
+  }
+
+  if (pinnedMemos.length === 0) {
+    return {
+      isGrouped: false,
+      pinnedMemos: [],
+      feedMemos,
+    }
+  }
+
+  return {
+    isGrouped: true,
+    pinnedMemos,
+    feedMemos,
+  }
+}
