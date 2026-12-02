@@ -1,4 +1,4 @@
-const CACHE_NAME = "notes-cache-v3"
+const CACHE_NAME = "notes-cache-v4"
 const PRECACHE_ASSETS = ["/manifest.webmanifest", "/images/brian-avatar.jpg"]
 const NOTES_SHELL_PATH = "/notes"
 
@@ -70,7 +70,9 @@ self.addEventListener("fetch", (event) => {
         return response
       })
       .catch(async () => {
-        const cached = await caches.match(event.request)
+        const cached =
+          (await caches.match(event.request)) ??
+          (url.pathname === NOTES_SHELL_PATH ? await caches.match(NOTES_SHELL_PATH) : undefined)
         return cached ?? Response.error()
       }),
   )

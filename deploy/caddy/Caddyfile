@@ -9,10 +9,6 @@
 anh.pw {
   encode zstd gzip
 
-  handle /health {
-    respond "ok" 200
-  }
-
   header {
     Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
     X-Content-Type-Options "nosniff"

@@ -6,8 +6,15 @@
   import type { MemoItem, MemosStats } from "../lib/models/memos"
   import {
     checkRemoteRelease,
+    clearAutoReloadGuard,
+    consumePendingPwaUpdate,
     formatUpdateLabel,
+    readAutoReloadGuard,
     type ReleaseSnapshot,
+    resolveCompletedUpdateToast,
+    shouldAutoReload,
+    writeAutoReloadGuard,
+    writePendingPwaUpdate,
   } from "../lib/notes/pwaUpdate"
   import { getMessages, resolveLocale } from "../lib/i18n"
   import {
@@ -315,6 +322,9 @@
   function setSpaceManagerOpen(open: boolean) {
     isSpaceManagerOpen = open
     syncUrl()
+    if (!open) {
+      maybeRunPendingAutoUpdate()
+    }
   }
 
   function setAttachmentFilter(filter: AttachmentFilter) {
@@ -630,8 +640,11 @@
   const updateBadgeLabel = $derived(formatUpdateLabel(remoteRelease))
 
   let reloadOnControllerChange = false
+  let pendingAutoUpdate = false
   let lastNotifiedUpdateKey: string | null = null
   let lastUpdateCheckAt = 0
+  let swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null
+  let activeUpdateCheck: Promise<void> | null = null
   let updateFallbackTimer: ReturnType<typeof setTimeout> | null = null
 
   // Custom Marked parser for memos with GFM, task checklists, and hashtags
@@ -1165,6 +1178,13 @@
     }
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
 
+    const completedUpdate = consumePendingPwaUpdate()
+    const completedToastMessage = resolveCompletedUpdateToast(completedUpdate, currentRelease)
+    if (completedToastMessage) {
+      clearAutoReloadGuard()
+      toast.success(completedToastMessage, { id: "pwa-update-complete" })
+    }
+
     // Register Service Worker & wire update detection for PWA
     let updateInterval: ReturnType<typeof setInterval> | null = null
     const handleControllerChange = () => {
@@ -1179,7 +1199,7 @@
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange)
-      navigator.serviceWorker
+      swRegistrationPromise = navigator.serviceWorker
         .register("/sw.js", { updateViaCache: "none" })
         .then((reg) => {
           swRegistration = reg
@@ -1195,8 +1215,9 @@
               }
             })
           })
+          return reg
         })
-        .catch(() => {})
+        .catch(() => null)
     }
 
     const handleVisibilityChange = () => {
@@ -1474,6 +1495,32 @@
     deferredPrompt = null
   }
 
+  function getCurrentUpdateKey(): string {
+    if (remoteRelease) return `release:${remoteRelease.sha}:${remoteRelease.version}`
+    if (waitingWorker) return "sw-waiting"
+    return "manual"
+  }
+
+  function isAutoUpdateBlocked(): boolean {
+    return Boolean(
+      isNoteModalOpen ||
+        isSpaceManagerOpen ||
+        isSubmitting ||
+        isSaving ||
+        isUploadingImage ||
+        isReadingClipboard ||
+        isUpdatingApp,
+    )
+  }
+
+  function maybeRunPendingAutoUpdate() {
+    if (!pendingAutoUpdate || !hasAppUpdate || isAutoUpdateBlocked()) return
+    const key = getCurrentUpdateKey()
+    if (!shouldAutoReload(key, readAutoReloadGuard())) return
+    pendingAutoUpdate = false
+    void applyPwaUpdate({ auto: true })
+  }
+
   function notifyPwaUpdate(updateKey: string, versionLabel?: string) {
     if (lastNotifiedUpdateKey === updateKey) return
     lastNotifiedUpdateKey = updateKey
@@ -1490,38 +1537,60 @@
     })
   }
 
+  function handleDetectedPwaUpdate(updateKey: string, versionLabel?: string) {
+    if (!isAutoUpdateBlocked() && shouldAutoReload(updateKey, readAutoReloadGuard())) {
+      pendingAutoUpdate = false
+      void applyPwaUpdate({ auto: true })
+      return
+    }
+    pendingAutoUpdate = true
+    notifyPwaUpdate(updateKey, versionLabel)
+  }
+
   function setWaitingServiceWorker(worker: ServiceWorker | null) {
     if (!worker) return
     waitingWorker = worker
-    const key = remoteRelease ? `release:${remoteRelease.sha}` : "sw-waiting"
-    notifyPwaUpdate(key)
+    const key = remoteRelease ? `release:${remoteRelease.sha}:${remoteRelease.version}` : "sw-waiting"
+    handleDetectedPwaUpdate(key, remoteRelease ? formatUpdateLabel(remoteRelease) : undefined)
   }
 
   async function checkForPwaUpdates(force = false, manual = false) {
+    if (activeUpdateCheck) {
+      await activeUpdateCheck
+      return
+    }
     const now = Date.now()
     if (!force && now - lastUpdateCheckAt < 30_000) return
     lastUpdateCheckAt = now
     if (manual) isCheckingUpdates = true
 
-    try {
-      if (swRegistration) {
-        await swRegistration.update().catch(() => {})
-        if (swRegistration.waiting) {
-          setWaitingServiceWorker(swRegistration.waiting)
+    activeUpdateCheck = (async () => {
+      try {
+        const reg = swRegistration ?? (await swRegistrationPromise)
+        if (reg) {
+          await reg.update().catch(() => {})
+          if (reg.waiting) {
+            setWaitingServiceWorker(reg.waiting)
+          }
         }
-      }
 
-      const next = await checkRemoteRelease(currentRelease)
-      if (next) {
-        remoteRelease = next
-        const label = formatUpdateLabel(next)
-        notifyPwaUpdate(`release:${next.sha}:${next.version}`, label)
-      } else if (manual && !waitingWorker) {
-        toast.success(`Up to date (${currentRelease.label})`)
+        const next = await checkRemoteRelease(currentRelease)
+        if (next) {
+          remoteRelease = next
+          const label = formatUpdateLabel(next)
+          handleDetectedPwaUpdate(`release:${next.sha}:${next.version}`, label)
+        } else if (waitingWorker) {
+          handleDetectedPwaUpdate("sw-waiting")
+        } else if (manual) {
+          toast.success(`Up to date (${currentRelease.label})`)
+        }
+      } finally {
+        activeUpdateCheck = null
+        if (manual) isCheckingUpdates = false
       }
-    } finally {
-      if (manual) isCheckingUpdates = false
-    }
+    })()
+
+    await activeUpdateCheck
   }
 
   function hasUnsavedModalChanges(): boolean {
@@ -1539,9 +1608,38 @@
     return false
   }
 
-  async function applyPwaUpdate() {
+  async function waitForInstallingServiceWorker(
+    reg: ServiceWorkerRegistration,
+    timeoutMs = 1500,
+  ): Promise<ServiceWorker | null> {
+    if (reg.waiting) return reg.waiting
+    const installing = reg.installing
+    if (!installing) return null
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (worker: ServiceWorker | null) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        installing.removeEventListener("statechange", onStateChange)
+        resolve(worker)
+      }
+      const onStateChange = () => {
+        if (installing.state === "installed") {
+          finish(reg.waiting ?? installing)
+        } else if (installing.state === "redundant") {
+          finish(reg.waiting ?? null)
+        }
+      }
+      const timer = setTimeout(() => finish(reg.waiting ?? null), timeoutMs)
+      installing.addEventListener("statechange", onStateChange)
+    })
+  }
+
+  async function applyPwaUpdate(options: { auto?: boolean } = {}) {
     if (isUpdatingApp) return
     if (
+      !options.auto &&
       hasUnsavedModalChanges() &&
       !window.confirm("You have unsaved changes in the note editor. Reload to update now?")
     ) {
@@ -1549,16 +1647,39 @@
     }
 
     isUpdatingApp = true
+    pendingAutoUpdate = false
     toast.dismiss("pwa-update-available")
 
-    if (swRegistration && !waitingWorker) {
-      await swRegistration.update().catch(() => {})
-      if (swRegistration.waiting) {
-        waitingWorker = swRegistration.waiting
+    const label = updateBadgeLabel || (remoteRelease ? formatUpdateLabel(remoteRelease) : "")
+    const updateKey = getCurrentUpdateKey()
+
+    if (options.auto) {
+      writeAutoReloadGuard(updateKey)
+      toast.loading(label ? `Updating to ${label}...` : "Updating to new version...", {
+        id: "pwa-updating",
+      })
+    }
+
+    writePendingPwaUpdate({
+      kind: remoteRelease ? "release" : "sw",
+      fromVersion: currentRelease.version,
+      fromSha: currentRelease.sha,
+      targetVersion: remoteRelease?.version,
+      targetSha: remoteRelease?.sha,
+      targetLabel: label || undefined,
+      createdAt: Date.now(),
+    })
+
+    const reg = swRegistration ?? (await swRegistrationPromise)
+    if (reg && !waitingWorker) {
+      await reg.update().catch(() => {})
+      const readyWorker = reg.waiting ?? (await waitForInstallingServiceWorker(reg))
+      if (readyWorker) {
+        waitingWorker = readyWorker
       }
     }
 
-    const targetWorker = waitingWorker ?? swRegistration?.waiting ?? null
+    const targetWorker = waitingWorker ?? reg?.waiting ?? null
     if (targetWorker) {
       reloadOnControllerChange = true
       targetWorker.postMessage({ type: "SKIP_WAITING" })
@@ -2594,6 +2715,7 @@
         }
       })
     }
+    queueMicrotask(() => maybeRunPendingAutoUpdate())
   }
 
   async function handleModalSave() {
@@ -2634,6 +2756,7 @@
         toast.error("Network error saving note")
       } finally {
         isSaving = false
+        maybeRunPendingAutoUpdate()
       }
     } else if (modalMode === "edit" && modalMemoId) {
       try {
@@ -2670,6 +2793,7 @@
         toast.error("Failed to update note")
       } finally {
         isSaving = false
+        maybeRunPendingAutoUpdate()
       }
     }
   }
@@ -3320,7 +3444,7 @@
           aria-label={updateBadgeLabel
             ? `Update to ${updateBadgeLabel}`
             : "Update to new version"}
-          onclick={applyPwaUpdate}
+          onclick={() => void applyPwaUpdate()}
         >
           {isUpdatingApp ? "Updating..." : "↻ Update"}
         </button>

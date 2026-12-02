@@ -4,7 +4,15 @@ import {
   formatReleaseVersion,
   getReleaseYearMonth,
 } from "../../../../../scripts/resolve-release-version.mjs"
-import { checkRemoteRelease, formatUpdateLabel, isNewReleaseAvailable } from "./pwaUpdate"
+import {
+  AUTO_RELOAD_COOLDOWN_MS,
+  checkRemoteRelease,
+  formatUpdateLabel,
+  isNewReleaseAvailable,
+  PENDING_UPDATE_MAX_AGE_MS,
+  resolveCompletedUpdateToast,
+  shouldAutoReload,
+} from "./pwaUpdate"
 
 describe("PWA update detection", () => {
   test("detects newer SHA or version from /health", () => {
@@ -79,6 +87,119 @@ describe("PWA update detection", () => {
       await checkRemoteRelease(
         { version: "2026.11.52-9560ffb", sha: "9560ffb4e95f4" },
         offlineFetch,
+      ),
+    ).toBeNull()
+  })
+
+  test("checkRemoteRelease falls back to /version.json in production if /health returns non-JSON", async () => {
+    const proxyTextHealthFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === "/health") {
+        return new Response("ok", { status: 200, headers: { "Content-Type": "text/plain" } })
+      }
+      return new Response(
+        JSON.stringify({
+          version: "2026.12.1-deadbee",
+          sha: "deadbeef123456",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )
+    }) as unknown as typeof fetch
+
+    expect(
+      await checkRemoteRelease(
+        { version: "2026.11.52-9560ffb", sha: "9560ffb4e95f4" },
+        proxyTextHealthFetch,
+      ),
+    ).toEqual({
+      version: "2026.12.1-deadbee",
+      sha: "deadbeef123456",
+      shortSha: "deadbee",
+    })
+
+    // Local dev should not fall back to static /version.json
+    expect(
+      await checkRemoteRelease({ version: "0.1.0", sha: "dev" }, proxyTextHealthFetch),
+    ).toBeNull()
+  })
+
+  test("shouldAutoReload blocks immediate repeat reload for same key within cooldown", () => {
+    const now = 1_000_000
+    expect(shouldAutoReload("release:abc:1.0", null, now)).toBe(true)
+    expect(
+      shouldAutoReload("release:abc:1.0", { key: "release:abc:1.0", at: now - 5_000 }, now),
+    ).toBe(false)
+    expect(
+      shouldAutoReload("release:def:1.1", { key: "release:abc:1.0", at: now - 5_000 }, now),
+    ).toBe(true)
+    expect(
+      shouldAutoReload(
+        "release:abc:1.0",
+        { key: "release:abc:1.0", at: now - AUTO_RELOAD_COOLDOWN_MS },
+        now,
+      ),
+    ).toBe(true)
+  })
+
+  test("resolveCompletedUpdateToast returns confirmation only when update completed", () => {
+    const now = 2_000_000
+    expect(
+      resolveCompletedUpdateToast(
+        {
+          kind: "release",
+          fromVersion: "2026.11.52-9560ffb",
+          fromSha: "9560ffb4e95f4",
+          targetVersion: "2026.12.1-deadbee",
+          targetSha: "deadbeef123456",
+          targetLabel: "v2026.12.1-deadbee",
+          createdAt: now - 2_000,
+        },
+        { version: "2026.12.1-deadbee", sha: "deadbeef123456" },
+        now,
+      ),
+    ).toBe("Updated to v2026.12.1-deadbee")
+
+    // Reloaded into the exact same old bundle -> do not claim update succeeded
+    expect(
+      resolveCompletedUpdateToast(
+        {
+          kind: "release",
+          fromVersion: "2026.11.52-9560ffb",
+          fromSha: "9560ffb4e95f4",
+          targetVersion: "2026.12.1-deadbee",
+          targetSha: "deadbeef123456",
+          createdAt: now - 2_000,
+        },
+        { version: "2026.11.52-9560ffb", sha: "9560ffb4e95f4" },
+        now,
+      ),
+    ).toBeNull()
+
+    // SW-only update without version bump
+    expect(
+      resolveCompletedUpdateToast(
+        {
+          kind: "sw",
+          fromVersion: "2026.11.52-9560ffb",
+          fromSha: "9560ffb4e95f4",
+          createdAt: now - 2_000,
+        },
+        { version: "2026.11.52-9560ffb", sha: "9560ffb4e95f4" },
+        now,
+      ),
+    ).toBe("Updated to latest version")
+
+    // Expired marker
+    expect(
+      resolveCompletedUpdateToast(
+        {
+          kind: "sw",
+          fromVersion: "2026.11.52-9560ffb",
+          fromSha: "9560ffb4e95f4",
+          createdAt: now - PENDING_UPDATE_MAX_AGE_MS - 1,
+        },
+        { version: "2026.11.52-9560ffb", sha: "9560ffb4e95f4" },
+        now,
       ),
     ).toBeNull()
   })

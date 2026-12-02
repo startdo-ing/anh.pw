@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import NotesApp from "../../components/NotesApp.svelte"
+import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
 import { listMemoAttachments } from "../../lib/models/memoAttachments"
 import {
   countMemos,
@@ -10,6 +11,8 @@ import {
   listMemos,
 } from "../../lib/models/memos"
 import { parseNotesUrlState } from "../../lib/notes/urlState"
+
+Astro.response.headers.set("Cache-Control", CACHE_NO_STORE)
 
 const initialUrlSearch = Astro.url.search
 const urlState = parseNotesUrlState(Astro.url.searchParams)
