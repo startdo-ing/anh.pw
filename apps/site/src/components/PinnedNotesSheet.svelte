@@ -84,8 +84,6 @@
   aria-labelledby="pinned-sheet-title"
 >
   <div class="pinned-sheet-panel">
-    <div class="pinned-sheet-grabber" aria-hidden="true"></div>
-
     <header class="pinned-sheet-header">
       <div class="pinned-sheet-title-group">
         <span class="pinned-sheet-icon" aria-hidden="true">📌</span>
@@ -225,18 +223,18 @@
 <style>
   .pinned-sheet-dialog {
     position: fixed;
-    inset: auto 0 0 0;
-    margin: auto 0 0 0;
+    inset: 0;
+    margin: 0;
     padding: 0;
     width: 100vw;
     max-width: 100vw;
-    max-height: 84dvh;
+    height: 100dvh;
+    max-height: 100dvh;
     border: none;
-    border-top: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 18px 18px 0 0;
+    border-radius: 0;
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
-    box-shadow: 0 -12px 36px rgba(15, 23, 42, 0.2);
+    box-shadow: none;
     overflow: hidden;
 
     opacity: 0;
@@ -252,7 +250,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .pinned-sheet-dialog {
-      transform: translateY(28px);
+      transform: translateY(24px);
     }
   }
 
@@ -263,7 +261,7 @@
     @starting-style {
       opacity: 0;
       @media (prefers-reduced-motion: no-preference) {
-        transform: translateY(28px);
+        transform: translateY(24px);
       }
     }
   }
@@ -299,24 +297,13 @@
   :global(html.dark) .pinned-sheet-dialog {
     background: #18181b;
     color: #f8fafc;
-    border-top-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.55);
   }
 
   .pinned-sheet-panel {
     display: flex;
     flex-direction: column;
-    max-height: 84dvh;
+    height: 100%;
     min-height: 0;
-  }
-
-  .pinned-sheet-grabber {
-    width: 36px;
-    height: 4px;
-    border-radius: 9999px;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 32%, transparent);
-    margin: 0.55rem auto 0.2rem;
-    flex-shrink: 0;
   }
 
   .pinned-sheet-header {
@@ -324,7 +311,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.45rem 0.9rem 0.7rem;
+    padding: calc(0.65rem + env(safe-area-inset-top, 0px)) 0.9rem 0.65rem;
     border-bottom: 1px solid var(--color-border, #e2e8f0);
     flex-shrink: 0;
   }
@@ -371,8 +358,8 @@
 
   .pinned-sheet-close,
   button.pinned-sheet-close {
-    width: 30px !important;
-    height: 30px !important;
+    width: 34px !important;
+    height: 34px !important;
     padding: 0 !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -381,9 +368,16 @@
     border: 1px solid var(--color-border, #cbd5e1) !important;
     background: transparent !important;
     color: var(--color-secondary, #64748b) !important;
-    font-size: 0.85rem !important;
+    font-size: 0.9rem !important;
     cursor: pointer !important;
     touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pinned-sheet-close:active,
+  button.pinned-sheet-close:active {
+    transform: scale(0.96) !important;
   }
 
   :global(html[data-theme="dark"]) .pinned-sheet-close,
@@ -397,7 +391,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0.75rem 0.85rem max(1.1rem, env(safe-area-inset-bottom, 0px));
+    padding: 0.75rem 0.85rem calc(1rem + env(safe-area-inset-bottom, 0px));
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -540,10 +534,13 @@
     border-radius: 6px !important;
     border: 1px solid var(--color-border, #e2e8f0) !important;
     background: var(--color-surface, #ffffff) !important;
+    color: var(--color-secondary, #475569) !important;
     font-size: 0.78rem !important;
     line-height: 1 !important;
     cursor: pointer !important;
     touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .pinned-card-btn.is-pinned {
@@ -555,6 +552,7 @@
   :global(html.dark) .pinned-card-btn {
     background: rgba(255, 255, 255, 0.05) !important;
     border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #cbd5e1 !important;
   }
 
   :global(html[data-theme="dark"]) .pinned-card-btn.is-pinned,
@@ -584,6 +582,9 @@
     font-size: 0.8rem !important;
     font-weight: 600 !important;
     cursor: pointer !important;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .pinned-load-more-btn:disabled {
