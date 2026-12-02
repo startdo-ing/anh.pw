@@ -62,6 +62,12 @@
     resolveClipboardPayloadToMarkdown,
     uploadNoteMediaFile,
   } from "../lib/notes/clipboard"
+  import {
+    getCachedHighlightedCode,
+    normalizeCodeLang,
+    scheduleCodeHighlight,
+    shouldHighlightLang,
+  } from "../lib/notes/codeHighlight"
   import { extractTaskAriaLabel, resolveTaskCheckboxTarget } from "../lib/notes/taskList"
   import { resolveClickedLightboxImages } from "../lib/ui/imageViewer"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
@@ -467,8 +473,16 @@
     const target = e.target as HTMLElement
     if (
       window.matchMedia("(max-width: 679px)").matches ||
-      target.closest("button, a, input, textarea, .memo-menu, .copy-code-btn")
+      target.closest(
+        "button, a, input, textarea, select, summary, pre, .memo-menu, .copy-code-btn, .code-block-wrapper",
+      )
     ) {
+      return
+    }
+    const selection = window.getSelection()?.toString().trim()
+    if (selection) return
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      void openNoteRightDrawer(id)
       return
     }
     activeCardMenuId = activeCardMenuId === id ? null : id
@@ -647,6 +661,18 @@
   let activeUpdateCheck: Promise<void> | null = null
   let updateFallbackTimer: ReturnType<typeof setTimeout> | null = null
 
+  // Client-side Shiki code highlighting cache trigger
+  let codeHighlightRevision = $state(0)
+  let highlightRefreshQueued = false
+  function triggerCodeHighlightRefresh() {
+    if (highlightRefreshQueued) return
+    highlightRefreshQueued = true
+    queueMicrotask(() => {
+      highlightRefreshQueued = false
+      codeHighlightRevision += 1
+    })
+  }
+
   // Custom Marked parser for memos with GFM, task checklists, and hashtags
   let pendingTaskAriaLabel = "Task item"
   const memoMarked = new Marked({
@@ -675,10 +701,19 @@
         return html.replace("<img ", '<img loading="lazy" decoding="async" ')
       },
       code({ text, lang, escaped }: { text: string; lang?: string; escaped?: boolean }) {
-        const cleanLang = lang ? escapeHtml(lang) : ""
+        const normalizedLang = normalizeCodeLang(lang)
+        const cleanLang = lang ? escapeHtml(normalizedLang || lang.trim()) : ""
         const langLabel = cleanLang ? `<span class="code-lang">${cleanLang}</span>` : ""
+        const copyBtnHtml = `<button type="button" class="copy-code-btn" aria-label="Copy code" title="Copy code to clipboard"><svg class="copy-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-text">Copy</span></button>`
+        if (shouldHighlightLang(normalizedLang)) {
+          const highlighted = getCachedHighlightedCode(text, normalizedLang)
+          if (highlighted) {
+            return `<div class="code-block-wrapper"><div class="code-header">${langLabel}${copyBtnHtml}</div>${highlighted}</div>`
+          }
+          scheduleCodeHighlight(text, normalizedLang, triggerCodeHighlightRefresh)
+        }
         const codeContent = escaped ? text : escapeHtml(text)
-        return `<div class="code-block-wrapper"><div class="code-header">${langLabel}<button type="button" class="copy-code-btn" aria-label="Copy code" title="Copy code to clipboard"><svg class="copy-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-text">Copy</span></button></div><pre><code${cleanLang ? ` class="language-${cleanLang}"` : ""}>${codeContent}</code></pre></div>`
+        return `<div class="code-block-wrapper"><div class="code-header">${langLabel}${copyBtnHtml}</div><pre><code${cleanLang ? ` class="language-${cleanLang}"` : ""}>${codeContent}</code></pre></div>`
       },
     },
   })
@@ -838,6 +873,7 @@
   }
 
   function renderMemoHtml(content: string): string {
+    void codeHighlightRevision
     if (!content) return ""
     try {
       let html = memoMarked.parse(content) as string
@@ -3924,6 +3960,7 @@
           onPrevMonth={prevMonth}
           onNextMonth={nextMonth}
           onGoToday={goToToday}
+          onViewMemo={(m) => void openNoteRightDrawer(m.id)}
           onEditMemo={(m) => startEdit(m)}
           onOpenDateInTimeline={openDateInTimeline}
           onContentClick={handleContentClick}
@@ -4030,6 +4067,23 @@
                       </button>
                     {/if}
                     <button
+                      type="button"
+                      class="action-btn"
+                      title="Open note in right drawer"
+                      aria-label="Open note in right drawer"
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        void openNoteRightDrawer(memo.id)
+                      }}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <polyline points="9 21 3 21 3 15"></polyline>
+                        <line x1="21" y1="3" x2="14" y2="10"></line>
+                        <line x1="3" y1="21" x2="10" y2="14"></line>
+                      </svg>
+                    </button>
+                    <button
                       class="action-btn"
                       title="Edit Note"
                       aria-label="Edit note in dialog"
@@ -4056,7 +4110,18 @@
                   <!-- Header: Relative timestamp and badges -->
                   <div class="memo-header">
                     <div class="memo-meta">
-                      <span class="memo-time">{formatRelativeDate(memo.createdAt)}</span>
+                      <button
+                        type="button"
+                        class="memo-time-btn"
+                        title="Open note in right drawer"
+                        aria-label="Open note in right drawer ({formatRelativeDate(memo.createdAt)})"
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          void openNoteRightDrawer(memo.id)
+                        }}
+                      >
+                        {formatRelativeDate(memo.createdAt)}
+                      </button>
                       {#if memo.space}
                         <span class="space-badge">{memo.space}</span>
                       {/if}
@@ -4180,6 +4245,21 @@
         }}
         tabindex="-1"
       >
+        <button
+          type="button"
+          class="card-context-item"
+          role="menuitem"
+          onclick={() => runContextMenuAction((m) => void openNoteRightDrawer(m.id))}
+        >
+          <span class="card-context-icon" aria-hidden="true">📖</span>
+          <span class="card-context-text">
+            <span class="card-context-title">View note</span>
+            <span class="card-context-desc">
+              Open full note in right drawer
+            </span>
+          </span>
+        </button>
+
         <button
           type="button"
           class="card-context-item"
@@ -4797,6 +4877,7 @@
     {formatRelativeDate}
     onClose={() => (isPinnedSheetOpen = false)}
     onTogglePin={handleTogglePin}
+    onView={(m) => void openNoteRightDrawer(m.id)}
     onEdit={(m) => startEdit(m)}
     onDelete={(id) => void handleDelete(id)}
     onCopyLink={copyPublicLink}
@@ -6484,8 +6565,37 @@
     display: flex;
     align-items: center;
     margin-bottom: 0.4rem;
-    padding-right: 8.8rem; /* Reserve room so timestamp/badges never collide with floating actions */
+    padding-right: 10.8rem; /* Reserve room so timestamp/badges never collide with floating actions */
     min-height: 1.4rem;
+  }
+
+  .memo-time-btn,
+  button.memo-time-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    color: inherit !important;
+    font: inherit !important;
+    line-height: inherit !important;
+    cursor: pointer !important;
+    border-radius: 4px !important;
+    text-decoration: none !important;
+    transform: none !important;
+  }
+
+  .memo-time-btn:hover,
+  button.memo-time-btn:hover {
+    color: var(--color-primary, #0f172a) !important;
+    text-decoration: underline !important;
+    text-underline-offset: 2px !important;
+  }
+
+  :global(html[data-theme="dark"]) .memo-time-btn:hover,
+  :global(html.dark) .memo-time-btn:hover {
+    color: #f8fafc !important;
   }
 
   .memo-meta {
@@ -6948,11 +7058,15 @@
   :global(.memo-html-content .code-block-wrapper pre code) {
     background: transparent !important;
     padding: 0 !important;
-    color: #f8fafc !important;
+    color: #e1e4e8;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: inherit;
     line-height: inherit;
     display: block;
+  }
+
+  :global(.memo-html-content .code-block-wrapper pre:not(.shiki) code) {
+    color: #f8fafc;
   }
 
   :global(.memo-html-content pre:not(.code-block-wrapper pre)) {

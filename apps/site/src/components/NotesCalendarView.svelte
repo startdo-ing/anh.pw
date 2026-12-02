@@ -13,6 +13,7 @@
     onPrevMonth: () => void
     onNextMonth: () => void
     onGoToday: () => void
+    onViewMemo?: (memo: MemoItem) => void
     onEditMemo: (memo: MemoItem) => void
     onOpenDateInTimeline: (dateStr: string) => void
     renderMemoHtml: (content: string) => string
@@ -32,6 +33,7 @@
     onPrevMonth,
     onNextMonth,
     onGoToday,
+    onViewMemo,
     onEditMemo,
     onOpenDateInTimeline,
     renderMemoHtml,
@@ -263,10 +265,10 @@
               <button
                 type="button"
                 class="cal-note-snippet"
-                title="Open note"
+                title="Open note in right drawer"
                 onclick={(e) => {
                   e.stopPropagation()
-                  onEditMemo(memo)
+                  ;(onViewMemo ?? onEditMemo)(memo)
                 }}
               >
                 {stripMarkdownForPreview(memo.content, 72) || "Untitled note"}
@@ -356,6 +358,16 @@
                   {/if}
                   {#if memo.space}
                     <span class="cal-day-chip">{memo.space}</span>
+                  {/if}
+                  {#if onViewMemo}
+                    <button
+                      type="button"
+                      class="cal-day-edit-btn"
+                      title="Open note in right drawer"
+                      onclick={() => onViewMemo(memo)}
+                    >
+                      View
+                    </button>
                   {/if}
                   <button
                     type="button"

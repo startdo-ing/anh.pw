@@ -238,7 +238,7 @@
     padding: 0;
     border: none;
     border-left: 1px solid var(--color-border, #e2e8f0);
-    width: min(560px, 100vw);
+    width: min(640px, 100vw);
     max-width: 100vw;
     height: 100dvh;
     max-height: 100dvh;
