@@ -348,9 +348,15 @@
   // Active link context menu (mobile tap on note links)
   let activeLinkMenu = $state<LinkContextTarget | null>(null)
 
-  // Image Lightbox viewer state (shared across grid, calendar modal, and detail drawer)
+  // Image Lightbox viewer state (shared across grid, calendar modal, attachments, and detail drawer)
   let lightboxImages = $state.raw<LightboxImage[]>([])
   let lightboxOpenIndex = $state<number | null>(null)
+
+  function openAttachmentLightbox(images: LightboxImage[], index: number) {
+    closeCardContextMenu()
+    lightboxImages = images
+    lightboxOpenIndex = index
+  }
 
   function isMobileLinkMenuMode(): boolean {
     if (typeof window === "undefined") return false
@@ -3773,6 +3779,7 @@
           isLoading={isLoadingAttachments}
           previewId={attachmentPreviewId}
           onPreviewChange={setAttachmentPreviewId}
+          onOpenImageLightbox={openAttachmentLightbox}
           onViewMemo={openNoteRightDrawer}
           onEditMemo={handleOpenMemoFromAttachment}
           onDeleteUnused={handleDeleteUnusedAttachment}

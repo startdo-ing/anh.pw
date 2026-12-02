@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AttachmentFilter, NoteAttachmentItem } from "../lib/notes/attachments"
+  import type { LightboxImage } from "./ImageLightbox.svelte"
 
   interface Props {
     items: NoteAttachmentItem[]
@@ -9,6 +10,7 @@
     onViewMemo: (memoId: string) => void
     onEditMemo: (memoId: string) => void
     onDeleteUnused: (item: NoteAttachmentItem) => void
+    onOpenImageLightbox?: (images: LightboxImage[], index: number) => void
     previewId?: string | null
     onPreviewChange?: (previewId: string | null) => void
   }
@@ -21,6 +23,7 @@
     onViewMemo,
     onEditMemo,
     onDeleteUnused,
+    onOpenImageLightbox,
     previewId = undefined,
     onPreviewChange,
   }: Props = $props()
@@ -110,6 +113,26 @@
     return ["MP4", "WEBM", "MOV", "M4V", "OGV"].includes(item.extLabel)
   }
 
+  function openImageInLightbox(clickedItem: NoteAttachmentItem) {
+    if (!onOpenImageLightbox) {
+      setPreviewId(clickedItem.id)
+      return
+    }
+    const imageItems = groupedByMonth
+      .flatMap((group) => group.items)
+      .filter((entry) => entry.category === "media" && !isVideoAttachment(entry))
+    const index = Math.max(
+      0,
+      imageItems.findIndex((entry) => entry.id === clickedItem.id),
+    )
+    const images: LightboxImage[] = imageItems.map((entry) => ({
+      src: entry.url,
+      msrc: entry.thumbnailUrl || entry.url,
+      alt: entry.filename,
+    }))
+    onOpenImageLightbox(images, index)
+  }
+
   function formatShortDate(isoStr: string): string {
     const d = new Date(isoStr)
     if (Number.isNaN(d.getTime())) return ""
@@ -171,7 +194,7 @@
                       type="button"
                       class="att-preview-btn"
                       aria-label="Preview {item.filename}"
-                      onclick={() => setPreviewId(item.id)}
+                      onclick={() => openImageInLightbox(item)}
                     >
                       <img
                         src={item.thumbnailUrl || item.url}
