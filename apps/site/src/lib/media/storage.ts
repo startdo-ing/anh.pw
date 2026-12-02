@@ -5,9 +5,12 @@ import {
   mediaAssets,
   mediaTagAssignments,
   mediaTags,
+  memos,
 } from "@anh-pw/db/schema"
 import { AwsClient } from "aws4fetch"
-import { and, desc, eq, exists, ilike, lt, or, type SQL, sql } from "drizzle-orm"
+import { and, desc, eq, exists, ilike, lt, ne, or, type SQL, sql } from "drizzle-orm"
+import { bodyMentionsAsset, getMediaUsageMap } from "../models/mediaUsage"
+import { suggestRenamedFilename } from "../notes/attachments"
 import { previewUrl, processImageUpload } from "./thumbnails"
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -73,20 +76,19 @@ function r2Client(config: R2Config) {
   })
 }
 
-function r2ObjectUrl(config: R2Config, key: string) {
-  const encodedKey = key
+function encodeR2Key(key: string) {
+  return key
     .split("/")
     .map((part) => encodeURIComponent(part))
     .join("/")
-  return `https://${config.accountId}.r2.cloudflarestorage.com/${config.bucket}/${encodedKey}`
+}
+
+function r2ObjectUrl(config: R2Config, key: string) {
+  return `https://${config.accountId}.r2.cloudflarestorage.com/${config.bucket}/${encodeR2Key(key)}`
 }
 
 function publicCdnUrl(config: R2Config, key: string) {
-  const encodedKey = key
-    .split("/")
-    .map((part) => encodeURIComponent(part))
-    .join("/")
-  return `${config.cdnBase}/${encodedKey}`
+  return `${config.cdnBase}/${encodeR2Key(key)}`
 }
 
 /** Skip R2 ops for legacy rows that stored a local filesystem path. */
@@ -148,6 +150,45 @@ async function deleteObject(config: R2Config, key: string) {
       `R2 delete failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
     )
   }
+}
+
+async function objectExists(config: R2Config, key: string): Promise<boolean> {
+  const client = r2Client(config)
+  const response = await client.fetch(r2ObjectUrl(config, key), { method: "HEAD" })
+  return response.ok
+}
+
+async function copyObject(
+  config: R2Config,
+  sourceKey: string,
+  destKey: string,
+  contentType: string,
+) {
+  const client = r2Client(config)
+  const copySource = `/${config.bucket}/${encodeR2Key(sourceKey)}`
+  const copyRes = await client.fetch(r2ObjectUrl(config, destKey), {
+    method: "PUT",
+    headers: {
+      "x-amz-copy-source": copySource,
+    },
+  })
+  if (copyRes.ok) return
+
+  // Fallback to GET + PUT if CopyObject is rejected by an intermediary
+  const getRes = await client.fetch(r2ObjectUrl(config, sourceKey), { method: "GET" })
+  if (!getRes.ok) {
+    const detail = await getRes.text().catch(() => "")
+    throw new Error(
+      `R2 copy failed (${copyRes.status} / GET ${getRes.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+    )
+  }
+  const bytes = await getRes.arrayBuffer()
+  await putObject(config, destKey, bytes, contentType || "application/octet-stream")
+}
+
+function buildMediaStoragePath(assetId: string, filename: string): string {
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_") || "file"
+  return `media/${assetId}-${safeName}`
 }
 
 export async function saveUpload(file: File) {
@@ -356,6 +397,323 @@ export async function deleteMediaAsset(id: string) {
 
   await db.delete(mediaAssets).where(eq(mediaAssets.id, id))
   return true
+}
+
+export interface ResolvedEditorMediaAsset {
+  id: string
+  filename: string
+  url: string
+  thumbnailUrl: string | null
+  mime: string
+  size: number
+  width: number | null
+  height: number | null
+  isSharedElsewhere: boolean
+}
+
+function memoReferencesAsset(
+  memo: { content: string; metadata: unknown },
+  assetId: string,
+  cdnUrl: string,
+): boolean {
+  if (bodyMentionsAsset(memo.content, assetId, cdnUrl)) return true
+  const meta = memo.metadata as { attachments?: unknown } | null
+  if (!meta || !Array.isArray(meta.attachments)) return false
+  return meta.attachments.some((entry) => {
+    if (typeof entry === "string") {
+      return entry === cdnUrl || entry.includes(`/media/${assetId}`)
+    }
+    if (entry && typeof entry === "object") {
+      const rec = entry as Record<string, unknown>
+      const url =
+        (typeof rec.cdnUrl === "string" && rec.cdnUrl) ||
+        (typeof rec.url === "string" && rec.url) ||
+        ""
+      return url === cdnUrl || url.includes(`/media/${assetId}`)
+    }
+    return false
+  })
+}
+
+/** Check whether an asset is referenced by any post or any memo other than `excludeMemoId`. */
+export async function isMediaAssetUsedElsewhere(
+  assetId: string,
+  options: { excludeMemoId?: string | null } = {},
+): Promise<boolean> {
+  const asset = await findMediaAsset(assetId)
+  if (!asset) return false
+
+  const [usageMap, memoRows] = await Promise.all([
+    getMediaUsageMap([assetId]),
+    options.excludeMemoId
+      ? db
+          .select({ id: memos.id, content: memos.content, metadata: memos.metadata })
+          .from(memos)
+          .where(ne(memos.id, options.excludeMemoId))
+      : db.select({ id: memos.id, content: memos.content, metadata: memos.metadata }).from(memos),
+  ])
+
+  if ((usageMap[assetId]?.length ?? 0) > 0) return true
+  return memoRows.some((m) => memoReferencesAsset(m, asset.id, asset.cdnUrl))
+}
+
+/** Resolve editor URLs to stored mediaAssets records and whether they are shared elsewhere. */
+export async function resolveMediaAssetsByUrls(
+  urls: string[],
+  options: { excludeMemoId?: string | null } = {},
+): Promise<Record<string, ResolvedEditorMediaAsset>> {
+  const cleanUrls = Array.from(new Set(urls.map((u) => u.trim()).filter(Boolean)))
+  if (cleanUrls.length === 0) return {}
+
+  const allAssets = await db.select().from(mediaAssets)
+  const assetByUrl = new Map<string, MediaAssetRow>()
+  for (const asset of allAssets) {
+    if (asset.cdnUrl) assetByUrl.set(asset.cdnUrl, asset)
+    if (asset.thumbnailUrl) assetByUrl.set(asset.thumbnailUrl, asset)
+  }
+
+  const matchedByInputUrl = new Map<string, MediaAssetRow>()
+  const matchedAssetIds = new Set<string>()
+
+  for (const url of cleanUrls) {
+    const asset =
+      assetByUrl.get(url) ??
+      allAssets.find(
+        (a) => url.includes(`/media/${a.id}`) || (a.storagePath && url.includes(a.storagePath)),
+      ) ??
+      null
+    if (asset) {
+      matchedByInputUrl.set(url, asset)
+      matchedAssetIds.add(asset.id)
+    }
+  }
+
+  if (matchedAssetIds.size === 0) return {}
+
+  const matchedIds = Array.from(matchedAssetIds)
+  const [usageMap, memoRows] = await Promise.all([
+    getMediaUsageMap(matchedIds),
+    options.excludeMemoId
+      ? db
+          .select({ id: memos.id, content: memos.content, metadata: memos.metadata })
+          .from(memos)
+          .where(ne(memos.id, options.excludeMemoId))
+      : db.select({ id: memos.id, content: memos.content, metadata: memos.metadata }).from(memos),
+  ])
+
+  const sharedAssetIds = new Set<string>()
+  for (const id of matchedIds) {
+    if ((usageMap[id]?.length ?? 0) > 0) {
+      sharedAssetIds.add(id)
+    }
+  }
+
+  for (const asset of matchedByInputUrl.values()) {
+    if (sharedAssetIds.has(asset.id)) continue
+    if (memoRows.some((m) => memoReferencesAsset(m, asset.id, asset.cdnUrl))) {
+      sharedAssetIds.add(asset.id)
+    }
+  }
+
+  const resolved: Record<string, ResolvedEditorMediaAsset> = {}
+  for (const [url, asset] of matchedByInputUrl.entries()) {
+    resolved[url] = {
+      id: asset.id,
+      filename: asset.filename,
+      url: asset.cdnUrl,
+      thumbnailUrl: asset.thumbnailUrl ?? null,
+      mime: asset.mime,
+      size: asset.size,
+      width: asset.width ?? null,
+      height: asset.height ?? null,
+      isSharedElsewhere: sharedAssetIds.has(asset.id),
+    }
+  }
+  return resolved
+}
+
+export interface StagedRenameResult {
+  assetId: string
+  oldUrl: string
+  newUrl: string
+  oldStoragePath: string
+  newStoragePath: string
+  oldFilename: string
+  newFilename: string
+}
+
+/** Stage a rename in R2 (copies to the new object key while keeping the old key and DB row intact until save). */
+export async function stageRenameMediaAsset(
+  id: string,
+  rawFilename: string,
+): Promise<StagedRenameResult | null> {
+  const asset = await findMediaAsset(id)
+  if (!asset) return null
+
+  const newFilename = suggestRenamedFilename(asset.filename, rawFilename)
+  const newStoragePath = buildMediaStoragePath(asset.id, newFilename)
+
+  if (!isR2ObjectKey(asset.storagePath)) {
+    return {
+      assetId: asset.id,
+      oldUrl: asset.cdnUrl,
+      newUrl: asset.cdnUrl,
+      oldStoragePath: asset.storagePath,
+      newStoragePath: asset.storagePath,
+      oldFilename: asset.filename,
+      newFilename,
+    }
+  }
+
+  const config = getR2Config()
+  const newUrl = publicCdnUrl(config, newStoragePath)
+  if (newStoragePath !== asset.storagePath) {
+    await copyObject(config, asset.storagePath, newStoragePath, asset.mime)
+  }
+
+  return {
+    assetId: asset.id,
+    oldUrl: asset.cdnUrl,
+    newUrl,
+    oldStoragePath: asset.storagePath,
+    newStoragePath,
+    oldFilename: asset.filename,
+    newFilename,
+  }
+}
+
+/** Abort a previously staged R2 rename copy if the user cancels without saving. */
+export async function abortStagedRename(id: string, stagedStoragePath: string): Promise<boolean> {
+  const asset = await findMediaAsset(id)
+  if (!asset) return false
+  if (
+    !stagedStoragePath ||
+    !isR2ObjectKey(stagedStoragePath) ||
+    stagedStoragePath === asset.storagePath ||
+    !stagedStoragePath.startsWith(`media/${asset.id}-`)
+  ) {
+    return false
+  }
+  const config = getR2Config()
+  await deleteObject(config, stagedStoragePath)
+  return true
+}
+
+/** Commit an asset rename: ensure R2 object at new key, update DB & saved references, and delete the old R2 key. */
+export async function commitRenameMediaAsset(
+  id: string,
+  rawFilename: string,
+): Promise<{
+  asset: MediaAssetRow
+  oldUrl: string
+  newUrl: string
+} | null> {
+  const asset = await findMediaAsset(id)
+  if (!asset) return null
+
+  const newFilename = suggestRenamedFilename(asset.filename, rawFilename)
+  const oldUrl = asset.cdnUrl
+  const oldStoragePath = asset.storagePath
+
+  if (!isR2ObjectKey(oldStoragePath)) {
+    const [updated] = await db
+      .update(mediaAssets)
+      .set({ filename: newFilename })
+      .where(eq(mediaAssets.id, id))
+      .returning()
+    return updated ? { asset: updated, oldUrl, newUrl: updated.cdnUrl } : null
+  }
+
+  const config = getR2Config()
+  const newStoragePath = buildMediaStoragePath(asset.id, newFilename)
+  const newUrl = publicCdnUrl(config, newStoragePath)
+
+  if (newStoragePath !== oldStoragePath) {
+    const alreadyStaged = await objectExists(config, newStoragePath)
+    if (!alreadyStaged) {
+      await copyObject(config, oldStoragePath, newStoragePath, asset.mime)
+    }
+  }
+
+  const [updated] = await db
+    .update(mediaAssets)
+    .set({
+      filename: newFilename,
+      storagePath: newStoragePath,
+      cdnUrl: newUrl,
+    })
+    .where(eq(mediaAssets.id, id))
+    .returning()
+
+  if (!updated) return null
+
+  // Keep any saved memos or content items pointing at the old CDN URL working
+  if (oldUrl !== newUrl) {
+    const [memoRows, contentRows] = await Promise.all([
+      db.select({ id: memos.id, content: memos.content, metadata: memos.metadata }).from(memos),
+      db
+        .select({ id: contentItems.id, body: contentItems.body })
+        .from(contentItems)
+        .where(sql`position(${oldUrl} in ${contentItems.body}) > 0`),
+    ])
+
+    for (const memo of memoRows) {
+      const hasInContent = memo.content.includes(oldUrl)
+      const meta = memo.metadata as Record<string, unknown> | null
+      const attachments = Array.isArray(meta?.attachments) ? meta.attachments : null
+      const hasInMeta = Boolean(
+        attachments?.some((entry) => {
+          if (typeof entry === "string") return entry === oldUrl
+          if (entry && typeof entry === "object") {
+            const rec = entry as Record<string, unknown>
+            return rec.cdnUrl === oldUrl || rec.url === oldUrl
+          }
+          return false
+        }),
+      )
+
+      if (!hasInContent && !hasInMeta) continue
+
+      const nextContent = hasInContent ? memo.content.split(oldUrl).join(newUrl) : memo.content
+      let nextMetadata = memo.metadata
+      if (hasInMeta && meta && attachments) {
+        const nextAttachments = attachments.map((entry) => {
+          if (typeof entry === "string") return entry === oldUrl ? newUrl : entry
+          if (entry && typeof entry === "object") {
+            const rec = entry as Record<string, unknown>
+            if (rec.cdnUrl === oldUrl || rec.url === oldUrl) {
+              return {
+                ...rec,
+                ...(rec.cdnUrl === oldUrl ? { cdnUrl: newUrl } : {}),
+                ...(rec.url === oldUrl ? { url: newUrl } : {}),
+                filename: newFilename,
+              }
+            }
+          }
+          return entry
+        })
+        nextMetadata = { ...meta, attachments: nextAttachments } as typeof memo.metadata
+      }
+
+      await db
+        .update(memos)
+        .set({ content: nextContent, metadata: nextMetadata })
+        .where(eq(memos.id, memo.id))
+    }
+
+    for (const item of contentRows) {
+      await db
+        .update(contentItems)
+        .set({ body: item.body.split(oldUrl).join(newUrl) })
+        .where(eq(contentItems.id, item.id))
+    }
+  }
+
+  if (newStoragePath !== oldStoragePath) {
+    await deleteObject(config, oldStoragePath).catch(() => {})
+  }
+
+  return { asset: updated, oldUrl, newUrl }
 }
 
 export { previewUrl }

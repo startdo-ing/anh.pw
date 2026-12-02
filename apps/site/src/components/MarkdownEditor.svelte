@@ -12,8 +12,9 @@
    * Chrome follows Carta’s GitHub example (tabs + toolbar), adapted to site tokens:
    * https://github.com/BearToCode/carta/blob/master/docs/src/lib/examples/GitHubExample.svelte
    */
-  import { onMount, untrack } from "svelte"
+  import { onMount, tick, untrack } from "svelte"
   import type { Attachment } from "svelte/attachments"
+  import { SvelteSet } from "svelte/reactivity"
   import { Carta, MarkdownEditor as CartaMarkdownEditor, type InputEnhancer, type Plugin } from "carta-md"
   import { attachment } from "@cartamd/plugin-attachment"
   import { code } from "@cartamd/plugin-code"
@@ -21,15 +22,29 @@
   import { slash } from "@cartamd/plugin-slash"
   import DOMPurify from "isomorphic-dompurify"
   import { extractIframeSrc, transformHtmlEmbeds } from "../lib/embeds"
+  import type { ResolvedEditorMediaAsset } from "../lib/media/storage"
   import { hasArmedMediaPicker, isMediaPickPayload, markdownForMedia } from "../lib/media/picker"
+  import {
+    classifyAttachmentCategory,
+    extractMemoAttachmentRefs,
+    formatAttachmentExtLabel,
+    removeAttachmentRefFromMarkdown,
+    renameAttachmentRefInMarkdown,
+    replaceAttachmentRefInMarkdown,
+  } from "../lib/notes/attachments"
   import {
     type ClipboardUploadProgress,
     formatClipboardProgressLabel,
     replaceHtmlImagePlaceholder,
     resolveClipboardPayloadToMarkdown,
+    type UploadedMediaAsset,
+    uploadNoteMediaFile,
   } from "../lib/notes/clipboard"
   import { convertClipboardHtmlToMarkdown } from "../lib/notes/htmlToMarkdown"
   import { toast } from "../lib/toast"
+  import MarkdownAttachmentsPanel, {
+    type EditorAttachmentItem,
+  } from "./MarkdownAttachmentsPanel.svelte"
   import EmbedIcon from "./icons/EmbedIcon.svelte"
 
   import "carta-md/default.css"
@@ -51,6 +66,14 @@
     enableAttachment?: boolean
     /** When true, initialize Carta immediately in the browser instead of waiting for onMount. */
     eager?: boolean
+    /** When true, add a 3rd "Attachments" tab to manage attached files (remove, rename, replace). */
+    enableAttachmentsTab?: boolean
+    /** Current memo ID (if editing a saved note) for shared-asset usage checks. */
+    attachmentMemoId?: string | null
+    /** When true, queue deletions/renames of pre-existing assets until parent commits on save. */
+    deferExistingAttachmentCleanup?: boolean
+    /** Called when attachments are modified via the Attachments tab. */
+    onAttachmentsChanged?: () => void
   }
 
   let {
@@ -63,12 +86,524 @@
     listenForMediaPick = true,
     enableAttachment = true,
     eager = false,
+    enableAttachmentsTab = false,
+    attachmentMemoId = null,
+    deferExistingAttachmentCleanup = false,
+    onAttachmentsChanged,
   }: Props = $props()
+
+  type EditorTab = "write" | "preview" | "attachments"
+  interface PendingDelete {
+    assetId: string
+    url: string
+    filename: string
+  }
+  interface PendingRename {
+    assetId: string
+    originalUrl: string
+    currentUrl: string
+    filename: string
+    stagedStoragePath: string
+  }
 
   let rootEl = $state<HTMLDivElement | null>(null)
   const fieldId = $props.id()
+  const writeTabId = `${fieldId}-tab-write`
+  const previewTabId = `${fieldId}-tab-preview`
+  const attachmentsTabId = `${fieldId}-tab-attachments`
   let pasteUploadProgress = $state<ClipboardUploadProgress | null>(null)
   let pasteUploadController: AbortController | null = null
+
+  let activeTab = $state<EditorTab>("write")
+  const sessionUploadedUrls = new SvelteSet<string>()
+  let resolvedAssets = $state<Record<string, ResolvedEditorMediaAsset>>({})
+  let pendingDeletes = $state<PendingDelete[]>([])
+  let pendingRenames = $state<PendingRename[]>([])
+  let isResolvingAttachments = $state(false)
+  let busyAttachmentUrl = $state<string | null>(null)
+  const resolvingUrls: Record<string, true> = {}
+
+  const extractedRefs = $derived(enableAttachmentsTab ? extractMemoAttachmentRefs(value) : [])
+
+  const attachmentItems = $derived.by((): EditorAttachmentItem[] => {
+    if (!enableAttachmentsTab) return []
+    return extractedRefs.map((ref) => {
+      const asset = resolvedAssets[ref.url]
+      const pendingRename = pendingRenames.find((r) => r.currentUrl === ref.url)
+      const filename = pendingRename?.filename ?? asset?.filename ?? ref.filename
+      const mime = asset?.mime ?? ref.mime ?? ""
+      return {
+        url: ref.url,
+        filename,
+        extLabel: formatAttachmentExtLabel(filename || ref.url, mime),
+        category: classifyAttachmentCategory(filename || ref.url, mime),
+        mime,
+        assetId: asset?.id ?? null,
+        thumbnailUrl: asset?.thumbnailUrl ?? null,
+        size: asset?.size ?? null,
+        width: asset?.width ?? null,
+        height: asset?.height ?? null,
+        isSessionUpload: sessionUploadedUrls.has(ref.url),
+        isSharedElsewhere: asset?.isSharedElsewhere ?? false,
+        isRenamedPendingSave: Boolean(pendingRename),
+      }
+    })
+  })
+
+  const pendingChangesCount = $derived(pendingDeletes.length + pendingRenames.length)
+
+  function recordSessionUpload(asset: UploadedMediaAsset) {
+    if (!asset.url) return
+    sessionUploadedUrls.add(asset.url)
+
+    if (asset.id) {
+      resolvedAssets = {
+        ...resolvedAssets,
+        [asset.url]: {
+          id: asset.id,
+          filename: asset.filename || "attachment",
+          url: asset.url,
+          thumbnailUrl: asset.thumbnailUrl ?? null,
+          mime: asset.mime || "",
+          size: asset.size ?? 0,
+          width: asset.width ?? null,
+          height: asset.height ?? null,
+          isSharedElsewhere: false,
+        },
+      }
+    }
+  }
+
+  export function trackSessionUpload(asset: UploadedMediaAsset) {
+    recordSessionUpload(asset)
+  }
+
+  export function resetAttachmentSession() {
+    activeTab = "write"
+    sessionUploadedUrls.clear()
+    pendingDeletes = []
+    pendingRenames = []
+    for (const key of Object.keys(resolvingUrls)) {
+      delete resolvingUrls[key]
+    }
+  }
+
+  export function hasPendingAttachmentChanges(): boolean {
+    return pendingDeletes.length > 0 || pendingRenames.length > 0
+  }
+
+  async function resolveUrlsMetadata(urls: string[]) {
+    const unique = urls.filter((u) => u && !resolvingUrls[u])
+    if (unique.length === 0) return
+
+    for (const u of unique) resolvingUrls[u] = true
+    isResolvingAttachments = true
+    try {
+      const res = await fetch("/api/dash/media/resolve.json", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          urls: unique,
+          excludeMemoId: attachmentMemoId,
+        }),
+      })
+      if (!res.ok) return
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        assets?: Record<string, ResolvedEditorMediaAsset>
+      } | null
+      if (data?.ok && data.assets) {
+        resolvedAssets = { ...resolvedAssets, ...data.assets }
+      }
+    } catch {
+      // Best-effort metadata enrichment; table still displays parsed markdown refs.
+    } finally {
+      for (const u of unique) delete resolvingUrls[u]
+      isResolvingAttachments = Object.keys(resolvingUrls).length > 0
+    }
+  }
+
+  $effect(() => {
+    if (!enableAttachmentsTab) return
+    const missing = extractedRefs
+      .map((ref) => ref.url)
+      .filter((url) => !resolvedAssets[url] && !resolvingUrls[url])
+    if (missing.length > 0) {
+      void resolveUrlsMetadata(missing)
+    }
+  })
+
+  async function deleteAssetOnServer(
+    assetId: string,
+    excludeMemoId: string | null = attachmentMemoId,
+  ): Promise<{ deleted: boolean; isShared: boolean; error?: string }> {
+    try {
+      const res = await fetch(`/api/dash/media/${encodeURIComponent(assetId)}/delete.json`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ excludeMemoId }),
+      })
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        isShared?: boolean
+        error?: string
+      } | null
+      if (res.status === 409 && data?.isShared) {
+        return { deleted: false, isShared: true }
+      }
+      if (!res.ok || !data?.ok) {
+        return { deleted: false, isShared: false, error: data?.error || "Failed to delete file" }
+      }
+      return { deleted: true, isShared: false }
+    } catch {
+      return { deleted: false, isShared: false, error: "Network error deleting file" }
+    }
+  }
+
+  async function abortRenameOnServer(assetId: string, stagedStoragePath: string) {
+    try {
+      await fetch(`/api/dash/media/${encodeURIComponent(assetId)}/rename.json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "abort", stagedStoragePath }),
+      })
+    } catch {
+      // Ignore best-effort cleanup errors.
+    }
+  }
+
+  export async function commitPendingRenames(): Promise<boolean> {
+    if (pendingRenames.length === 0) return true
+    const queue = [...pendingRenames]
+    for (const entry of queue) {
+      const res = await fetch(`/api/dash/media/${encodeURIComponent(entry.assetId)}/rename.json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: entry.filename, mode: "commit" }),
+      })
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null
+      if (!res.ok || !data?.ok) {
+        toast.error(data?.error || `Failed to finalize rename for ${entry.filename}`)
+        return false
+      }
+    }
+    pendingRenames = []
+    return true
+  }
+
+  export async function commitPendingDeletes(savedMemoId?: string | null): Promise<void> {
+    if (pendingDeletes.length === 0) return
+    const currentUrls = extractMemoAttachmentRefs(value).map((r) => r.url)
+    const queue = [...pendingDeletes]
+    pendingDeletes = []
+
+    const excludeId = savedMemoId ?? attachmentMemoId
+    for (const entry of queue) {
+      if (currentUrls.includes(entry.url)) continue
+      await deleteAssetOnServer(entry.assetId, excludeId)
+    }
+  }
+
+  export async function discardPendingAttachmentChanges(
+    options: { keepUrls?: string[] } = {},
+  ): Promise<void> {
+    const keepUrls = options.keepUrls ?? []
+    const renamesToAbort = [...pendingRenames]
+    const sessionUrlsToClean = Array.from(sessionUploadedUrls)
+
+    pendingRenames = []
+    pendingDeletes = []
+    sessionUploadedUrls.clear()
+
+    await Promise.all(
+      renamesToAbort.map((entry) => abortRenameOnServer(entry.assetId, entry.stagedStoragePath)),
+    )
+
+    for (const url of sessionUrlsToClean) {
+      if (keepUrls.includes(url)) continue
+      const asset = resolvedAssets[url]
+      if (asset?.id) {
+        await deleteAssetOnServer(asset.id, attachmentMemoId)
+      }
+    }
+  }
+
+  function queuePendingDelete(assetId: string, url: string, filename: string) {
+    if (pendingDeletes.some((d) => d.assetId === assetId)) return
+    pendingDeletes = [...pendingDeletes, { assetId, url, filename }]
+  }
+
+  async function handleRemoveAttachment(item: EditorAttachmentItem) {
+    busyAttachmentUrl = item.url
+    try {
+      value = removeAttachmentRefFromMarkdown(value, item.url)
+
+      if (!item.assetId) {
+        toast.success("Attachment link removed from note")
+        onAttachmentsChanged?.()
+        return
+      }
+
+      if (item.isSessionUpload) {
+        sessionUploadedUrls.delete(item.url)
+
+        const { deleted, isShared, error } = await deleteAssetOnServer(item.assetId)
+        if (deleted) {
+          toast.success("Attachment removed and deleted")
+        } else if (isShared) {
+          toast.info("Removed from note (file kept because another note uses it)")
+        } else if (error) {
+          toast.warning(`Removed from note, but storage cleanup failed: ${error}`)
+        }
+        onAttachmentsChanged?.()
+        return
+      }
+
+      if (deferExistingAttachmentCleanup) {
+        const staged = pendingRenames.find((r) => r.assetId === item.assetId)
+        if (staged) {
+          pendingRenames = pendingRenames.filter((r) => r.assetId !== item.assetId)
+          await abortRenameOnServer(staged.assetId, staged.stagedStoragePath)
+          queuePendingDelete(item.assetId, staged.originalUrl, item.filename)
+        } else {
+          queuePendingDelete(item.assetId, item.url, item.filename)
+        }
+
+        if (item.isSharedElsewhere) {
+          toast.info("Removed from note (file kept because another note or post uses it)")
+        } else {
+          toast.info("Removed from note. Storage file will delete when you save.")
+        }
+      } else {
+        const { deleted, isShared, error } = await deleteAssetOnServer(item.assetId)
+        if (deleted) {
+          toast.success("Attachment removed and deleted")
+        } else if (isShared) {
+          toast.info("Removed from editor (file kept because another note or post uses it)")
+        } else if (error) {
+          toast.warning(`Removed from editor, but storage cleanup failed: ${error}`)
+        }
+      }
+      onAttachmentsChanged?.()
+    } finally {
+      busyAttachmentUrl = null
+    }
+  }
+
+  async function handleRenameAttachment(item: EditorAttachmentItem, nextFilename: string) {
+    busyAttachmentUrl = item.url
+    try {
+      if (!item.assetId) {
+        value = renameAttachmentRefInMarkdown(value, item.url, item.url, nextFilename)
+        toast.success(`Renamed link label to ${nextFilename}`)
+        onAttachmentsChanged?.()
+        return
+      }
+
+      const shouldStage = deferExistingAttachmentCleanup && !item.isSessionUpload
+
+      if (!shouldStage) {
+        const res = await fetch(
+          `/api/dash/media/${encodeURIComponent(item.assetId)}/rename.json`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ filename: nextFilename, mode: "commit" }),
+          },
+        )
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean
+          filename?: string
+          newUrl?: string
+          error?: string
+        } | null
+        if (!res.ok || !data?.ok || !data.newUrl || !data.filename) {
+          toast.error(data?.error || "Failed to rename attachment")
+          return
+        }
+
+        value = renameAttachmentRefInMarkdown(value, item.url, data.newUrl, data.filename)
+
+        if (item.isSessionUpload) {
+          sessionUploadedUrls.delete(item.url)
+          sessionUploadedUrls.add(data.newUrl)
+        }
+        const prevResolved = resolvedAssets[item.url]
+        if (prevResolved) {
+          const nextResolved = { ...resolvedAssets }
+          delete nextResolved[item.url]
+          nextResolved[data.newUrl] = {
+            ...prevResolved,
+            filename: data.filename,
+            url: data.newUrl,
+          }
+          resolvedAssets = nextResolved
+        }
+        toast.success(`Renamed to ${data.filename}`)
+        onAttachmentsChanged?.()
+        return
+      }
+
+      // Deferred (cancel-safe) rename for previously saved assets
+      const existingStaged = pendingRenames.find((r) => r.assetId === item.assetId)
+      if (existingStaged) {
+        await abortRenameOnServer(existingStaged.assetId, existingStaged.stagedStoragePath)
+      }
+
+      const res = await fetch(
+        `/api/dash/media/${encodeURIComponent(item.assetId)}/rename.json`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: nextFilename, mode: "stage" }),
+        },
+      )
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        oldUrl?: string
+        newUrl?: string
+        newStoragePath?: string
+        oldStoragePath?: string
+        newFilename?: string
+        error?: string
+      } | null
+      if (!res.ok || !data?.ok || !data.newUrl || !data.newFilename || !data.newStoragePath) {
+        toast.error(data?.error || "Failed to rename attachment")
+        return
+      }
+
+      value = renameAttachmentRefInMarkdown(value, item.url, data.newUrl, data.newFilename)
+
+      const originalUrl = existingStaged?.originalUrl ?? data.oldUrl ?? item.url
+      const prevResolved = resolvedAssets[item.url]
+      if (prevResolved) {
+        const nextResolved = { ...resolvedAssets }
+        delete nextResolved[item.url]
+        nextResolved[data.newUrl] = {
+          ...prevResolved,
+          filename: data.newFilename,
+          url: data.newUrl,
+        }
+        resolvedAssets = nextResolved
+      }
+
+      const filteredRenames = pendingRenames.filter((r) => r.assetId !== item.assetId)
+      if (data.newStoragePath !== data.oldStoragePath) {
+        pendingRenames = [
+          ...filteredRenames,
+          {
+            assetId: item.assetId,
+            originalUrl,
+            currentUrl: data.newUrl,
+            filename: data.newFilename,
+            stagedStoragePath: data.newStoragePath,
+          },
+        ]
+        toast.info(`Renamed to ${data.newFilename}. Storage update will finalize when you save.`)
+      } else {
+        pendingRenames = filteredRenames
+        toast.success(`Restored original filename ${data.newFilename}`)
+      }
+      onAttachmentsChanged?.()
+    } finally {
+      busyAttachmentUrl = null
+    }
+  }
+
+  async function handleReplaceAttachment(item: EditorAttachmentItem, file: File) {
+    busyAttachmentUrl = item.url
+    try {
+      const uploadRes = await uploadNoteMediaFile(file)
+      if (!uploadRes.url) {
+        toast.error(uploadRes.error || "Failed to upload replacement file")
+        return
+      }
+
+      const uploadedAsset: UploadedMediaAsset = uploadRes.asset ?? {
+        url: uploadRes.url,
+        filename: file.name,
+        mime: file.type,
+        size: file.size,
+      }
+      recordSessionUpload(uploadedAsset)
+
+      const newName = uploadedAsset.filename || file.name
+      value = replaceAttachmentRefInMarkdown(value, item.url, uploadRes.url, newName)
+
+      if (item.assetId) {
+        if (item.isSessionUpload) {
+          sessionUploadedUrls.delete(item.url)
+          await deleteAssetOnServer(item.assetId)
+        } else if (deferExistingAttachmentCleanup) {
+          const staged = pendingRenames.find((r) => r.assetId === item.assetId)
+          if (staged) {
+            pendingRenames = pendingRenames.filter((r) => r.assetId !== item.assetId)
+            await abortRenameOnServer(staged.assetId, staged.stagedStoragePath)
+            queuePendingDelete(item.assetId, staged.originalUrl, item.filename)
+          } else {
+            queuePendingDelete(item.assetId, item.url, item.filename)
+          }
+        } else {
+          await deleteAssetOnServer(item.assetId)
+        }
+      }
+
+      toast.success(`Replaced with ${newName}`)
+      onAttachmentsChanged?.()
+    } finally {
+      busyAttachmentUrl = null
+    }
+  }
+
+  async function handleAddAttachmentFile(file: File) {
+    const uploadRes = await uploadNoteMediaFile(file)
+    if (!uploadRes.url) {
+      toast.error(uploadRes.error || "Upload failed")
+      return
+    }
+    const uploadedAsset: UploadedMediaAsset = uploadRes.asset ?? {
+      url: uploadRes.url,
+      filename: file.name,
+      mime: file.type,
+      size: file.size,
+    }
+    recordSessionUpload(uploadedAsset)
+    appendMarkdown(
+      markdownForMedia(
+        uploadedAsset.filename || file.name,
+        uploadedAsset.url,
+        uploadedAsset.mime || file.type || "application/octet-stream",
+      ),
+    )
+    toast.success(`Attached ${uploadedAsset.filename || file.name}`)
+    onAttachmentsChanged?.()
+  }
+
+  function selectEditorTab(next: EditorTab) {
+    activeTab = next
+    if (next === "write") {
+      void tick().then(() => focus())
+    }
+  }
+
+  function handleTabKeydown(event: KeyboardEvent, current: EditorTab) {
+    const order: EditorTab[] = ["write", "preview", "attachments"]
+    const idx = order.indexOf(current)
+    let nextIdx = -1
+    if (event.key === "ArrowRight") nextIdx = (idx + 1) % order.length
+    else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + order.length) % order.length
+    else if (event.key === "Home") nextIdx = 0
+    else if (event.key === "End") nextIdx = order.length - 1
+    if (nextIdx < 0) return
+
+    event.preventDefault()
+    const nextTab = order[nextIdx]
+    if (!nextTab) return
+    selectEditorTab(nextTab)
+    const nextId =
+      nextTab === "write" ? writeTabId : nextTab === "preview" ? previewTabId : attachmentsTabId
+    document.getElementById(nextId)?.focus()
+  }
 
   function cancelPasteUpload() {
     pasteUploadController?.abort()
@@ -327,6 +862,9 @@
               onHtmlImageResolved: (placeholder, replacementUrl) => {
                 value = replaceHtmlImagePlaceholder(value, placeholder, replacementUrl)
               },
+              onMediaUploaded: (asset) => {
+                recordSessionUpload(asset)
+              },
             },
           )
           if (cancelled) {
@@ -401,9 +939,19 @@
                   method: "POST",
                   body: fd,
                 })
-                const data = await res.json()
-                if (!data.ok || !data.url) return null
-                return data.url as string
+                const data = (await res.json()) as Record<string, unknown>
+                if (!data.ok || typeof data.url !== "string") return null
+                recordSessionUpload({
+                  id: typeof data.id === "string" ? data.id : undefined,
+                  url: data.url,
+                  thumbnailUrl: typeof data.thumbnailUrl === "string" ? data.thumbnailUrl : null,
+                  filename: typeof data.filename === "string" ? data.filename : file.name,
+                  mime: typeof data.mime === "string" ? data.mime : file.type,
+                  width: typeof data.width === "number" ? data.width : null,
+                  height: typeof data.height === "number" ? data.height : null,
+                  size: typeof data.size === "number" ? data.size : file.size,
+                })
+                return data.url
               },
             }),
           ]
@@ -527,14 +1075,123 @@
   {/if}
 
   {#if carta}
-    <CartaMarkdownEditor
-      {carta}
-      bind:value
-      {placeholder}
-      theme="github"
-      mode="tabs"
-      userLabels={{ writeTab: "Write", previewTab: "Preview" }}
-    />
+    {#if enableAttachmentsTab}
+      <div class="markdown-editor__shell carta-theme__github">
+        <div class="carta-toolbar markdown-editor__toolbar">
+          <div class="carta-toolbar-left" role="tablist" aria-label="Editor views">
+            <button
+              type="button"
+              id={writeTabId}
+              role="tab"
+              aria-selected={activeTab === "write"}
+              tabindex={activeTab === "write" ? 0 : -1}
+              class={["markdown-editor__tab", activeTab === "write" && "carta-active"]}
+              onclick={() => selectEditorTab("write")}
+              onkeydown={(e) => handleTabKeydown(e, "write")}
+            >
+              Write
+            </button>
+            <button
+              type="button"
+              id={previewTabId}
+              role="tab"
+              aria-selected={activeTab === "preview"}
+              tabindex={activeTab === "preview" ? 0 : -1}
+              class={["markdown-editor__tab", activeTab === "preview" && "carta-active"]}
+              onclick={() => selectEditorTab("preview")}
+              onkeydown={(e) => handleTabKeydown(e, "preview")}
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              id={attachmentsTabId}
+              role="tab"
+              aria-selected={activeTab === "attachments"}
+              tabindex={activeTab === "attachments" ? 0 : -1}
+              class={["markdown-editor__tab", activeTab === "attachments" && "carta-active"]}
+              onclick={() => selectEditorTab("attachments")}
+              onkeydown={(e) => handleTabKeydown(e, "attachments")}
+            >
+              <span>Attachments</span>
+              {#if attachmentItems.length > 0}
+                <span class="markdown-editor__tab-count">{attachmentItems.length}</span>
+              {/if}
+            </button>
+          </div>
+
+          <div class="carta-filler"></div>
+
+          <div class="carta-toolbar-right">
+            {#if activeTab === "write"}
+              {#each carta.icons as icon (icon.id)}
+                <button
+                  type="button"
+                  class="carta-icon"
+                  title={icon.label}
+                  aria-label={icon.label}
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    e.preventDefault()
+                    if (carta?.input) {
+                      icon.action(carta.input)
+                      carta.input.update()
+                      carta.input.textarea.focus()
+                    }
+                  }}
+                >
+                  <icon.component />
+                </button>
+              {/each}
+            {/if}
+          </div>
+        </div>
+
+        <div
+          class="markdown-editor__carta-pane"
+          role="tabpanel"
+          aria-labelledby={activeTab === "preview" ? previewTabId : writeTabId}
+          hidden={activeTab === "attachments" || undefined}
+        >
+          <CartaMarkdownEditor
+            {carta}
+            bind:value
+            {placeholder}
+            theme="github"
+            mode="tabs"
+            disableToolbar={true}
+            selectedTab={activeTab === "preview" ? "preview" : "write"}
+          />
+        </div>
+
+        <div
+          class="markdown-editor__attachments-pane"
+          role="tabpanel"
+          aria-labelledby={attachmentsTabId}
+          hidden={activeTab !== "attachments" || undefined}
+        >
+          <MarkdownAttachmentsPanel
+            items={attachmentItems}
+            isResolving={isResolvingAttachments}
+            pendingCount={pendingChangesCount}
+            busyUrl={busyAttachmentUrl}
+            onRename={handleRenameAttachment}
+            onReplace={handleReplaceAttachment}
+            onRemove={handleRemoveAttachment}
+            onAddFile={enableAttachment ? handleAddAttachmentFile : undefined}
+          />
+        </div>
+      </div>
+    {:else}
+      <CartaMarkdownEditor
+        {carta}
+        bind:value
+        {placeholder}
+        theme="github"
+        mode="tabs"
+        userLabels={{ writeTab: "Write", previewTab: "Preview" }}
+      />
+    {/if}
   {:else}
     <div class="markdown-editor__fallback" aria-busy="true">
       <textarea
@@ -703,6 +1360,87 @@
     border: 1px solid var(--carta-border);
     border-radius: var(--radius-md);
     min-height: var(--editor-min-height, 280px);
+  }
+
+  .markdown-editor__shell {
+    background: var(--carta-bg);
+    color: var(--carta-text);
+    border: 1px solid var(--carta-border);
+    border-radius: var(--radius-md);
+    min-height: var(--editor-min-height, 280px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .markdown-editor__shell :global(.carta-theme__github.carta-editor) {
+    border: none;
+    border-radius: 0;
+    min-height: 0;
+  }
+
+  .markdown-editor__toolbar {
+    display: flex;
+    align-items: stretch;
+    flex-shrink: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .markdown-editor__toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .markdown-editor__toolbar .carta-toolbar-left {
+    flex-shrink: 0;
+  }
+
+  .markdown-editor__toolbar .carta-filler {
+    flex: 1;
+    min-width: 0.75rem;
+  }
+
+  .markdown-editor__toolbar .carta-toolbar-right {
+    flex-shrink: 0;
+  }
+
+  .markdown-editor__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    position: relative;
+  }
+
+  .markdown-editor__tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    border-block-start: 2px solid var(--carta-accent);
+  }
+
+  .markdown-editor__tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1;
+    background: color-mix(in srgb, var(--carta-muted) 16%, transparent);
+    color: var(--carta-text);
+  }
+
+  .markdown-editor__tab[aria-selected="true"] .markdown-editor__tab-count {
+    background: color-mix(in srgb, var(--carta-accent) 16%, transparent);
+    color: var(--carta-accent);
+  }
+
+  .markdown-editor__carta-pane[hidden],
+  .markdown-editor__attachments-pane[hidden] {
+    display: none;
   }
 
   .markdown-editor :global(.carta-theme__github.carta-editor:focus-within) {

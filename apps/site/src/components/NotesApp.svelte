@@ -32,10 +32,11 @@
     type SidebarStats,
     sortMemos,
   } from "../lib/notes/listing"
-  import type {
-    AttachmentFilter,
-    AttachmentsCounts,
-    NoteAttachmentItem,
+  import {
+    type AttachmentFilter,
+    type AttachmentsCounts,
+    extractMemoAttachmentRefs,
+    type NoteAttachmentItem,
   } from "../lib/notes/attachments"
   import {
     buildNotesUrlSearchParams,
@@ -1631,6 +1632,7 @@
 
   function hasUnsavedModalChanges(): boolean {
     if (!isNoteModalOpen) return false
+    if (modalEditor?.hasPendingAttachmentChanges?.()) return true
     if (modalMode === "create") {
       return modalContent.trim().length > 0 && modalContent !== newContent
     }
@@ -2477,7 +2479,10 @@
     if (!options.skipUrlSync) {
       syncUrl()
     }
-    focusModalEditor()
+    void tick().then(() => {
+      modalEditor?.resetAttachmentSession?.()
+      focusModalEditor()
+    })
   }
 
   async function resolveModalClipboardImages(
@@ -2502,6 +2507,9 @@
         signal: controller.signal,
         onProgress: (progress) => {
           clipboardUploadProgress = progress
+        },
+        onMediaUploaded: (asset) => {
+          modalEditor?.trackSessionUpload?.(asset)
         },
         onHtmlImageResolved: (placeholder, replacementUrl) => {
           modalContent = replaceHtmlImagePlaceholder(modalContent, placeholder, replacementUrl)
@@ -2729,11 +2737,18 @@
     if (!options.skipUrlSync) {
       syncUrl()
     }
-    focusModalEditor()
+    void tick().then(() => {
+      modalEditor?.resetAttachmentSession?.()
+      focusModalEditor()
+    })
   }
 
-  function closeNoteModal(options: { skipUrlSync?: boolean } = {}) {
+  function closeNoteModal(options: { skipUrlSync?: boolean; saved?: boolean } = {}) {
     clipboardUploadController?.abort()
+    if (!options.saved && modalEditor?.discardPendingAttachmentChanges) {
+      const keepUrls = extractMemoAttachmentRefs(newContent).map((ref) => ref.url)
+      void modalEditor.discardPendingAttachmentChanges({ keepUrls })
+    }
     isNoteModalOpen = false
     pendingEditMemoId = null
     pendingNewModal = false
@@ -2765,6 +2780,11 @@
         return
       }
       try {
+        const renamesOk = (await modalEditor?.commitPendingRenames?.()) ?? true
+        if (!renamesOk) {
+          isSaving = false
+          return
+        }
         const res = await fetch("/api/notes", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2779,12 +2799,16 @@
         if (res.ok) {
           const data = await res.json()
           const created = data.memo || data
+          await modalEditor?.commitPendingDeletes?.(created?.id ?? null)
           applyCreatedMemo(created)
           newContent = ""
           clearDraft()
-          closeNoteModal()
+          closeNoteModal({ saved: true })
           toast.success("Note saved!")
           fetchStats()
+          if (activeView === "attachments" || attachmentItems.length > 0) {
+            void fetchAttachments()
+          }
         } else {
           toast.error("Failed to save note")
         }
@@ -2796,6 +2820,11 @@
       }
     } else if (modalMode === "edit" && modalMemoId) {
       try {
+        const renamesOk = (await modalEditor?.commitPendingRenames?.()) ?? true
+        if (!renamesOk) {
+          isSaving = false
+          return
+        }
         const res = await fetch(`/api/notes/${modalMemoId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -2810,6 +2839,7 @@
         if (res.ok) {
           const data = await res.json()
           const updated = data.memo || data
+          await modalEditor?.commitPendingDeletes?.(modalMemoId)
           memos = sortMemos(memos.map((m) => (m.id === modalMemoId ? updated : m)))
           if (calendarMemos.length > 0) {
             calendarMemos = sortMemos(
@@ -2819,9 +2849,12 @@
           if (drawerMemo?.id === modalMemoId) {
             drawerMemo = updated
           }
-          closeNoteModal()
+          closeNoteModal({ saved: true })
           toast.success("Note updated!")
           fetchStats()
+          if (activeView === "attachments" || attachmentItems.length > 0) {
+            void fetchAttachments()
+          }
         } else {
           toast.error("Failed to update note")
         }
@@ -3029,15 +3062,25 @@
   }
 
   async function insertModalImageFile(file: File) {
-    const url = await uploadImageFile(file)
-    if (url) {
+    isUploadingImage = true
+    try {
+      const result = await uploadNoteMediaFile(file)
+      if (!result.url) {
+        toast.error(result.error || "Upload failed")
+        return
+      }
+      if (result.asset) {
+        modalEditor?.trackSessionUpload?.(result.asset)
+      }
       if (modalEditor?.appendMarkdown) {
-        modalEditor.appendMarkdown(`![${file.name || "image"}](${url})`)
+        modalEditor.appendMarkdown(`![${file.name || "image"}](${result.url})`)
       } else {
         const pad = modalContent.length > 0 && !modalContent.endsWith("\n") ? "\n" : ""
-        modalContent = `${modalContent}${pad}![${file.name || "image"}](${url})\n`
+        modalContent = `${modalContent}${pad}![${file.name || "image"}](${result.url})\n`
       }
       toast.success("Image embedded!")
+    } finally {
+      isUploadingImage = false
     }
   }
 
@@ -4479,6 +4522,9 @@
             minHeight="280px"
             listenForMediaPick={false}
             eager={true}
+            enableAttachmentsTab={true}
+            attachmentMemoId={modalMemoId}
+            deferExistingAttachmentCleanup={true}
           />
         </div>
 

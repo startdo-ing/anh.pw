@@ -3,8 +3,13 @@ import {
   classifyAttachmentCategory,
   extractFileExtension,
   extractMemoAttachmentRefs,
+  formatAttachmentBytes,
   formatAttachmentExtLabel,
+  removeAttachmentRefFromMarkdown,
+  renameAttachmentRefInMarkdown,
+  replaceAttachmentRefInMarkdown,
   stripMarkdownForPreview,
+  suggestRenamedFilename,
 } from "./attachments"
 
 describe("notes attachment helpers", () => {
@@ -60,5 +65,92 @@ describe("notes attachment helpers", () => {
   test("stripMarkdownForPreview cleans markdown formatting for calendar cells", () => {
     const md = "## Meeting\n- [ ] buy sugar\nCheck [link](https://example.com) ![img](a.png)"
     expect(stripMarkdownForPreview(md)).toBe("Meeting buy sugar Check link [img]")
+  })
+
+  test("suggestRenamedFilename preserves extension when omitted", () => {
+    expect(suggestRenamedFilename("clipboard-image.png", "architecture")).toBe("architecture.png")
+    expect(suggestRenamedFilename("clipboard-image.png", "architecture.webp")).toBe(
+      "architecture.webp",
+    )
+    expect(suggestRenamedFilename("photo.jpg", "dir/new-shot")).toBe("new-shot.jpg")
+    expect(suggestRenamedFilename("photo.jpg", "   ")).toBe("photo.jpg")
+  })
+
+  test("formatAttachmentBytes formats B, KB, and MB cleanly", () => {
+    expect(formatAttachmentBytes(512)).toBe("512 B")
+    expect(formatAttachmentBytes(2457)).toBe("2.4 KB")
+    expect(formatAttachmentBytes(250 * 1024)).toBe("250 KB")
+    expect(formatAttachmentBytes(2.5 * 1024 * 1024)).toBe("2.5 MB")
+  })
+
+  test("removeAttachmentRefFromMarkdown removes images, links, and HTML media while preserving code blocks", () => {
+    const url = "https://assets.anh.pw/media/123-clipboard-image.png"
+    const md = [
+      "Intro paragraph",
+      "",
+      `![clipboard-image.png](${url})`,
+      "",
+      `See [download](${url}) or <img src="${url}" alt="pic" />`,
+      "",
+      "```md",
+      `![keep-in-code](${url})`,
+      "```",
+      "",
+      "Outro",
+    ].join("\n")
+
+    const result = removeAttachmentRefFromMarkdown(md, url)
+    expect(result).toBe(
+      [
+        "Intro paragraph",
+        "",
+        "See or",
+        "",
+        "```md",
+        `![keep-in-code](${url})`,
+        "```",
+        "",
+        "Outro",
+      ].join("\n"),
+    )
+  })
+
+  test("removeAttachmentRefFromMarkdown cleans up lone image note to empty string", () => {
+    const url = "https://assets.anh.pw/media/123-shot.png"
+    expect(removeAttachmentRefFromMarkdown(`![shot.png](${url})\n`, url)).toBe("")
+  })
+
+  test("renameAttachmentRefInMarkdown updates alt/label and URL outside code blocks", () => {
+    const oldUrl = "https://assets.anh.pw/media/123-old.png"
+    const newUrl = "https://assets.anh.pw/media/123-new_name.png"
+    const md = [
+      `![old.png](${oldUrl})`,
+      `[old.png](${oldUrl} "title")`,
+      `<img src="${oldUrl}" alt="old.png" />`,
+      "```md",
+      `![old.png](${oldUrl})`,
+      "```",
+    ].join("\n")
+
+    const result = renameAttachmentRefInMarkdown(md, oldUrl, newUrl, "new_name.png")
+    expect(result).toBe(
+      [
+        `![new_name.png](${newUrl})`,
+        `[new_name.png](${newUrl} "title")`,
+        `<img src="${newUrl}" alt="new_name.png" />`,
+        "```md",
+        `![old.png](${oldUrl})`,
+        "```",
+      ].join("\n"),
+    )
+  })
+
+  test("replaceAttachmentRefInMarkdown swaps URL and filename", () => {
+    const oldUrl = "https://assets.anh.pw/media/111-a.png"
+    const newUrl = "https://assets.anh.pw/media/222-b.webp"
+    const md = `Look:\n\n![a.png](${oldUrl})\n`
+    expect(replaceAttachmentRefInMarkdown(md, oldUrl, newUrl, "b.webp")).toBe(
+      `Look:\n\n![b.webp](${newUrl})\n`,
+    )
   })
 })

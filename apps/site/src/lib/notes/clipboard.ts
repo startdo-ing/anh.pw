@@ -30,6 +30,17 @@ export interface ClipboardUploadProgress {
   cancelled: boolean
 }
 
+export interface UploadedMediaAsset {
+  id?: string
+  url: string
+  thumbnailUrl?: string | null
+  filename?: string
+  mime?: string
+  width?: number | null
+  height?: number | null
+  size?: number | null
+}
+
 export interface MediaUploadOptions {
   fetchImpl?: typeof fetch
   signal?: AbortSignal
@@ -222,11 +233,25 @@ export async function readClipboardContent(
   return { text: "", images: [], htmlImages: [], permissionDenied: false, unsupported: false }
 }
 
+function toUploadedAsset(data: Record<string, unknown>): UploadedMediaAsset | undefined {
+  if (typeof data.url !== "string" || !data.url) return undefined
+  return {
+    id: typeof data.id === "string" ? data.id : undefined,
+    url: data.url,
+    thumbnailUrl: typeof data.thumbnailUrl === "string" ? data.thumbnailUrl : null,
+    filename: typeof data.filename === "string" ? data.filename : undefined,
+    mime: typeof data.mime === "string" ? data.mime : undefined,
+    width: typeof data.width === "number" ? data.width : null,
+    height: typeof data.height === "number" ? data.height : null,
+    size: typeof data.size === "number" ? data.size : null,
+  }
+}
+
 function uploadWithXhr(
   file: File,
   signal?: AbortSignal,
   onByteProgress?: (percent: number) => void,
-): Promise<{ url: string | null; error?: string }> {
+): Promise<{ url: string | null; asset?: UploadedMediaAsset; error?: string }> {
   return new Promise((resolve) => {
     if (signal?.aborted) {
       resolve({ url: null, error: "Upload cancelled" })
@@ -260,13 +285,16 @@ function uploadWithXhr(
                 return {}
               }
             })()
-      ) as { ok?: boolean; url?: string; error?: string }
+      ) as Record<string, unknown>
 
-      if (xhr.status >= 200 && xhr.status < 300 && data.ok && data.url) {
+      if (xhr.status >= 200 && xhr.status < 300 && data.ok && typeof data.url === "string") {
         onByteProgress?.(100)
-        resolve({ url: data.url })
+        resolve({ url: data.url, asset: toUploadedAsset(data) })
       } else {
-        resolve({ url: null, error: data.error || "Upload failed" })
+        resolve({
+          url: null,
+          error: typeof data.error === "string" ? data.error : "Upload failed",
+        })
       }
     }
 
@@ -289,7 +317,7 @@ function uploadWithXhr(
 export async function uploadNoteMediaFile(
   file: File,
   optionsOrFetch: MediaUploadOptions | typeof fetch = fetch,
-): Promise<{ url: string | null; error?: string }> {
+): Promise<{ url: string | null; asset?: UploadedMediaAsset; error?: string }> {
   const options: MediaUploadOptions =
     typeof optionsOrFetch === "function" ? { fetchImpl: optionsOrFetch } : optionsOrFetch
 
@@ -310,12 +338,15 @@ export async function uploadNoteMediaFile(
       body: fd,
       signal: options.signal,
     })
-    const data = (await res.json()) as { ok?: boolean; url?: string; error?: string }
-    if (res.ok && data.ok && data.url) {
+    const data = (await res.json()) as Record<string, unknown>
+    if (res.ok && data.ok && typeof data.url === "string") {
       options.onByteProgress?.(100)
-      return { url: data.url }
+      return { url: data.url, asset: toUploadedAsset(data) }
     }
-    return { url: null, error: data.error || "Upload failed" }
+    return {
+      url: null,
+      error: typeof data.error === "string" ? data.error : "Upload failed",
+    }
   } catch (err: unknown) {
     return {
       url: null,
@@ -327,7 +358,7 @@ export async function uploadNoteMediaFile(
 export async function importRemoteMediaUrl(
   url: string,
   optionsOrFetch: { fetchImpl?: typeof fetch; signal?: AbortSignal } | typeof fetch = fetch,
-): Promise<{ url: string | null; error?: string }> {
+): Promise<{ url: string | null; asset?: UploadedMediaAsset; error?: string }> {
   const options =
     typeof optionsOrFetch === "function" ? { fetchImpl: optionsOrFetch } : optionsOrFetch
   if (options.signal?.aborted) {
@@ -342,11 +373,14 @@ export async function importRemoteMediaUrl(
       body: JSON.stringify({ url }),
       signal: options.signal,
     })
-    const data = (await res.json()) as { ok?: boolean; url?: string; error?: string }
-    if (res.ok && data.ok && data.url) {
-      return { url: data.url }
+    const data = (await res.json()) as Record<string, unknown>
+    if (res.ok && data.ok && typeof data.url === "string") {
+      return { url: data.url, asset: toUploadedAsset(data) }
     }
-    return { url: null, error: data.error || "Remote image import failed" }
+    return {
+      url: null,
+      error: typeof data.error === "string" ? data.error : "Remote image import failed",
+    }
   } catch (err: unknown) {
     return {
       url: null,
@@ -401,27 +435,30 @@ export async function uploadClipboardHtmlImage(
     ownOrigin?: string
     signal?: AbortSignal
     onByteProgress?: (percent: number) => void
+    onMediaUploaded?: (asset: UploadedMediaAsset) => void
   } = {},
 ): Promise<{ url: string | null; fallbackSrc: string | null }> {
   const uploadFile =
     options.uploadFile ??
-    (async (file, uploadOpts) =>
-      (
-        await uploadNoteMediaFile(file, {
-          fetchImpl: options.fetchImpl,
-          signal: uploadOpts?.signal ?? options.signal,
-          onByteProgress: uploadOpts?.onByteProgress ?? options.onByteProgress,
-        })
-      ).url)
+    (async (file, uploadOpts) => {
+      const res = await uploadNoteMediaFile(file, {
+        fetchImpl: options.fetchImpl,
+        signal: uploadOpts?.signal ?? options.signal,
+        onByteProgress: uploadOpts?.onByteProgress ?? options.onByteProgress,
+      })
+      if (res.asset) options.onMediaUploaded?.(res.asset)
+      return res.url
+    })
   const importUrl =
     options.importUrl ??
-    (async (url, importOpts) =>
-      (
-        await importRemoteMediaUrl(url, {
-          fetchImpl: options.fetchImpl,
-          signal: importOpts?.signal ?? options.signal,
-        })
-      ).url)
+    (async (url, importOpts) => {
+      const res = await importRemoteMediaUrl(url, {
+        fetchImpl: options.fetchImpl,
+        signal: importOpts?.signal ?? options.signal,
+      })
+      if (res.asset) options.onMediaUploaded?.(res.asset)
+      return res.url
+    })
   const fetchImpl = options.fetchImpl ?? fetch
   const ownOrigin =
     options.ownOrigin ?? (typeof window !== "undefined" ? window.location.origin : undefined)
@@ -503,6 +540,7 @@ export async function resolveClipboardPayloadToMarkdown(
     onProgress?: (progress: ClipboardUploadProgress) => void
     onHtmlImageResolved?: (placeholder: string, replacementUrl: string | null) => void
     onDirectImageResolved?: (index: number, url: string | null) => void
+    onMediaUploaded?: (asset: UploadedMediaAsset) => void
   } = {},
 ): Promise<{
   markdown: string
@@ -512,14 +550,15 @@ export async function resolveClipboardPayloadToMarkdown(
 }> {
   const uploadFile =
     options.uploadFile ??
-    (async (file, uploadOpts) =>
-      (
-        await uploadNoteMediaFile(file, {
-          fetchImpl: options.fetchImpl,
-          signal: uploadOpts?.signal ?? options.signal,
-          onByteProgress: uploadOpts?.onByteProgress,
-        })
-      ).url)
+    (async (file, uploadOpts) => {
+      const res = await uploadNoteMediaFile(file, {
+        fetchImpl: options.fetchImpl,
+        signal: uploadOpts?.signal ?? options.signal,
+        onByteProgress: uploadOpts?.onByteProgress,
+      })
+      if (res.asset) options.onMediaUploaded?.(res.asset)
+      return res.url
+    })
 
   const tasks: UploadTask[] = [
     ...payload.htmlImages.map((img, index) => ({
