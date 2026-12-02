@@ -300,14 +300,18 @@
               thumbs[prevIndex]!.removeAttribute("aria-current")
             }
             const current = instance.currIndex
-            if (thumbs[current]) {
-              thumbs[current]!.classList.add("pswp__thumbnail--active")
-              thumbs[current]!.setAttribute("aria-current", "true")
-              thumbs[current]!.scrollIntoView({
-                behavior: "smooth",
-                inline: "center",
-                block: "nearest",
-              })
+            const thumb = thumbs[current]
+            if (thumb) {
+              thumb.classList.add("pswp__thumbnail--active")
+              thumb.setAttribute("aria-current", "true")
+              if (el.scrollWidth > el.clientWidth) {
+                const targetLeft = thumb.offsetLeft - (el.clientWidth - thumb.offsetWidth) / 2
+                const maxScroll = el.scrollWidth - el.clientWidth
+                el.scrollTo({
+                  left: Math.max(0, Math.min(maxScroll, targetLeft)),
+                  behavior: prevIndex >= 0 ? "smooth" : "auto",
+                })
+              }
             }
             prevIndex = current
           }
@@ -452,16 +456,24 @@
     margin: 0;
     padding: 0;
     border: 0;
-    width: 100vw;
-    height: 100dvh;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     max-width: none;
     max-height: none;
     background: transparent;
     overflow: hidden;
+    overflow: clip;
   }
 
   .pswp-dialog-host::backdrop {
     background: transparent;
+  }
+
+  :global(.pswp),
+  :global(.pswp__scroll-wrap) {
+    overflow: hidden;
+    overflow: clip;
   }
 
   :global(.pswp__zoom-controls) {
