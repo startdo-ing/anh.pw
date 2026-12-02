@@ -1,5 +1,7 @@
 <script lang="ts">
   import { flushSync, onMount, tick, untrack } from "svelte"
+  import type { Attachment } from "svelte/attachments"
+  import { SvelteSet } from "svelte/reactivity"
   import { Marked, Renderer, type Tokens } from "marked"
   import { getReleaseInfo } from "../lib/release"
   import { toast } from "../lib/toast"
@@ -24,8 +26,10 @@
     filterAndSortMemos,
     getUnspacedNoteCount,
     hasTaskChecklist,
+    isMobileMemoContentOverflowing,
     mergeAndSortMemos,
     mergePreservingPagedTail,
+    MOBILE_SINGLE_COL_BREAKPOINT_PX,
     NOTES_PAGE_SIZE,
     partitionMobilePinnedMemos,
     resolveActiveSidebarStats,
@@ -192,6 +196,59 @@
   let latestDrawerSeq = 0
   // Start with a fixed SSR-matching width; onMount updates to window.innerWidth after hydration so SSR/client columns never mismatch.
   let windowWidth = $state(1200)
+  const isMobileNotesViewport = $derived(windowWidth < MOBILE_SINGLE_COL_BREAKPOINT_PX)
+  const overflowingMemoIds = new SvelteSet<string>()
+
+  function setMemoOverflowing(memoId: string, overflowing: boolean) {
+    const currentlyOverflowing = untrack(() => overflowingMemoIds.has(memoId))
+    if (overflowing === currentlyOverflowing) return
+    if (overflowing) {
+      overflowingMemoIds.add(memoId)
+    } else {
+      overflowingMemoIds.delete(memoId)
+    }
+  }
+
+  function observeMemoCardOverflow(memoId: string, enabled: boolean): Attachment<HTMLElement> {
+    return (clipEl) => {
+      if (!enabled) {
+        if (untrack(() => overflowingMemoIds.has(memoId))) {
+          queueMicrotask(() => overflowingMemoIds.delete(memoId))
+        }
+        return
+      }
+
+      const contentEl = clipEl.querySelector<HTMLElement>(".memo-html-content")
+      const checkOverflow = () => {
+        const naturalHeight = Math.max(
+          clipEl.scrollHeight,
+          contentEl ? Math.ceil(contentEl.getBoundingClientRect().height) : 0,
+        )
+        const visibleHeight = clipEl.clientHeight
+        setMemoOverflowing(memoId, isMobileMemoContentOverflowing(naturalHeight, visibleHeight))
+      }
+
+      let rafId = 0
+      const scheduleCheck = () => {
+        if (rafId) cancelAnimationFrame(rafId)
+        rafId = requestAnimationFrame(() => {
+          rafId = 0
+          checkOverflow()
+        })
+      }
+
+      scheduleCheck()
+
+      const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(scheduleCheck) : null
+      ro?.observe(clipEl)
+      if (contentEl) ro?.observe(contentEl)
+
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId)
+        ro?.disconnect()
+      }
+    }
+  }
 
   // Composer DOM references
   let composerTextarea = $state<HTMLTextAreaElement | null>(null)
@@ -1409,6 +1466,8 @@
   }
 
   async function openNoteRightDrawer(memoId: string, options: { skipUrlSync?: boolean } = {}) {
+    closeCardContextMenu()
+    closeLinkContextMenu()
     const seq = ++latestDrawerSeq
     drawerMemoId = memoId
     drawerOpen = true
@@ -4063,6 +4122,8 @@
           {#each columnsData as columnMemos, colIndex (colIndex)}
             <div class="masonry-col">
               {#each columnMemos as memo (memo.id)}
+                {@const isMobileTruncated =
+                  isMobileNotesViewport && overflowingMemoIds.has(memo.id)}
                 <article
                   class="memo-card"
                   class:pinned={memo.isPinned}
@@ -4218,14 +4279,51 @@
                   </div>
 
                   <!-- Body / Content (Full Markdown Rendering, tags rendered naturally in-place) -->
-                  <!-- svelte-ignore a11y_click_events_have_key_events -->
-                  <!-- svelte-ignore a11y_no_static_element_interactions -->
                   <div
-                    class="memo-html-content"
-                    onclick={(e) => handleContentClick(e, memo)}
+                    class="memo-content-clip"
+                    data-overflowing={isMobileTruncated ? "true" : undefined}
+                    {@attach observeMemoCardOverflow(memo.id, isMobileNotesViewport)}
                   >
-                    {@html renderMemoHtml(memo.content)}
+                    <!-- svelte-ignore a11y_click_events_have_key_events -->
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
+                    <div
+                      class="memo-html-content"
+                      onclick={(e) => handleContentClick(e, memo)}
+                    >
+                      {@html renderMemoHtml(memo.content)}
+                    </div>
                   </div>
+                  {#if isMobileTruncated}
+                    <div class="memo-full-note-row">
+                      <button
+                        type="button"
+                        class="memo-full-note-btn"
+                        aria-label="Open full note"
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          void openNoteRightDrawer(memo.id)
+                        }}
+                      >
+                        <span>Full note</span>
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <polyline points="15 3 21 3 21 9"></polyline>
+                          <polyline points="9 21 3 21 3 15"></polyline>
+                          <line x1="21" y1="3" x2="14" y2="10"></line>
+                          <line x1="3" y1="21" x2="10" y2="14"></line>
+                        </svg>
+                      </button>
+                    </div>
+                  {/if}
                 </article>
               {/each}
             </div>
@@ -6875,6 +6973,10 @@
   }
 
   /* Full Markdown HTML Content Styling */
+  .memo-content-clip {
+    display: flow-root;
+  }
+
   .memo-html-content {
     font-size: 0.95rem;
     line-height: 1.65;
@@ -8503,6 +8605,96 @@
   @media (max-width: 679px) {
     .memo-card {
       padding: 0.8rem 0.9rem 0.9rem;
+    }
+
+    .memo-content-clip {
+      max-block-size: 17rem;
+      overflow: clip;
+      font-size: 0.95rem;
+      line-height: 1.65;
+    }
+
+    .memo-content-clip[data-overflowing="true"] {
+      mask-image: linear-gradient(to top, transparent, black 3lh);
+    }
+
+    .memo-full-note-row {
+      display: flex;
+      align-items: center;
+      padding-top: 0.5rem;
+      margin-top: 0.25rem;
+    }
+
+    .memo-full-note-btn,
+    button.memo-full-note-btn {
+      position: relative !important;
+      width: 100% !important;
+      min-height: 38px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 0.4rem !important;
+      padding: 0.4rem 0.75rem !important;
+      border-radius: 8px !important;
+      border: 1px solid color-mix(in srgb, var(--color-border, #cbd5e1) 85%, transparent) !important;
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 8%, transparent) !important;
+      color: var(--color-primary, #0f172a) !important;
+      font-size: 0.82rem !important;
+      font-weight: 600 !important;
+      line-height: 1.25 !important;
+      cursor: pointer !important;
+      touch-action: manipulation !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      transform: none !important;
+      filter: none !important;
+      opacity: 1 !important;
+      transition: background-color 0.14s ease, transform 0.12s ease !important;
+    }
+
+    .memo-full-note-btn::after,
+    button.memo-full-note-btn::after {
+      content: "";
+      position: absolute;
+      inset: -4px 0;
+    }
+
+    .memo-full-note-btn:active,
+    button.memo-full-note-btn:active {
+      transform: scale(0.985) !important;
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent) !important;
+    }
+
+    .memo-card.pinned .memo-full-note-btn,
+    .memo-card.pinned button.memo-full-note-btn {
+      border-color: color-mix(in srgb, #0284c7 30%, var(--color-border, #cbd5e1)) !important;
+      background: color-mix(in srgb, #0284c7 10%, var(--color-surface, #ffffff)) !important;
+      color: #0369a1 !important;
+    }
+
+    :global(html[data-theme="dark"]) .memo-full-note-btn,
+    :global(html[data-theme="dark"]) button.memo-full-note-btn,
+    :global(html.dark) .memo-full-note-btn,
+    :global(html.dark) button.memo-full-note-btn {
+      background: rgba(255, 255, 255, 0.06) !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
+      color: #e2e8f0 !important;
+    }
+
+    :global(html[data-theme="dark"]) .memo-full-note-btn:active,
+    :global(html[data-theme="dark"]) button.memo-full-note-btn:active,
+    :global(html.dark) .memo-full-note-btn:active,
+    :global(html.dark) button.memo-full-note-btn:active {
+      background: rgba(255, 255, 255, 0.12) !important;
+    }
+
+    :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-btn,
+    :global(html[data-theme="dark"]) .memo-card.pinned button.memo-full-note-btn,
+    :global(html.dark) .memo-card.pinned .memo-full-note-btn,
+    :global(html.dark) .memo-card.pinned button.memo-full-note-btn {
+      background: rgba(56, 189, 248, 0.14) !important;
+      border-color: rgba(56, 189, 248, 0.32) !important;
+      color: #7dd3fc !important;
     }
 
     .memo-header {

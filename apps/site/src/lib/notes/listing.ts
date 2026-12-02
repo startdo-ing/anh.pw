@@ -380,6 +380,21 @@ export function mergePreservingPagedTail<T extends SortableMemo>(
 }
 
 export const MOBILE_SINGLE_COL_BREAKPOINT_PX = 680
+export const MOBILE_CELL_OVERFLOW_THRESHOLD_PX = 14
+
+/**
+ * Determine whether a clipped mobile note cell has meaningful overflowing content
+ * beyond tiny margin/subpixel rounding differences.
+ */
+export function isMobileMemoContentOverflowing(
+  naturalHeight: number,
+  visibleHeight: number,
+  thresholdPx: number = MOBILE_CELL_OVERFLOW_THRESHOLD_PX,
+): boolean {
+  if (!Number.isFinite(naturalHeight) || !Number.isFinite(visibleHeight)) return false
+  if (visibleHeight <= 0) return false
+  return naturalHeight - visibleHeight > thresholdPx
+}
 
 export interface MobilePinnedPartition<T extends SortableMemo> {
   isGrouped: boolean

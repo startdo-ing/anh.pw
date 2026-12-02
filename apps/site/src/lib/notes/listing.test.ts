@@ -9,6 +9,7 @@ import {
   getSaigonMonthBounds,
   getUnspacedNoteCount,
   hasTaskChecklist,
+  isMobileMemoContentOverflowing,
   isReservedSpaceName,
   type MemoFilterable,
   mergeAndSortMemos,
@@ -468,5 +469,15 @@ describe("notes listing helpers", () => {
     expect(mobileNoPinned.isGrouped).toBe(false)
     expect(mobileNoPinned.pinnedMemos).toEqual([])
     expect(mobileNoPinned.feedMemos.map((m) => m.id)).toEqual(["r1"])
+  })
+
+  test("isMobileMemoContentOverflowing ignores subpixel/margin noise and detects clipped content", () => {
+    expect(isMobileMemoContentOverflowing(272, 272)).toBe(false)
+    expect(isMobileMemoContentOverflowing(280, 272)).toBe(false)
+    expect(isMobileMemoContentOverflowing(286, 272)).toBe(false)
+    expect(isMobileMemoContentOverflowing(287, 272)).toBe(true)
+    expect(isMobileMemoContentOverflowing(520, 272)).toBe(true)
+    expect(isMobileMemoContentOverflowing(300, 0)).toBe(false)
+    expect(isMobileMemoContentOverflowing(Number.NaN, 272)).toBe(false)
   })
 })

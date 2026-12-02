@@ -251,6 +251,10 @@
     transition-behavior: allow-discrete;
   }
 
+  dialog.note-right-drawer:modal {
+    overscroll-behavior: contain;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .note-right-drawer {
       transform: translateX(24px);
@@ -272,6 +276,8 @@
   .note-right-drawer::backdrop {
     background: rgba(15, 23, 42, 0.45);
     backdrop-filter: blur(2px);
+    overflow: hidden;
+    overscroll-behavior: contain;
     opacity: 0;
     transition-property: opacity, display, overlay;
     transition-duration: 0.22s;
@@ -283,6 +289,14 @@
     opacity: 1;
     @starting-style {
       opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .note-right-drawer,
+    .note-right-drawer::backdrop {
+      transition-duration: 0.05s;
+      transform: none;
     }
   }
 
@@ -371,6 +385,9 @@
     white-space: nowrap;
     cursor: pointer;
     padding: 0 0.6rem;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .note-drawer-btn:hover {
@@ -384,7 +401,9 @@
 
   .note-drawer-body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 1.15rem 1.25rem;
     display: flex;
     flex-direction: column;
@@ -475,6 +494,13 @@
     text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .note-drawer-footer-btn:active:not(:disabled) {
+    transform: scale(0.97);
   }
 
   .note-drawer-footer-btn:hover:not(:disabled):not(.primary) {
@@ -529,6 +555,15 @@
 
     .note-drawer-header {
       flex-wrap: wrap;
+      padding: calc(0.8rem + env(safe-area-inset-top, 0px)) 1rem 0.8rem;
+    }
+
+    .note-drawer-body {
+      padding: 1rem;
+    }
+
+    .note-drawer-footer {
+      padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
     }
 
     .note-drawer-action-label {
@@ -536,9 +571,14 @@
     }
 
     .note-drawer-action-btn {
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       padding: 0;
+    }
+
+    .note-drawer-footer-btn.primary {
+      min-height: 40px;
+      padding: 0.45rem 1rem;
     }
   }
 </style>
