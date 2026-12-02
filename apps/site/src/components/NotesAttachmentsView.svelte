@@ -129,6 +129,8 @@
       src: entry.url,
       msrc: entry.thumbnailUrl || entry.url,
       alt: entry.filename,
+      width: entry.width ?? undefined,
+      height: entry.height ?? undefined,
     }))
     onOpenImageLightbox(images, index)
   }

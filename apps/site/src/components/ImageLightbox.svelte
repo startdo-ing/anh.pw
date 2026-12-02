@@ -319,22 +319,41 @@
       })
     })
 
-    // If we used fallback dimensions, refine once the image reports natural size
+    // Always align slide/content geometry to the decoded natural dimensions
+    // (covers fallback placeholders, un-decoded lazy images, and EXIF-rotated assets).
     lightbox.on("loadComplete", (e) => {
       const { content, slide, isError } = e
       if (isError || content.type !== "image") return
       const img = content.element as HTMLImageElement | undefined
       if (!img?.naturalWidth || !img.naturalHeight) return
       const data = content.data as ReturnType<typeof toSlideData>
-      const usedFallback =
-        data._needsNaturalSize ||
-        (data.width === DEFAULT_WIDTH && data.height === DEFAULT_HEIGHT)
-      if (!usedFallback) return
       data._needsNaturalSize = false
-      if (data.width !== img.naturalWidth || data.height !== img.naturalHeight) {
+      if (
+        data.width !== img.naturalWidth ||
+        data.height !== img.naturalHeight ||
+        content.width !== img.naturalWidth ||
+        content.height !== img.naturalHeight ||
+        slide.width !== img.naturalWidth ||
+        slide.height !== img.naturalHeight
+      ) {
         data.width = img.naturalWidth
         data.height = img.naturalHeight
-        slide.resize()
+        content.width = img.naturalWidth
+        content.height = img.naturalHeight
+        slide.width = img.naturalWidth
+        slide.height = img.naturalHeight
+        if (!slide.heavyAppended || !slide.isActive || slide.currZoomLevel === slide.zoomLevels.initial) {
+          slide.calculateSize()
+          slide.currentResolution = 0
+          slide.zoomAndPanToInitial()
+          slide.applyCurrentZoomPan()
+          slide.updateContentSize(true)
+        } else {
+          slide.calculateSize()
+          slide.bounds.update(slide.currZoomLevel)
+          slide.panTo(slide.pan.x, slide.pan.y)
+          slide.updateContentSize(true)
+        }
       }
     })
 
