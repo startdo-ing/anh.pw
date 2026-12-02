@@ -134,6 +134,127 @@
     return () => node.removeEventListener("wheel", onWheel)
   }
 
+  /**
+   * Carta’s Input component calls `resize()` inside `requestAnimationFrame`
+   * whenever `displayedOverlay` changes. If the user switches to Preview
+   * (`display: none`) before that frame runs (e.g. while `plugin-code` loads a
+   * nested language grammar), `scrollHeight` and `clientHeight` both read as
+   * `0`, leaving `<textarea>` stuck at `height: 0px; min-height: 0px` when
+   * switching back to Write so only the uneditable `.carta-highlight` is visible.
+   */
+  const syncHiddenInputResize: Attachment<HTMLDivElement> = (node) => {
+    let rafId = 0
+    let isSyncing = false
+    let wasHidden = false
+    let observedInput: HTMLElement | null = null
+    let observedWrapper: HTMLElement | null = null
+    let observedHighlight: HTMLElement | null = null
+
+    const resizeTextarea = (inputPane: HTMLElement) => {
+      if (isSyncing || getComputedStyle(inputPane).display === "none") return
+      const textarea = inputPane.querySelector<HTMLTextAreaElement>("textarea")
+      const wrapper = inputPane.querySelector<HTMLElement>(".carta-input-wrapper")
+      if (!textarea || !wrapper) return
+
+      isSyncing = true
+      try {
+        const prevScrollTop = inputPane.scrollTop
+        textarea.style.height = "0"
+        textarea.style.minHeight = "0"
+        const nextHeight = `${textarea.scrollHeight}px`
+        const nextMinHeight = `${wrapper.clientHeight}px`
+        textarea.style.height = nextHeight
+        textarea.style.minHeight = nextMinHeight
+        textarea.scrollTop = 0
+        if (inputPane.scrollTop !== prevScrollTop) {
+          inputPane.scrollTop = prevScrollTop
+        }
+      } finally {
+        isSyncing = false
+      }
+    }
+
+    const scheduleResize = (inputPane: HTMLElement) => {
+      if (rafId) cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        resizeTextarea(inputPane)
+      })
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+      if (isSyncing || !observedInput) return
+      if (getComputedStyle(observedInput).display === "none") return
+      const textarea = observedInput.querySelector<HTMLTextAreaElement>("textarea")
+      if (!textarea) return
+      const targetHeight = Math.max(
+        observedHighlight?.offsetHeight ?? 0,
+        observedWrapper?.clientHeight ?? 0,
+      )
+      if (textarea.offsetHeight === 0 || Math.abs(textarea.offsetHeight - targetHeight) > 4) {
+        resizeTextarea(observedInput)
+      }
+    })
+
+    const bindInputElements = () => {
+      const nextInput = node.querySelector<HTMLElement>(".carta-input")
+      if (nextInput === observedInput) return
+
+      resizeObserver.disconnect()
+      observedInput = nextInput
+      observedWrapper = nextInput?.querySelector<HTMLElement>(".carta-input-wrapper") ?? null
+      observedHighlight = nextInput?.querySelector<HTMLElement>(".carta-highlight") ?? null
+
+      if (observedInput) {
+        wasHidden = getComputedStyle(observedInput).display === "none"
+        resizeObserver.observe(observedInput)
+        if (observedWrapper) resizeObserver.observe(observedWrapper)
+        if (observedHighlight) resizeObserver.observe(observedHighlight)
+        if (!wasHidden) resizeTextarea(observedInput)
+      }
+    }
+
+    const mutationObserver = new MutationObserver(() => {
+      bindInputElements()
+      if (!observedInput) return
+      const isHidden = getComputedStyle(observedInput).display === "none"
+      if (wasHidden && !isHidden) {
+        resizeTextarea(observedInput)
+        scheduleResize(observedInput)
+      }
+      wasHidden = isHidden
+    })
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!observedInput || !observedInput.contains(event.target as Node)) return
+      if (getComputedStyle(observedInput).display === "none") return
+      const textarea = observedInput.querySelector<HTMLTextAreaElement>("textarea")
+      const highlightHeight = observedHighlight?.offsetHeight ?? 0
+      if (
+        textarea &&
+        (textarea.offsetHeight === 0 || textarea.offsetHeight < highlightHeight - 4)
+      ) {
+        resizeTextarea(observedInput)
+      }
+    }
+
+    bindInputElements()
+    mutationObserver.observe(node, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style"],
+    })
+    node.addEventListener("pointerdown", onPointerDown, true)
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId)
+      mutationObserver.disconnect()
+      resizeObserver.disconnect()
+      node.removeEventListener("pointerdown", onPointerDown, true)
+    }
+  }
+
   function insertAtCursor(target: EventTarget | null, insertion: string) {
     if (target instanceof HTMLTextAreaElement) {
       const start = target.selectionStart ?? target.value.length
@@ -362,6 +483,7 @@
   bind:this={rootEl}
   class="markdown-editor"
   {@attach wheelScrollChain}
+  {@attach syncHiddenInputResize}
   onpaste={onPaste}
   style:--editor-min-height={minHeight}
 >
@@ -848,7 +970,18 @@
     opacity: 1;
   }
 
-  .markdown-editor :global(.carta-theme__github .carta-input textarea),
+  /* Keep Carta's overlay textarea transparent so Shiki's .carta-highlight shows through cleanly. */
+  .markdown-editor :global(.carta-theme__github .carta-input textarea) {
+    color: transparent;
+    background: transparent;
+    caret-color: var(--carta-text);
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-input textarea::selection) {
+    background: var(--selection-color);
+    color: transparent;
+  }
+
   .markdown-editor :global(.carta-theme__github .carta-input pre),
   .markdown-editor :global(.carta-theme__github .carta-input code) {
     color: inherit;
