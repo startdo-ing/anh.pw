@@ -12,6 +12,7 @@
     onClose: () => void
     onEdit: (memo: MemoItem) => void
     onTogglePin: (memo: MemoItem) => void
+    onDelete?: (memo: MemoItem) => void | Promise<unknown>
     onContentClick?: (e: MouseEvent, memo: MemoItem) => void
     onSelectDate?: (dateStr: string) => void
   }
@@ -25,11 +26,23 @@
     onClose,
     onEdit,
     onTogglePin,
+    onDelete,
     onContentClick,
     onSelectDate,
   }: Props = $props()
 
   let dialogEl = $state<HTMLDialogElement | null>(null)
+  let isDeleting = $state(false)
+
+  async function handleDeleteClick(target: MemoItem) {
+    if (!onDelete || isDeleting) return
+    isDeleting = true
+    try {
+      await onDelete(target)
+    } finally {
+      isDeleting = false
+    }
+  }
 
   $effect(() => {
     const el = dialogEl
@@ -135,6 +148,18 @@
           >
             ✏️ Edit
           </button>
+          {#if onDelete}
+            <button
+              type="button"
+              class="note-drawer-icon-btn danger"
+              title="Delete note"
+              aria-label="Delete note"
+              disabled={isDeleting}
+              onclick={() => void handleDeleteClick(memo)}
+            >
+              🗑️
+            </button>
+          {/if}
           <a
             href="/notes/{memo.id}"
             target="_blank"
@@ -368,6 +393,17 @@
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
   }
 
+  .note-drawer-icon-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .note-drawer-icon-btn.danger:hover:not(:disabled) {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
+  }
+
   :global(html[data-theme="dark"]) .note-drawer-btn,
   :global(html[data-theme="dark"]) .note-drawer-icon-btn,
   :global(html[data-theme="dark"]) .note-drawer-close,
@@ -375,6 +411,13 @@
   :global(html.dark) .note-drawer-icon-btn,
   :global(html.dark) .note-drawer-close {
     border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-icon-btn.danger:hover:not(:disabled),
+  :global(html.dark) .note-drawer-icon-btn.danger:hover:not(:disabled) {
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(239, 68, 68, 0.18);
+    color: #f87171;
   }
 
   .note-drawer-body {

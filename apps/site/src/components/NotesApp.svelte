@@ -2187,7 +2187,10 @@
     const previousMemos = memos
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
-    const targetMemo = memos.find((m) => m.id === id)
+    const targetMemo =
+      memos.find((m) => m.id === id) ??
+      (drawerMemo?.id === id ? drawerMemo : calendarMemos.find((m) => m.id === id))
+    const wasInMemos = memos.some((m) => m.id === id)
     const isLockedMemo = Boolean(targetMemo?.space && lockedSpaceSet.has(targetMemo.space))
     memos = memos.filter((m) => m.id !== id)
     if (!isLockedMemo) {
@@ -2201,12 +2204,17 @@
             : stats.tasksCount,
       }
     }
-    filteredTotal = Math.max(0, filteredTotal - 1)
+    if (wasInMemos) {
+      filteredTotal = Math.max(0, filteredTotal - 1)
+    }
 
     try {
       const res = await fetch(`/api/notes/${id}`, { method: "DELETE" })
       if (!res.ok) throw new Error("Failed to delete note")
       calendarMemos = calendarMemos.filter((m) => m.id !== id)
+      if (drawerOpen && (drawerMemoId === id || drawerMemo?.id === id)) {
+        closeNoteRightDrawer()
+      }
       toast.success("Note deleted")
       fetchStats()
     } catch {
@@ -4643,6 +4651,7 @@
     onClose={() => closeNoteRightDrawer()}
     onEdit={(m) => startEdit(m)}
     onTogglePin={handleTogglePin}
+    onDelete={(m) => handleDelete(m.id)}
     onContentClick={handleContentClick}
     onSelectDate={openDateInTimeline}
   />
