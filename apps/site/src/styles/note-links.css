@@ -1,0 +1,471 @@
+/*
+ * Automatic link-type icons for note views (.memo-html-content, .note-content-body, .note-dialog .carta-renderer).
+ * Uses CSS mask + currentColor so icons inherit link colors, hover transitions, and light/dark themes.
+ */
+
+:root {
+  --note-link-icon-size: 0.95em;
+  --note-link-icon-gap: 0.28em;
+  --note-link-icon-voffset: -0.02em;
+
+  --note-link-icon-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/%3E%3Cpath d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/%3E%3C/svg%3E");
+  --note-link-icon-anchor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='4' y1='9' x2='20' y2='9'/%3E%3Cline x1='4' y1='15' x2='20' y2='15'/%3E%3Cline x1='10' y1='3' x2='8' y2='21'/%3E%3Cline x1='16' y1='3' x2='14' y2='21'/%3E%3C/svg%3E");
+  --note-link-icon-web: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
+  --note-link-icon-mail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='16' x='2' y='4' rx='2'/%3E%3Cpath d='m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'/%3E%3C/svg%3E");
+  --note-link-icon-phone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z'/%3E%3C/svg%3E");
+  --note-link-icon-doc: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3Cpath d='M10 9H8'/%3E%3Cpath d='M16 13H8'/%3E%3Cpath d='M16 17H8'/%3E%3C/svg%3E");
+  --note-link-icon-pdf: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 11V4a2 2 0 0 1 2-2h9l5 5v4'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3Cpath stroke-width='1.75' d='M5 20v-5.5h2a1.75 1.75 0 0 1 0 3.5H5'/%3E%3Cpath stroke-width='1.75' d='M10.5 20v-5.5H12a2.75 2.75 0 0 1 0 5.5h-1.5Z'/%3E%3Cpath stroke-width='1.75' d='M17 20v-5.5h3M17 17.25h2.2'/%3E%3C/svg%3E");
+  --note-link-icon-sheet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M3 9h18'/%3E%3Cpath d='M3 15h18'/%3E%3Cpath d='M9 3v18'/%3E%3C/svg%3E");
+  --note-link-icon-slides: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h20'/%3E%3Cpath d='M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3'/%3E%3Cpath d='m7 21 5-5 5 5'/%3E%3C/svg%3E");
+  --note-link-icon-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2' ry='2'/%3E%3Ccircle cx='9' cy='9' r='2'/%3E%3Cpath d='m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21'/%3E%3C/svg%3E");
+  --note-link-icon-video: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='m10 8 6 4-6 4V8Z'/%3E%3C/svg%3E");
+  --note-link-icon-audio: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18V5l12-2v13'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='16' r='3'/%3E%3C/svg%3E");
+  --note-link-icon-archive: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='5' x='2' y='3' rx='1'/%3E%3Cpath d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8'/%3E%3Cpath d='M10 12h4'/%3E%3C/svg%3E");
+  --note-link-icon-code: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 16 4-4-4-4'/%3E%3Cpath d='m6 8-4 4 4 4'/%3E%3Cpath d='m14.5 4-5 16'/%3E%3C/svg%3E");
+  --note-link-icon-design: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19l7-7 3 3-7 7-3-3z'/%3E%3Cpath d='M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z'/%3E%3Cpath d='M2 2l7.586 7.586'/%3E%3Ccircle cx='11' cy='11' r='2'/%3E%3C/svg%3E");
+}
+
+/* Base icon assignment (relative/internal links) */
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer) a[href] {
+  --note-link-icon: var(--note-link-icon-link);
+}
+
+/* Render icon on the left of non-empty text links (skip image/media thumbnails) */
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+a[href]:not(:empty):not(:has(img, picture, svg, video))::before {
+  content: "";
+  display: inline-block;
+  width: var(--note-link-icon-size, 0.95em);
+  height: var(--note-link-icon-size, 0.95em);
+  margin-inline-end: var(--note-link-icon-gap, 0.28em);
+  background-color: var(--note-link-icon-color, currentColor);
+  -webkit-mask: var(--note-link-icon) no-repeat center / contain;
+  mask: var(--note-link-icon) no-repeat center / contain;
+  vertical-align: -0.15em;
+  flex: none;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+
+@supports (vertical-align: calc(0.5cap - 1em)) {
+  :where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+    a[href]:not(:empty):not(:has(img, picture, svg, video))::before {
+    vertical-align: calc(
+      0.5cap -
+      var(--note-link-icon-size, 0.95em) /
+      2 +
+      var(--note-link-icon-voffset, -0.02em)
+    );
+  }
+}
+
+@supports (content: "" / "") {
+  :where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+    a[href]:not(:empty):not(:has(img, picture, svg, video))::before {
+    content: "" / "";
+  }
+}
+
+/* 1. Protocol & generic web links (equal specificity 0,2,1 — ordered general to specific) */
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+a[href]:is([href^="http://" i], [href^="https://" i], [href^="//"]) {
+  --note-link-icon: var(--note-link-icon-web);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is([href^="#"]) {
+  --note-link-icon: var(--note-link-icon-anchor);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is([href^="mailto:" i]) {
+  --note-link-icon: var(--note-link-icon-mail);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is([href^="tel:" i]) {
+  --note-link-icon: var(--note-link-icon-phone);
+}
+
+/* 2. Known web app / platform URLs */
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+a[href]:is(
+  [href^="https://github.com/" i],
+  [href="https://github.com" i],
+  [href^="https://gist.github.com/" i],
+  [href^="https://gitlab.com/" i],
+  [href^="https://codepen.io/" i],
+  [href^="https://codesandbox.io/" i],
+  [href^="https://stackblitz.com/" i]
+) {
+  --note-link-icon: var(--note-link-icon-code);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href^="https://www.youtube.com/" i],
+    [href^="https://youtube.com/" i],
+    [href^="https://m.youtube.com/" i],
+    [href^="https://youtu.be/" i],
+    [href^="https://vimeo.com/" i],
+    [href^="https://www.loom.com/" i],
+    [href^="https://loom.com/" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-video);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is([href^="https://open.spotify.com/" i], [href^="https://soundcloud.com/" i]) {
+  --note-link-icon: var(--note-link-icon-audio);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href^="https://www.figma.com/" i],
+    [href^="https://figma.com/" i],
+    [href^="https://www.canva.com/" i],
+    [href^="https://canva.com/" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-design);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href^="https://docs.google.com/document" i],
+    [href^="https://www.notion.so/" i],
+    [href^="https://notion.so/" i],
+    [href*=".notion.site/" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-doc);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is([href^="https://docs.google.com/spreadsheets" i], [href^="https://airtable.com/" i]) {
+  --note-link-icon: var(--note-link-icon-sheet);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is([href^="https://docs.google.com/presentation" i]) {
+  --note-link-icon: var(--note-link-icon-slides);
+}
+
+/* 3. Explicit file extensions (override web/domain icons when linking directly to a file) */
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+a[href]:is(
+  [href$=".json" i],
+  [href*=".json?" i],
+  [href*=".json#" i],
+  [href$=".yaml" i],
+  [href*=".yaml?" i],
+  [href*=".yaml#" i],
+  [href$=".yml" i],
+  [href*=".yml?" i],
+  [href*=".yml#" i],
+  [href$=".toml" i],
+  [href*=".toml?" i],
+  [href*=".toml#" i],
+  [href$=".xml" i],
+  [href*=".xml?" i],
+  [href*=".xml#" i],
+  [href$=".sql" i],
+  [href*=".sql?" i],
+  [href*=".sql#" i],
+  [href$=".js" i],
+  [href*=".js?" i],
+  [href*=".js#" i],
+  [href$=".ts" i],
+  [href*=".ts?" i],
+  [href*=".ts#" i],
+  [href$=".jsx" i],
+  [href*=".jsx?" i],
+  [href*=".jsx#" i],
+  [href$=".tsx" i],
+  [href*=".tsx?" i],
+  [href*=".tsx#" i],
+  [href$=".py" i],
+  [href*=".py?" i],
+  [href*=".py#" i],
+  [href$=".go" i],
+  [href*=".go?" i],
+  [href*=".go#" i],
+  [href$=".rs" i],
+  [href*=".rs?" i],
+  [href*=".rs#" i],
+  [href$=".sh" i],
+  [href*=".sh?" i],
+  [href*=".sh#" i],
+  [href$=".css" i],
+  [href*=".css?" i],
+  [href*=".css#" i],
+  [href$=".ipynb" i],
+  [href*=".ipynb?" i],
+  [href*=".ipynb#" i]
+) {
+  --note-link-icon: var(--note-link-icon-code);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href$=".zip" i],
+    [href*=".zip?" i],
+    [href*=".zip#" i],
+    [href$=".tar" i],
+    [href*=".tar?" i],
+    [href*=".tar#" i],
+    [href$=".gz" i],
+    [href*=".gz?" i],
+    [href*=".gz#" i],
+    [href$=".tgz" i],
+    [href*=".tgz?" i],
+    [href*=".tgz#" i],
+    [href$=".rar" i],
+    [href*=".rar?" i],
+    [href*=".rar#" i],
+    [href$=".7z" i],
+    [href*=".7z?" i],
+    [href*=".7z#" i],
+    [href$=".bz2" i],
+    [href*=".bz2?" i],
+    [href*=".bz2#" i],
+    [href$=".xz" i],
+    [href*=".xz?" i],
+    [href*=".xz#" i],
+    [href$=".dmg" i],
+    [href*=".dmg?" i],
+    [href*=".dmg#" i],
+    [href$=".pkg" i],
+    [href*=".pkg?" i],
+    [href*=".pkg#" i],
+    [href$=".iso" i],
+    [href*=".iso?" i],
+    [href*=".iso#" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-archive);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href$=".mp3" i],
+    [href*=".mp3?" i],
+    [href*=".mp3#" i],
+    [href$=".wav" i],
+    [href*=".wav?" i],
+    [href*=".wav#" i],
+    [href$=".ogg" i],
+    [href*=".ogg?" i],
+    [href*=".ogg#" i],
+    [href$=".m4a" i],
+    [href*=".m4a?" i],
+    [href*=".m4a#" i],
+    [href$=".flac" i],
+    [href*=".flac?" i],
+    [href*=".flac#" i],
+    [href$=".aac" i],
+    [href*=".aac?" i],
+    [href*=".aac#" i],
+    [href$=".opus" i],
+    [href*=".opus?" i],
+    [href*=".opus#" i],
+    [href$=".wma" i],
+    [href*=".wma?" i],
+    [href*=".wma#" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-audio);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href$=".mp4" i],
+    [href*=".mp4?" i],
+    [href*=".mp4#" i],
+    [href$=".webm" i],
+    [href*=".webm?" i],
+    [href*=".webm#" i],
+    [href$=".mov" i],
+    [href*=".mov?" i],
+    [href*=".mov#" i],
+    [href$=".m4v" i],
+    [href*=".m4v?" i],
+    [href*=".m4v#" i],
+    [href$=".ogv" i],
+    [href*=".ogv?" i],
+    [href*=".ogv#" i],
+    [href$=".mkv" i],
+    [href*=".mkv?" i],
+    [href*=".mkv#" i],
+    [href$=".avi" i],
+    [href*=".avi?" i],
+    [href*=".avi#" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-video);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href$=".png" i],
+    [href*=".png?" i],
+    [href*=".png#" i],
+    [href$=".jpg" i],
+    [href*=".jpg?" i],
+    [href*=".jpg#" i],
+    [href$=".jpeg" i],
+    [href*=".jpeg?" i],
+    [href*=".jpeg#" i],
+    [href$=".gif" i],
+    [href*=".gif?" i],
+    [href*=".gif#" i],
+    [href$=".webp" i],
+    [href*=".webp?" i],
+    [href*=".webp#" i],
+    [href$=".avif" i],
+    [href*=".avif?" i],
+    [href*=".avif#" i],
+    [href$=".svg" i],
+    [href*=".svg?" i],
+    [href*=".svg#" i],
+    [href$=".bmp" i],
+    [href*=".bmp?" i],
+    [href*=".bmp#" i],
+    [href$=".ico" i],
+    [href*=".ico?" i],
+    [href*=".ico#" i],
+    [href$=".heic" i],
+    [href*=".heic?" i],
+    [href*=".heic#" i],
+    [href$=".heif" i],
+    [href*=".heif?" i],
+    [href*=".heif#" i],
+    [href$=".tif" i],
+    [href*=".tif?" i],
+    [href*=".tif#" i],
+    [href$=".tiff" i],
+    [href*=".tiff?" i],
+    [href*=".tiff#" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-image);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href$=".xls" i],
+    [href*=".xls?" i],
+    [href*=".xls#" i],
+    [href$=".xlsx" i],
+    [href*=".xlsx?" i],
+    [href*=".xlsx#" i],
+    [href$=".ods" i],
+    [href*=".ods?" i],
+    [href*=".ods#" i],
+    [href$=".numbers" i],
+    [href*=".numbers?" i],
+    [href*=".numbers#" i],
+    [href$=".csv" i],
+    [href*=".csv?" i],
+    [href*=".csv#" i],
+    [href$=".tsv" i],
+    [href*=".tsv?" i],
+    [href*=".tsv#" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-sheet);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href$=".ppt" i],
+    [href*=".ppt?" i],
+    [href*=".ppt#" i],
+    [href$=".pptx" i],
+    [href*=".pptx?" i],
+    [href*=".pptx#" i],
+    [href$=".odp" i],
+    [href*=".odp?" i],
+    [href*=".odp#" i],
+    [href$=".key" i],
+    [href*=".key?" i],
+    [href*=".key#" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-slides);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href$=".doc" i],
+    [href*=".doc?" i],
+    [href*=".doc#" i],
+    [href$=".docx" i],
+    [href*=".docx?" i],
+    [href*=".docx#" i],
+    [href$=".odt" i],
+    [href*=".odt?" i],
+    [href*=".odt#" i],
+    [href$=".rtf" i],
+    [href*=".rtf?" i],
+    [href*=".rtf#" i],
+    [href$=".pages" i],
+    [href*=".pages?" i],
+    [href*=".pages#" i],
+    [href$=".txt" i],
+    [href*=".txt?" i],
+    [href*=".txt#" i],
+    [href$=".md" i],
+    [href*=".md?" i],
+    [href*=".md#" i],
+    [href$=".mdx" i],
+    [href*=".mdx?" i],
+    [href*=".mdx#" i],
+    [href$=".markdown" i],
+    [href*=".markdown?" i],
+    [href*=".markdown#" i],
+    [href$=".epub" i],
+    [href*=".epub?" i],
+    [href*=".epub#" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-doc);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is([href$=".pdf" i], [href*=".pdf?" i], [href*=".pdf#" i]) {
+  --note-link-icon: var(--note-link-icon-pdf);
+}
+
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+  a[href]:is(
+    [href$=".fig" i],
+    [href*=".fig?" i],
+    [href*=".fig#" i],
+    [href$=".sketch" i],
+    [href*=".sketch?" i],
+    [href*=".sketch#" i],
+    [href$=".psd" i],
+    [href*=".psd?" i],
+    [href*=".psd#" i],
+    [href$=".ai" i],
+    [href*=".ai?" i],
+    [href*=".ai#" i],
+    [href$=".xd" i],
+    [href*=".xd?" i],
+    [href*=".xd#" i]
+  ) {
+  --note-link-icon: var(--note-link-icon-design);
+}
+
+/* Safari WebKit #301609: ensure masked pseudo-element icons paint immediately */
+@keyframes note-link-webkit-mask-fix {
+  0% {
+    pointer-events: none;
+  }
+}
+
+@supports (
+    (-webkit-nbsp-mode: normal) or
+    (-webkit-touch-callout: none) or
+    (font: -apple-system-body)
+  ) and
+  (content-visibility: auto) {
+  @layer note-link-webkit-fix {
+    :where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+      a[href]:not(:empty):not(:has(img, picture, svg, video))::before {
+      animation: note-link-webkit-mask-fix 0s;
+    }
+  }
+}

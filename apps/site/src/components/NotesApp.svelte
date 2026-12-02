@@ -7168,11 +7168,20 @@
   :global(.memo-html-content a.memo-link) {
     color: #0284c7;
     text-decoration: underline;
+    text-underline-offset: 2px;
     font-weight: 500;
     word-break: break-all;
   }
   :global(.memo-html-content a.memo-link:hover) {
     color: #0369a1;
+  }
+  :global(html[data-theme="dark"]) :global(.memo-html-content a.memo-link),
+  :global(html.dark) :global(.memo-html-content a.memo-link) {
+    color: #38bdf8;
+  }
+  :global(html[data-theme="dark"]) :global(.memo-html-content a.memo-link:hover),
+  :global(html.dark) :global(.memo-html-content a.memo-link:hover) {
+    color: #7dd3fc;
   }
 
   /* Inline Hashtag Pills */
