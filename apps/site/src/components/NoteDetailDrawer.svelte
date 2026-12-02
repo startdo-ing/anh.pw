@@ -125,61 +125,22 @@
         {/if}
       </div>
 
-      <div class="note-drawer-actions">
-        {#if memo}
-          <button
-            type="button"
-            class="note-drawer-icon-btn"
-            class:active={memo.isPinned}
-            title={memo.isPinned ? "Unpin note" : "Pin note"}
-            aria-label={memo.isPinned ? "Unpin note" : "Pin note"}
-            onclick={() => onTogglePin(memo)}
-          >
-            📌
-          </button>
+      {#if memo && onSelectDate && memoLocalDate}
+        <div class="note-drawer-actions">
           <button
             type="button"
             class="note-drawer-btn"
             onclick={() => {
-              const current = memo
+              const dateKey = memoLocalDate
               requestClose()
-              onEdit(current)
+              onSelectDate(dateKey)
             }}
           >
-            ✏️ Edit
+            <span>View day in Timeline</span>
+            <span aria-hidden="true">↗</span>
           </button>
-          {#if onDelete}
-            <button
-              type="button"
-              class="note-drawer-icon-btn danger"
-              title="Delete note"
-              aria-label="Delete note"
-              disabled={isDeleting}
-              onclick={() => void handleDeleteClick(memo)}
-            >
-              🗑️
-            </button>
-          {/if}
-          <a
-            href="/notes/{memo.id}"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="note-drawer-btn"
-            title="Open standalone note page"
-          >
-            ↗
-          </a>
-        {/if}
-        <button
-          type="button"
-          class="note-drawer-close"
-          aria-label="Close note drawer"
-          title="Close (Esc)"
-          onclick={requestClose}
-        >
-          ✕
-        </button>
-      </div>
+        </div>
+      {/if}
     </header>
 
     <div class="note-drawer-body">
@@ -207,28 +168,64 @@
       {/if}
     </div>
 
-    {#if memo}
-      <footer class="note-drawer-footer">
-        <div class="note-drawer-footer-left">
-          {#if onSelectDate && memoLocalDate}
+    <footer class="note-drawer-footer">
+      <div class="note-drawer-footer-left">
+        {#if memo}
+          <button
+            type="button"
+            class="note-drawer-footer-btn note-drawer-action-btn"
+            class:active={memo.isPinned}
+            title={memo.isPinned ? "Unpin note" : "Pin note"}
+            aria-label={memo.isPinned ? "Unpin note" : "Pin note"}
+            onclick={() => onTogglePin(memo)}
+          >
+            <span aria-hidden="true">📌</span>
+            <span class="note-drawer-action-label">{memo.isPinned ? "Unpin" : "Pin"}</span>
+          </button>
+          <button
+            type="button"
+            class="note-drawer-footer-btn note-drawer-action-btn"
+            title="Edit note"
+            aria-label="Edit note"
+            onclick={() => {
+              const current = memo
+              requestClose()
+              onEdit(current)
+            }}
+          >
+            <span aria-hidden="true">✏️</span>
+            <span class="note-drawer-action-label">Edit</span>
+          </button>
+          {#if onDelete}
             <button
               type="button"
-              class="note-drawer-footer-btn"
-              onclick={() => {
-                const dateKey = memoLocalDate
-                requestClose()
-                onSelectDate(dateKey)
-              }}
+              class="note-drawer-footer-btn note-drawer-action-btn danger"
+              title="Delete note"
+              aria-label="Delete note"
+              disabled={isDeleting}
+              onclick={() => void handleDeleteClick(memo)}
             >
-              View day in Timeline ↗
+              <span aria-hidden="true">🗑️</span>
+              <span class="note-drawer-action-label">Delete</span>
             </button>
           {/if}
-        </div>
-        <button type="button" class="note-drawer-footer-btn primary" onclick={requestClose}>
-          Done
-        </button>
-      </footer>
-    {/if}
+          <a
+            href="/notes/{memo.id}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="note-drawer-footer-btn note-drawer-action-btn"
+            title="Open standalone note page"
+            aria-label="Open standalone note page"
+          >
+            <span class="note-drawer-action-label">Open</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        {/if}
+      </div>
+      <button type="button" class="note-drawer-footer-btn primary" onclick={requestClose}>
+        Close
+      </button>
+    </footer>
   </div>
 </dialog>
 
@@ -238,7 +235,7 @@
     padding: 0;
     border: none;
     border-left: 1px solid var(--color-border, #e2e8f0);
-    width: min(640px, 100vw);
+    width: min(760px, 100vw);
     max-width: 100vw;
     height: 100dvh;
     max-height: 100dvh;
@@ -358,13 +355,12 @@
     flex-shrink: 0;
   }
 
-  .note-drawer-btn,
-  .note-drawer-icon-btn,
-  .note-drawer-close {
+  .note-drawer-btn {
     height: 30px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.35rem;
     border-radius: 7px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: transparent;
@@ -372,52 +368,18 @@
     font-size: 0.78rem;
     font-weight: 600;
     text-decoration: none;
+    white-space: nowrap;
     cursor: pointer;
-    padding: 0 0.55rem;
+    padding: 0 0.6rem;
   }
 
-  .note-drawer-icon-btn,
-  .note-drawer-close {
-    width: 30px;
-    padding: 0;
-  }
-
-  .note-drawer-icon-btn.active {
-    border-color: #0284c7;
-    background: rgba(2, 132, 199, 0.12);
-  }
-
-  .note-drawer-btn:hover,
-  .note-drawer-icon-btn:hover,
-  .note-drawer-close:hover {
+  .note-drawer-btn:hover {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
   }
 
-  .note-drawer-icon-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .note-drawer-icon-btn.danger:hover:not(:disabled) {
-    border-color: rgba(239, 68, 68, 0.45);
-    background: rgba(239, 68, 68, 0.12);
-    color: #dc2626;
-  }
-
   :global(html[data-theme="dark"]) .note-drawer-btn,
-  :global(html[data-theme="dark"]) .note-drawer-icon-btn,
-  :global(html[data-theme="dark"]) .note-drawer-close,
-  :global(html.dark) .note-drawer-btn,
-  :global(html.dark) .note-drawer-icon-btn,
-  :global(html.dark) .note-drawer-close {
+  :global(html.dark) .note-drawer-btn {
     border-color: rgba(255, 255, 255, 0.14);
-  }
-
-  :global(html[data-theme="dark"]) .note-drawer-icon-btn.danger:hover:not(:disabled),
-  :global(html.dark) .note-drawer-icon-btn.danger:hover:not(:disabled) {
-    border-color: rgba(248, 113, 113, 0.5);
-    background: rgba(239, 68, 68, 0.18);
-    color: #f87171;
   }
 
   .note-drawer-body {
@@ -485,12 +447,24 @@
     flex-shrink: 0;
   }
 
+  .note-drawer-footer-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
   :global(html[data-theme="dark"]) .note-drawer-footer,
   :global(html.dark) .note-drawer-footer {
     border-top-color: rgba(255, 255, 255, 0.08);
   }
 
   .note-drawer-footer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
     padding: 0.4rem 0.85rem;
     border-radius: 8px;
     border: 1px solid var(--color-border, #cbd5e1);
@@ -498,19 +472,73 @@
     color: inherit;
     font-size: 0.82rem;
     font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
     cursor: pointer;
+  }
+
+  .note-drawer-footer-btn:hover:not(:disabled):not(.primary) {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+  }
+
+  .note-drawer-footer-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .note-drawer-action-btn.active {
+    border-color: #0284c7;
+    background: rgba(2, 132, 199, 0.12);
+  }
+
+  .note-drawer-action-btn.danger:hover:not(:disabled) {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-footer-btn:not(.primary),
+  :global(html.dark) .note-drawer-footer-btn:not(.primary) {
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-action-btn.danger:hover:not(:disabled),
+  :global(html.dark) .note-drawer-action-btn.danger:hover:not(:disabled) {
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(239, 68, 68, 0.18);
+    color: #f87171;
   }
 
   .note-drawer-footer-btn.primary {
     border-color: #0284c7;
     background: #0284c7;
     color: #ffffff;
+    flex-shrink: 0;
+  }
+
+  .note-drawer-footer-btn.primary:hover {
+    background: #0369a1;
+    border-color: #0369a1;
   }
 
   @media (max-width: 679px) {
     .note-right-drawer {
       width: 100vw;
       border-left: none;
+    }
+
+    .note-drawer-header {
+      flex-wrap: wrap;
+    }
+
+    .note-drawer-action-label {
+      display: none;
+    }
+
+    .note-drawer-action-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
     }
   }
 </style>
