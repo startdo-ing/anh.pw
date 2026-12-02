@@ -19,11 +19,11 @@
   import { toast } from "../lib/toast"
   import {
     type ClipboardCaptureMode,
-    combineClipboardParts,
+    formatClipboardProgressLabel,
     NOTES_CLIPBOARD_EVENT,
     readClipboardContent,
+    resolveClipboardPayloadToMarkdown,
     stashClipboardPrefill,
-    uploadNoteMediaFile,
   } from "../lib/notes/clipboard"
 
   interface ContentHit {
@@ -180,37 +180,69 @@
       if (mode === "modal") window.location.href = "/notes?new=1"
       return
     }
-    if (!payload.text && payload.images.length === 0) {
+    if (!payload.text && payload.images.length === 0 && payload.htmlImages.length === 0) {
       toast.info("Clipboard is empty.")
       return
     }
 
+    const controller = new AbortController()
+    const totalImages = payload.images.length + payload.htmlImages.length
+    const hasImages = totalImages > 0
     const pendingToastId =
-      payload.images.length > 0 || mode === "quick"
+      hasImages || mode === "quick"
         ? toast.loading(
-            mode === "quick" ? "Saving note from clipboard..." : "Preparing clipboard note...",
+            hasImages
+              ? totalImages === 1
+                ? "Uploading clipboard image..."
+                : `Uploading clipboard images (0/${totalImages})...`
+              : "Saving note from clipboard...",
+            hasImages
+              ? {
+                  action: {
+                    label: "Cancel",
+                    onClick: () => controller.abort(),
+                  },
+                }
+              : undefined,
           )
         : undefined
 
     try {
-      const imageMarkdowns: string[] = []
-      for (const file of payload.images) {
-        const uploaded = await uploadNoteMediaFile(file)
-        if (uploaded.url) {
-          imageMarkdowns.push(`![${file.name || "clipboard-image"}](${uploaded.url})`)
-        } else if (uploaded.error) {
-          toast.error(uploaded.error)
-        }
+      const resolved = await resolveClipboardPayloadToMarkdown(payload, {
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (pendingToastId === undefined || progress.cancelled) return
+          toast.loading(formatClipboardProgressLabel(progress), {
+            id: pendingToastId,
+            action: {
+              label: "Cancel",
+              onClick: () => controller.abort(),
+            },
+          })
+        },
+      })
+      if (resolved.cancelled) {
+        toast.info("Clipboard import cancelled.", { id: pendingToastId })
+        return
       }
-
-      const markdown = combineClipboardParts([payload.text, ...imageMarkdowns])
+      const markdown = resolved.markdown
       if (!markdown) {
         if (pendingToastId !== undefined) toast.dismiss(pendingToastId)
+        toast.error("Could not extract content from clipboard.")
         return
       }
 
       if (mode === "modal") {
-        if (pendingToastId !== undefined) toast.dismiss(pendingToastId)
+        if (pendingToastId !== undefined) {
+          if (resolved.failedCount > 0) {
+            toast.warning(
+              `${resolved.failedCount} image(s) kept as original link or skipped.`,
+              { id: pendingToastId },
+            )
+          } else {
+            toast.dismiss(pendingToastId)
+          }
+        }
         stashClipboardPrefill(markdown)
         window.location.href = "/notes?new=1"
         return
@@ -229,17 +261,22 @@
 
       const data = (await res.json()) as { memo?: { id: string }; id?: string }
       const createdId = data.memo?.id ?? data.id
-      toast.success("Note saved from clipboard!", {
-        id: pendingToastId,
-        action: createdId
-          ? {
-              label: "Edit",
-              onClick: () => {
-                window.location.href = `/notes?edit=${encodeURIComponent(createdId)}`
-              },
-            }
-          : undefined,
-      })
+      toast.success(
+        resolved.failedCount > 0
+          ? `Note saved (${resolved.failedCount} image(s) kept as original links).`
+          : "Note saved from clipboard!",
+        {
+          id: pendingToastId,
+          action: createdId
+            ? {
+                label: "Edit",
+                onClick: () => {
+                  window.location.href = `/notes?edit=${encodeURIComponent(createdId)}`
+                },
+              }
+            : undefined,
+        },
+      )
     } catch {
       toast.error("Failed to create note from clipboard", { id: pendingToastId })
     }

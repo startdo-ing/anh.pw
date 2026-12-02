@@ -22,6 +22,14 @@
   import DOMPurify from "isomorphic-dompurify"
   import { extractIframeSrc, transformHtmlEmbeds } from "../lib/embeds"
   import { hasArmedMediaPicker, isMediaPickPayload, markdownForMedia } from "../lib/media/picker"
+  import {
+    type ClipboardUploadProgress,
+    formatClipboardProgressLabel,
+    replaceHtmlImagePlaceholder,
+    resolveClipboardPayloadToMarkdown,
+  } from "../lib/notes/clipboard"
+  import { convertClipboardHtmlToMarkdown } from "../lib/notes/htmlToMarkdown"
+  import { toast } from "../lib/toast"
   import EmbedIcon from "./icons/EmbedIcon.svelte"
 
   import "carta-md/default.css"
@@ -59,6 +67,12 @@
 
   let rootEl = $state<HTMLDivElement | null>(null)
   const fieldId = $props.id()
+  let pasteUploadProgress = $state<ClipboardUploadProgress | null>(null)
+  let pasteUploadController: AbortController | null = null
+
+  function cancelPasteUpload() {
+    pasteUploadController?.abort()
+  }
 
   /** Focus the editor textarea synchronously (preserving mobile user gesture). */
   export function focus() {
@@ -120,29 +134,102 @@
     return () => node.removeEventListener("wheel", onWheel)
   }
 
-  function onPaste(event: ClipboardEvent) {
-    const clipboardData = event.clipboardData
-    if (!clipboardData) return
-    const text = clipboardData.getData("text/plain")
-    const iframeSrc = extractIframeSrc(text)
-    if (!iframeSrc) return
-
-    event.preventDefault()
-    const target = event.target
+  function insertAtCursor(target: EventTarget | null, insertion: string) {
     if (target instanceof HTMLTextAreaElement) {
       const start = target.selectionStart ?? target.value.length
       const end = target.selectionEnd ?? target.value.length
       const before = target.value.slice(0, start)
       const after = target.value.slice(end)
-      const padBefore = before.length > 0 && !before.endsWith("\n") ? "\n\n" : ""
-      const padAfter = after.length > 0 && !after.startsWith("\n") ? "\n\n" : ""
-      const insertion = `${padBefore}@[embed](${iframeSrc})${padAfter}`
       target.value = `${before}${insertion}${after}`
       const newPos = start + insertion.length
       target.setSelectionRange(newPos, newPos)
       target.dispatchEvent(new Event("input", { bubbles: true }))
+      value = target.value
     } else {
-      appendMarkdown(`@[embed](${iframeSrc})`)
+      appendMarkdown(insertion)
+    }
+  }
+
+  function onPaste(event: ClipboardEvent) {
+    const clipboardData = event.clipboardData
+    if (!clipboardData) return
+    const text = clipboardData.getData("text/plain")
+    const iframeSrc = extractIframeSrc(text)
+    if (iframeSrc) {
+      event.preventDefault()
+      const target = event.target
+      if (target instanceof HTMLTextAreaElement) {
+        const start = target.selectionStart ?? target.value.length
+        const before = target.value.slice(0, start)
+        const after = target.value.slice(target.selectionEnd ?? target.value.length)
+        const padBefore = before.length > 0 && !before.endsWith("\n") ? "\n\n" : ""
+        const padAfter = after.length > 0 && !after.startsWith("\n") ? "\n\n" : ""
+        insertAtCursor(target, `${padBefore}@[embed](${iframeSrc})${padAfter}`)
+      } else {
+        appendMarkdown(`@[embed](${iframeSrc})`)
+      }
+      return
+    }
+
+    // Let Carta's attachment plugin handle direct image/file pastes (e.g. screenshots or single copied image)
+    if (clipboardData.files && clipboardData.files.length > 0) return
+
+    const html = clipboardData.getData("text/html")
+    if (!html) return
+
+    const converted = convertClipboardHtmlToMarkdown(html, text)
+    if (!converted.usedHtml || !converted.markdown) return
+
+    event.preventDefault()
+    insertAtCursor(event.target, converted.markdown)
+
+    if (converted.images.length > 0) {
+      pasteUploadController?.abort()
+      const controller = new AbortController()
+      pasteUploadController = controller
+
+      void (async () => {
+        try {
+          const { uploadedCount, failedCount, cancelled } = await resolveClipboardPayloadToMarkdown(
+            {
+              text: converted.markdown,
+              images: [],
+              htmlImages: converted.images,
+              permissionDenied: false,
+              unsupported: false,
+            },
+            {
+              signal: controller.signal,
+              onProgress: (progress) => {
+                pasteUploadProgress = progress
+              },
+              onHtmlImageResolved: (placeholder, replacementUrl) => {
+                value = replaceHtmlImagePlaceholder(value, placeholder, replacementUrl)
+              },
+            },
+          )
+          if (cancelled) {
+            toast.info(
+              uploadedCount > 0
+                ? `Pasted upload cancelled (${uploadedCount} image(s) kept).`
+                : "Pasted image upload cancelled.",
+            )
+          } else if (uploadedCount > 0 && failedCount === 0) {
+            toast.success(
+              uploadedCount === 1
+                ? "Pasted image uploaded!"
+                : `${uploadedCount} pasted images uploaded!`,
+            )
+          } else if (failedCount > 0) {
+            toast.warning("Some pasted images kept their original links.")
+          }
+        } finally {
+          if (pasteUploadController === controller) {
+            pasteUploadController = null
+          }
+          pasteUploadProgress = null
+        }
+      })()
     }
   }
 
@@ -263,6 +350,9 @@
     if (!carta) {
       carta = createCartaInstance()
     }
+    return () => {
+      pasteUploadController?.abort()
+    }
   })
 </script>
 
@@ -281,6 +371,38 @@
 
   <!-- Native form POST + progressive enhancement -->
   <input type="hidden" {name} {value} {required} id={fieldId} />
+
+  {#if pasteUploadProgress}
+    <div class="markdown-editor__upload-progress" role="region" aria-label="Pasted image upload progress">
+      <div class="markdown-editor__upload-row">
+        <span class="markdown-editor__upload-text">
+          {formatClipboardProgressLabel(pasteUploadProgress, "pasted")}
+        </span>
+        <div class="markdown-editor__upload-meta">
+          <span class="markdown-editor__upload-pct">{pasteUploadProgress.percent}%</span>
+          <button
+            type="button"
+            class="markdown-editor__upload-cancel"
+            onclick={cancelPasteUpload}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+      <div
+        class="markdown-editor__upload-track"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pasteUploadProgress.percent}
+      >
+        <div
+          class="markdown-editor__upload-fill"
+          style:width={`${pasteUploadProgress.percent}%`}
+        ></div>
+      </div>
+    </div>
+  {/if}
 
   {#if carta}
     <CartaMarkdownEditor
@@ -317,6 +439,96 @@
     text-transform: uppercase;
     letter-spacing: var(--letter-spacing-label, 0.04em);
     font-weight: 500;
+  }
+
+  .markdown-editor__upload-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: color-mix(in srgb, #0284c7 6%, var(--color-surface, #ffffff));
+  }
+
+  .markdown-editor__upload-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    font-size: 0.78rem;
+  }
+
+  .markdown-editor__upload-text {
+    color: var(--color-primary, #0f172a);
+    font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .markdown-editor__upload-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+
+  .markdown-editor__upload-pct {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: #0284c7;
+  }
+
+  .markdown-editor__upload-cancel {
+    padding: 0.1rem 0.45rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    border-radius: 4px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #64748b);
+    cursor: pointer;
+  }
+
+  .markdown-editor__upload-cancel:hover {
+    color: #dc2626;
+    border-color: #fca5a5;
+  }
+
+  .markdown-editor__upload-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent);
+    overflow: hidden;
+  }
+
+  .markdown-editor__upload-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0284c7, #38bdf8);
+    transition: width 0.2s ease-out;
+  }
+
+  :global([data-theme="dark"]) .markdown-editor__upload-progress {
+    background: rgba(2, 132, 199, 0.12);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :global([data-theme="dark"]) .markdown-editor__upload-text {
+    color: #e2e8f0;
+  }
+
+  :global([data-theme="dark"]) .markdown-editor__upload-pct {
+    color: #38bdf8;
+  }
+
+  :global([data-theme="dark"]) .markdown-editor__upload-cancel {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #cbd5e1;
   }
 
   .markdown-editor__fallback-input {

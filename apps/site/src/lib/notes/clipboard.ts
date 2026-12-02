@@ -1,15 +1,39 @@
 import { convertIframeToMarkdown } from "../embeds"
+import {
+  type ClipboardHtmlImage,
+  convertClipboardHtmlToMarkdown,
+  type HtmlDocumentParser,
+} from "./htmlToMarkdown"
 
+export type { ClipboardHtmlImage }
 export type ClipboardCaptureMode = "modal" | "quick"
 
 export const NOTES_CLIPBOARD_EVENT = "anh:notes-from-clipboard"
 export const CLIPBOARD_PREFILL_STORAGE_KEY = "notes_clipboard_prefill"
+export const DEFAULT_UPLOAD_CONCURRENCY = 3
 
 export interface ClipboardReadResult {
   text: string
   images: File[]
+  htmlImages: ClipboardHtmlImage[]
   permissionDenied: boolean
   unsupported: boolean
+}
+
+export interface ClipboardUploadProgress {
+  completed: number
+  total: number
+  uploaded: number
+  failed: number
+  percent: number
+  currentLabel?: string
+  cancelled: boolean
+}
+
+export interface MediaUploadOptions {
+  fetchImpl?: typeof fetch
+  signal?: AbortSignal
+  onByteProgress?: (percent: number) => void
 }
 
 const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
@@ -52,8 +76,28 @@ export function isClipboardPermissionError(err: unknown): boolean {
   return name === "NotAllowedError" || name === "SecurityError"
 }
 
+export function formatClipboardProgressLabel(
+  progress: ClipboardUploadProgress,
+  noun = "clipboard",
+): string {
+  const pct = Math.max(0, Math.min(100, Math.round(progress.percent)))
+  if (progress.total <= 1) {
+    return pct > 0 && pct < 100
+      ? `Uploading ${noun} image (${pct}%)...`
+      : `Uploading ${noun} image...`
+  }
+  return `Uploading ${noun} images (${progress.completed}/${progress.total} · ${pct}%)...`
+}
+
+function isSingleImageOnlyHtml(markdown: string, htmlImages: ClipboardHtmlImage[]): boolean {
+  if (htmlImages.length !== 1) return false
+  const withoutImage = markdown.replace(/!\[[^\]]*\]\(__ANH_CLIP_IMG_\d+__\)/g, "").trim()
+  return withoutImage === ""
+}
+
 export async function readClipboardContent(
   clipboardApi?: Partial<Clipboard>,
+  parseHtml?: HtmlDocumentParser,
 ): Promise<ClipboardReadResult> {
   const clipboard =
     clipboardApi ?? (typeof navigator !== "undefined" ? navigator.clipboard : undefined)
@@ -62,10 +106,11 @@ export async function readClipboardContent(
     !clipboard ||
     (typeof clipboard.read !== "function" && typeof clipboard.readText !== "function")
   ) {
-    return { text: "", images: [], permissionDenied: false, unsupported: true }
+    return { text: "", images: [], htmlImages: [], permissionDenied: false, unsupported: true }
   }
 
-  const textParts: string[] = []
+  const plainParts: string[] = []
+  const htmlParts: string[] = []
   const images: File[] = []
 
   if (typeof clipboard.read === "function") {
@@ -83,24 +128,68 @@ export async function readClipboardContent(
             }),
           )
         }
+        if (item.types.includes("text/html")) {
+          const htmlBlob = await item.getType("text/html")
+          const rawHtml = await htmlBlob.text()
+          if (rawHtml.trim()) htmlParts.push(rawHtml)
+        }
         if (item.types.includes("text/plain")) {
           const textBlob = await item.getType("text/plain")
           const normalized = normalizeClipboardText(await textBlob.text())
-          if (normalized) textParts.push(normalized)
+          if (normalized) plainParts.push(normalized)
         }
       }
 
-      if (images.length > 0 || textParts.length > 0) {
+      const plainText = combineClipboardParts(plainParts)
+      if (htmlParts.length > 0) {
+        const htmlResult = convertClipboardHtmlToMarkdown(
+          htmlParts.join("\n"),
+          plainText,
+          parseHtml,
+        )
+        if (htmlResult.usedHtml) {
+          // When copying a single image from a browser, Chrome supplies both <img src> HTML and an image/* blob.
+          // Prefer the in-memory image blob to avoid duplicate uploads or hotlink failures.
+          if (
+            images.length === 1 &&
+            isSingleImageOnlyHtml(htmlResult.markdown, htmlResult.images)
+          ) {
+            return {
+              text: "",
+              images,
+              htmlImages: [],
+              permissionDenied: false,
+              unsupported: false,
+            }
+          }
+          return {
+            text: htmlResult.markdown,
+            images,
+            htmlImages: htmlResult.images,
+            permissionDenied: false,
+            unsupported: false,
+          }
+        }
+      }
+
+      if (images.length > 0 || plainText) {
         return {
-          text: combineClipboardParts(textParts),
+          text: plainText,
           images,
+          htmlImages: [],
           permissionDenied: false,
           unsupported: false,
         }
       }
     } catch (err) {
       if (isClipboardPermissionError(err)) {
-        return { text: "", images: [], permissionDenied: true, unsupported: false }
+        return {
+          text: "",
+          images: [],
+          htmlImages: [],
+          permissionDenied: true,
+          unsupported: false,
+        }
       }
       // Fall through to readText() when clipboard.read() is unsupported or fails with a non-permission error.
     }
@@ -112,33 +201,118 @@ export async function readClipboardContent(
       return {
         text: normalizeClipboardText(rawText),
         images: [],
+        htmlImages: [],
         permissionDenied: false,
         unsupported: false,
       }
     } catch (err) {
       if (isClipboardPermissionError(err)) {
-        return { text: "", images: [], permissionDenied: true, unsupported: false }
+        return {
+          text: "",
+          images: [],
+          htmlImages: [],
+          permissionDenied: true,
+          unsupported: false,
+        }
       }
-      return { text: "", images: [], permissionDenied: false, unsupported: true }
+      return { text: "", images: [], htmlImages: [], permissionDenied: false, unsupported: true }
     }
   }
 
-  return { text: "", images: [], permissionDenied: false, unsupported: false }
+  return { text: "", images: [], htmlImages: [], permissionDenied: false, unsupported: false }
+}
+
+function uploadWithXhr(
+  file: File,
+  signal?: AbortSignal,
+  onByteProgress?: (percent: number) => void,
+): Promise<{ url: string | null; error?: string }> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve({ url: null, error: "Upload cancelled" })
+      return
+    }
+
+    const xhr = new XMLHttpRequest()
+    const onAbort = () => xhr.abort()
+    signal?.addEventListener("abort", onAbort, { once: true })
+
+    xhr.open("POST", "/api/dash/media/upload.json")
+    xhr.responseType = "json"
+
+    if (onByteProgress) {
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onByteProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)))
+        }
+      }
+    }
+
+    xhr.onload = () => {
+      signal?.removeEventListener("abort", onAbort)
+      const data = (
+        typeof xhr.response === "object" && xhr.response !== null
+          ? xhr.response
+          : (() => {
+              try {
+                return JSON.parse(xhr.responseText || "{}")
+              } catch {
+                return {}
+              }
+            })()
+      ) as { ok?: boolean; url?: string; error?: string }
+
+      if (xhr.status >= 200 && xhr.status < 300 && data.ok && data.url) {
+        onByteProgress?.(100)
+        resolve({ url: data.url })
+      } else {
+        resolve({ url: null, error: data.error || "Upload failed" })
+      }
+    }
+
+    xhr.onerror = () => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve({ url: null, error: "Upload error" })
+    }
+
+    xhr.onabort = () => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve({ url: null, error: "Upload cancelled" })
+    }
+
+    const fd = new FormData()
+    fd.append("file", file)
+    xhr.send(fd)
+  })
 }
 
 export async function uploadNoteMediaFile(
   file: File,
-  fetchImpl: typeof fetch = fetch,
+  optionsOrFetch: MediaUploadOptions | typeof fetch = fetch,
 ): Promise<{ url: string | null; error?: string }> {
+  const options: MediaUploadOptions =
+    typeof optionsOrFetch === "function" ? { fetchImpl: optionsOrFetch } : optionsOrFetch
+
+  if (options.signal?.aborted) {
+    return { url: null, error: "Upload cancelled" }
+  }
+
+  if (options.onByteProgress && !options.fetchImpl && typeof XMLHttpRequest !== "undefined") {
+    return uploadWithXhr(file, options.signal, options.onByteProgress)
+  }
+
+  const fetchImpl = options.fetchImpl ?? fetch
   try {
     const fd = new FormData()
     fd.append("file", file)
     const res = await fetchImpl("/api/dash/media/upload.json", {
       method: "POST",
       body: fd,
+      signal: options.signal,
     })
     const data = (await res.json()) as { ok?: boolean; url?: string; error?: string }
     if (res.ok && data.ok && data.url) {
+      options.onByteProgress?.(100)
       return { url: data.url }
     }
     return { url: null, error: data.error || "Upload failed" }
@@ -147,6 +321,347 @@ export async function uploadNoteMediaFile(
       url: null,
       error: err instanceof Error ? err.message : "Upload error",
     }
+  }
+}
+
+export async function importRemoteMediaUrl(
+  url: string,
+  optionsOrFetch: { fetchImpl?: typeof fetch; signal?: AbortSignal } | typeof fetch = fetch,
+): Promise<{ url: string | null; error?: string }> {
+  const options =
+    typeof optionsOrFetch === "function" ? { fetchImpl: optionsOrFetch } : optionsOrFetch
+  if (options.signal?.aborted) {
+    return { url: null, error: "Import cancelled" }
+  }
+
+  const fetchImpl = options.fetchImpl ?? fetch
+  try {
+    const res = await fetchImpl("/api/dash/media/import-url.json", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+      signal: options.signal,
+    })
+    const data = (await res.json()) as { ok?: boolean; url?: string; error?: string }
+    if (res.ok && data.ok && data.url) {
+      return { url: data.url }
+    }
+    return { url: null, error: data.error || "Remote image import failed" }
+  } catch (err: unknown) {
+    return {
+      url: null,
+      error: err instanceof Error ? err.message : "Remote image import error",
+    }
+  }
+}
+
+export function dataUriToImageFile(dataUri: string, index = 0): File | null {
+  const match = dataUri.match(/^data:(image\/[a-z0-9.+-]+)(;base64)?,([\s\S]*)$/i)
+  if (!match) return null
+  const mime = match[1].toLowerCase()
+  const isBase64 = Boolean(match[2])
+  const payload = match[3] ?? ""
+
+  try {
+    let bytes: Uint8Array<ArrayBuffer>
+    if (isBase64) {
+      const bin = atob(payload.replace(/\s+/g, ""))
+      const buf = new ArrayBuffer(bin.length)
+      bytes = new Uint8Array(buf)
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i)
+      }
+    } else {
+      const decoded = decodeURIComponent(payload)
+      const encoded = new TextEncoder().encode(decoded)
+      const buf = new ArrayBuffer(encoded.byteLength)
+      bytes = new Uint8Array(buf)
+      bytes.set(encoded)
+    }
+    const ext = extensionForImageMime(mime)
+    const suffix = index > 0 ? `-${index + 1}` : ""
+    return new File([bytes], `clipboard-image${suffix}.${ext}`, { type: mime })
+  } catch {
+    return null
+  }
+}
+
+function getFallbackUrlForHtmlImage(src: string): string | null {
+  const trimmed = src.trim()
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null
+}
+
+export async function uploadClipboardHtmlImage(
+  img: ClipboardHtmlImage,
+  index: number,
+  options: {
+    uploadFile?: (file: File, uploadOpts?: MediaUploadOptions) => Promise<string | null>
+    importUrl?: (url: string, importOpts?: { signal?: AbortSignal }) => Promise<string | null>
+    fetchImpl?: typeof fetch
+    ownOrigin?: string
+    signal?: AbortSignal
+    onByteProgress?: (percent: number) => void
+  } = {},
+): Promise<{ url: string | null; fallbackSrc: string | null }> {
+  const uploadFile =
+    options.uploadFile ??
+    (async (file, uploadOpts) =>
+      (
+        await uploadNoteMediaFile(file, {
+          fetchImpl: options.fetchImpl,
+          signal: uploadOpts?.signal ?? options.signal,
+          onByteProgress: uploadOpts?.onByteProgress ?? options.onByteProgress,
+        })
+      ).url)
+  const importUrl =
+    options.importUrl ??
+    (async (url, importOpts) =>
+      (
+        await importRemoteMediaUrl(url, {
+          fetchImpl: options.fetchImpl,
+          signal: importOpts?.signal ?? options.signal,
+        })
+      ).url)
+  const fetchImpl = options.fetchImpl ?? fetch
+  const ownOrigin =
+    options.ownOrigin ?? (typeof window !== "undefined" ? window.location.origin : undefined)
+
+  const src = img.src.trim()
+  if (!src) return { url: null, fallbackSrc: null }
+  if (options.signal?.aborted) {
+    return { url: null, fallbackSrc: getFallbackUrlForHtmlImage(src) }
+  }
+
+  if (src.startsWith("data:")) {
+    const file = dataUriToImageFile(src, index)
+    if (!file) return { url: null, fallbackSrc: null }
+    const url = await uploadFile(file, {
+      signal: options.signal,
+      onByteProgress: options.onByteProgress,
+    })
+    return { url, fallbackSrc: null }
+  }
+
+  if (src.startsWith("blob:")) {
+    try {
+      const res = await fetchImpl(src, { signal: options.signal })
+      if (!res.ok) return { url: null, fallbackSrc: null }
+      const blob = await res.blob()
+      const mime = blob.type.startsWith("image/") ? blob.type : "image/png"
+      const ext = extensionForImageMime(mime)
+      const file = new File([blob], `clipboard-image-${index + 1}.${ext}`, { type: mime })
+      const url = await uploadFile(file, {
+        signal: options.signal,
+        onByteProgress: options.onByteProgress,
+      })
+      return { url, fallbackSrc: null }
+    } catch {
+      return { url: null, fallbackSrc: null }
+    }
+  }
+
+  if (ownOrigin && src.startsWith(`${ownOrigin}/`)) {
+    return { url: src, fallbackSrc: src }
+  }
+
+  if (/^https?:\/\//i.test(src)) {
+    const importedUrl = await importUrl(src, { signal: options.signal })
+    return { url: importedUrl, fallbackSrc: src }
+  }
+
+  return { url: null, fallbackSrc: null }
+}
+
+export function replaceHtmlImagePlaceholder(
+  markdown: string,
+  placeholder: string,
+  replacementUrl: string | null,
+): string {
+  if (replacementUrl) {
+    return markdown.replaceAll(placeholder, replacementUrl)
+  }
+  const escaped = placeholder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return markdown
+    .replace(new RegExp(`!\\[[^\\]]*\\]\\(${escaped}\\)`, "g"), "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+}
+
+type UploadTask =
+  | { kind: "html"; index: number; img: ClipboardHtmlImage; label: string }
+  | { kind: "direct"; index: number; file: File; label: string }
+
+export async function resolveClipboardPayloadToMarkdown(
+  payload: ClipboardReadResult,
+  options: {
+    uploadFile?: (file: File, uploadOpts?: MediaUploadOptions) => Promise<string | null>
+    importUrl?: (url: string, importOpts?: { signal?: AbortSignal }) => Promise<string | null>
+    fetchImpl?: typeof fetch
+    ownOrigin?: string
+    concurrency?: number
+    signal?: AbortSignal
+    onProgress?: (progress: ClipboardUploadProgress) => void
+    onHtmlImageResolved?: (placeholder: string, replacementUrl: string | null) => void
+    onDirectImageResolved?: (index: number, url: string | null) => void
+  } = {},
+): Promise<{
+  markdown: string
+  uploadedCount: number
+  failedCount: number
+  cancelled: boolean
+}> {
+  const uploadFile =
+    options.uploadFile ??
+    (async (file, uploadOpts) =>
+      (
+        await uploadNoteMediaFile(file, {
+          fetchImpl: options.fetchImpl,
+          signal: uploadOpts?.signal ?? options.signal,
+          onByteProgress: uploadOpts?.onByteProgress,
+        })
+      ).url)
+
+  const tasks: UploadTask[] = [
+    ...payload.htmlImages.map((img, index) => ({
+      kind: "html" as const,
+      index,
+      img,
+      label: img.alt || `image-${index + 1}`,
+    })),
+    ...payload.images.map((file, index) => ({
+      kind: "direct" as const,
+      index,
+      file,
+      label: file.name || `image-${index + 1}`,
+    })),
+  ]
+
+  let markdown = payload.text
+  const total = tasks.length
+  if (total === 0) {
+    return { markdown, uploadedCount: 0, failedCount: 0, cancelled: false }
+  }
+
+  let completed = 0
+  let uploadedCount = 0
+  let failedCount = 0
+  let nextIndex = 0
+  const handledTasks = new Set<number>()
+  const directResults: Array<string | null> = Array.from(
+    { length: payload.images.length },
+    () => null,
+  )
+
+  const emitProgress = (currentLabel?: string, overridePercent?: number) => {
+    options.onProgress?.({
+      completed,
+      total,
+      uploaded: uploadedCount,
+      failed: failedCount,
+      percent: overridePercent ?? Math.round((completed / total) * 100),
+      currentLabel,
+      cancelled: options.signal?.aborted ?? false,
+    })
+  }
+
+  emitProgress(tasks[0]?.label, 0)
+
+  const workerCount = Math.max(
+    1,
+    Math.min(options.concurrency ?? DEFAULT_UPLOAD_CONCURRENCY, total),
+  )
+  const runWorker = async () => {
+    while (true) {
+      if (options.signal?.aborted) break
+      const taskIdx = nextIndex
+      if (taskIdx >= total) break
+      nextIndex += 1
+      handledTasks.add(taskIdx)
+
+      const task = tasks[taskIdx]
+      const singleByteProgress =
+        total === 1 ? (pct: number) => emitProgress(task.label, pct) : undefined
+
+      if (task.kind === "html") {
+        const { url, fallbackSrc } = await uploadClipboardHtmlImage(task.img, task.index, {
+          ...options,
+          onByteProgress: singleByteProgress,
+        })
+        if (options.signal?.aborted) {
+          const fallback = url ?? fallbackSrc
+          if (url && (!options.ownOrigin || !url.startsWith(`${options.ownOrigin}/`))) {
+            uploadedCount += 1
+          }
+          markdown = replaceHtmlImagePlaceholder(markdown, task.img.placeholder, fallback)
+          options.onHtmlImageResolved?.(task.img.placeholder, fallback)
+          break
+        }
+        const replacement = url ?? fallbackSrc
+        if (url) {
+          if (!options.ownOrigin || !url.startsWith(`${options.ownOrigin}/`)) {
+            uploadedCount += 1
+          }
+        } else {
+          failedCount += 1
+        }
+        completed += 1
+        markdown = replaceHtmlImagePlaceholder(markdown, task.img.placeholder, replacement)
+        options.onHtmlImageResolved?.(task.img.placeholder, replacement)
+        emitProgress(task.label)
+      } else {
+        const url = await uploadFile(task.file, {
+          signal: options.signal,
+          onByteProgress: singleByteProgress,
+        })
+        if (options.signal?.aborted) {
+          directResults[task.index] = url
+          options.onDirectImageResolved?.(task.index, url)
+          break
+        }
+        directResults[task.index] = url
+        if (url) {
+          uploadedCount += 1
+        } else {
+          failedCount += 1
+        }
+        completed += 1
+        options.onDirectImageResolved?.(task.index, url)
+        emitProgress(task.label)
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+
+  const cancelled = options.signal?.aborted ?? false
+  if (cancelled) {
+    // Clean up any tasks that were never started so no raw __ANH_CLIP_IMG__ placeholders remain.
+    for (let taskIdx = 0; taskIdx < total; taskIdx++) {
+      if (handledTasks.has(taskIdx)) continue
+      const task = tasks[taskIdx]
+      if (task.kind === "html") {
+        const fallback = getFallbackUrlForHtmlImage(task.img.src)
+        markdown = replaceHtmlImagePlaceholder(markdown, task.img.placeholder, fallback)
+        options.onHtmlImageResolved?.(task.img.placeholder, fallback)
+      } else {
+        options.onDirectImageResolved?.(task.index, null)
+      }
+    }
+    emitProgress(undefined)
+  }
+
+  const directImageMarkdowns = payload.images
+    .map((file, index) => {
+      const url = directResults[index]
+      return url ? `![${file.name || "clipboard-image"}](${url})` : null
+    })
+    .filter((md): md is string => Boolean(md))
+
+  return {
+    markdown: combineClipboardParts([markdown, ...directImageMarkdowns]),
+    uploadedCount,
+    failedCount,
+    cancelled,
   }
 }
 

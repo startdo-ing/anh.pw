@@ -235,7 +235,8 @@ function filenameFromUrl(url: URL, mime: string): string {
   return `${cleaned}.${ext}`
 }
 
-async function importRemoteImage(imageUrl: string): Promise<UnfurlImageAsset | null> {
+/** Fetch and persist a remote http(s) image into the media library with SSRF checks. */
+export async function importRemoteImage(imageUrl: string): Promise<UnfurlImageAsset | null> {
   let safe: URL
   try {
     safe = await assertSafeUrl(imageUrl)
@@ -248,12 +249,14 @@ async function importRemoteImage(imageUrl: string): Promise<UnfurlImageAsset | n
       headers: { Accept: "image/*,*/*;q=0.8" },
     })
     if (!response.ok) return null
+    const finalUrl = response.url || safe.toString()
+    const finalSafe = await assertSafeUrl(finalUrl)
     const contentType = (response.headers.get("content-type") || "").split(";")[0]?.trim() || ""
     if (contentType && !contentType.startsWith("image/")) return null
 
     const buffer = await readLimitedBody(response, MAX_IMAGE_BYTES)
     const mime = contentType.startsWith("image/") ? contentType : "image/jpeg"
-    const filename = filenameFromUrl(safe, mime)
+    const filename = filenameFromUrl(finalSafe, mime)
     const file = new File([buffer], filename, { type: mime })
     const asset = await saveUpload(file)
     if (!asset) return null

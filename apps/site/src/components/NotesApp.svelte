@@ -44,10 +44,15 @@
   import {
     appendClipboardContent,
     type ClipboardCaptureMode,
+    type ClipboardReadResult,
+    type ClipboardUploadProgress,
     combineClipboardParts,
     consumeClipboardPrefill,
+    formatClipboardProgressLabel,
     NOTES_CLIPBOARD_EVENT,
     readClipboardContent,
+    replaceHtmlImagePlaceholder,
+    resolveClipboardPayloadToMarkdown,
     uploadNoteMediaFile,
   } from "../lib/notes/clipboard"
   import { extractTaskAriaLabel, resolveTaskCheckboxTarget } from "../lib/notes/taskList"
@@ -205,6 +210,12 @@
   let modalFileInput = $state<HTMLInputElement | null>(null)
   let isSaving = $state(false)
   let isReadingClipboard = $state(false)
+  let clipboardUploadProgress = $state<ClipboardUploadProgress | null>(null)
+  let clipboardUploadController: AbortController | null = null
+
+  function cancelClipboardUpload() {
+    clipboardUploadController?.abort()
+  }
 
   // Copy link feedback state
   let copiedNoteId = $state<string | null>(null)
@@ -1221,6 +1232,7 @@
       activeLoadMoreController?.abort()
       activeCalendarController?.abort()
       activeAttachmentsController?.abort()
+      clipboardUploadController?.abort()
       if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
       if (scrollLoadCheckRaf !== null && typeof cancelAnimationFrame !== "undefined") {
         cancelAnimationFrame(scrollLoadCheckRaf)
@@ -2297,6 +2309,82 @@
     focusModalEditor()
   }
 
+  async function resolveModalClipboardImages(
+    payload: ClipboardReadResult,
+    directPlaceholders: string[],
+  ) {
+    const totalImages = payload.htmlImages.length + payload.images.length
+    if (totalImages === 0) return
+
+    const controller = new AbortController()
+    clipboardUploadController = controller
+
+    let result: { uploadedCount: number; failedCount: number; cancelled: boolean } = {
+      uploadedCount: 0,
+      failedCount: 0,
+      cancelled: false,
+    }
+
+    isUploadingImage = true
+    try {
+      result = await resolveClipboardPayloadToMarkdown(payload, {
+        signal: controller.signal,
+        onProgress: (progress) => {
+          clipboardUploadProgress = progress
+        },
+        onHtmlImageResolved: (placeholder, replacementUrl) => {
+          modalContent = replaceHtmlImagePlaceholder(modalContent, placeholder, replacementUrl)
+        },
+        onDirectImageResolved: (index, url) => {
+          const file = payload.images[index]
+          const placeholder = directPlaceholders[index]
+          if (!placeholder) return
+          if (url) {
+            modalContent = modalContent.replace(
+              placeholder,
+              `![${file?.name || "clipboard-image"}](${url})`,
+            )
+          } else {
+            modalContent = modalContent.replace(placeholder, "").replace(/\n{3,}/g, "\n\n").trim()
+          }
+        },
+      })
+    } finally {
+      if (clipboardUploadController === controller) {
+        clipboardUploadController = null
+      }
+      clipboardUploadProgress = null
+      isUploadingImage = false
+    }
+
+    const { uploadedCount, failedCount, cancelled } = result
+
+    if (cancelled) {
+      toast.info(
+        uploadedCount > 0
+          ? `Upload cancelled (${uploadedCount} image(s) kept).`
+          : "Clipboard image upload cancelled.",
+      )
+      return
+    }
+
+    if (uploadedCount > 0 && failedCount === 0) {
+      toast.success(
+        uploadedCount === 1
+          ? "Clipboard image uploaded!"
+          : `${uploadedCount} clipboard images uploaded!`,
+      )
+    } else if (uploadedCount > 0 && failedCount > 0) {
+      toast.warning(
+        `${uploadedCount} image(s) uploaded; ${failedCount} kept as original link or skipped.`,
+      )
+    } else if (failedCount > 0) {
+      toast.warning(
+        "Could not upload clipboard image(s); original image links kept where available.",
+      )
+    }
+  }
+
   async function createNoteFromClipboard(mode: ClipboardCaptureMode = "modal") {
     if (isReadingClipboard || isSubmitting || isSaving) return
     isReadingClipboard = true
@@ -2313,65 +2401,71 @@
         if (mode === "modal") openNewNoteModal()
         return
       }
-      if (!payload.text && payload.images.length === 0) {
+      if (!payload.text && payload.images.length === 0 && payload.htmlImages.length === 0) {
         toast.info("Clipboard is empty.")
         return
       }
 
+      const hasImages = payload.images.length > 0 || payload.htmlImages.length > 0
+
       if (mode === "modal") {
-        if (payload.images.length === 0) {
+        if (!hasImages) {
           openNewNoteModal({
             initialContent: appendClipboardContent(newContent, payload.text),
           })
           return
         }
 
-        const placeholders = payload.images.map(
+        const directPlaceholders = payload.images.map(
           (file, idx) => `![Uploading ${file.name || `image-${idx + 1}`}...]()`,
         )
-        const initialDraft = combineClipboardParts([payload.text, ...placeholders])
+        const initialDraft = combineClipboardParts([payload.text, ...directPlaceholders])
         openNewNoteModal({
           initialContent: appendClipboardContent(newContent, initialDraft),
         })
 
-        let uploadedCount = 0
-        for (let i = 0; i < payload.images.length; i++) {
-          const file = payload.images[i]
-          const placeholder = placeholders[i]
-          const url = await uploadImageFile(file)
-          if (url) {
-            uploadedCount += 1
-            modalContent = modalContent.replace(
-              placeholder,
-              `![${file.name || "clipboard-image"}](${url})`,
-            )
-          } else {
-            modalContent = modalContent.replace(placeholder, "").replace(/\n{3,}/g, "\n\n").trim()
-          }
-        }
-        if (uploadedCount > 0) {
-          toast.success(
-            uploadedCount === 1 ? "Clipboard image added!" : `${uploadedCount} clipboard images added!`,
-          )
-        }
+        await resolveModalClipboardImages(payload, directPlaceholders)
         return
       }
 
-      // Quick-save mode: immediately save as private note (into active space if applicable)
+      // Quick-save mode: immediately convert HTML, upload all images in-place, and save private note
       isSubmitting = true
-      const pendingToastId =
-        payload.images.length > 0 ? toast.loading("Uploading clipboard image...") : undefined
+      const controller = new AbortController()
+      const totalImages = payload.htmlImages.length + payload.images.length
+      const pendingToastId = hasImages
+        ? toast.loading(
+            totalImages === 1
+              ? "Uploading clipboard image..."
+              : `Uploading clipboard images (0/${totalImages})...`,
+            {
+              action: {
+                label: "Cancel",
+                onClick: () => controller.abort(),
+              },
+            },
+          )
+        : undefined
       try {
-        const imageMarkdowns: string[] = []
-        for (const file of payload.images) {
-          const url = await uploadImageFile(file)
-          if (url) {
-            imageMarkdowns.push(`![${file.name || "clipboard-image"}](${url})`)
-          }
+        const resolved = await resolveClipboardPayloadToMarkdown(payload, {
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (pendingToastId === undefined || progress.cancelled) return
+            toast.loading(formatClipboardProgressLabel(progress), {
+              id: pendingToastId,
+              action: {
+                label: "Cancel",
+                onClick: () => controller.abort(),
+              },
+            })
+          },
+        })
+        if (resolved.cancelled) {
+          toast.info("Clipboard note save cancelled.", { id: pendingToastId })
+          return
         }
-        const finalContent = combineClipboardParts([payload.text, ...imageMarkdowns])
-        if (!finalContent) {
+        if (!resolved.markdown) {
           if (pendingToastId !== undefined) toast.dismiss(pendingToastId)
+          toast.error("Could not extract content from clipboard.")
           return
         }
 
@@ -2382,7 +2476,7 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            content: finalContent,
+            content: resolved.markdown,
             visibility: "private",
             isPinned: false,
             space: targetSpace,
@@ -2393,7 +2487,11 @@
         const data = await res.json()
         const created = (data.memo || data) as MemoItem
         applyCreatedMemo(created)
-        toast.success("Note saved from clipboard!", {
+        const summary =
+          resolved.failedCount > 0
+            ? `Note saved (${resolved.failedCount} image(s) kept as original links).`
+            : "Note saved from clipboard!"
+        toast.success(summary, {
           id: pendingToastId,
           action: {
             label: "Edit",
@@ -2425,18 +2523,20 @@
         toast.error("Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually.")
         return
       }
-      if (!payload.text && payload.images.length === 0) {
+      if (!payload.text && payload.images.length === 0 && payload.htmlImages.length === 0) {
         toast.info("Clipboard is empty.")
         return
       }
 
-      if (payload.text) {
-        modalContent = appendClipboardContent(modalContent, payload.text)
-      }
-      for (const file of payload.images) {
-        await insertModalImageFile(file)
+      const directPlaceholders = payload.images.map(
+        (file, idx) => `![Uploading ${file.name || `image-${idx + 1}`}...]()`,
+      )
+      const incomingDraft = combineClipboardParts([payload.text, ...directPlaceholders])
+      if (incomingDraft) {
+        modalContent = appendClipboardContent(modalContent, incomingDraft)
       }
       focusModalEditor()
+      await resolveModalClipboardImages(payload, directPlaceholders)
     } finally {
       isReadingClipboard = false
     }
@@ -2462,6 +2562,7 @@
   }
 
   function closeNoteModal(options: { skipUrlSync?: boolean } = {}) {
+    clipboardUploadController?.abort()
     isNoteModalOpen = false
     pendingEditMemoId = null
     pendingNewModal = false
@@ -4106,10 +4207,50 @@
               disabled={!modalContent.trim() || isSaving || isUploadingImage}
               onclick={handleModalSave}
             >
-              {isSaving ? "Saving..." : modalMode === "create" ? "Save Note" : "Update Note"}
+              {#if isSaving}
+                Saving...
+              {:else if isUploadingImage && clipboardUploadProgress}
+                {clipboardUploadProgress.total <= 1
+                  ? `Uploading (${clipboardUploadProgress.percent}%)...`
+                  : `Uploading (${clipboardUploadProgress.completed}/${clipboardUploadProgress.total})...`}
+              {:else}
+                {modalMode === "create" ? "Save Note" : "Update Note"}
+              {/if}
             </button>
           </div>
         </div>
+
+        {#if clipboardUploadProgress}
+          <div class="dialog-upload-progress" role="region" aria-label="Clipboard upload progress">
+            <div class="dialog-upload-progress-row">
+              <span class="dialog-upload-progress-text">
+                {formatClipboardProgressLabel(clipboardUploadProgress)}
+              </span>
+              <div class="dialog-upload-progress-meta">
+                <span class="dialog-upload-progress-pct">{clipboardUploadProgress.percent}%</span>
+                <button
+                  type="button"
+                  class="dialog-upload-cancel-btn"
+                  onclick={cancelClipboardUpload}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+            <div
+              class="dialog-upload-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={clipboardUploadProgress.percent}
+            >
+              <div
+                class="dialog-upload-fill"
+                style:width={`${clipboardUploadProgress.percent}%`}
+              ></div>
+            </div>
+          </div>
+        {/if}
 
         <div class="dialog-body">
           <MarkdownEditor
@@ -7347,6 +7488,103 @@
   :global(html[data-theme="dark"]) .dialog-header,
   :global(html.dark) .dialog-header {
     border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .dialog-upload-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.6rem 1.25rem;
+    background: color-mix(in srgb, #0284c7 6%, var(--color-surface, #ffffff));
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  :global(html[data-theme="dark"]) .dialog-upload-progress,
+  :global(html.dark) .dialog-upload-progress {
+    background: rgba(2, 132, 199, 0.12);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .dialog-upload-progress-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.78rem;
+  }
+
+  .dialog-upload-progress-text {
+    color: var(--color-primary, #0f172a);
+    font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(html[data-theme="dark"]) .dialog-upload-progress-text,
+  :global(html.dark) .dialog-upload-progress-text {
+    color: #e2e8f0;
+  }
+
+  .dialog-upload-progress-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  .dialog-upload-progress-pct {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: #0284c7;
+  }
+
+  :global(html[data-theme="dark"]) .dialog-upload-progress-pct,
+  :global(html.dark) .dialog-upload-progress-pct {
+    color: #38bdf8;
+  }
+
+  .dialog-upload-cancel-btn,
+  button.dialog-upload-cancel-btn {
+    padding: 0.15rem 0.55rem !important;
+    font-size: 0.74rem !important;
+    font-weight: 600 !important;
+    border-radius: 5px !important;
+    border: 1px solid var(--color-border, #cbd5e1) !important;
+    background: var(--color-surface, #ffffff) !important;
+    color: var(--color-secondary, #64748b) !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+  }
+
+  .dialog-upload-cancel-btn:hover,
+  button.dialog-upload-cancel-btn:hover {
+    color: #dc2626 !important;
+    border-color: #fca5a5 !important;
+    background: rgba(220, 38, 38, 0.08) !important;
+  }
+
+  :global(html[data-theme="dark"]) .dialog-upload-cancel-btn,
+  :global(html.dark) .dialog-upload-cancel-btn {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    color: #cbd5e1 !important;
+  }
+
+  .dialog-upload-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent);
+    overflow: hidden;
+  }
+
+  .dialog-upload-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0284c7, #38bdf8);
+    transition: width 0.2s ease-out;
   }
 
   .dialog-title-group {
