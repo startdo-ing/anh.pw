@@ -4306,12 +4306,12 @@
                       >
                         <span>Full note</span>
                         <svg
-                          width="13"
-                          height="13"
+                          width="14"
+                          height="14"
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
-                          stroke-width="2"
+                          stroke-width="2.1"
                           stroke-linecap="round"
                           stroke-linejoin="round"
                           aria-hidden="true"
@@ -8608,7 +8608,7 @@
     }
 
     .memo-content-clip {
-      max-block-size: 17rem;
+      max-block-size: 34rem;
       overflow: clip;
       font-size: 0.95rem;
       line-height: 1.65;
@@ -8620,26 +8620,32 @@
 
     .memo-full-note-row {
       display: flex;
-      align-items: center;
-      padding-top: 0.5rem;
-      margin-top: 0.25rem;
+      align-items: stretch;
+      margin: 0.45rem -0.9rem -0.9rem;
+      border-top: 1px solid var(--color-border, #e2e8f0);
+      border-radius: 0 0 11px 11px;
+      overflow: hidden;
+    }
+
+    .memo-card.pinned .memo-full-note-row {
+      border-top-color: color-mix(in srgb, #0284c7 35%, var(--color-border, #e2e8f0));
+      border-radius: 0 0 10px 10px;
     }
 
     .memo-full-note-btn,
     button.memo-full-note-btn {
-      position: relative !important;
       width: 100% !important;
-      min-height: 38px !important;
+      min-height: 44px !important;
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
-      gap: 0.4rem !important;
-      padding: 0.4rem 0.75rem !important;
-      border-radius: 8px !important;
-      border: 1px solid color-mix(in srgb, var(--color-border, #cbd5e1) 85%, transparent) !important;
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 8%, transparent) !important;
-      color: var(--color-primary, #0f172a) !important;
-      font-size: 0.82rem !important;
+      gap: 0.45rem !important;
+      padding: 0.55rem 0.9rem !important;
+      border: none !important;
+      border-radius: 0 !important;
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent) !important;
+      color: var(--color-secondary, #475569) !important;
+      font-size: 0.84rem !important;
       font-weight: 600 !important;
       line-height: 1.25 !important;
       cursor: pointer !important;
@@ -8649,52 +8655,66 @@
       transform: none !important;
       filter: none !important;
       opacity: 1 !important;
-      transition: background-color 0.14s ease, transform 0.12s ease !important;
-    }
-
-    .memo-full-note-btn::after,
-    button.memo-full-note-btn::after {
-      content: "";
-      position: absolute;
-      inset: -4px 0;
+      transition: background-color 0.14s ease, color 0.14s ease !important;
     }
 
     .memo-full-note-btn:active,
     button.memo-full-note-btn:active {
-      transform: scale(0.985) !important;
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent) !important;
+      transform: none !important;
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+      color: var(--color-primary, #0f172a) !important;
     }
 
     .memo-card.pinned .memo-full-note-btn,
     .memo-card.pinned button.memo-full-note-btn {
-      border-color: color-mix(in srgb, #0284c7 30%, var(--color-border, #cbd5e1)) !important;
-      background: color-mix(in srgb, #0284c7 10%, var(--color-surface, #ffffff)) !important;
+      background: color-mix(in srgb, #0284c7 6%, transparent) !important;
       color: #0369a1 !important;
+    }
+
+    .memo-card.pinned .memo-full-note-btn:active,
+    .memo-card.pinned button.memo-full-note-btn:active {
+      background: color-mix(in srgb, #0284c7 14%, transparent) !important;
+    }
+
+    :global(html[data-theme="dark"]) .memo-full-note-row,
+    :global(html.dark) .memo-full-note-row {
+      border-top-color: rgba(255, 255, 255, 0.1);
+    }
+
+    :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-row,
+    :global(html.dark) .memo-card.pinned .memo-full-note-row {
+      border-top-color: rgba(56, 189, 248, 0.35);
     }
 
     :global(html[data-theme="dark"]) .memo-full-note-btn,
     :global(html[data-theme="dark"]) button.memo-full-note-btn,
     :global(html.dark) .memo-full-note-btn,
     :global(html.dark) button.memo-full-note-btn {
-      background: rgba(255, 255, 255, 0.06) !important;
-      border-color: rgba(255, 255, 255, 0.12) !important;
-      color: #e2e8f0 !important;
+      background: rgba(255, 255, 255, 0.03) !important;
+      color: #cbd5e1 !important;
     }
 
     :global(html[data-theme="dark"]) .memo-full-note-btn:active,
     :global(html[data-theme="dark"]) button.memo-full-note-btn:active,
     :global(html.dark) .memo-full-note-btn:active,
     :global(html.dark) button.memo-full-note-btn:active {
-      background: rgba(255, 255, 255, 0.12) !important;
+      background: rgba(255, 255, 255, 0.09) !important;
+      color: #f8fafc !important;
     }
 
     :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-btn,
     :global(html[data-theme="dark"]) .memo-card.pinned button.memo-full-note-btn,
     :global(html.dark) .memo-card.pinned .memo-full-note-btn,
     :global(html.dark) .memo-card.pinned button.memo-full-note-btn {
-      background: rgba(56, 189, 248, 0.14) !important;
-      border-color: rgba(56, 189, 248, 0.32) !important;
+      background: rgba(56, 189, 248, 0.08) !important;
       color: #7dd3fc !important;
+    }
+
+    :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-btn:active,
+    :global(html[data-theme="dark"]) .memo-card.pinned button.memo-full-note-btn:active,
+    :global(html.dark) .memo-card.pinned .memo-full-note-btn:active,
+    :global(html.dark) .memo-card.pinned button.memo-full-note-btn:active {
+      background: rgba(56, 189, 248, 0.16) !important;
     }
 
     .memo-header {
