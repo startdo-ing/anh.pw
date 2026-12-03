@@ -9,7 +9,7 @@ import {
   getSaigonMonthBounds,
   getUnspacedNoteCount,
   hasTaskChecklist,
-  isMobileMemoContentOverflowing,
+  isMemoContentOverflowing,
   isReservedSpaceName,
   type MemoFilterable,
   mergeAndSortMemos,
@@ -471,13 +471,13 @@ describe("notes listing helpers", () => {
     expect(mobileNoPinned.feedMemos.map((m) => m.id)).toEqual(["r1"])
   })
 
-  test("isMobileMemoContentOverflowing ignores subpixel/margin noise and detects clipped content", () => {
-    expect(isMobileMemoContentOverflowing(272, 272)).toBe(false)
-    expect(isMobileMemoContentOverflowing(280, 272)).toBe(false)
-    expect(isMobileMemoContentOverflowing(286, 272)).toBe(false)
-    expect(isMobileMemoContentOverflowing(287, 272)).toBe(true)
-    expect(isMobileMemoContentOverflowing(520, 272)).toBe(true)
-    expect(isMobileMemoContentOverflowing(300, 0)).toBe(false)
-    expect(isMobileMemoContentOverflowing(Number.NaN, 272)).toBe(false)
+  test("isMemoContentOverflowing ignores subpixel/margin noise and detects clipped content", () => {
+    expect(isMemoContentOverflowing(544, 544)).toBe(false)
+    expect(isMemoContentOverflowing(552, 544)).toBe(false)
+    expect(isMemoContentOverflowing(558, 544)).toBe(false)
+    expect(isMemoContentOverflowing(559, 544)).toBe(true)
+    expect(isMemoContentOverflowing(900, 544)).toBe(true)
+    expect(isMemoContentOverflowing(300, 0)).toBe(false)
+    expect(isMemoContentOverflowing(Number.NaN, 544)).toBe(false)
   })
 })

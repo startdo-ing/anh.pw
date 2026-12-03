@@ -26,10 +26,9 @@
     filterAndSortMemos,
     getUnspacedNoteCount,
     hasTaskChecklist,
-    isMobileMemoContentOverflowing,
+    isMemoContentOverflowing,
     mergeAndSortMemos,
     mergePreservingPagedTail,
-    MOBILE_SINGLE_COL_BREAKPOINT_PX,
     NOTES_PAGE_SIZE,
     partitionMobilePinnedMemos,
     resolveActiveSidebarStats,
@@ -197,7 +196,6 @@
   let latestDrawerSeq = 0
   // Start with a fixed SSR-matching width; onMount updates to window.innerWidth after hydration so SSR/client columns never mismatch.
   let windowWidth = $state(1200)
-  const isMobileNotesViewport = $derived(windowWidth < MOBILE_SINGLE_COL_BREAKPOINT_PX)
   const overflowingMemoIds = new SvelteSet<string>()
 
   function setMemoOverflowing(memoId: string, overflowing: boolean) {
@@ -210,15 +208,8 @@
     }
   }
 
-  function observeMemoCardOverflow(memoId: string, enabled: boolean): Attachment<HTMLElement> {
+  function observeMemoCardOverflow(memoId: string): Attachment<HTMLElement> {
     return (clipEl) => {
-      if (!enabled) {
-        if (untrack(() => overflowingMemoIds.has(memoId))) {
-          queueMicrotask(() => overflowingMemoIds.delete(memoId))
-        }
-        return
-      }
-
       const contentEl = clipEl.querySelector<HTMLElement>(".memo-html-content")
       const checkOverflow = () => {
         const naturalHeight = Math.max(
@@ -226,7 +217,7 @@
           contentEl ? Math.ceil(contentEl.getBoundingClientRect().height) : 0,
         )
         const visibleHeight = clipEl.clientHeight
-        setMemoOverflowing(memoId, isMobileMemoContentOverflowing(naturalHeight, visibleHeight))
+        setMemoOverflowing(memoId, isMemoContentOverflowing(naturalHeight, visibleHeight))
       }
 
       let rafId = 0
@@ -4144,8 +4135,7 @@
           {#each columnsData as columnMemos, colIndex (colIndex)}
             <div class="masonry-col">
               {#each columnMemos as memo (memo.id)}
-                {@const isMobileTruncated =
-                  isMobileNotesViewport && overflowingMemoIds.has(memo.id)}
+                {@const isNoteTruncated = overflowingMemoIds.has(memo.id)}
                 <article
                   class="memo-card"
                   class:pinned={memo.isPinned}
@@ -4345,8 +4335,8 @@
                   <!-- Body / Content (Full Markdown Rendering, tags rendered naturally in-place) -->
                   <div
                     class="memo-content-clip"
-                    data-overflowing={isMobileTruncated ? "true" : undefined}
-                    {@attach observeMemoCardOverflow(memo.id, isMobileNotesViewport)}
+                    data-overflowing={isNoteTruncated ? "true" : undefined}
+                    {@attach observeMemoCardOverflow(memo.id)}
                   >
                     <!-- svelte-ignore a11y_click_events_have_key_events -->
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -4357,11 +4347,12 @@
                       {@html renderMemoHtml(memo.content)}
                     </div>
                   </div>
-                  {#if isMobileTruncated}
+                  {#if isNoteTruncated}
                     <div class="memo-full-note-row">
                       <button
                         type="button"
                         class="memo-full-note-btn"
+                        title="Open full note in drawer"
                         aria-label="Open full note"
                         onclick={(e) => {
                           e.stopPropagation()
@@ -6799,11 +6790,13 @@
 
   /* Memo Card */
   .memo-card {
+    --memo-card-px: 1.1rem;
+    --memo-card-pb: 1.1rem;
     position: relative;
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 12px;
-    padding: 0.9rem 1.1rem 1.1rem;
+    padding: 0.9rem var(--memo-card-px) var(--memo-card-pb);
     transition: box-shadow 0.2s, transform 0.15s, border-color 0.15s;
     display: flex;
     flex-direction: column;
@@ -7089,6 +7082,141 @@
   /* Full Markdown HTML Content Styling */
   .memo-content-clip {
     display: flow-root;
+    max-block-size: 34rem;
+    overflow: clip;
+    font-size: 0.95rem;
+    line-height: 1.65;
+  }
+
+  .memo-content-clip[data-overflowing="true"] {
+    mask-image: linear-gradient(to top, transparent, black 3lh);
+  }
+
+  .memo-full-note-row {
+    display: flex;
+    align-items: stretch;
+    margin: 0.45rem calc(-1 * var(--memo-card-px)) calc(-1 * var(--memo-card-pb));
+    border-top: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 0 0 11px 11px;
+    overflow: hidden;
+  }
+
+  .memo-card.pinned .memo-full-note-row {
+    border-top-color: color-mix(in srgb, #0284c7 35%, var(--color-border, #e2e8f0));
+    border-radius: 0 0 10px 10px;
+  }
+
+  .memo-full-note-btn,
+  button.memo-full-note-btn {
+    width: 100% !important;
+    min-height: 40px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.45rem !important;
+    padding: 0.5rem 0.9rem !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent) !important;
+    color: var(--color-secondary, #475569) !important;
+    font-size: 0.84rem !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    cursor: pointer !important;
+    touch-action: manipulation !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+    transition: background-color 0.14s ease, color 0.14s ease !important;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .memo-full-note-btn:hover,
+    button.memo-full-note-btn:hover {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+      color: var(--color-primary, #0f172a) !important;
+    }
+
+    .memo-card.pinned .memo-full-note-btn:hover,
+    .memo-card.pinned button.memo-full-note-btn:hover {
+      background: color-mix(in srgb, #0284c7 12%, transparent) !important;
+    }
+
+    :global(html[data-theme="dark"]) .memo-full-note-btn:hover,
+    :global(html[data-theme="dark"]) button.memo-full-note-btn:hover,
+    :global(html.dark) .memo-full-note-btn:hover,
+    :global(html.dark) button.memo-full-note-btn:hover {
+      background: rgba(255, 255, 255, 0.08) !important;
+      color: #f8fafc !important;
+    }
+
+    :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-btn:hover,
+    :global(html[data-theme="dark"]) .memo-card.pinned button.memo-full-note-btn:hover,
+    :global(html.dark) .memo-card.pinned .memo-full-note-btn:hover,
+    :global(html.dark) .memo-card.pinned button.memo-full-note-btn:hover {
+      background: rgba(56, 189, 248, 0.14) !important;
+    }
+  }
+
+  .memo-full-note-btn:active,
+  button.memo-full-note-btn:active {
+    transform: none !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
+  }
+
+  .memo-card.pinned .memo-full-note-btn,
+  .memo-card.pinned button.memo-full-note-btn {
+    background: color-mix(in srgb, #0284c7 6%, transparent) !important;
+    color: #0369a1 !important;
+  }
+
+  .memo-card.pinned .memo-full-note-btn:active,
+  .memo-card.pinned button.memo-full-note-btn:active {
+    background: color-mix(in srgb, #0284c7 14%, transparent) !important;
+  }
+
+  :global(html[data-theme="dark"]) .memo-full-note-row,
+  :global(html.dark) .memo-full-note-row {
+    border-top-color: rgba(255, 255, 255, 0.1);
+  }
+
+  :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-row,
+  :global(html.dark) .memo-card.pinned .memo-full-note-row {
+    border-top-color: rgba(56, 189, 248, 0.35);
+  }
+
+  :global(html[data-theme="dark"]) .memo-full-note-btn,
+  :global(html[data-theme="dark"]) button.memo-full-note-btn,
+  :global(html.dark) .memo-full-note-btn,
+  :global(html.dark) button.memo-full-note-btn {
+    background: rgba(255, 255, 255, 0.03) !important;
+    color: #cbd5e1 !important;
+  }
+
+  :global(html[data-theme="dark"]) .memo-full-note-btn:active,
+  :global(html[data-theme="dark"]) button.memo-full-note-btn:active,
+  :global(html.dark) .memo-full-note-btn:active,
+  :global(html.dark) button.memo-full-note-btn:active {
+    background: rgba(255, 255, 255, 0.09) !important;
+    color: #f8fafc !important;
+  }
+
+  :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-btn,
+  :global(html[data-theme="dark"]) .memo-card.pinned button.memo-full-note-btn,
+  :global(html.dark) .memo-card.pinned .memo-full-note-btn,
+  :global(html.dark) .memo-card.pinned button.memo-full-note-btn {
+    background: rgba(56, 189, 248, 0.08) !important;
+    color: #7dd3fc !important;
+  }
+
+  :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-btn:active,
+  :global(html[data-theme="dark"]) .memo-card.pinned button.memo-full-note-btn:active,
+  :global(html.dark) .memo-card.pinned .memo-full-note-btn:active,
+  :global(html.dark) .memo-card.pinned button.memo-full-note-btn:active {
+    background: rgba(56, 189, 248, 0.16) !important;
   }
 
   .memo-html-content {
@@ -8726,117 +8854,15 @@
   /* ── Mobile Full-Viewport Dialogs (placed after desktop base rules) ── */
   @media (max-width: 679px) {
     .memo-card {
-      padding: 0.8rem 0.9rem 0.9rem;
-    }
-
-    .memo-content-clip {
-      max-block-size: 34rem;
-      overflow: clip;
-      font-size: 0.95rem;
-      line-height: 1.65;
-    }
-
-    .memo-content-clip[data-overflowing="true"] {
-      mask-image: linear-gradient(to top, transparent, black 3lh);
-    }
-
-    .memo-full-note-row {
-      display: flex;
-      align-items: stretch;
-      margin: 0.45rem -0.9rem -0.9rem;
-      border-top: 1px solid var(--color-border, #e2e8f0);
-      border-radius: 0 0 11px 11px;
-      overflow: hidden;
-    }
-
-    .memo-card.pinned .memo-full-note-row {
-      border-top-color: color-mix(in srgb, #0284c7 35%, var(--color-border, #e2e8f0));
-      border-radius: 0 0 10px 10px;
+      --memo-card-px: 0.9rem;
+      --memo-card-pb: 0.9rem;
+      padding: 0.8rem var(--memo-card-px) var(--memo-card-pb);
     }
 
     .memo-full-note-btn,
     button.memo-full-note-btn {
-      width: 100% !important;
       min-height: 44px !important;
-      display: inline-flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      gap: 0.45rem !important;
       padding: 0.55rem 0.9rem !important;
-      border: none !important;
-      border-radius: 0 !important;
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent) !important;
-      color: var(--color-secondary, #475569) !important;
-      font-size: 0.84rem !important;
-      font-weight: 600 !important;
-      line-height: 1.25 !important;
-      cursor: pointer !important;
-      touch-action: manipulation !important;
-      user-select: none !important;
-      -webkit-user-select: none !important;
-      transform: none !important;
-      filter: none !important;
-      opacity: 1 !important;
-      transition: background-color 0.14s ease, color 0.14s ease !important;
-    }
-
-    .memo-full-note-btn:active,
-    button.memo-full-note-btn:active {
-      transform: none !important;
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
-      color: var(--color-primary, #0f172a) !important;
-    }
-
-    .memo-card.pinned .memo-full-note-btn,
-    .memo-card.pinned button.memo-full-note-btn {
-      background: color-mix(in srgb, #0284c7 6%, transparent) !important;
-      color: #0369a1 !important;
-    }
-
-    .memo-card.pinned .memo-full-note-btn:active,
-    .memo-card.pinned button.memo-full-note-btn:active {
-      background: color-mix(in srgb, #0284c7 14%, transparent) !important;
-    }
-
-    :global(html[data-theme="dark"]) .memo-full-note-row,
-    :global(html.dark) .memo-full-note-row {
-      border-top-color: rgba(255, 255, 255, 0.1);
-    }
-
-    :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-row,
-    :global(html.dark) .memo-card.pinned .memo-full-note-row {
-      border-top-color: rgba(56, 189, 248, 0.35);
-    }
-
-    :global(html[data-theme="dark"]) .memo-full-note-btn,
-    :global(html[data-theme="dark"]) button.memo-full-note-btn,
-    :global(html.dark) .memo-full-note-btn,
-    :global(html.dark) button.memo-full-note-btn {
-      background: rgba(255, 255, 255, 0.03) !important;
-      color: #cbd5e1 !important;
-    }
-
-    :global(html[data-theme="dark"]) .memo-full-note-btn:active,
-    :global(html[data-theme="dark"]) button.memo-full-note-btn:active,
-    :global(html.dark) .memo-full-note-btn:active,
-    :global(html.dark) button.memo-full-note-btn:active {
-      background: rgba(255, 255, 255, 0.09) !important;
-      color: #f8fafc !important;
-    }
-
-    :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-btn,
-    :global(html[data-theme="dark"]) .memo-card.pinned button.memo-full-note-btn,
-    :global(html.dark) .memo-card.pinned .memo-full-note-btn,
-    :global(html.dark) .memo-card.pinned button.memo-full-note-btn {
-      background: rgba(56, 189, 248, 0.08) !important;
-      color: #7dd3fc !important;
-    }
-
-    :global(html[data-theme="dark"]) .memo-card.pinned .memo-full-note-btn:active,
-    :global(html[data-theme="dark"]) .memo-card.pinned button.memo-full-note-btn:active,
-    :global(html.dark) .memo-card.pinned .memo-full-note-btn:active,
-    :global(html.dark) .memo-card.pinned button.memo-full-note-btn:active {
-      background: rgba(56, 189, 248, 0.16) !important;
     }
 
     .memo-header {
