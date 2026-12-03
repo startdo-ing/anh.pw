@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte"
   import { Toaster as SonnerToaster, toast } from "svelte-sonner"
+  import { mountUiSdkAgent } from "../lib/ui/agentBridge"
 
   interface Props {
     flashNotice?: string | null
@@ -12,6 +13,7 @@
   let theme = $state<"light" | "dark">("light")
 
   onMount(() => {
+    const unmountAgent = mountUiSdkAgent()
     const syncTheme = () => {
       theme =
         document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"
@@ -27,7 +29,10 @@
     if (flashNotice) toast.success(flashNotice)
     if (flashError) toast.error(flashError)
 
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      unmountAgent()
+    }
   })
 </script>
 

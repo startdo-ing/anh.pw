@@ -1,4 +1,6 @@
+@layer ui-sdk;
 @import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
 @import "./note-links.css";
 
 @theme {
@@ -56,6 +58,20 @@
 
 :root {
   color-scheme: light dark;
+  --ui-background: var(--color-surface);
+  --ui-foreground: var(--color-primary);
+  --ui-muted: var(--color-neutral);
+  --ui-muted-foreground: var(--color-secondary);
+  --ui-border: var(--color-border);
+  --ui-input: var(--color-border);
+  --ui-primary: var(--color-primary);
+  --ui-primary-foreground: var(--color-on-primary);
+  --ui-ring: color-mix(in srgb, var(--color-tertiary) 24%, transparent);
+  --ui-ring-border: var(--color-tertiary);
+  --ui-overlay: color-mix(in srgb, var(--color-primary) 42%, transparent);
+  --ui-shadow: var(--shadow-modal);
+  --ui-radius: var(--radius-md);
+  --ui-font-sans: var(--font-family-sans);
 }
 
 :root[data-theme="light"] {

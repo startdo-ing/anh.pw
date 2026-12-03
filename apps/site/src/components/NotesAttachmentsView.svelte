@@ -404,6 +404,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={previewItem.filename}
+      tabindex="-1"
       onclick={(e) => e.stopPropagation()}
       onkeydown={(e) => e.stopPropagation()}
     >

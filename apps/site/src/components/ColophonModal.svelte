@@ -270,13 +270,6 @@
       border-radius: 0;
     }
 
-    .colophon-inner {
-      display: flex;
-      flex-direction: column;
-      height: 100dvh;
-      max-height: 100dvh;
-    }
-
     .colophon-header {
       padding-top: max(14px, env(safe-area-inset-top, 0px));
     }

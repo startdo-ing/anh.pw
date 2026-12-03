@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/svelte/menu"
   import { onMount } from "svelte"
   import {
     LOCALES,
@@ -21,12 +22,7 @@
   let open = $state(false)
   let livePath = $state<string | null>(null)
   let liveSearch = $state<string | null>(null)
-  let rootEl = $state<HTMLDivElement | null>(null)
-  let menuEl = $state<HTMLUListElement | null>(null)
-  let hoveredIndex = $state<number | null>(null)
-  let menuIndicator = $state({ top: 0, height: 0, visible: false })
 
-  const activeIndex = $derived(LOCALES.indexOf(locale))
   const effectivePath = $derived(livePath ?? path)
   const effectiveSearch = $derived(liveSearch ?? search)
 
@@ -37,42 +33,8 @@
     }
   }
 
-  function syncMenuIndicator(index: number) {
-    if (!menuEl || index < 0) {
-      menuIndicator = { top: 0, height: 0, visible: false }
-      return
-    }
-
-    const itemEl = menuEl.querySelectorAll<HTMLElement>(".lang-switcher__item")[index]
-    if (!itemEl) return
-
-    menuIndicator = {
-      top: itemEl.offsetTop,
-      height: itemEl.offsetHeight,
-      visible: true,
-    }
-  }
-
-  function onMenuHover(index: number) {
-    hoveredIndex = index
-  }
-
-  function onMenuLeave() {
-    hoveredIndex = null
-  }
-
   function hrefFor(target: Locale) {
     return withLangParam(effectivePath, effectiveSearch, target)
-  }
-
-  function toggle() {
-    syncLiveSearch()
-    open = !open
-  }
-
-  function close() {
-    open = false
-    hoveredIndex = null
   }
 
   onMount(() => {
@@ -85,100 +47,67 @@
       window.removeEventListener("anh:locationchange", onPopState)
     }
   })
-
-  $effect(() => {
-    if (!open) return
-
-    const index = hoveredIndex ?? activeIndex
-    syncMenuIndicator(index)
-
-    if (!menuEl) return
-
-    const onResize = () => syncMenuIndicator(hoveredIndex ?? activeIndex)
-    const resizeObserver = new ResizeObserver(onResize)
-    resizeObserver.observe(menuEl)
-
-    return () => {
-      resizeObserver.disconnect()
-    }
-  })
-
-  $effect(() => {
-    if (!open) return
-
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootEl?.contains(event.target as Node)) close()
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close()
-    }
-
-    window.addEventListener("pointerdown", onPointerDown)
-    window.addEventListener("keydown", onKeyDown)
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown)
-      window.removeEventListener("keydown", onKeyDown)
-    }
-  })
 </script>
 
-<div class="lang-switcher" bind:this={rootEl}>
-  <button
-    type="button"
-    class="lang-switcher__trigger"
-    data-variant="ghost"
-    aria-haspopup="listbox"
-    aria-expanded={open}
-    aria-label={`${messages["lang.switcher"]}: ${localeLabel(locale)}`}
-    onclick={toggle}
+<div class="lang-switcher">
+  <Menu
+    bind:open
+    onOpenChange={(next) => {
+      if (next) syncLiveSearch()
+    }}
   >
-    <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(locale)}</span>
-    <span class="lang-switcher__current">{localeLabel(locale)}</span>
-    <span class="lang-switcher__chevron" aria-hidden="true">▾</span>
-  </button>
-
-  {#if open}
-    <ul
-      class="lang-switcher__menu"
-      role="listbox"
-      aria-label={messages["lang.switcher"]}
-      bind:this={menuEl}
-      onmouseleave={onMenuLeave}
+    <MenuTrigger
+      class="lang-switcher__trigger"
+      data-variant="ghost"
+      aria-label={`${messages["lang.switcher"]}: ${localeLabel(locale)}`}
     >
-      <span
-        class="lang-switcher__indicator"
-        class:lang-switcher__indicator--hidden={!menuIndicator.visible}
-        style:height="{menuIndicator.height}px"
-        style:transform="translateY({menuIndicator.top}px)"
-        aria-hidden="true"
-      ></span>
-      {#each LOCALES as code, index (code)}
-        <li class="lang-switcher__item" role="option" aria-selected={code === locale}>
-          <a
-            class="lang-switcher__option"
-            data-active={code === locale ? "true" : undefined}
-            href={hrefFor(code)}
-            onmouseenter={() => onMenuHover(index)}
-            onclick={close}
-          >
-            <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(code)}</span>
-            {localeLabel(code)}
-          </a>
-        </li>
+      <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(locale)}</span>
+      <span class="lang-switcher__current">{localeLabel(locale)}</span>
+      <span class="lang-switcher__chevron" aria-hidden="true">▾</span>
+    </MenuTrigger>
+
+    <MenuContent
+      class="lang-switcher__menu"
+      side="bottom"
+      align="end"
+      sideOffset={6}
+      aria-label={messages["lang.switcher"]}
+    >
+      {#each LOCALES as code (code)}
+        <MenuItem
+          value={code}
+          label={localeLabel(code)}
+          class="lang-switcher__option"
+          data-active={code === locale ? "true" : undefined}
+        >
+          {#snippet render({ props })}
+            <a
+              {...props}
+              href={hrefFor(code)}
+              aria-current={code === locale ? "page" : undefined}
+            >
+              <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(code)}</span>
+              {localeLabel(code)}
+            </a>
+          {/snippet}
+        </MenuItem>
       {/each}
-    </ul>
-  {/if}
+    </MenuContent>
+  </Menu>
 </div>
 
 <style>
   .lang-switcher {
     position: relative;
+    display: inline-flex;
+    align-items: center;
   }
 
-  .lang-switcher__trigger {
+  .lang-switcher :global(.lang-switcher__trigger) {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    height: auto;
     padding: 6px 8px;
     font-size: 0.78rem;
     font-weight: 600;
@@ -196,46 +125,29 @@
     opacity: 0.7;
   }
 
-  .lang-switcher__menu {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: 60;
-    min-width: 88px;
-    margin: 0;
+  :global(.lang-switcher__menu) {
+    min-width: 96px;
     padding: 4px;
-    list-style: none;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-modal);
-    overflow: hidden;
-  }
-
-  .lang-switcher__indicator {
-    position: absolute;
-    top: 0;
-    left: 4px;
-    right: 4px;
-    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
-    border-radius: calc(var(--radius-md) - 2px);
-    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transform-origin: var(--transform-origin);
     transition:
-      transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-      height 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.15s ease;
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out);
   }
 
-  .lang-switcher__indicator--hidden {
+  :global(.lang-switcher__menu[data-starting-style]),
+  :global(.lang-switcher__menu[data-ending-style]) {
     opacity: 0;
+    transform: scale(0.95);
   }
 
-  .lang-switcher__item {
-    position: relative;
-    z-index: 1;
-  }
-
-  .lang-switcher__option {
+  :global(.lang-switcher__option) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -247,18 +159,31 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     text-decoration: none;
-    transition: color 0.15s ease;
+    transition: color 150ms ease, background-color 150ms ease;
   }
 
-  .lang-switcher__option:hover,
-  .lang-switcher__option[data-active="true"] {
+  @media (hover: hover) and (pointer: fine) {
+    :global(.lang-switcher__option:hover) {
+      color: var(--color-primary);
+      background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
+      text-decoration: none;
+    }
+  }
+
+  :global(.lang-switcher__option[data-highlighted]),
+  :global(.lang-switcher__option[data-active="true"]) {
     color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
     text-decoration: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .lang-switcher__indicator {
-      transition: none;
+    :global(.lang-switcher__menu) {
+      transition: opacity 120ms ease;
+    }
+    :global(.lang-switcher__menu[data-starting-style]),
+    :global(.lang-switcher__menu[data-ending-style]) {
+      transform: none;
     }
   }
 </style>

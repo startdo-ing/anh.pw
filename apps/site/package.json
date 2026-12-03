@@ -21,6 +21,8 @@
     "@google-analytics/data": "^7.1.0",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.1.0",
+    "@ui-sdk/core": "^0.1.0-beta.23",
+    "@ui-sdk/svelte": "^0.1.0-beta.23",
     "astro": "^7.1.6",
     "aws4fetch": "^1.0.20",
     "bits-ui": "^2.18.1",

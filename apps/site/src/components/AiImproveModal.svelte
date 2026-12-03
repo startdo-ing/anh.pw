@@ -1,4 +1,12 @@
 <script lang="ts">
+  import {
+    Dialog,
+    DialogBackdrop,
+    DialogClose,
+    DialogContent,
+    DialogTitle,
+  } from "@ui-sdk/svelte/dialog"
+  import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
   import type { ImprovedArticleResult } from "../lib/ai"
   import { toast } from "../lib/toast"
 
@@ -103,36 +111,30 @@
     result = null
     onclose()
   }
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === "Escape" && !loading) {
-      onclose()
-    }
-  }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<Dialog
+  {open}
+  dismissible={!loading}
+  onOpenChange={(next, details) => {
+    if (!next) {
+      if (loading) {
+        details.cancel()
+        return
+      }
+      result = null
+      onclose()
+    }
+  }}
+>
+  <DialogBackdrop class="ai-modal-backdrop" />
+  <DialogContent class="ai-modal-card ai-modal-card--lg">
+    <div class="ai-modal-header">
+      <DialogTitle class="ai-modal-title">🪄 AI Review & Improve Article</DialogTitle>
+      <DialogClose class="btn-close" disabled={loading} aria-label="Close">✕</DialogClose>
+    </div>
 
-{#if open}
-  <div class="ai-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ai-improve-title">
-    <div class="ai-modal-card ai-modal-card--lg">
-      <div class="ai-modal-header">
-        <h3 id="ai-improve-title" class="ai-modal-title">🪄 AI Review & Improve Article</h3>
-        <button
-          type="button"
-          class="btn-close"
-          onclick={() => {
-            result = null
-            onclose()
-          }}
-          disabled={loading}
-          aria-label="Close"
-        >
-          ✕
-        </button>
-      </div>
-
-      <div class="ai-modal-body">
+    <div class="ai-modal-body">
         {#if !result}
           <!-- Pre-run inspection and focus selection -->
           <div class="status-summary-bar">
@@ -195,88 +197,78 @@
             <div class="ai-notes-box">
               <h4 class="ai-notes-title">💡 AI Editorial Suggestions:</h4>
               <ul class="ai-notes-list">
-                {#each result.notes as note}
+                {#each result.notes as note, index (index)}
                   <li>{note}</li>
                 {/each}
               </ul>
             </div>
           {/if}
 
-          <div class="review-tabs">
-            <button
-              type="button"
-              class={["review-tab-btn", activePreviewTab === "metadata" && "review-tab-btn--active"]}
-              onclick={() => (activePreviewTab = "metadata")}
-            >
-              📋 Metadata & SEO
-            </button>
-            <button
-              type="button"
-              class={["review-tab-btn", activePreviewTab === "body" && "review-tab-btn--active"]}
-              onclick={() => (activePreviewTab = "body")}
-            >
-              📄 Article Content ({result.body.split(/\s+/).filter(Boolean).length} words)
-            </button>
-          </div>
+          <Tabs bind:value={activePreviewTab}>
+            <TabsList class="review-tabs" aria-label="Improved article preview">
+              <TabsTab value="metadata" class="review-tab-btn">
+                📋 Metadata & SEO
+              </TabsTab>
+              <TabsTab value="body" class="review-tab-btn">
+                📄 Article Content ({result.body.split(/\s+/).filter(Boolean).length} words)
+              </TabsTab>
+            </TabsList>
 
-          {#if activePreviewTab === "metadata"}
-            <div class="review-fields-grid">
-              <div class="form-row">
-                <label for="result-title">Improved Title</label>
-                <input id="result-title" type="text" bind:value={result.title} />
-              </div>
-
-              <div class="form-row">
-                <label for="result-summary">Summary</label>
-                <textarea id="result-summary" bind:value={result.summary} rows="2"></textarea>
-              </div>
-
-              <div class="form-row">
-                <label for="result-seo-title">SEO Title ({result.seoTitle?.length ?? 0}/60 chars)</label>
-                <input id="result-seo-title" type="text" bind:value={result.seoTitle} />
-              </div>
-
-              <div class="form-row">
-                <label for="result-seo-desc">SEO Description ({result.seoDescription?.length ?? 0}/160 chars)</label>
-                <textarea id="result-seo-desc" bind:value={result.seoDescription} rows="2"></textarea>
-              </div>
-
-              {#if result.tags?.length}
+            <TabsPanel value="metadata">
+              <div class="review-fields-grid">
                 <div class="form-row">
-                  <span class="field-label-text">Recommended Tags:</span>
-                  <div class="tags-badge-row">
-                    {#each result.tags as tag}
-                      <span class="tag-badge">#{tag}</span>
-                    {/each}
-                  </div>
+                  <label for="result-title">Improved Title</label>
+                  <input id="result-title" type="text" bind:value={result.title} />
                 </div>
-              {/if}
-            </div>
-          {:else}
-            <div class="form-row">
-              <label for="result-body">Improved Body (Markdown)</label>
-              <textarea
-                id="result-body"
-                class="review-body-textarea"
-                bind:value={result.body}
-                rows="14"
-              ></textarea>
-            </div>
-          {/if}
+
+                <div class="form-row">
+                  <label for="result-summary">Summary</label>
+                  <textarea id="result-summary" bind:value={result.summary} rows="2"></textarea>
+                </div>
+
+                <div class="form-row">
+                  <label for="result-seo-title">SEO Title ({result.seoTitle?.length ?? 0}/60 chars)</label>
+                  <input id="result-seo-title" type="text" bind:value={result.seoTitle} />
+                </div>
+
+                <div class="form-row">
+                  <label for="result-seo-desc">SEO Description ({result.seoDescription?.length ?? 0}/160 chars)</label>
+                  <textarea id="result-seo-desc" bind:value={result.seoDescription} rows="2"></textarea>
+                </div>
+
+                {#if result.tags?.length}
+                  <div class="form-row">
+                    <span class="field-label-text">Recommended Tags:</span>
+                    <div class="tags-badge-row">
+                      {#each result.tags as tag (tag)}
+                        <span class="tag-badge">#{tag}</span>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+              </div>
+            </TabsPanel>
+
+            <TabsPanel value="body">
+              <div class="form-row">
+                <label for="result-body">Improved Body (Markdown)</label>
+                <textarea
+                  id="result-body"
+                  class="review-body-textarea"
+                  bind:value={result.body}
+                  rows="14"
+                ></textarea>
+              </div>
+            </TabsPanel>
+          </Tabs>
         {/if}
       </div>
 
       <div class="ai-modal-footer">
         {#if !result}
-          <button
-            type="button"
-            class="btn"
-            data-variant="ghost"
-            onclick={onclose}
-            disabled={loading}
-          >
+          <DialogClose class="btn" data-variant="ghost" disabled={loading}>
             Cancel
-          </button>
+          </DialogClose>
           <button
             type="button"
             class="btn"
@@ -305,38 +297,59 @@
           </button>
         {/if}
       </div>
-    </div>
-  </div>
-{/if}
+  </DialogContent>
+</Dialog>
 
 <style>
-  .ai-modal-backdrop {
-    position: fixed;
-    inset: 0;
+  :global(.ai-modal-backdrop) {
     z-index: 999;
     background: rgba(0, 0, 0, 0.6);
     backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--spacing-md);
+    transition: opacity 200ms var(--ease-out);
   }
 
-  .ai-modal-card {
+  :global(.ai-modal-backdrop[data-starting-style]),
+  :global(.ai-modal-backdrop[data-ending-style]) {
+    opacity: 0;
+  }
+
+  :global(.ai-modal-card) {
+    z-index: 1000;
     background: var(--color-surface, #fff);
     border: 1px solid var(--color-border, #e5e7eb);
     border-radius: var(--radius-lg, 12px);
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
-    width: 100%;
-    max-width: 580px;
+    width: min(580px, calc(100% - 2rem));
     max-height: 90vh;
+    padding: 0;
+    gap: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    transition:
+      opacity 220ms var(--ease-out),
+      transform 220ms var(--ease-out);
   }
 
-  .ai-modal-card--lg {
-    max-width: 720px;
+  :global(.ai-modal-card[data-starting-style]),
+  :global(.ai-modal-card[data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.ai-modal-backdrop),
+    :global(.ai-modal-card) {
+      transition: opacity 120ms ease;
+    }
+    :global(.ai-modal-card[data-starting-style]),
+    :global(.ai-modal-card[data-ending-style]) {
+      transform: none;
+    }
+  }
+
+  :global(.ai-modal-card--lg) {
+    width: min(720px, calc(100% - 2rem));
   }
 
   .ai-modal-header {
@@ -347,13 +360,14 @@
     border-bottom: 1px solid var(--color-border, #e5e7eb);
   }
 
-  .ai-modal-title {
+  :global(.ai-modal-title) {
     margin: 0;
     font-size: 1.15rem;
     font-weight: 600;
   }
 
-  .btn-close {
+  :global(.ai-modal-card .btn-close) {
+    height: auto;
     background: transparent;
     border: none;
     font-size: 1.1rem;
@@ -363,7 +377,7 @@
     border-radius: var(--radius-sm, 4px);
   }
 
-  .btn-close:hover {
+  :global(.ai-modal-card .btn-close:hover) {
     color: var(--color-text, #111827);
     background: var(--color-surface-hover, #f3f4f6);
   }
@@ -439,14 +453,15 @@
     line-height: 1.4;
   }
 
-  .review-tabs {
+  :global(.review-tabs) {
     display: flex;
     gap: var(--spacing-xs);
     border-bottom: 1px solid var(--color-border, #e5e7eb);
     margin-bottom: var(--spacing-xs);
   }
 
-  .review-tab-btn {
+  :global(.review-tab-btn) {
+    height: auto;
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
@@ -457,7 +472,7 @@
     cursor: pointer;
   }
 
-  .review-tab-btn--active {
+  :global(.review-tab-btn[data-selected]) {
     color: var(--color-primary, #2563eb);
     border-bottom-color: var(--color-primary, #2563eb);
     font-weight: 600;
@@ -501,12 +516,8 @@
   }
 
   @media (max-width: 640px) {
-    .ai-modal-backdrop {
-      padding: 0;
-    }
-
-    .ai-modal-card,
-    .ai-modal-card--lg {
+    :global(.ai-modal-card),
+    :global(.ai-modal-card--lg) {
       width: 100%;
       max-width: 100%;
       height: 100%;
@@ -526,7 +537,7 @@
       overscroll-behavior: contain;
     }
 
-    .review-tab-btn {
+    :global(.review-tab-btn) {
       flex: 1;
       padding: 8px 6px;
       font-size: 0.8rem;

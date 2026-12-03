@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/svelte/menu"
   import { onDestroy, onMount } from "svelte"
   import ImageGallery from "./ImageGallery.svelte"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
@@ -370,56 +371,78 @@
 
         <!-- Share Popover Trigger -->
         <div class="share-menu-wrap">
-          <button
-            type="button"
-            class="drawer-icon-btn"
-            onclick={() => (shareMenuOpen = !shareMenuOpen)}
-            aria-expanded={shareMenuOpen}
-            aria-label={messages["home.shareLink"]}
-            title={messages["home.shareLink"]}
-          >
-            🔗 <span class="hide-sm">{messages["home.shareLink"]}</span>
-          </button>
+          <Menu bind:open={shareMenuOpen}>
+            <MenuTrigger
+              class="drawer-icon-btn"
+              aria-label={messages["home.shareLink"]}
+              title={messages["home.shareLink"]}
+            >
+              🔗 <span class="hide-sm">{messages["home.shareLink"]}</span>
+            </MenuTrigger>
 
-          {#if shareMenuOpen}
-            <div class="share-popover" role="menu">
-              <button type="button" class="share-popover__item" onclick={copySharedViewUrl}>
+            <MenuContent
+              class="share-popover"
+              side="bottom"
+              align="end"
+              sideOffset={6}
+              aria-label={messages["home.shareLink"]}
+            >
+              <MenuItem
+                value="shared-view"
+                class="share-popover__item"
+                onSelect={() => void copySharedViewUrl()}
+              >
                 ✨ {messages["home.copySharedView"]}
-              </button>
+              </MenuItem>
               {#if mode === "post" && postDetail && postDetail.type !== "quote"}
-                <button type="button" class="share-popover__item" onclick={copyCanonicalUrl}>
-                  🌐 {messages["home.copyCanonicalLink"]}
-                </button>
-              {/if}
-              <button type="button" class="share-popover__item" onclick={copyQuickUrl}>
-                ⚡ {messages["home.copyQuickLink"]}
-              </button>
-              {#if postDetail?.externalUrl}
-                <button
-                  type="button"
+                <MenuItem
+                  value="canonical"
                   class="share-popover__item"
-                  onclick={async () => {
+                  onSelect={() => void copyCanonicalUrl()}
+                >
+                  🌐 {messages["home.copyCanonicalLink"]}
+                </MenuItem>
+              {/if}
+              <MenuItem
+                value="quick"
+                class="share-popover__item"
+                onSelect={() => void copyQuickUrl()}
+              >
+                ⚡ {messages["home.copyQuickLink"]}
+              </MenuItem>
+              {#if postDetail?.externalUrl}
+                <MenuItem
+                  value="external"
+                  class="share-popover__item"
+                  onSelect={async () => {
                     if (postDetail?.externalUrl && (await copyToClipboard(postDetail.externalUrl))) {
                       toast.success(messages["toast.copiedExternalLink"])
                     }
-                    shareMenuOpen = false
                   }}
                 >
                   ↗ {messages["home.copyExternal"]}
-                </button>
+                </MenuItem>
               {/if}
               {#if postDetail?.type !== "quote"}
-                <button type="button" class="share-popover__item" onclick={copyRawText}>
+                <MenuItem
+                  value="raw-text"
+                  class="share-popover__item"
+                  onSelect={() => void copyRawText()}
+                >
                   📋 {mode === "note" ? messages["home.copyNote"] : messages["copy.label"]}
-                </button>
+                </MenuItem>
               {/if}
               {#if typeof navigator !== "undefined" && typeof navigator.share === "function"}
-                <button type="button" class="share-popover__item" onclick={triggerNativeShare}>
+                <MenuItem
+                  value="native-share"
+                  class="share-popover__item"
+                  onSelect={() => void triggerNativeShare()}
+                >
                   📤 {messages["post.share"]}
-                </button>
+                </MenuItem>
               {/if}
-            </div>
-          {/if}
+            </MenuContent>
+          </Menu>
         </div>
 
         {#if (mode === "post" && postDetail) || (mode === "note" && noteDetail)}
@@ -807,11 +830,11 @@
     transform: none;
   }
 
-  .share-popover {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: 30;
+  .share-menu-wrap :global(.drawer-icon-btn) {
+    height: auto;
+  }
+
+  :global(.share-popover) {
     min-width: 210px;
     padding: 6px;
     border-radius: var(--radius-lg);
@@ -823,13 +846,16 @@
     gap: 2px;
   }
 
-  .share-popover__item {
+  :global(.share-popover__item) {
     display: flex;
     align-items: center;
     gap: 8px;
     width: 100%;
+    height: auto;
+    justify-content: flex-start;
     text-align: left;
     padding: 8px 10px;
+    border: none;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-primary);
@@ -837,7 +863,8 @@
     font-weight: 500;
   }
 
-  .share-popover__item:hover {
+  :global(.share-popover__item:hover),
+  :global(.share-popover__item[data-highlighted]) {
     background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
     color: var(--color-tertiary);
     transform: none;

@@ -1,4 +1,13 @@
 <script lang="ts">
+  import {
+    Drawer,
+    DrawerBackdrop,
+    DrawerClose,
+    DrawerContent,
+    DrawerTitle,
+    DrawerTrigger,
+  } from "@ui-sdk/svelte/drawer"
+
   interface NavItem {
     href: string
     label: string
@@ -61,115 +70,67 @@
 
   let menuOpen = $state(false)
 
-  function toggleMenu() {
-    menuOpen = !menuOpen
-  }
-
-  function closeMenu() {
-    menuOpen = false
-  }
-
-  $effect(() => {
-    document.body.classList.toggle("dash-nav-open", menuOpen)
-
-    if (!menuOpen) return
-
-    const backdrop = document.createElement("div")
-    backdrop.className = "dash-nav-backdrop"
-    const onBackdropClick = () => closeMenu()
-    backdrop.addEventListener("click", onBackdropClick)
-
-    const panel = document.createElement("div")
-    panel.id = "dash-nav-panel"
-    panel.className = "dash-nav-panel"
-    panel.setAttribute("role", "dialog")
-    panel.setAttribute("aria-modal", "true")
-    panel.setAttribute("aria-label", "Dashboard menu")
-
-    const nav = document.createElement("nav")
-    nav.className = "dash-nav-panel__nav"
-    nav.setAttribute("aria-label", "Dashboard")
-
-    let lastSection = ""
-    for (const item of navItems) {
-      if (item.section && item.section !== lastSection) {
-        lastSection = item.section
-        const section = document.createElement("div")
-        section.className = "dash-nav-panel__section"
-        section.textContent = item.section
-        nav.appendChild(section)
+  function shouldShowSection(index: number): string | null {
+    const item = navItems[index]
+    if (!item?.section) return null
+    for (let i = index - 1; i >= 0; i--) {
+      if (navItems[i]?.section) {
+        return navItems[i]?.section === item.section ? null : item.section
       }
-
-      const a = document.createElement("a")
-      a.href = item.href
-      a.className = "dash-nav-panel__link"
-      a.textContent = item.label
-      if (item.external) {
-        a.target = "_blank"
-        a.rel = "noopener noreferrer"
-      }
-      if (item.isActive) a.setAttribute("data-active", "true")
-      a.addEventListener("click", () => closeMenu())
-      nav.appendChild(a)
     }
-
-    panel.appendChild(nav)
-
-    const footer = document.createElement("div")
-    footer.className = "dash-nav-panel__footer"
-    if (email) {
-      const emailEl = document.createElement("span")
-      emailEl.className = "dash-nav-panel__email"
-      emailEl.textContent = email
-      footer.appendChild(emailEl)
-    }
-    const form = document.createElement("form")
-    form.method = "post"
-    form.action = "/auth/logout"
-    const button = document.createElement("button")
-    button.type = "submit"
-    button.className = "btn"
-    button.setAttribute("data-variant", "secondary")
-    button.setAttribute("data-size", "sm")
-    button.textContent = "Sign out"
-    form.appendChild(button)
-    footer.appendChild(form)
-    panel.appendChild(footer)
-
-    document.body.appendChild(backdrop)
-    document.body.appendChild(panel)
-
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeMenu()
-    }
-    window.addEventListener("keydown", onKeyDown)
-
-    return () => {
-      backdrop.removeEventListener("click", onBackdropClick)
-      backdrop.remove()
-      panel.remove()
-      document.body.classList.remove("dash-nav-open")
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener("keydown", onKeyDown)
-    }
-  })
+    return item.section
+  }
 </script>
 
 <div class="dash-mobile-nav">
-  <button
-    type="button"
-    class="dash-mobile-nav__menu"
-    data-variant="ghost"
-    aria-expanded={menuOpen}
-    aria-controls="dash-nav-panel"
-    aria-label={menuOpen ? "Close dashboard menu" : "Open dashboard menu"}
-    onclick={toggleMenu}
-  >
-    ☰
-  </button>
+  <Drawer bind:open={menuOpen} side="left">
+    <DrawerTrigger
+      class="dash-mobile-nav__menu"
+      data-variant="ghost"
+      aria-label={menuOpen ? "Close dashboard menu" : "Open dashboard menu"}
+    >
+      ☰
+    </DrawerTrigger>
+
+    <DrawerBackdrop class="dash-nav-backdrop" />
+
+    <DrawerContent id="dash-nav-panel" class="dash-nav-panel">
+      <div class="dash-nav-panel__header">
+        <DrawerTitle class="dash-nav-panel__title">Dashboard</DrawerTitle>
+        <DrawerClose class="dash-nav-panel__close" aria-label="Close dashboard menu">✕</DrawerClose>
+      </div>
+
+      <nav class="dash-nav-panel__nav" aria-label="Dashboard">
+        {#each navItems as item, index (item.href)}
+          {const sectionHeading = shouldShowSection(index)}
+          {#if sectionHeading}
+            <div class="dash-nav-panel__section">{sectionHeading}</div>
+          {/if}
+          <a
+            href={item.href}
+            class="dash-nav-panel__link"
+            target={item.external ? "_blank" : undefined}
+            rel={item.external ? "noopener noreferrer" : undefined}
+            data-active={item.isActive ? "true" : undefined}
+            onclick={() => (menuOpen = false)}
+          >
+            {item.label}
+          </a>
+        {/each}
+      </nav>
+
+      <div class="dash-nav-panel__footer">
+        {#if email}
+          <span class="dash-nav-panel__email">{email}</span>
+        {/if}
+        <form method="post" action="/auth/logout">
+          <button type="submit" class="btn" data-variant="secondary" data-size="sm">
+            Sign out
+          </button>
+        </form>
+      </div>
+    </DrawerContent>
+  </Drawer>
   <div class="dash-mobile-nav__title">{title.replace(" — anh.pw", "")}</div>
 </div>
 
@@ -182,7 +143,7 @@
     flex: 1;
   }
 
-  .dash-mobile-nav__menu {
+  .dash-mobile-nav :global(.dash-mobile-nav__menu) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -209,44 +170,67 @@
     }
   }
 
-  :global(body.dash-nav-open .dash-topbar) {
-    z-index: 51;
-    position: relative;
-  }
-
   :global(.dash-nav-backdrop) {
-    position: fixed;
-    inset: 0;
     z-index: 49;
     background: color-mix(in srgb, var(--color-primary) 20%, transparent);
-    animation: dash-nav-fade-in 0.2s ease both;
+    transition: opacity 220ms var(--ease-out);
+  }
+
+  :global(.dash-nav-backdrop[data-starting-style]),
+  :global(.dash-nav-backdrop[data-ending-style]) {
+    opacity: 0;
   }
 
   :global(.dash-nav-panel) {
-    position: fixed;
-    top: 52px;
-    left: 0;
-    right: 0;
-    bottom: 0;
     z-index: 50;
     display: flex;
     flex-direction: column;
+    gap: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: var(--spacing-sm);
     padding-bottom: max(var(--spacing-md), env(safe-area-inset-bottom, 0px));
     background: var(--color-surface);
-    border-top: 1px solid var(--color-border);
-    animation: dash-nav-slide-in 0.22s ease both;
+    border-right: 1px solid var(--color-border);
+    transition: transform 280ms var(--ease-drawer), opacity 220ms var(--ease-out);
   }
 
-  :global(.dash-nav-panel__nav) {
+  :global(.dash-nav-panel[data-starting-style]),
+  :global(.dash-nav-panel[data-ending-style]) {
+    transform: translateX(-100%);
+  }
+
+  .dash-nav-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--spacing-xs) 12px var(--spacing-sm);
+    border-bottom: 1px solid var(--color-border);
+    margin-bottom: var(--spacing-xs);
+  }
+
+  :global(.dash-nav-panel__title) {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  :global(.dash-nav-panel__close) {
+    height: auto;
+    border: none;
+    background: transparent;
+    color: var(--color-secondary);
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+  }
+
+  .dash-nav-panel__nav {
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
 
-  :global(.dash-nav-panel__section) {
+  .dash-nav-panel__section {
     font-size: 0.65rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -255,7 +239,7 @@
     font-weight: 600;
   }
 
-  :global(.dash-nav-panel__link) {
+  .dash-nav-panel__link {
     display: flex;
     align-items: center;
     padding: 12px;
@@ -268,19 +252,21 @@
       background-color 0.15s ease;
   }
 
-  :global(.dash-nav-panel__link:hover) {
-    color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
-    text-decoration: none;
+  @media (hover: hover) and (pointer: fine) {
+    .dash-nav-panel__link:hover {
+      color: var(--color-primary);
+      background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
+      text-decoration: none;
+    }
   }
 
-  :global(.dash-nav-panel__link[data-active="true"]) {
+  .dash-nav-panel__link[data-active="true"] {
     color: var(--color-tertiary);
     font-weight: 500;
     background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
   }
 
-  :global(.dash-nav-panel__footer) {
+  .dash-nav-panel__footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -292,36 +278,28 @@
     color: var(--color-secondary);
   }
 
-  :global(.dash-nav-panel__email) {
+  .dash-nav-panel__email {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  :global(.dash-nav-panel__footer form) {
+  .dash-nav-panel__footer form {
     display: inline-flex;
     margin: 0;
     flex-shrink: 0;
   }
 
-  @keyframes dash-nav-fade-in {
-    from {
+  @media (prefers-reduced-motion: reduce) {
+    :global(.dash-nav-backdrop),
+    :global(.dash-nav-panel) {
+      transition: opacity 120ms ease;
+    }
+    :global(.dash-nav-panel[data-starting-style]),
+    :global(.dash-nav-panel[data-ending-style]) {
       opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
-  @keyframes dash-nav-slide-in {
-    from {
-      opacity: 0;
-      transform: translateY(-6px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
+      transform: none;
     }
   }
 </style>

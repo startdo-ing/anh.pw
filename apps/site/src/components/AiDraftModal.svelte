@@ -1,4 +1,11 @@
 <script lang="ts">
+  import {
+    Dialog,
+    DialogBackdrop,
+    DialogClose,
+    DialogContent,
+    DialogTitle,
+  } from "@ui-sdk/svelte/dialog"
   import { toast } from "../lib/toast"
 
   interface Props {
@@ -48,125 +55,140 @@
       loading = false
     }
   }
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === "Escape" && !loading) {
-      onclose()
-    }
-  }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<Dialog
+  {open}
+  dismissible={!loading}
+  onOpenChange={(next, details) => {
+    if (!next) {
+      if (loading) {
+        details.cancel()
+        return
+      }
+      onclose()
+    }
+  }}
+>
+  <DialogBackdrop class="ai-modal-backdrop" />
+  <DialogContent class="ai-modal-card">
+    <div class="ai-modal-header">
+      <DialogTitle class="ai-modal-title">✨ AI Article Draft Generator</DialogTitle>
+      <DialogClose class="btn-close" disabled={loading} aria-label="Close">✕</DialogClose>
+    </div>
 
-{#if open}
-  <div class="ai-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
-    <div class="ai-modal-card">
-      <div class="ai-modal-header">
-        <h3 id="ai-modal-title" class="ai-modal-title">✨ AI Article Draft Generator</h3>
-        <button
-          type="button"
-          class="btn-close"
-          onclick={onclose}
+    <div class="ai-modal-body">
+      <div class="form-row">
+        <label for="ai-topic">Topic or Premise *</label>
+        <input
+          id="ai-topic"
+          type="text"
+          bind:value={topic}
+          placeholder="e.g. Why I rebuilt my website with Astro and Svelte 5..."
           disabled={loading}
-          aria-label="Close"
-        >
-          ✕
-        </button>
+        />
       </div>
 
-      <div class="ai-modal-body">
+      <div class="form-row-group">
         <div class="form-row">
-          <label for="ai-topic">Topic or Premise *</label>
-          <input
-            id="ai-topic"
-            type="text"
-            bind:value={topic}
-            placeholder="e.g. Why I rebuilt my website with Astro and Svelte 5..."
-            disabled={loading}
-          />
-        </div>
-
-        <div class="form-row-group">
-          <div class="form-row">
-            <label for="ai-language">Output Language</label>
-            <select id="ai-language" bind:value={language} disabled={loading}>
-              <option value="Vietnamese">🇻🇳 Vietnamese</option>
-              <option value="English">🇺🇸 English</option>
-              <option value="Chinese">🇨🇳 Chinese</option>
-            </select>
-          </div>
-
-          <div class="form-row">
-            <label for="ai-tone">Tone & Style</label>
-            <select id="ai-tone" bind:value={tone} disabled={loading}>
-              <option value="Personal, authentic and clear">Personal & Authentic</option>
-              <option value="Technical, detailed and educational">Technical & In-depth</option>
-              <option value="Tutorial, step-by-step and practical">Tutorial / Practical</option>
-              <option value="Thoughtful, introspective and reflective">Reflective / Essay</option>
-            </select>
-          </div>
+          <label for="ai-language">Output Language</label>
+          <select id="ai-language" bind:value={language} disabled={loading}>
+            <option value="Vietnamese">🇻🇳 Vietnamese</option>
+            <option value="English">🇺🇸 English</option>
+            <option value="Chinese">🇨🇳 Chinese</option>
+          </select>
         </div>
 
         <div class="form-row">
-          <label for="ai-outline">Outline / Rough Notes (optional)</label>
-          <textarea
-            id="ai-outline"
-            bind:value={outline}
-            rows="4"
-            placeholder="Points you want to touch on, code libraries used, personal takeaways..."
-            disabled={loading}
-          ></textarea>
+          <label for="ai-tone">Tone & Style</label>
+          <select id="ai-tone" bind:value={tone} disabled={loading}>
+            <option value="Personal, authentic and clear">Personal & Authentic</option>
+            <option value="Technical, detailed and educational">Technical & In-depth</option>
+            <option value="Tutorial, step-by-step and practical">Tutorial / Practical</option>
+            <option value="Thoughtful, introspective and reflective">Reflective / Essay</option>
+          </select>
         </div>
       </div>
 
-      <div class="ai-modal-footer">
-        <button
-          type="button"
-          class="btn"
-          data-variant="ghost"
-          onclick={onclose}
+      <div class="form-row">
+        <label for="ai-outline">Outline / Rough Notes (optional)</label>
+        <textarea
+          id="ai-outline"
+          bind:value={outline}
+          rows="4"
+          placeholder="Points you want to touch on, code libraries used, personal takeaways..."
           disabled={loading}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="btn"
-          data-variant="primary"
-          onclick={onGenerate}
-          disabled={loading || !topic.trim()}
-        >
-          {loading ? "Generating Draft…" : "✨ Generate Draft"}
-        </button>
+        ></textarea>
       </div>
     </div>
-  </div>
-{/if}
+
+    <div class="ai-modal-footer">
+      <DialogClose
+        class="btn"
+        data-variant="ghost"
+        disabled={loading}
+      >
+        Cancel
+      </DialogClose>
+      <button
+        type="button"
+        class="btn"
+        data-variant="primary"
+        onclick={onGenerate}
+        disabled={loading || !topic.trim()}
+      >
+        {loading ? "Generating Draft…" : "✨ Generate Draft"}
+      </button>
+    </div>
+  </DialogContent>
+</Dialog>
 
 <style>
-  .ai-modal-backdrop {
-    position: fixed;
-    inset: 0;
+  :global(.ai-modal-backdrop) {
     z-index: 999;
     background: rgba(0, 0, 0, 0.6);
     backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--spacing-md);
+    transition: opacity 200ms var(--ease-out);
   }
 
-  .ai-modal-card {
+  :global(.ai-modal-backdrop[data-starting-style]),
+  :global(.ai-modal-backdrop[data-ending-style]) {
+    opacity: 0;
+  }
+
+  :global(.ai-modal-card) {
+    z-index: 1000;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-modal);
-    width: 100%;
-    max-width: 600px;
+    width: min(600px, calc(100% - 2rem));
     max-height: 90vh;
+    padding: 0;
+    gap: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    transition:
+      opacity 220ms var(--ease-out),
+      transform 220ms var(--ease-out);
+  }
+
+  :global(.ai-modal-card[data-starting-style]),
+  :global(.ai-modal-card[data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.ai-modal-backdrop),
+    :global(.ai-modal-card) {
+      transition: opacity 120ms ease;
+    }
+    :global(.ai-modal-card[data-starting-style]),
+    :global(.ai-modal-card[data-ending-style]) {
+      transform: none;
+    }
   }
 
   .ai-modal-header {
@@ -177,13 +199,14 @@
     border-bottom: 1px solid var(--color-border);
   }
 
-  .ai-modal-title {
+  :global(.ai-modal-title) {
     margin: 0;
     font-size: 1.15rem;
     font-weight: 600;
   }
 
-  .btn-close {
+  :global(.ai-modal-card .btn-close) {
+    height: auto;
     background: transparent;
     border: none;
     cursor: pointer;
@@ -192,7 +215,7 @@
     padding: 4px 8px;
     border-radius: var(--radius-sm);
   }
-  .btn-close:hover {
+  :global(.ai-modal-card .btn-close:hover) {
     color: var(--color-primary);
   }
 
@@ -221,11 +244,7 @@
   }
 
   @media (max-width: 640px) {
-    .ai-modal-backdrop {
-      padding: 0;
-    }
-
-    .ai-modal-card {
+    :global(.ai-modal-card) {
       width: 100%;
       max-width: 100%;
       height: 100%;

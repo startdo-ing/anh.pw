@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
   import { onMount } from "svelte"
   import { AGENT_SCOPE_CATALOG, type AgentScope } from "../lib/auth/apiTokenScopes"
   import type { ApiTokenSummary } from "../lib/models/apiTokens"
@@ -471,7 +472,7 @@
 
   <!-- Quick Connect Guide -->
   {#if !compact || revealedToken}
-    <div class="connect-card">
+    <Tabs class="connect-card" bind:value={activeConnectTab}>
       <div class="connect-header">
         <div>
           <h3 class="connect-title">Connect any AI agent</h3>
@@ -479,45 +480,14 @@
             Agents should start with <code>GET /api/agent/help</code> or load <code>/api/agent/openapi.json</code> and <code>/llms.txt</code>.
           </p>
         </div>
-        <div class="connect-tablist" role="tablist" aria-label="Agent connection snippets">
-          <button
-            type="button"
-            id={`${idPrefix}-tab-curl`}
-            role="tab"
-            aria-selected={activeConnectTab === "curl"}
-            class="connect-tab"
-            onclick={() => (activeConnectTab = "curl")}
-          >
-            cURL
-          </button>
-          <button
-            type="button"
-            id={`${idPrefix}-tab-mcp`}
-            role="tab"
-            aria-selected={activeConnectTab === "mcp"}
-            class="connect-tab"
-            onclick={() => (activeConnectTab = "mcp")}
-          >
-            MCP Config
-          </button>
-          <button
-            type="button"
-            id={`${idPrefix}-tab-discovery`}
-            role="tab"
-            aria-selected={activeConnectTab === "discovery"}
-            class="connect-tab"
-            onclick={() => (activeConnectTab = "discovery")}
-          >
-            Discovery & OpenAPI
-          </button>
-        </div>
+        <TabsList class="connect-tablist" aria-label="Agent connection snippets">
+          <TabsTab value="curl" class="connect-tab">cURL</TabsTab>
+          <TabsTab value="mcp" class="connect-tab">MCP Config</TabsTab>
+          <TabsTab value="discovery" class="connect-tab">Discovery & OpenAPI</TabsTab>
+        </TabsList>
       </div>
 
-      <div
-        role="tabpanel"
-        aria-labelledby={`${idPrefix}-tab-curl`}
-        hidden={activeConnectTab !== "curl"}
-      >
+      <TabsPanel value="curl" class="connect-tabpanel">
         <div class="snippet-wrap">
           <pre class="snippet-pre"><code>{curlSnippet}</code></pre>
           <button
@@ -530,13 +500,9 @@
             {copiedField === "curl" ? "✓ Copied" : "Copy"}
           </button>
         </div>
-      </div>
+      </TabsPanel>
 
-      <div
-        role="tabpanel"
-        aria-labelledby={`${idPrefix}-tab-mcp`}
-        hidden={activeConnectTab !== "mcp"}
-      >
+      <TabsPanel value="mcp" class="connect-tabpanel">
         <div class="snippet-wrap">
           <pre class="snippet-pre"><code>{mcpSnippet}</code></pre>
           <button
@@ -549,13 +515,9 @@
             {copiedField === "mcp" ? "✓ Copied" : "Copy"}
           </button>
         </div>
-      </div>
+      </TabsPanel>
 
-      <div
-        role="tabpanel"
-        aria-labelledby={`${idPrefix}-tab-discovery`}
-        hidden={activeConnectTab !== "discovery"}
-      >
+      <TabsPanel value="discovery" class="connect-tabpanel">
         <div class="snippet-wrap">
           <pre class="snippet-pre"><code>{discoverySnippet}</code></pre>
           <button
@@ -568,8 +530,8 @@
             {copiedField === "discovery" ? "✓ Copied" : "Copy"}
           </button>
         </div>
-      </div>
-    </div>
+      </TabsPanel>
+    </Tabs>
   {/if}
 
   <!-- Existing Tokens Table -->
@@ -742,7 +704,7 @@
   }
 
   .token-create-card,
-  .connect-card {
+  :global(.connect-card) {
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
@@ -937,14 +899,17 @@
     color: var(--color-secondary);
   }
 
-  .connect-tablist {
+  :global(.connect-tablist) {
     display: flex;
     gap: 4px;
     overflow-x: auto;
+    border-bottom: none;
   }
 
-  .connect-tab {
+  :global(.connect-tab) {
     position: relative;
+    height: auto;
+    margin-bottom: 0;
     background: transparent;
     color: var(--color-secondary);
     border: none;
@@ -955,15 +920,19 @@
     flex: none;
   }
 
-  .connect-tab[aria-selected="true"] {
+  :global(.connect-tab[aria-selected="true"]) {
     color: var(--color-tertiary);
   }
 
-  .connect-tab[aria-selected="true"]::after {
+  :global(.connect-tab[aria-selected="true"])::after {
     content: "";
     position: absolute;
     inset: auto 0 0;
     border-block-end: 2px solid var(--color-tertiary);
+  }
+
+  :global(.connect-tabpanel:not([hidden])) {
+    padding-block-start: 0;
   }
 
   .snippet-wrap {

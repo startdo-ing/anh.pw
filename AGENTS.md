@@ -33,3 +33,7 @@ Always adhere to official Svelte 5 conventions:
      bunx svelte-check --threshold error
      ```
    - Ensure 0 errors before presenting results.
+
+## ui-sdk
+
+Before using `ui-sdk`, follow the `ui-sdk` skill if it's installed, and read `apps/site/node_modules/@ui-sdk/svelte/docs/llms.txt` (`node_modules/@ui-sdk/svelte/docs/llms.txt` inside `apps/site`). To build a new component, also search `apps/site/node_modules/@ui-sdk/svelte/docs/core.md` by heading, and read `rendering.md` next to it.

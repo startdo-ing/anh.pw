@@ -1,4 +1,14 @@
 <script lang="ts">
+  import {
+    AlertDialog,
+    AlertDialogBackdrop,
+    AlertDialogClose,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+  } from "@ui-sdk/svelte/alert-dialog"
+  import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
   import { onMount } from "svelte"
   import { toast } from "../lib/toast"
 
@@ -136,7 +146,6 @@
   }
 
   async function restorePrompt(key: string) {
-    if (!confirm("Are you sure you want to restore this prompt to its default template?")) return
     restoringPromptKey = key
     try {
       const res = await fetch("/api/dash/prompts", {
@@ -156,6 +165,7 @@
       toast.success("Restored default system prompt.")
     } catch (err: any) {
       toast.error(err?.message || String(err))
+      throw err
     } finally {
       restoringPromptKey = null
     }
@@ -261,64 +271,86 @@
       {#if loadingPrompts}
         <p class="loading-text">Loading system prompts…</p>
       {:else}
-        <div class="prompt-tabs">
+        <Tabs bind:value={activePromptKey}>
+          <TabsList class="prompt-tabs" aria-label="AI System Prompts">
+            {#each prompts as p (p.key)}
+              <TabsTab value={p.key} class="prompt-tab-btn">
+                <span>{p.key === "article_writing" ? "✨" : p.key === "article_improve" ? "🪄" : "🌐"} {p.name}</span>
+              </TabsTab>
+            {/each}
+          </TabsList>
+
           {#each prompts as p (p.key)}
-            <button
-              type="button"
-              class={["prompt-tab-btn", activePromptKey === p.key && "prompt-tab-btn--active"]}
-              onclick={() => (activePromptKey = p.key)}
-            >
-              <span>{p.key === "article_writing" ? "✨" : p.key === "article_improve" ? "🪄" : "🌐"} {p.name}</span>
-            </button>
-          {/each}
-        </div>
-
-        {#each prompts as p (p.key)}
-          {#if p.key === activePromptKey}
-            <div class="prompt-editor-area">
-              <div class="prompt-meta-row">
-                <p class="prompt-desc-text">{p.description}</p>
-                <div class="row-actions">
-                  <button
-                    type="button"
-                    class="btn"
-                    data-variant="ghost"
-                    data-size="sm"
-                    disabled={restoringPromptKey === p.key}
-                    onclick={() => restorePrompt(p.key)}
-                  >
-                    {restoringPromptKey === p.key ? "Restoring…" : "↺ Restore Default"}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn"
-                    data-variant="primary"
-                    data-size="sm"
-                    disabled={savingPromptKey === p.key}
-                    onclick={() => savePrompt(p)}
-                  >
-                    {savingPromptKey === p.key ? "Saving…" : "💾 Save Prompt"}
-                  </button>
+            <TabsPanel value={p.key}>
+              <div class="prompt-editor-area">
+                <div class="prompt-meta-row">
+                  <p class="prompt-desc-text">{p.description}</p>
+                  <div class="row-actions">
+                    <AlertDialog>
+                      <AlertDialogTrigger
+                        class="btn"
+                        data-variant="ghost"
+                        data-size="sm"
+                        disabled={restoringPromptKey === p.key}
+                      >
+                        {restoringPromptKey === p.key ? "Restoring…" : "↺ Restore Default"}
+                      </AlertDialogTrigger>
+                      <AlertDialogBackdrop />
+                      <AlertDialogContent>
+                        <div data-slot="stack">
+                          <AlertDialogTitle>Restore "{p.name}" to default?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            This replaces your custom system prompt with the built-in default template.
+                          </AlertDialogDescription>
+                        </div>
+                        <div data-slot="row">
+                          <AlertDialogClose class="btn" data-variant="secondary" data-size="sm">
+                            Cancel
+                          </AlertDialogClose>
+                          <AlertDialogClose
+                            class="btn"
+                            data-variant="danger"
+                            data-size="sm"
+                            value="confirm"
+                            data-agent-confirm={`Restores "${p.name}" to its default system prompt template`}
+                            action={() => restorePrompt(p.key)}
+                          >
+                            Confirm Restore
+                          </AlertDialogClose>
+                        </div>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                    <button
+                      type="button"
+                      class="btn"
+                      data-variant="primary"
+                      data-size="sm"
+                      disabled={savingPromptKey === p.key}
+                      onclick={() => savePrompt(p)}
+                    >
+                      {savingPromptKey === p.key ? "Saving…" : "💾 Save Prompt"}
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div class="form-row">
-                <label for={`prompt_${p.key}`}>System Prompt Content</label>
-                <textarea
-                  id={`prompt_${p.key}`}
-                  bind:value={p.prompt}
-                  rows="10"
-                  class="prompt-textarea"
-                ></textarea>
-              </div>
+                <div class="form-row">
+                  <label for={`prompt_${p.key}`}>System Prompt Content</label>
+                  <textarea
+                    id={`prompt_${p.key}`}
+                    bind:value={p.prompt}
+                    rows="10"
+                    class="prompt-textarea"
+                  ></textarea>
+                </div>
 
-              <details class="default-prompt-preview">
-                <summary>View default template prompt</summary>
-                <pre class="default-prompt-code">{p.defaultPrompt}</pre>
-              </details>
-            </div>
-          {/if}
-        {/each}
+                <details class="default-prompt-preview">
+                  <summary>View default template prompt</summary>
+                  <pre class="default-prompt-code">{p.defaultPrompt}</pre>
+                </details>
+              </div>
+            </TabsPanel>
+          {/each}
+        </Tabs>
       {/if}
     </div>
   </section>
@@ -393,14 +425,15 @@
     display: block;
   }
 
-  .prompt-tabs {
+  :global(.prompt-tabs) {
     display: flex;
     gap: var(--spacing-xs);
     border-bottom: 1px solid var(--color-border);
     margin-bottom: var(--spacing-md);
   }
 
-  .prompt-tab-btn {
+  :global(.prompt-tab-btn) {
+    height: auto;
     padding: 8px 16px;
     font-size: 0.88rem;
     font-weight: 500;
@@ -409,14 +442,16 @@
     border-bottom: 2px solid transparent;
     background: transparent;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+      color 150ms ease,
+      border-color 150ms ease;
   }
 
-  .prompt-tab-btn:hover {
+  :global(.prompt-tab-btn:hover) {
     color: var(--color-primary);
   }
 
-  .prompt-tab-btn--active {
+  :global(.prompt-tab-btn[data-selected]) {
     color: var(--color-primary);
     font-weight: 600;
     border-bottom-color: var(--color-tertiary);
