@@ -143,8 +143,12 @@
     },
   ])
 
+  const isOnNotesPage = $derived(
+    effectiveLocation.pathname === "/notes" || effectiveLocation.pathname === "/notes/",
+  )
+
   const notesLink = $derived<NavLink | null>(
-    isAdmin
+    isAdmin && !isOnNotesPage
       ? {
           href: "/notes",
           label: messages["nav.notes"],

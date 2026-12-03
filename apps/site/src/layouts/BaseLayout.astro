@@ -54,6 +54,7 @@ const path = Astro.url.pathname
 const search = Astro.url.search
 const isAdmin = Astro.locals.isAdmin
 const isReader = Boolean(Astro.locals.readerAuth)
+const isNotesPage = path === "/notes" || path === "/notes/"
 const pageTitle = title ?? i18n.t("site.title")
 const pageDescription = description ?? i18n.t("site.description")
 const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
@@ -204,7 +205,7 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
         <header class="site-header">
           <SiteHeader client:load path={path} search={search} messages={i18n.messages} {isAdmin} />
           <div class="row-actions" style="flex-shrink:0;">
-            {isAdmin && (
+            {isAdmin && !isNotesPage && (
               <a
                 href="/notes"
                 class="site-header__dash"
