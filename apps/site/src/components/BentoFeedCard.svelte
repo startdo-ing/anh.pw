@@ -38,6 +38,7 @@
     isPinned?: boolean
     space?: string | null
     noteUrl?: string
+    rawContent?: string | null
   }
 
   interface Props {
@@ -53,9 +54,11 @@
 
   let copiedLink = $state(false)
   let copiedExt = $state(false)
+  let copiedContent = $state(false)
   let failedCoverSrc = $state<string | null>(null)
   let copyTimer: ReturnType<typeof setTimeout> | undefined
   let extTimer: ReturnType<typeof setTimeout> | undefined
+  let contentTimer: ReturnType<typeof setTimeout> | undefined
 
   const href = $derived(
     item.type === "note" && item.noteUrl
@@ -154,14 +157,49 @@
     }
   }
 
+  async function handleCopyNoteContent(e: MouseEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!item.rawContent) return
+    const ok = await copyToClipboard(item.rawContent)
+    if (ok) {
+      copiedContent = true
+      toast.success(messages["toast.copiedNoteText"])
+      if (contentTimer) clearTimeout(contentTimer)
+      contentTimer = setTimeout(() => {
+        copiedContent = false
+      }, 1800)
+    }
+  }
+
   onDestroy(() => {
     if (copyTimer) clearTimeout(copyTimer)
     if (extTimer) clearTimeout(extTimer)
+    if (contentTimer) clearTimeout(contentTimer)
   })
 </script>
 
 {#snippet dateWithCopy(darkSurface = false)}
   <div class="cell-date-group" data-surface={darkSurface ? "dark" : undefined}>
+    {#if item.type === "note" && item.rawContent}
+      <button
+        type="button"
+        class="cell-icon-btn hit-area"
+        data-copied={copiedContent ? "true" : undefined}
+        onclick={handleCopyNoteContent}
+        title={copiedContent ? messages["copy.copied"] : messages["home.copyNote"]}
+        aria-label={copiedContent ? messages["copy.copied"] : messages["home.copyNote"]}
+      >
+        {#if copiedContent}
+          <span>✓</span>
+        {:else}
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+        {/if}
+      </button>
+    {/if}
     <button
       type="button"
       class="cell-icon-btn hit-area"

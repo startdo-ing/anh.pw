@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { onDestroy } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
   import { sortMemos, toLocalDateKey } from "../lib/notes/listing"
+  import { toast } from "../lib/toast"
+  import { copyToClipboard } from "../lib/ui/overlay"
 
   interface Props {
     year: number
@@ -10,11 +13,13 @@
     heatmap: Record<string, number>
     hasNonDateFilters: boolean
     isLoading: boolean
+    copiedContentNoteId?: string | null
     onPrevMonth: () => void
     onNextMonth: () => void
     onGoToday: () => void
     onViewMemo?: (memo: MemoItem) => void
     onEditMemo: (memo: MemoItem) => void
+    onCopyMemo?: (memo: MemoItem) => void | Promise<unknown>
     onOpenDateInTimeline: (dateStr: string) => void
     renderMemoHtml: (content: string) => string
     onContentClick?: (e: MouseEvent, memo: MemoItem) => void
@@ -30,11 +35,13 @@
     heatmap,
     hasNonDateFilters,
     isLoading,
+    copiedContentNoteId = null,
     onPrevMonth,
     onNextMonth,
     onGoToday,
     onViewMemo,
     onEditMemo,
+    onCopyMemo,
     onOpenDateInTimeline,
     renderMemoHtml,
     onContentClick,
@@ -42,6 +49,32 @@
     onSelectedDateChange,
     hasUpperModalOpen = false,
   }: Props = $props()
+
+  let localCopiedId = $state<string | null>(null)
+  let localCopyTimer: ReturnType<typeof setTimeout> | undefined
+
+  async function handleCopyMemo(memo: MemoItem) {
+    if (onCopyMemo) {
+      await onCopyMemo(memo)
+      return
+    }
+    const ok = await copyToClipboard(memo.content)
+    if (ok) {
+      localCopiedId = memo.id
+      toast.success("Copied note content!")
+      if (localCopyTimer) clearTimeout(localCopyTimer)
+      localCopyTimer = setTimeout(() => {
+        localCopiedId = null
+        localCopyTimer = undefined
+      }, 2000)
+    } else {
+      toast.error("Failed to copy note")
+    }
+  }
+
+  onDestroy(() => {
+    if (localCopyTimer) clearTimeout(localCopyTimer)
+  })
 
   let internalSelectedDate = $state<string | null>(null)
   const selectedDateStr = $derived(
@@ -344,6 +377,8 @@
           <div class="cal-day-empty">No loaded notes match this date.</div>
         {:else}
           {#each selectedDayNotes as memo (memo.id)}
+            {@const isContentCopied =
+              copiedContentNoteId === memo.id || localCopiedId === memo.id}
             <article class="cal-day-note-card">
               <div class="cal-day-note-meta">
                 <span class="cal-day-note-time">
@@ -359,6 +394,15 @@
                   {#if memo.space}
                     <span class="cal-day-chip">{memo.space}</span>
                   {/if}
+                  <button
+                    type="button"
+                    class="cal-day-edit-btn"
+                    class:copied={isContentCopied}
+                    title={isContentCopied ? "Note copied to clipboard!" : "Copy note"}
+                    onclick={() => void handleCopyMemo(memo)}
+                  >
+                    {isContentCopied ? "✓ Copied" : "Copy"}
+                  </button>
                   {#if onViewMemo}
                     <button
                       type="button"
@@ -888,6 +932,19 @@
   :global(html.dark) .cal-day-edit-btn {
     background: #27272a;
     border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .cal-day-edit-btn.copied {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-edit-btn.copied,
+  :global(html.dark) .cal-day-edit-btn.copied {
+    border-color: rgba(52, 211, 153, 0.5);
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
   }
 
   @media (max-width: 899px) {

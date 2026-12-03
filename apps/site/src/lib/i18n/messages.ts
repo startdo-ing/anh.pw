@@ -253,6 +253,7 @@ export interface Messages {
   "home.copySharedView": string
   "home.copyCanonicalLink": string
   "home.copyQuote": string
+  "home.copyNote": string
   "home.copyExternal": string
   "home.activityShow": string
   "home.activityHide": string
@@ -586,6 +587,7 @@ const en: Messages = {
   "home.copySharedView": "Copy standalone SharedView",
   "home.copyCanonicalLink": "Copy full page link",
   "home.copyQuote": "Copy quote text",
+  "home.copyNote": "Copy note",
   "home.copyExternal": "Copy external URL",
   "home.activityShow": "Show calendar",
   "home.activityHide": "Hide calendar",
@@ -918,6 +920,7 @@ const zh: Messages = {
   "home.copySharedView": "复制独立分享页链接",
   "home.copyCanonicalLink": "复制完整页面链接",
   "home.copyQuote": "复制摘录文本",
+  "home.copyNote": "复制笔记内容",
   "home.copyExternal": "复制外部链接",
   "home.activityShow": "展开日历",
   "home.activityHide": "收起日历",
@@ -1251,6 +1254,7 @@ const vi: Messages = {
   "home.copySharedView": "Chép link SharedView riêng",
   "home.copyCanonicalLink": "Chép link bài đầy đủ",
   "home.copyQuote": "Chép nội dung trích dẫn",
+  "home.copyNote": "Chép nội dung ghi chú",
   "home.copyExternal": "Chép liên kết ngoài",
   "home.activityShow": "Xem lịch hoạt động",
   "home.activityHide": "Thu gọn lịch",

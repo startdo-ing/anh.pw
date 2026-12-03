@@ -75,6 +75,7 @@
   } from "../lib/notes/codeHighlight"
   import { extractTaskAriaLabel, resolveTaskCheckboxTarget } from "../lib/notes/taskList"
   import { resolveClickedLightboxImages } from "../lib/ui/imageViewer"
+  import { copyToClipboard } from "../lib/ui/overlay"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
   import LinkContextMenu from "./LinkContextMenu.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
@@ -288,9 +289,11 @@
     clipboardUploadController?.abort()
   }
 
-  // Copy link feedback state
+  // Copy link & copy content feedback state
   let copiedNoteId = $state<string | null>(null)
   let copiedTimer: ReturnType<typeof setTimeout> | null = null
+  let copiedContentNoteId = $state<string | null>(null)
+  let copiedContentTimer: ReturnType<typeof setTimeout> | null = null
 
   // Spaces Manager Modal
   let isSpaceManagerOpen = $state(initialUrlState.spaces)
@@ -2464,6 +2467,21 @@
     }
   }
 
+  async function copyNoteContent(id: string, content: string): Promise<boolean> {
+    const ok = await copyToClipboard(content)
+    if (ok) {
+      copiedContentNoteId = id
+      if (copiedContentTimer) clearTimeout(copiedContentTimer)
+      copiedContentTimer = setTimeout(() => {
+        copiedContentNoteId = null
+      }, 2000)
+      toast.success("Copied note content!")
+    } else {
+      toast.error("Failed to copy note")
+    }
+    return ok
+  }
+
   function copyPublicLink(id: string) {
     if (typeof window === "undefined") return
     const url = `${window.location.origin}/notes/${id}`
@@ -4039,11 +4057,13 @@
           filter={attachmentFilter}
           {searchQuery}
           isLoading={isLoadingAttachments}
+          {copiedContentNoteId}
           previewId={attachmentPreviewId}
           onPreviewChange={setAttachmentPreviewId}
           onOpenImageLightbox={openAttachmentLightbox}
           onViewMemo={openNoteRightDrawer}
           onEditMemo={handleOpenMemoFromAttachment}
+          onCopyMemo={(memoId, content) => copyNoteContent(memoId, content)}
           onDeleteUnused={handleDeleteUnusedAttachment}
         />
       {:else if activeView === "calendar"}
@@ -4056,6 +4076,7 @@
             filterOnlyPinned || filterOnlyTasks || activeTag || activeSpace || searchQuery.trim(),
           )}
           isLoading={isLoadingCalendar}
+          {copiedContentNoteId}
           selectedDate={calendarSelectedDate}
           onSelectedDateChange={setCalendarSelectedDate}
           hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || drawerOpen || Boolean(activeLinkMenu) || lightboxOpenIndex !== null}
@@ -4064,6 +4085,7 @@
           onGoToday={goToToday}
           onViewMemo={(m) => void openNoteRightDrawer(m.id)}
           onEditMemo={(m) => startEdit(m)}
+          onCopyMemo={(m) => copyNoteContent(m.id, m.content)}
           onOpenDateInTimeline={openDateInTimeline}
           onContentClick={handleContentClick}
           {renderMemoHtml}
@@ -4172,6 +4194,26 @@
                     {/if}
                     <button
                       type="button"
+                      class="action-btn copy-note-btn"
+                      class:copied={copiedContentNoteId === memo.id}
+                      title={copiedContentNoteId === memo.id ? "Note copied to clipboard!" : "Copy note"}
+                      aria-label={copiedContentNoteId === memo.id ? "Note copied" : "Copy note"}
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        void copyNoteContent(memo.id, memo.content)
+                      }}
+                    >
+                      {#if copiedContentNoteId === memo.id}
+                        ✓
+                      {:else}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                      {/if}
+                    </button>
+                    <button
+                      type="button"
                       class="action-btn"
                       title="Open note in right drawer"
                       aria-label="Open note in right drawer"
@@ -4266,16 +4308,38 @@
                         </div>
                       {/if}
                     </div>
-                    <button
-                      type="button"
-                      class="mobile-card-more-btn"
-                      aria-label="Open note actions menu"
-                      aria-haspopup="menu"
-                      aria-expanded={activeCardMenuId === memo.id}
-                      onclick={(e) => openCardContextMenu(e, memo.id)}
-                    >
-                      ⋯
-                    </button>
+                    <div class="mobile-card-actions">
+                      <button
+                        type="button"
+                        class="mobile-card-copy-btn"
+                        class:copied={copiedContentNoteId === memo.id}
+                        title={copiedContentNoteId === memo.id ? "Note copied to clipboard!" : "Copy note"}
+                        aria-label={copiedContentNoteId === memo.id ? "Note copied" : "Copy note"}
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          void copyNoteContent(memo.id, memo.content)
+                        }}
+                      >
+                        {#if copiedContentNoteId === memo.id}
+                          <span aria-hidden="true">✓</span>
+                        {:else}
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                          </svg>
+                        {/if}
+                      </button>
+                      <button
+                        type="button"
+                        class="mobile-card-more-btn"
+                        aria-label="Open note actions menu"
+                        aria-haspopup="menu"
+                        aria-expanded={activeCardMenuId === memo.id}
+                        onclick={(e) => openCardContextMenu(e, memo.id)}
+                      >
+                        ⋯
+                      </button>
+                    </div>
                   </div>
 
                   <!-- Body / Content (Full Markdown Rendering, tags rendered naturally in-place) -->
@@ -4397,6 +4461,25 @@
             <span class="card-context-title">View note</span>
             <span class="card-context-desc">
               Open full note in right drawer
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="card-context-item"
+          role="menuitem"
+          onclick={() => runContextMenuAction((m) => void copyNoteContent(m.id, m.content))}
+        >
+          <span class="card-context-icon" aria-hidden="true">
+            {copiedContentNoteId === ctxMemo.id ? "✓" : "📋"}
+          </span>
+          <span class="card-context-text">
+            <span class="card-context-title">
+              {copiedContentNoteId === ctxMemo.id ? "Note copied" : "Copy note"}
+            </span>
+            <span class="card-context-desc">
+              Copy note content to clipboard
             </span>
           </span>
         </button>
@@ -4532,6 +4615,31 @@
           </div>
 
           <div class="dialog-header-actions">
+            {#if modalContent.trim()}
+              {@const modalCopyKey = modalMemoId ?? "__draft__"}
+              <button
+                type="button"
+                class="dialog-copy-note-btn"
+                class:copied={copiedContentNoteId === modalCopyKey}
+                title={copiedContentNoteId === modalCopyKey
+                  ? "Note copied to clipboard!"
+                  : "Copy note content to clipboard"}
+                aria-label={copiedContentNoteId === modalCopyKey ? "Note copied" : "Copy note"}
+                onclick={() => void copyNoteContent(modalCopyKey, modalContent)}
+              >
+                {#if copiedContentNoteId === modalCopyKey}
+                  <span aria-hidden="true">✓</span>
+                {:else}
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                {/if}
+                <span class="dialog-copy-note-label">
+                  {copiedContentNoteId === modalCopyKey ? "Copied" : "Copy"}
+                </span>
+              </button>
+            {/if}
             {#if modalMode === "edit" && modalMemoId && (modalVisibility === "PUBLIC" || modalVisibility === "PROTECTED")}
               <button
                 type="button"
@@ -5002,10 +5110,12 @@
     loading={drawerLoading}
     error={drawerError}
     memo={drawerMemo}
+    {copiedContentNoteId}
     {renderMemoHtml}
     onClose={() => closeNoteRightDrawer()}
     onEdit={(m) => startEdit(m)}
     onTogglePin={handleTogglePin}
+    onCopyNote={(m) => copyNoteContent(m.id, m.content)}
     onDelete={(m) => handleDelete(m.id)}
     onContentClick={handleContentClick}
     onSelectDate={openDateInTimeline}
@@ -5015,6 +5125,7 @@
     open={isPinnedSheetOpen && activeView === "timeline" && mobilePinnedPartition.isGrouped}
     memos={mobilePinnedPartition.pinnedMemos}
     {copiedNoteId}
+    {copiedContentNoteId}
     hasMorePinned={hasMorePinnedOnServer}
     {isLoadingMore}
     {renderMemoHtml}
@@ -5025,6 +5136,7 @@
     onEdit={(m) => startEdit(m)}
     onDelete={(id) => void handleDelete(id)}
     onCopyLink={copyPublicLink}
+    onCopyNote={(m) => copyNoteContent(m.id, m.content)}
     onContentClick={handleContentClick}
     onLoadMore={() => void loadMoreMemos({ manual: true })}
   />
@@ -5660,6 +5772,7 @@
     display: none;
   }
 
+  .mobile-card-actions,
   .mobile-card-more-btn {
     display: none;
   }
@@ -6875,7 +6988,8 @@
     color: #f8fafc;
   }
 
-  .action-btn.link-btn.copied {
+  .action-btn.link-btn.copied,
+  .action-btn.copy-note-btn.copied {
     color: #10b981 !important;
     font-weight: 700 !important;
   }
@@ -8115,6 +8229,8 @@
 
   .dialog-copy-link-btn,
   button.dialog-copy-link-btn,
+  .dialog-copy-note-btn,
+  button.dialog-copy-note-btn,
   .dialog-clipboard-btn,
   button.dialog-clipboard-btn {
     display: inline-flex !important;
@@ -8133,6 +8249,8 @@
   }
   .dialog-copy-link-btn:hover,
   button.dialog-copy-link-btn:hover,
+  .dialog-copy-note-btn:hover,
+  button.dialog-copy-note-btn:hover,
   .dialog-clipboard-btn:hover:not(:disabled),
   button.dialog-clipboard-btn:hover:not(:disabled) {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent) !important;
@@ -8143,13 +8261,17 @@
     cursor: not-allowed !important;
   }
   .dialog-copy-link-btn.copied,
-  button.dialog-copy-link-btn.copied {
+  button.dialog-copy-link-btn.copied,
+  .dialog-copy-note-btn.copied,
+  button.dialog-copy-note-btn.copied {
     background: #10b981 !important;
     color: #ffffff !important;
     border-color: #059669 !important;
   }
   :global(html[data-theme="dark"]) .dialog-copy-link-btn,
   :global(html.dark) .dialog-copy-link-btn,
+  :global(html[data-theme="dark"]) .dialog-copy-note-btn,
+  :global(html.dark) .dialog-copy-note-btn,
   :global(html[data-theme="dark"]) .dialog-clipboard-btn,
   :global(html.dark) .dialog-clipboard-btn {
     background: rgba(255, 255, 255, 0.08) !important;
@@ -8731,12 +8853,21 @@
       gap: 0.35rem;
     }
 
+    .mobile-card-actions {
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 0.25rem !important;
+      margin-left: auto !important;
+      flex-shrink: 0 !important;
+    }
+
+    .mobile-card-copy-btn,
+    button.mobile-card-copy-btn,
     .mobile-card-more-btn,
     button.mobile-card-more-btn {
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
-      margin-left: auto !important;
       width: 30px !important;
       height: 28px !important;
       padding: 0 !important;
@@ -8748,6 +8879,15 @@
       line-height: 1 !important;
       cursor: pointer !important;
       flex-shrink: 0 !important;
+    }
+
+    .mobile-card-copy-btn.copied,
+    button.mobile-card-copy-btn.copied {
+      border-color: #10b981 !important;
+      background: rgba(16, 185, 129, 0.14) !important;
+      color: #059669 !important;
+      font-size: 0.8rem !important;
+      font-weight: 700 !important;
     }
 
     .memo-menu {
@@ -8904,6 +9044,7 @@
     }
 
     .dialog-header-actions .hint,
+    .dialog-copy-note-label,
     .dialog-clipboard-label {
       display: none;
     }

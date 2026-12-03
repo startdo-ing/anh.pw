@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { onMount } from "svelte"
+  import { onDestroy, onMount } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
-  import { closeDialogSmoothly, wireDialogDismiss } from "../lib/ui/overlay"
+  import { toast } from "../lib/toast"
+  import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
 
   interface Props {
     open: boolean
     memos: MemoItem[]
     copiedNoteId: string | null
+    copiedContentNoteId?: string | null
     hasMorePinned?: boolean
     isLoadingMore?: boolean
     renderMemoHtml: (content: string) => string
@@ -17,6 +19,7 @@
     onEdit: (memo: MemoItem) => void
     onDelete: (id: string) => void
     onCopyLink: (id: string) => void
+    onCopyNote?: (memo: MemoItem) => void | Promise<unknown>
     onContentClick: (e: MouseEvent, memo: MemoItem) => void
     onLoadMore?: () => void
   }
@@ -25,6 +28,7 @@
     open,
     memos,
     copiedNoteId,
+    copiedContentNoteId = null,
     hasMorePinned = false,
     isLoadingMore = false,
     renderMemoHtml,
@@ -35,11 +39,37 @@
     onEdit,
     onDelete,
     onCopyLink,
+    onCopyNote,
     onContentClick,
     onLoadMore,
   }: Props = $props()
 
   let dialogEl = $state<HTMLDialogElement | null>(null)
+  let localCopiedId = $state<string | null>(null)
+  let localCopyTimer: ReturnType<typeof setTimeout> | undefined
+
+  async function handleCopyNote(memo: MemoItem) {
+    if (onCopyNote) {
+      await onCopyNote(memo)
+      return
+    }
+    const ok = await copyToClipboard(memo.content)
+    if (ok) {
+      localCopiedId = memo.id
+      toast.success("Copied note content!")
+      if (localCopyTimer) clearTimeout(localCopyTimer)
+      localCopyTimer = setTimeout(() => {
+        localCopiedId = null
+        localCopyTimer = undefined
+      }, 2000)
+    } else {
+      toast.error("Failed to copy note")
+    }
+  }
+
+  onDestroy(() => {
+    if (localCopyTimer) clearTimeout(localCopyTimer)
+  })
 
   $effect(() => {
     const el = dialogEl
@@ -104,6 +134,8 @@
 
     <div class="pinned-sheet-body">
       {#each memos as memo (memo.id)}
+        {@const isContentCopied =
+          copiedContentNoteId === memo.id || localCopiedId === memo.id}
         <article class="pinned-sheet-card">
           <div class="pinned-card-header">
             <div class="pinned-card-meta">
@@ -157,6 +189,22 @@
                 onclick={() => onTogglePin(memo)}
               >
                 📌
+              </button>
+              <button
+                type="button"
+                class={["pinned-card-btn", { "is-copied": isContentCopied }]}
+                title={isContentCopied ? "Note copied to clipboard!" : "Copy note"}
+                aria-label={isContentCopied ? "Note copied" : "Copy note"}
+                onclick={() => void handleCopyNote(memo)}
+              >
+                {#if isContentCopied}
+                  <span aria-hidden="true">✓</span>
+                {:else}
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                {/if}
               </button>
               {#if onView}
                 <button
@@ -563,6 +611,21 @@
 
   .pinned-card-btn.is-danger:active {
     background: rgba(220, 38, 38, 0.14) !important;
+  }
+
+  .pinned-card-btn.is-copied,
+  button.pinned-card-btn.is-copied {
+    border-color: #10b981 !important;
+    background: rgba(16, 185, 129, 0.14) !important;
+    color: #059669 !important;
+    font-weight: 700 !important;
+  }
+
+  :global(html[data-theme="dark"]) .pinned-card-btn.is-copied,
+  :global(html.dark) .pinned-card-btn.is-copied {
+    border-color: rgba(52, 211, 153, 0.5) !important;
+    background: rgba(16, 185, 129, 0.2) !important;
+    color: #6ee7b7 !important;
   }
 
   .pinned-card-content {

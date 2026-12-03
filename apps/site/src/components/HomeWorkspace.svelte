@@ -244,6 +244,7 @@
       publishedAt: note.createdAt,
       tagNames: note.tags,
       excerpt: note.excerpt,
+      rawContent: note.rawContent,
       isPinned: note.isPinned,
       space: note.space,
       noteUrl: note.fullUrl,

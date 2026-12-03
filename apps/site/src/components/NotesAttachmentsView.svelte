@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from "svelte"
   import type { AttachmentFilter, NoteAttachmentItem } from "../lib/notes/attachments"
+  import { toast } from "../lib/toast"
+  import { copyToClipboard } from "../lib/ui/overlay"
   import type { LightboxImage } from "./ImageLightbox.svelte"
 
   interface Props {
@@ -7,8 +10,10 @@
     filter: AttachmentFilter
     searchQuery: string
     isLoading: boolean
+    copiedContentNoteId?: string | null
     onViewMemo: (memoId: string) => void
     onEditMemo: (memoId: string) => void
+    onCopyMemo?: (memoId: string, content: string) => void | Promise<unknown>
     onDeleteUnused: (item: NoteAttachmentItem) => void
     onOpenImageLightbox?: (images: LightboxImage[], index: number) => void
     previewId?: string | null
@@ -20,13 +25,41 @@
     filter,
     searchQuery,
     isLoading,
+    copiedContentNoteId = null,
     onViewMemo,
     onEditMemo,
+    onCopyMemo,
     onDeleteUnused,
     onOpenImageLightbox,
     previewId = undefined,
     onPreviewChange,
   }: Props = $props()
+
+  let localCopiedId = $state<string | null>(null)
+  let localCopyTimer: ReturnType<typeof setTimeout> | undefined
+
+  async function handleCopyMemo(memoId: string, content: string) {
+    if (onCopyMemo) {
+      await onCopyMemo(memoId, content)
+      return
+    }
+    const ok = await copyToClipboard(content)
+    if (ok) {
+      localCopiedId = memoId
+      toast.success("Copied note content!")
+      if (localCopyTimer) clearTimeout(localCopyTimer)
+      localCopyTimer = setTimeout(() => {
+        localCopiedId = null
+        localCopyTimer = undefined
+      }, 2000)
+    } else {
+      toast.error("Failed to copy note")
+    }
+  }
+
+  onDestroy(() => {
+    if (localCopyTimer) clearTimeout(localCopyTimer)
+  })
 
   let internalPreviewId = $state<string | null>(null)
   const activePreviewId = $derived(previewId !== undefined ? previewId : internalPreviewId)
@@ -245,6 +278,8 @@
 
                   <div class="att-card-footer">
                     {#if item.memoId}
+                      {@const isMemoCopied =
+                        copiedContentNoteId === item.memoId || localCopiedId === item.memoId}
                       <button
                         type="button"
                         class="att-source-link"
@@ -256,17 +291,42 @@
                         <span>📝 {item.memoSpace ? item.memoSpace : "View note"}</span>
                         <span aria-hidden="true">↗</span>
                       </button>
-                      <button
-                        type="button"
-                        class="att-icon-action"
-                        title="Edit linked note"
-                        aria-label="Edit linked note"
-                        onclick={() => {
-                          if (item.memoId) onEditMemo(item.memoId)
-                        }}
-                      >
-                        ✏️
-                      </button>
+                      <div class="att-memo-actions">
+                        {#if item.memoContent}
+                          <button
+                            type="button"
+                            class="att-icon-action"
+                            class:copied={isMemoCopied}
+                            title={isMemoCopied ? "Note copied to clipboard!" : "Copy linked note"}
+                            aria-label={isMemoCopied ? "Note copied" : "Copy linked note"}
+                            onclick={() => {
+                              if (item.memoId && item.memoContent) {
+                                void handleCopyMemo(item.memoId, item.memoContent)
+                              }
+                            }}
+                          >
+                            {#if isMemoCopied}
+                              <span aria-hidden="true">✓</span>
+                            {:else}
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                              </svg>
+                            {/if}
+                          </button>
+                        {/if}
+                        <button
+                          type="button"
+                          class="att-icon-action"
+                          title="Edit linked note"
+                          aria-label="Edit linked note"
+                          onclick={() => {
+                            if (item.memoId) onEditMemo(item.memoId)
+                          }}
+                        >
+                          ✏️
+                        </button>
+                      </div>
                     {:else}
                       <span class="att-unused-pill">Unused</span>
                       <div class="att-unused-actions">
@@ -322,6 +382,22 @@
         <div class="att-lightbox-title" title={previewItem.filename}>{previewItem.filename}</div>
         <div class="att-lightbox-actions">
           {#if previewItem.memoId}
+            {@const isPreviewCopied =
+              copiedContentNoteId === previewItem.memoId || localCopiedId === previewItem.memoId}
+            {#if previewItem.memoContent}
+              <button
+                type="button"
+                class="att-lightbox-btn"
+                class:copied={isPreviewCopied}
+                onclick={() => {
+                  if (previewItem?.memoId && previewItem?.memoContent) {
+                    void handleCopyMemo(previewItem.memoId, previewItem.memoContent)
+                  }
+                }}
+              >
+                {isPreviewCopied ? "✓ Copied" : "Copy Note"}
+              </button>
+            {/if}
             <button
               type="button"
               class="att-lightbox-btn"
@@ -665,10 +741,11 @@
     color: #fbbf24;
   }
 
-  .att-unused-actions {
+  .att-unused-actions,
+  .att-memo-actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.25rem;
   }
 
   .att-icon-action {
@@ -690,6 +767,22 @@
   .att-icon-action:hover {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: var(--color-primary, #0f172a);
+  }
+
+  .att-icon-action.copied,
+  .att-lightbox-btn.copied {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+  }
+
+  :global(html[data-theme="dark"]) .att-icon-action.copied,
+  :global(html[data-theme="dark"]) .att-lightbox-btn.copied,
+  :global(html.dark) .att-icon-action.copied,
+  :global(html.dark) .att-lightbox-btn.copied {
+    border-color: rgba(52, 211, 153, 0.5);
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
   }
 
   .att-icon-action.danger:hover {

@@ -1,17 +1,20 @@
 <script lang="ts">
-  import { onMount } from "svelte"
+  import { onDestroy, onMount } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
-  import { closeDialogSmoothly, wireDialogDismiss } from "../lib/ui/overlay"
+  import { toast } from "../lib/toast"
+  import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
 
   interface Props {
     open: boolean
     loading: boolean
     error: string | null
     memo: MemoItem | null
+    copiedContentNoteId?: string | null
     renderMemoHtml: (content: string) => string
     onClose: () => void
     onEdit: (memo: MemoItem) => void
     onTogglePin: (memo: MemoItem) => void
+    onCopyNote?: (memo: MemoItem) => void | Promise<unknown>
     onDelete?: (memo: MemoItem) => void | Promise<unknown>
     onContentClick?: (e: MouseEvent, memo: MemoItem) => void
     onSelectDate?: (dateStr: string) => void
@@ -22,10 +25,12 @@
     loading,
     error,
     memo,
+    copiedContentNoteId = null,
     renderMemoHtml,
     onClose,
     onEdit,
     onTogglePin,
+    onCopyNote,
     onDelete,
     onContentClick,
     onSelectDate,
@@ -33,6 +38,35 @@
 
   let dialogEl = $state<HTMLDialogElement | null>(null)
   let isDeleting = $state(false)
+  let localCopiedId = $state<string | null>(null)
+  let localCopyTimer: ReturnType<typeof setTimeout> | undefined
+
+  const isContentCopied = $derived(
+    Boolean(memo && (copiedContentNoteId === memo.id || localCopiedId === memo.id)),
+  )
+
+  async function handleCopyClick(target: MemoItem) {
+    if (onCopyNote) {
+      await onCopyNote(target)
+      return
+    }
+    const ok = await copyToClipboard(target.content)
+    if (ok) {
+      localCopiedId = target.id
+      toast.success("Copied note content!")
+      if (localCopyTimer) clearTimeout(localCopyTimer)
+      localCopyTimer = setTimeout(() => {
+        localCopiedId = null
+        localCopyTimer = undefined
+      }, 2000)
+    } else {
+      toast.error("Failed to copy note")
+    }
+  }
+
+  onDestroy(() => {
+    if (localCopyTimer) clearTimeout(localCopyTimer)
+  })
 
   async function handleDeleteClick(target: MemoItem) {
     if (!onDelete || isDeleting) return
@@ -171,6 +205,24 @@
     <footer class="note-drawer-footer">
       <div class="note-drawer-footer-left">
         {#if memo}
+          <button
+            type="button"
+            class="note-drawer-footer-btn note-drawer-action-btn"
+            class:copied={isContentCopied}
+            title={isContentCopied ? "Note copied to clipboard!" : "Copy note"}
+            aria-label={isContentCopied ? "Note copied" : "Copy note"}
+            onclick={() => void handleCopyClick(memo)}
+          >
+            {#if isContentCopied}
+              <span aria-hidden="true">✓</span>
+            {:else}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+            {/if}
+            <span class="note-drawer-action-label">{isContentCopied ? "Copied" : "Copy"}</span>
+          </button>
           <button
             type="button"
             class="note-drawer-footer-btn note-drawer-action-btn"
@@ -515,6 +567,19 @@
   .note-drawer-action-btn.active {
     border-color: #0284c7;
     background: rgba(2, 132, 199, 0.12);
+  }
+
+  .note-drawer-action-btn.copied {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-action-btn.copied,
+  :global(html.dark) .note-drawer-action-btn.copied {
+    border-color: rgba(52, 211, 153, 0.5);
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
   }
 
   .note-drawer-action-btn.danger:hover:not(:disabled) {

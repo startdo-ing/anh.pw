@@ -2,28 +2,37 @@
  * Shared client utilities for clipboard sharing and native <dialog> top-layer handling.
  */
 
-export async function copyToClipboard(text: string): Promise<boolean> {
+function legacyCopyText(text: string): boolean {
+  if (typeof document === "undefined") return false
+  const previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const textarea = document.createElement("textarea")
+  textarea.value = text
+  textarea.setAttribute("readonly", "")
+  textarea.style.cssText = "position:fixed;inset-block-start:0;left:-9999px;opacity:0"
+  document.body.appendChild(textarea)
+  textarea.select()
   try {
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-    if (typeof document !== "undefined") {
-      const textarea = document.createElement("textarea")
-      textarea.value = text
-      textarea.setAttribute("readonly", "")
-      textarea.style.position = "fixed"
-      textarea.style.left = "-9999px"
-      document.body.appendChild(textarea)
-      textarea.select()
-      const ok = document.execCommand("copy")
-      document.body.removeChild(textarea)
-      return ok
-    }
+    return document.execCommand("copy")
   } catch {
     return false
+  } finally {
+    document.body.removeChild(textarea)
+    previousFocus?.focus({ preventScroll: true })
   }
-  return false
+}
+
+export async function copyToClipboard(text: string): Promise<boolean> {
+  if (!text) return false
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      return legacyCopyText(text)
+    }
+  }
+  return legacyCopyText(text)
 }
 
 let supportsDisplayTransition: boolean | undefined

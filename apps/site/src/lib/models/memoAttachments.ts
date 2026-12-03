@@ -125,6 +125,7 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
           memoId: memo.id,
           memoSpace: memo.space ?? null,
           memoSnippet: snippet,
+          memoContent: memo.content,
           createdAt: new Date(memo.createdAt).toISOString(),
         },
         isPinned: Boolean(memo.isPinned),

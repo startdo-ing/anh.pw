@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte"
+  import { onDestroy, onMount } from "svelte"
   import ImageGallery from "./ImageGallery.svelte"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
   import { resolveClickedLightboxImages } from "../lib/ui/imageViewer"
@@ -90,8 +90,14 @@
   let dialogEl = $state<HTMLDialogElement | null>(null)
   let userLocaleChoice = $state<{ slug: string; locale: string } | null>(null)
   let shareMenuOpen = $state(false)
+  let copiedNoteText = $state(false)
+  let copyNoteTimer: ReturnType<typeof setTimeout> | undefined
   let proseLightboxImages = $state.raw<LightboxImage[]>([])
   let proseLightboxOpenIndex = $state<number | null>(null)
+
+  onDestroy(() => {
+    if (copyNoteTimer) clearTimeout(copyNoteTimer)
+  })
 
   function handleProseClick(e: MouseEvent) {
     if (!isPrimaryUnmodifiedClick(e)) return
@@ -242,6 +248,13 @@
           : `${displayTitle}\n${getCanonicalShareUrl()}`
     const ok = await copyToClipboard(text)
     if (ok) {
+      if (mode === "note") {
+        copiedNoteText = true
+        if (copyNoteTimer) clearTimeout(copyNoteTimer)
+        copyNoteTimer = setTimeout(() => {
+          copiedNoteText = false
+        }, 1800)
+      }
       const msg =
         mode === "note"
           ? messages["toast.copiedNoteText"]
@@ -296,6 +309,29 @@
       </div>
 
       <div class="reader-drawer__header-actions">
+        {#if mode === "note" && noteDetail}
+          <button
+            type="button"
+            class="drawer-icon-btn"
+            data-copied={copiedNoteText ? "true" : undefined}
+            onclick={copyRawText}
+            aria-label={copiedNoteText ? messages["copy.copied"] : messages["home.copyNote"]}
+            title={copiedNoteText ? messages["copy.copied"] : messages["home.copyNote"]}
+          >
+            {#if copiedNoteText}
+              <span aria-hidden="true">✓</span>
+            {:else}
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+            {/if}
+            <span class="hide-sm">
+              {copiedNoteText ? messages["copy.copied"] : messages["home.copyNote"]}
+            </span>
+          </button>
+        {/if}
+
         <!-- Share Popover Trigger -->
         <div class="share-menu-wrap">
           <button
@@ -338,7 +374,7 @@
               {/if}
               {#if postDetail?.type !== "quote"}
                 <button type="button" class="share-popover__item" onclick={copyRawText}>
-                  📋 {messages["copy.label"]}
+                  📋 {mode === "note" ? messages["home.copyNote"] : messages["copy.label"]}
                 </button>
               {/if}
               {#if typeof navigator !== "undefined" && typeof navigator.share === "function"}
@@ -682,6 +718,19 @@
     color: var(--color-tertiary);
     transform: none;
     opacity: 1;
+  }
+
+  .drawer-icon-btn[data-copied="true"] {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    color: #059669;
+  }
+
+  :global(html[data-theme="dark"]) .drawer-icon-btn[data-copied="true"],
+  :global(html.dark) .drawer-icon-btn[data-copied="true"] {
+    border-color: rgba(52, 211, 153, 0.5);
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
   }
 
   .drawer-close-btn {

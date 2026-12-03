@@ -19,6 +19,7 @@ export interface NoteAttachmentItem {
   memoId: string | null
   memoSpace: string | null
   memoSnippet: string | null
+  memoContent?: string | null
   createdAt: string
 }
 
