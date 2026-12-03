@@ -33,4 +33,23 @@ describe("renderMarkdown", () => {
       'src="https://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170"',
     )
   })
+
+  it("hides :::link-details blocks from rendered output and enriches matching links", async () => {
+    const md = [
+      "Read [Example](https://example.com) later.",
+      ":::link-details[https://example.com]",
+      "title: Example Domain",
+      "description: Summary description here.",
+      "image: https://cdn.anh.pw/media/og.webp",
+      ":::",
+    ].join("\n")
+
+    const html = await renderMarkdown(md)
+    expect(html).not.toContain(":::link-details")
+    expect(html).not.toContain("Summary description here.</p>")
+    expect(html).toContain('data-link-details="true"')
+    expect(html).toContain('data-link-title="Example Domain"')
+    expect(html).toContain('data-link-description="Summary description here."')
+    expect(html).toContain('data-link-image="https://cdn.anh.pw/media/og.webp"')
+  })
 })

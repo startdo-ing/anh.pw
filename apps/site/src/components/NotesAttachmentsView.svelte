@@ -82,6 +82,8 @@
         return "Audio"
       case "documents":
         return "Documents"
+      case "link-previews":
+        return "Link Previews"
       case "unused":
         return "Unused"
       default:
@@ -92,15 +94,24 @@
   const filteredItems = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase()
     return items.filter((item) => {
-      if (filter === "unused" && !item.isUnused) return false
-      if (filter === "media" || filter === "audio" || filter === "documents") {
-        if (item.category !== filter) return false
+      if (filter === "link-previews") {
+        if (!item.isLinkPreview) return false
+      } else if (filter === "unused") {
+        if (!item.isUnused) return false
+      } else if (filter === "media" || filter === "audio" || filter === "documents") {
+        if (item.isLinkPreview || item.category !== filter) return false
+      } else {
+        if (item.isLinkPreview) return false
       }
       if (q) {
         const matchFilename = item.filename.toLowerCase().includes(q)
         const matchExt = item.extLabel.toLowerCase().includes(q)
         const matchSnippet = item.memoSnippet?.toLowerCase().includes(q) ?? false
-        if (!matchFilename && !matchExt && !matchSnippet) return false
+        const matchLinkTitle = item.linkTitle?.toLowerCase().includes(q) ?? false
+        const matchLinkUrl = item.linkSourceUrl?.toLowerCase().includes(q) ?? false
+        if (!matchFilename && !matchExt && !matchSnippet && !matchLinkTitle && !matchLinkUrl) {
+          return false
+        }
       }
       return true
     })
@@ -199,6 +210,8 @@
     <div class="att-empty-state">
       {#if searchQuery.trim()}
         No attachments match "{searchQuery.trim()}".
+      {:else if filter === "link-previews"}
+        No link preview images yet. Hover a link in the note editor and click "Get link details" to save one!
       {:else if filter === "unused"}
         No unused attachments found.
       {:else}
@@ -257,11 +270,27 @@
                 </div>
 
                 <div class="att-card-body">
-                  <div class="att-filename" title={item.filename}>{item.filename}</div>
-                  <div class="att-meta">
-                    {item.extLabel} · {formatShortDate(item.createdAt)}
+                  <div class="att-filename" title={item.linkTitle || item.filename}>
+                    {item.linkTitle || item.filename}
                   </div>
-                  {#if item.memoSnippet && item.memoId}
+                  <div class="att-meta">
+                    {#if item.isLinkPreview}
+                      <span class="att-preview-tag">🔗 link-preview</span> · {item.extLabel} · {formatShortDate(item.createdAt)}
+                    {:else}
+                      {item.extLabel} · {formatShortDate(item.createdAt)}
+                    {/if}
+                  </div>
+                  {#if item.linkSourceUrl}
+                    <a
+                      href={item.linkSourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="att-snippet-link"
+                      title={item.linkSourceUrl}
+                    >
+                      {item.linkSourceUrl}
+                    </a>
+                  {:else if item.memoSnippet && item.memoId}
                     <button
                       type="button"
                       class="att-snippet-link"
@@ -655,6 +684,28 @@
   .att-meta {
     font-size: 0.74rem;
     color: var(--color-secondary, #64748b);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .att-preview-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.08rem 0.42rem;
+    border-radius: 9999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    background: color-mix(in srgb, #0284c7 12%, transparent);
+    color: #0369a1;
+  }
+
+  :global(html[data-theme="dark"]) .att-preview-tag,
+  :global(html.dark) .att-preview-tag {
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
   }
 
   .att-snippet,

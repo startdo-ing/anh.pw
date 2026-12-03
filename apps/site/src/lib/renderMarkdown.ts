@@ -58,11 +58,15 @@ marked.use({
 })
 
 import { transformMarkdownEmbeds } from "./embeds"
+import { enrichRenderedLinksHtml, parseAndStripLinkDetails } from "./notes/linkDetails"
 
-/** Render Markdown to HTML with Shiki dual-theme code highlighting and embeds (matches dash preview). */
+/** Render Markdown to HTML with Shiki dual-theme code highlighting, embeds, and hidden link details metadata. */
 export async function renderMarkdown(source: string): Promise<string> {
   if (!source.trim()) return ""
-  const preprocessed = transformMarkdownEmbeds(source)
+  const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(source)
+  if (!cleanedMarkdown.trim()) return ""
+  const preprocessed = transformMarkdownEmbeds(cleanedMarkdown)
   const html = await marked.parse(preprocessed)
-  return typeof html === "string" ? html : String(html)
+  const htmlStr = typeof html === "string" ? html : String(html)
+  return enrichRenderedLinksHtml(htmlStr, detailsList)
 }

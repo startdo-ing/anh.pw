@@ -52,6 +52,12 @@
     type LinkContextTarget,
     MOBILE_LINK_MENU_MEDIA_QUERY,
   } from "../lib/notes/linkMenu"
+  import { enrichRenderedLinksHtml, parseAndStripLinkDetails } from "../lib/notes/linkDetails"
+  import {
+    buildLinkContextTarget,
+    createLinkHoverController,
+    type LinkHoverTarget,
+  } from "../lib/notes/linkPreview"
   import {
     appendClipboardContent,
     type ClipboardCaptureMode,
@@ -77,6 +83,7 @@
   import { copyToClipboard } from "../lib/ui/overlay"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
   import LinkContextMenu from "./LinkContextMenu.svelte"
+  import LinkHoverCard from "./LinkHoverCard.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
@@ -162,6 +169,7 @@
       media: 0,
       audio: 0,
       documents: 0,
+      linkPreviews: 0,
       unused: 0,
     },
   )
@@ -309,12 +317,16 @@
     media: "Media",
     audio: "Audio",
     documents: "Documents",
+    "link-previews": "Link Previews",
     unused: "Unused",
   }
 
   const activeAttachmentSummary = $derived.by(() => {
     const label = ATTACHMENT_FILTER_LABELS[attachmentFilter] ?? "All"
-    const count = attachmentCounts[attachmentFilter] ?? 0
+    const count =
+      attachmentFilter === "link-previews"
+        ? (attachmentCounts.linkPreviews ?? 0)
+        : (attachmentCounts[attachmentFilter] ?? 0)
     return count > 0 ? `${label} (${count})` : label
   })
 
@@ -413,8 +425,22 @@
     }
   }
 
-  // Active link context menu (mobile tap on note links)
+  // Active link context menu (mobile tap on note links) and desktop hovercard
   let activeLinkMenu = $state<LinkContextTarget | null>(null)
+  let timelineHoverTarget = $state<LinkHoverTarget | null>(null)
+
+  const timelineHoverController = createLinkHoverController({
+    isDisabled: () =>
+      isNoteModalOpen ||
+      isSpaceManagerOpen ||
+      drawerOpen ||
+      isPinnedSheetOpen ||
+      Boolean(activeLinkMenu) ||
+      lightboxOpenIndex !== null,
+    onChange: (target) => {
+      timelineHoverTarget = target
+    },
+  })
 
   // Image Lightbox viewer state (shared across grid, calendar modal, attachments, and detail drawer)
   let lightboxImages = $state.raw<LightboxImage[]>([])
@@ -433,19 +459,8 @@
 
   function openLinkContextMenu(e: MouseEvent, linkEl: HTMLAnchorElement) {
     closeCardContextMenu()
-    const rect = linkEl.getBoundingClientRect()
-    activeLinkMenu = {
-      url: linkEl.href,
-      label: (linkEl.textContent || "").trim(),
-      anchorRect: {
-        top: rect.top,
-        bottom: rect.bottom,
-        left: rect.left,
-        right: rect.right,
-      },
-      tapX: e.clientX,
-      tapY: e.clientY,
-    }
+    timelineHoverController.dismiss()
+    activeLinkMenu = buildLinkContextTarget(e, linkEl)
   }
 
   function closeLinkContextMenu() {
@@ -928,11 +943,13 @@
     void codeHighlightRevision
     if (!content) return ""
     try {
-      let html = memoMarked.parse(content) as string
+      const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(content)
+      if (!cleanedMarkdown.trim()) return ""
+      let html = memoMarked.parse(cleanedMarkdown) as string
       if (searchQuery.trim()) {
         html = highlightSearchText(html, searchQuery.trim())
       }
-      return html
+      return enrichRenderedLinksHtml(html, detailsList)
     } catch {
       return content
     }
@@ -3799,6 +3816,19 @@
                 <button
                   type="button"
                   class="att-nav-btn"
+                  class:active={attachmentFilter === "link-previews"}
+                  role="tab"
+                  aria-selected={attachmentFilter === "link-previews"}
+                  onclick={() => setAttachmentFilter("link-previews")}
+                >
+                  <span class="att-nav-left"><span>🔗</span><span>Link Previews</span></span>
+                  {#if attachmentCounts.linkPreviews > 0}
+                    <span class="att-nav-count">{attachmentCounts.linkPreviews}</span>
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="att-nav-btn"
                   class:active={attachmentFilter === "unused"}
                   role="tab"
                   aria-selected={attachmentFilter === "unused"}
@@ -4133,7 +4163,11 @@
             </div>
           {/if}
         {:else}
-          <div class="masonry-grid" class:view-single={viewMode === "single"}>
+          <div
+            class="masonry-grid"
+            class:view-single={viewMode === "single"}
+            {@attach timelineHoverController.attachContainer}
+          >
           {#each columnsData as columnMemos, colIndex (colIndex)}
             <div class="masonry-col">
               {#each columnMemos as memo (memo.id)}
@@ -5135,6 +5169,13 @@
   />
 
   <LinkContextMenu target={activeLinkMenu} onClose={closeLinkContextMenu} />
+
+  <LinkHoverCard
+    target={timelineHoverTarget}
+    onPointerEnter={() => timelineHoverController.handleCardEnter()}
+    onPointerLeave={() => timelineHoverController.handleCardLeave()}
+    onDismiss={() => timelineHoverController.dismiss()}
+  />
 
   <ImageLightbox images={lightboxImages} bind:openIndex={lightboxOpenIndex} />
 </div>

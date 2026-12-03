@@ -62,8 +62,36 @@ describe("notes attachment helpers", () => {
     ])
   })
 
-  test("stripMarkdownForPreview cleans markdown formatting for calendar cells", () => {
-    const md = "## Meeting\n- [ ] buy sugar\nCheck [link](https://example.com) ![img](a.png)"
+  test("extractMemoAttachmentRefs ignores images inside :::link-details blocks", () => {
+    const content = [
+      "Read [Post](https://example.com/post)",
+      ":::link-details[https://example.com/post]",
+      "title: Post Title",
+      "image: https://assets.anh.pw/media/og-thumb.webp",
+      ":::",
+      "![real](https://assets.anh.pw/media/real-shot.png)",
+    ].join("\n")
+
+    const refs = extractMemoAttachmentRefs(content)
+    expect(refs).toEqual([
+      {
+        url: "https://assets.anh.pw/media/real-shot.png",
+        filename: "real",
+        mime: undefined,
+      },
+    ])
+  })
+
+  test("stripMarkdownForPreview cleans markdown formatting and :::link-details blocks for calendar cells", () => {
+    const md = [
+      "## Meeting",
+      "- [ ] buy sugar",
+      "Check [link](https://example.com) ![img](a.png)",
+      ":::link-details[https://example.com]",
+      "title: Example Site",
+      "description: Hidden preview description",
+      ":::",
+    ].join("\n")
     expect(stripMarkdownForPreview(md)).toBe("Meeting buy sugar Check link [img]")
   })
 

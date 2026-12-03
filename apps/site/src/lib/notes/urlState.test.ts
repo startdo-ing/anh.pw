@@ -138,4 +138,10 @@ describe("notes URL view-state helpers", () => {
     expect(reparsed.spaces).toBe(true)
     expect(reparsed.sidebarCollapsed).toBe(true)
   })
+
+  test("parses link-previews attachment filter cleanly", () => {
+    const parsed = parseNotesUrlState("?view=attachments&att=link-previews")
+    expect(parsed.view).toBe("attachments")
+    expect(parsed.att).toBe("link-previews")
+  })
 })

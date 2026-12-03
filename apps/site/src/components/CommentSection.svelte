@@ -193,6 +193,7 @@
           required
           listenForMediaPick={false}
           enableAttachment={Boolean(adminAuth)}
+          enableLinkDetails={Boolean(adminAuth)}
         />
       </div>
       <div class="comment-form__footer">

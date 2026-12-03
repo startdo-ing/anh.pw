@@ -1,5 +1,6 @@
 ---
 import CopyButton from "../../components/CopyButton.svelte"
+import NoteLinkOverlay from "../../components/NoteLinkOverlay.svelte"
 import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
@@ -194,6 +195,7 @@ if (
         <div class="note-content-body prose">
           <Fragment set:html={bodyHtml} />
         </div>
+        <NoteLinkOverlay client:load containerSelector=".note-content-body" />
 
         {tags.length > 0 && (
           <div class="note-tags-footer">

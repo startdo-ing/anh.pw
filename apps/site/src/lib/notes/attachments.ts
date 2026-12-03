@@ -1,7 +1,8 @@
 import type { MemoMetadata } from "../models/memos"
+import { parseAndStripLinkDetails } from "./linkDetails"
 
 export type AttachmentCategory = "media" | "audio" | "documents"
-export type AttachmentFilter = "all" | AttachmentCategory | "unused"
+export type AttachmentFilter = "all" | AttachmentCategory | "link-previews" | "unused"
 
 export interface NoteAttachmentItem {
   id: string
@@ -16,6 +17,9 @@ export interface NoteAttachmentItem {
   height: number | null
   category: AttachmentCategory
   isUnused: boolean
+  isLinkPreview?: boolean
+  linkSourceUrl?: string | null
+  linkTitle?: string | null
   memoId: string | null
   memoSpace: string | null
   memoSnippet: string | null
@@ -28,6 +32,7 @@ export interface AttachmentsCounts {
   media: number
   audio: number
   documents: number
+  linkPreviews: number
   unused: number
 }
 
@@ -161,8 +166,9 @@ export function extractMemoAttachmentRefs(
   }
 
   if (content) {
-    // Strip fenced code blocks so example markdown inside code is ignored
-    const stripped = content.replace(/```[\s\S]*?```/g, "")
+    // Strip :::link-details blocks and fenced code blocks so preview thumbnails / examples aren't mixed into note attachments
+    const { cleanedMarkdown } = parseAndStripLinkDetails(content)
+    const stripped = cleanedMarkdown.replace(/```[\s\S]*?```/g, "")
 
     // 1. Markdown images: ![alt](url)
     const mdImageRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
@@ -214,7 +220,8 @@ export function extractMemoAttachmentRefs(
 /** Produce a clean single-line plain-text preview from memo markdown for Calendar cells & cards. */
 export function stripMarkdownForPreview(content: string, maxLength = 120): string {
   if (!content) return ""
-  const text = content
+  const { cleanedMarkdown } = parseAndStripLinkDetails(content)
+  const text = cleanedMarkdown
     .replace(/```[\s\S]*?```/g, " [code] ")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, (_, alt) => (alt ? `[${alt}]` : "[image]"))
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")

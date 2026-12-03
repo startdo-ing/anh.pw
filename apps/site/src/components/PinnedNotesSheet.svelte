@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
+  import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
   import { toast } from "../lib/toast"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
+  import LinkHoverCard from "./LinkHoverCard.svelte"
 
   interface Props {
     open: boolean
@@ -47,6 +49,14 @@
   let dialogEl = $state<HTMLDialogElement | null>(null)
   let localCopiedId = $state<string | null>(null)
   let localCopyTimer: ReturnType<typeof setTimeout> | undefined
+  let linkHoverTarget = $state<LinkHoverTarget | null>(null)
+
+  const linkHoverController = createLinkHoverController({
+    isDisabled: () => !open,
+    onChange: (target) => {
+      linkHoverTarget = target
+    },
+  })
 
   async function handleCopyNote(memo: MemoItem) {
     if (onCopyNote) {
@@ -89,6 +99,7 @@
   })
 
   function requestClose() {
+    linkHoverController.dismiss()
     if (dialogEl?.open) {
       void closeDialogSmoothly(dialogEl)
     } else {
@@ -132,7 +143,7 @@
       </button>
     </header>
 
-    <div class="pinned-sheet-body">
+    <div class="pinned-sheet-body" {@attach linkHoverController.attachContainer}>
       {#each memos as memo (memo.id)}
         {@const isContentCopied =
           copiedContentNoteId === memo.id || localCopiedId === memo.id}
@@ -266,6 +277,13 @@
       {/if}
     </div>
   </div>
+
+  <LinkHoverCard
+    target={linkHoverTarget}
+    onPointerEnter={() => linkHoverController.handleCardEnter()}
+    onPointerLeave={() => linkHoverController.handleCardLeave()}
+    onDismiss={() => linkHoverController.dismiss()}
+  />
 </dialog>
 
 <style>

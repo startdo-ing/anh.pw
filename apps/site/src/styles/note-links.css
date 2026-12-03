@@ -469,3 +469,10 @@ a[href]:is(
     }
   }
 }
+
+/* Subtle visual cue that a link carries saved link-details preview metadata */
+:where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
+a[href][data-link-details="true"] {
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}

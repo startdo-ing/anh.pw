@@ -2,8 +2,16 @@
   import { onDestroy, onMount } from "svelte"
   import ImageGallery from "./ImageGallery.svelte"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
+  import LinkContextMenu from "./LinkContextMenu.svelte"
+  import LinkHoverCard from "./LinkHoverCard.svelte"
   import { resolveClickedLightboxImages } from "../lib/ui/imageViewer"
-  import { isPrimaryUnmodifiedClick } from "../lib/notes/linkMenu"
+  import { isPrimaryUnmodifiedClick, type LinkContextTarget } from "../lib/notes/linkMenu"
+  import {
+    buildLinkContextTarget,
+    createLinkHoverController,
+    isMobileLinkInteractionMode,
+    type LinkHoverTarget,
+  } from "../lib/notes/linkPreview"
   import { localeFlag, localeLabel, localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import { toast } from "../lib/toast"
@@ -94,6 +102,15 @@
   let copyNoteTimer: ReturnType<typeof setTimeout> | undefined
   let proseLightboxImages = $state.raw<LightboxImage[]>([])
   let proseLightboxOpenIndex = $state<number | null>(null)
+  let activeLinkMenu = $state<LinkContextTarget | null>(null)
+  let linkHoverTarget = $state<LinkHoverTarget | null>(null)
+
+  const linkHoverController = createLinkHoverController({
+    isDisabled: () => !open || Boolean(activeLinkMenu) || proseLightboxOpenIndex !== null,
+    onChange: (target) => {
+      linkHoverTarget = target
+    },
+  })
 
   onDestroy(() => {
     if (copyNoteTimer) clearTimeout(copyNoteTimer)
@@ -102,11 +119,26 @@
   function handleProseClick(e: MouseEvent) {
     if (!isPrimaryUnmodifiedClick(e)) return
     const resolved = resolveClickedLightboxImages(e.target, ".drawer-prose")
-    if (!resolved) return
-    e.preventDefault()
-    e.stopPropagation()
-    proseLightboxImages = resolved.images
-    proseLightboxOpenIndex = resolved.index
+    if (resolved) {
+      e.preventDefault()
+      e.stopPropagation()
+      proseLightboxImages = resolved.images
+      proseLightboxOpenIndex = resolved.index
+      return
+    }
+
+    const target = e.target as HTMLElement | null
+    const linkEl = target?.closest<HTMLAnchorElement>("a[href]")
+    if (
+      linkEl &&
+      isMobileLinkInteractionMode() &&
+      (mode === "note" || linkEl.dataset.linkDetails === "true")
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+      linkHoverController.dismiss()
+      activeLinkMenu = buildLinkContextTarget(e, linkEl)
+    }
   }
 
   const selectedPostLocale = $derived(
@@ -130,6 +162,8 @@
     return wireDialogDismiss(dialogEl, () => {
       shareMenuOpen = false
       proseLightboxOpenIndex = null
+      activeLinkMenu = null
+      linkHoverController.dismiss()
       onClose()
     })
   })
@@ -281,6 +315,8 @@
   }
 
   function requestClose() {
+    activeLinkMenu = null
+    linkHoverController.dismiss()
     void closeDialogSmoothly(dialogEl)
   }
 </script>
@@ -507,7 +543,11 @@
           {#if displayBodyHtml}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="prose drawer-prose" onclick={handleProseClick}>
+            <div
+              class="prose drawer-prose"
+              {@attach linkHoverController.attachContainer}
+              onclick={handleProseClick}
+            >
               {@html displayBodyHtml}
             </div>
           {/if}
@@ -541,7 +581,11 @@
 
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="prose drawer-prose note-content-body" onclick={handleProseClick}>
+        <div
+          class="prose drawer-prose note-content-body"
+          {@attach linkHoverController.attachContainer}
+          onclick={handleProseClick}
+        >
           {@html displayBodyHtml}
         </div>
 
@@ -585,7 +629,16 @@
       {/if}
     </div>
   </div>
+
+  <LinkHoverCard
+    target={linkHoverTarget}
+    onPointerEnter={() => linkHoverController.handleCardEnter()}
+    onPointerLeave={() => linkHoverController.handleCardLeave()}
+    onDismiss={() => linkHoverController.dismiss()}
+  />
 </dialog>
+
+<LinkContextMenu target={activeLinkMenu} onClose={() => (activeLinkMenu = null)} />
 
 <ImageLightbox images={proseLightboxImages} bind:openIndex={proseLightboxOpenIndex} />
 

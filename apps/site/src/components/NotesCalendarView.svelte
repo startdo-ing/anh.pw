@@ -2,9 +2,11 @@
   import { onDestroy } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
+  import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
   import { sortMemos, toLocalDateKey } from "../lib/notes/listing"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
+  import LinkHoverCard from "./LinkHoverCard.svelte"
 
   interface Props {
     year: number
@@ -52,6 +54,14 @@
 
   let localCopiedId = $state<string | null>(null)
   let localCopyTimer: ReturnType<typeof setTimeout> | undefined
+  let linkHoverTarget = $state<LinkHoverTarget | null>(null)
+
+  const linkHoverController = createLinkHoverController({
+    isDisabled: () => hasUpperModalOpen || !selectedDateStr,
+    onChange: (target) => {
+      linkHoverTarget = target
+    },
+  })
 
   async function handleCopyMemo(memo: MemoItem) {
     if (onCopyMemo) {
@@ -82,6 +92,9 @@
   )
 
   function setSelectedDate(dateStr: string | null) {
+    if (!dateStr) {
+      linkHoverController.dismiss()
+    }
     if (selectedDate === undefined) {
       internalSelectedDate = dateStr
     }
@@ -372,7 +385,7 @@
         </div>
       </div>
 
-      <div class="cal-day-modal-body">
+      <div class="cal-day-modal-body" {@attach linkHoverController.attachContainer}>
         {#if selectedDayNotes.length === 0}
           <div class="cal-day-empty">No loaded notes match this date.</div>
         {:else}
@@ -436,6 +449,13 @@
       </div>
     </div>
   </div>
+
+  <LinkHoverCard
+    target={linkHoverTarget}
+    onPointerEnter={() => linkHoverController.handleCardEnter()}
+    onPointerLeave={() => linkHoverController.handleCardLeave()}
+    onDismiss={() => linkHoverController.dismiss()}
+  />
 {/if}
 
 <style>

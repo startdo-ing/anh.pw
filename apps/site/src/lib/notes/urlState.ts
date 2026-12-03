@@ -52,6 +52,7 @@ const VALID_ATT_FILTERS = new Set<AttachmentFilter>([
   "media",
   "audio",
   "documents",
+  "link-previews",
   "unused",
 ])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/

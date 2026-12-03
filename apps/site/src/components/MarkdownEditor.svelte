@@ -14,7 +14,7 @@
    */
   import { onMount, tick, untrack } from "svelte"
   import type { Attachment } from "svelte/attachments"
-  import { SvelteSet } from "svelte/reactivity"
+  import { SvelteMap, SvelteSet } from "svelte/reactivity"
   import { Carta, MarkdownEditor as CartaMarkdownEditor, type InputEnhancer, type Plugin } from "carta-md"
   import { attachment } from "@cartamd/plugin-attachment"
   import { code } from "@cartamd/plugin-code"
@@ -41,7 +41,19 @@
     uploadNoteMediaFile,
   } from "../lib/notes/clipboard"
   import { convertClipboardHtmlToMarkdown } from "../lib/notes/htmlToMarkdown"
+  import {
+    type EditorLinkMatch,
+    enrichRenderedLinksHtml,
+    findMarkdownLinksInText,
+    hasLinkDetailsForLink,
+    type LinkDetailEntry,
+    parseAndStripLinkDetails,
+    upsertLinkDetailsBlock,
+  } from "../lib/notes/linkDetails"
+  import { computeFloatingPopoverPosition } from "../lib/notes/linkMenu"
+  import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
   import { toast } from "../lib/toast"
+  import LinkHoverCard from "./LinkHoverCard.svelte"
   import MarkdownAttachmentsPanel, {
     type EditorAttachmentItem,
   } from "./MarkdownAttachmentsPanel.svelte"
@@ -72,6 +84,8 @@
     attachmentMemoId?: string | null
     /** When true, queue deletions/renames of pre-existing assets until parent commits on save. */
     deferExistingAttachmentCleanup?: boolean
+    /** When true (default), hovering/selecting links in Write mode offers "Get link details". */
+    enableLinkDetails?: boolean
     /** Called when attachments are modified via the Attachments tab. */
     onAttachmentsChanged?: () => void
   }
@@ -89,6 +103,7 @@
     enableAttachmentsTab = false,
     attachmentMemoId = null,
     deferExistingAttachmentCleanup = false,
+    enableLinkDetails = true,
     onAttachmentsChanged,
   }: Props = $props()
 
@@ -116,12 +131,65 @@
 
   let activeTab = $state<EditorTab>("write")
   const sessionUploadedUrls = new SvelteSet<string>()
+  const sessionLinkPreviewAssets = new SvelteMap<string, string>()
   let resolvedAssets = $state<Record<string, ResolvedEditorMediaAsset>>({})
   let pendingDeletes = $state<PendingDelete[]>([])
   let pendingRenames = $state<PendingRename[]>([])
   let isResolvingAttachments = $state(false)
   let busyAttachmentUrl = $state<string | null>(null)
   const resolvingUrls: Record<string, true> = {}
+
+  interface EditorLinkActionState {
+    link: EditorLinkMatch
+    rect: { top: number; bottom: number; left: number; right: number }
+    hasExisting: boolean
+    trigger: "hover" | "caret"
+  }
+
+  let editorLinkAction = $state<EditorLinkActionState | null>(null)
+  let linkActionPopoverEl = $state<HTMLDivElement | null>(null)
+  let isFetchingLinkDetails = $state(false)
+  let previewHoverTarget = $state<LinkHoverTarget | null>(null)
+
+  const editorLinks = $derived(findMarkdownLinksInText(value))
+
+  const editorLinkActionPos = $derived.by(() => {
+    if (!editorLinkAction || typeof window === "undefined") return null
+    return computeFloatingPopoverPosition(
+      editorLinkAction.rect,
+      { width: window.innerWidth, height: window.innerHeight },
+      {
+        maxWidth: 250,
+        minWidth: 164,
+        approxHeight: 42,
+        minHeight: 36,
+        gap: 6,
+        preferAbove: true,
+        align: "start",
+      },
+    )
+  })
+
+  const previewHoverController = createLinkHoverController({
+    isDisabled: () => activeTab === "attachments",
+    onChange: (target) => {
+      previewHoverTarget = target
+    },
+  })
+
+  $effect(() => {
+    const el = linkActionPopoverEl
+    if (!el || typeof el.showPopover !== "function") return
+    if (editorLinkAction) {
+      try {
+        if (!el.matches(":popover-open")) el.showPopover()
+      } catch {}
+    } else {
+      try {
+        if (el.matches(":popover-open")) el.hidePopover()
+      } catch {}
+    }
+  })
 
   const extractedRefs = $derived(enableAttachmentsTab ? extractMemoAttachmentRefs(value) : [])
 
@@ -181,6 +249,9 @@
   export function resetAttachmentSession() {
     activeTab = "write"
     sessionUploadedUrls.clear()
+    sessionLinkPreviewAssets.clear()
+    editorLinkAction = null
+    previewHoverController.dismiss()
     pendingDeletes = []
     pendingRenames = []
     for (const key of Object.keys(resolvingUrls)) {
@@ -292,15 +363,25 @@
   }
 
   export async function commitPendingDeletes(savedMemoId?: string | null): Promise<void> {
-    if (pendingDeletes.length === 0) return
-    const currentUrls = extractMemoAttachmentRefs(value).map((r) => r.url)
+    const excludeId = savedMemoId ?? attachmentMemoId
     const queue = [...pendingDeletes]
     pendingDeletes = []
 
-    const excludeId = savedMemoId ?? attachmentMemoId
-    for (const entry of queue) {
-      if (currentUrls.includes(entry.url)) continue
-      await deleteAssetOnServer(entry.assetId, excludeId)
+    if (queue.length > 0) {
+      const currentUrls = extractMemoAttachmentRefs(value).map((r) => r.url)
+      for (const entry of queue) {
+        if (currentUrls.includes(entry.url)) continue
+        await deleteAssetOnServer(entry.assetId, excludeId)
+      }
+    }
+
+    if (sessionLinkPreviewAssets.size > 0) {
+      const entries = Array.from(sessionLinkPreviewAssets.entries())
+      sessionLinkPreviewAssets.clear()
+      for (const [previewUrl, assetId] of entries) {
+        if (value.includes(previewUrl)) continue
+        await deleteAssetOnServer(assetId, excludeId)
+      }
     }
   }
 
@@ -310,10 +391,12 @@
     const keepUrls = options.keepUrls ?? []
     const renamesToAbort = [...pendingRenames]
     const sessionUrlsToClean = Array.from(sessionUploadedUrls)
+    const previewAssetsToClean = Array.from(sessionLinkPreviewAssets.entries())
 
     pendingRenames = []
     pendingDeletes = []
     sessionUploadedUrls.clear()
+    sessionLinkPreviewAssets.clear()
 
     await Promise.all(
       renamesToAbort.map((entry) => abortRenameOnServer(entry.assetId, entry.stagedStoragePath)),
@@ -325,6 +408,11 @@
       if (asset?.id) {
         await deleteAssetOnServer(asset.id, attachmentMemoId)
       }
+    }
+
+    for (const [previewUrl, assetId] of previewAssetsToClean) {
+      if (keepUrls.includes(previewUrl)) continue
+      await deleteAssetOnServer(assetId, attachmentMemoId)
     }
   }
 
@@ -581,6 +669,8 @@
 
   function selectEditorTab(next: EditorTab) {
     activeTab = next
+    editorLinkAction = null
+    previewHoverController.dismiss()
     if (next === "write") {
       void tick().then(() => focus())
     }
@@ -790,6 +880,428 @@
     }
   }
 
+  let hideLinkActionTimer: ReturnType<typeof setTimeout> | null = null
+  let isPointerInsideLinkAction = false
+
+  function clearHideLinkActionTimer() {
+    if (hideLinkActionTimer) {
+      clearTimeout(hideLinkActionTimer)
+      hideLinkActionTimer = null
+    }
+  }
+
+  function scheduleHideLinkAction(expectedTrigger?: "hover" | "caret") {
+    clearHideLinkActionTimer()
+    hideLinkActionTimer = setTimeout(() => {
+      hideLinkActionTimer = null
+      if (isPointerInsideLinkAction || isFetchingLinkDetails) return
+      if (expectedTrigger && editorLinkAction?.trigger !== expectedTrigger) return
+      editorLinkAction = null
+    }, 180)
+  }
+
+  function measureLinkRectsInHighlight(
+    highlightEl: HTMLElement,
+    text: string,
+    start: number,
+    end: number,
+  ): DOMRect[] | null {
+    const renderedText = highlightEl.textContent ?? ""
+    if (renderedText.slice(start, end) !== text.slice(start, end)) {
+      return null
+    }
+
+    const walker = document.createTreeWalker(highlightEl, NodeFilter.SHOW_TEXT)
+    let currentOffset = 0
+    let startNode: Text | null = null
+    let startNodeOffset = 0
+    let endNode: Text | null = null
+    let endNodeOffset = 0
+
+    let node = walker.nextNode() as Text | null
+    while (node) {
+      const len = node.data.length
+      const nextOffset = currentOffset + len
+      if (!startNode && start >= currentOffset && start <= nextOffset) {
+        startNode = node
+        startNodeOffset = start - currentOffset
+      }
+      if (end >= currentOffset && end <= nextOffset) {
+        endNode = node
+        endNodeOffset = end - currentOffset
+        break
+      }
+      currentOffset = nextOffset
+      node = walker.nextNode() as Text | null
+    }
+
+    if (!startNode || !endNode) return null
+    try {
+      const range = document.createRange()
+      range.setStart(startNode, startNodeOffset)
+      range.setEnd(endNode, endNodeOffset)
+      const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0)
+      return rects.length > 0 ? rects : null
+    } catch {
+      return null
+    }
+  }
+
+  function isRectVisibleInPane(rect: DOMRect, paneRect: DOMRect): boolean {
+    return (
+      rect.bottom >= paneRect.top &&
+      rect.top <= paneRect.bottom &&
+      rect.right >= paneRect.left &&
+      rect.left <= paneRect.right
+    )
+  }
+
+  const attachWriteLinkActions: Attachment<HTMLDivElement> = (node) => {
+    let observedTextarea: HTMLTextAreaElement | null = null
+    let observedInputPane: HTMLElement | null = null
+    let observedHighlight: HTMLElement | null = null
+    let hoverRafId = 0
+    let lastClientX = 0
+    let lastClientY = 0
+
+    const isHoverCapable = () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches
+
+    const resolveFallbackCaretRect = (textarea: HTMLTextAreaElement, offset: number): DOMRect | null => {
+      if (!carta?.input) return null
+      try {
+        const coords = carta.input.getCursorXY(offset)
+        const taRect = textarea.getBoundingClientRect()
+        const rowH = carta.input.getRowHeight() || 22
+        const left = taRect.left + coords.x - textarea.offsetLeft
+        const top = taRect.top + coords.y - textarea.offsetTop
+        return new DOMRect(left, top, 80, rowH)
+      } catch {
+        return null
+      }
+    }
+
+    const updateCaretLinkAction = () => {
+      if (!enableLinkDetails || !observedTextarea || !observedInputPane) return
+      if (getComputedStyle(observedInputPane).display === "none") return
+      if (isFetchingLinkDetails) return
+      if (document.activeElement !== observedTextarea) return
+
+      const selStart = observedTextarea.selectionStart
+      const selEnd = observedTextarea.selectionEnd
+      if (selStart !== selEnd) {
+        if (editorLinkAction?.trigger === "caret") {
+          editorLinkAction = null
+        }
+        return
+      }
+
+      const normalizedVal = value.replace(/\r\n/g, "\n")
+      const links = editorLinks
+      const matched = links.find((l) => selStart >= l.start && selStart <= l.end)
+      if (!matched) {
+        if (editorLinkAction?.trigger === "caret") {
+          editorLinkAction = null
+        }
+        return
+      }
+
+      const paneRect = observedInputPane.getBoundingClientRect()
+      const rects = observedHighlight
+        ? measureLinkRectsInHighlight(observedHighlight, normalizedVal, matched.start, matched.end)
+        : null
+      const rect = rects?.[0] ?? resolveFallbackCaretRect(observedTextarea, matched.start)
+      if (!rect || !isRectVisibleInPane(rect, paneRect)) {
+        if (editorLinkAction?.trigger === "caret") {
+          editorLinkAction = null
+        }
+        return
+      }
+
+      clearHideLinkActionTimer()
+      editorLinkAction = {
+        link: matched,
+        rect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+        },
+        hasExisting: hasLinkDetailsForLink(normalizedVal, matched),
+        trigger: "caret",
+      }
+    }
+
+    const checkHoverAtPoint = () => {
+      hoverRafId = 0
+      if (!enableLinkDetails || !observedTextarea || !observedInputPane || !observedHighlight) return
+      if (!isHoverCapable() || isFetchingLinkDetails) return
+      if (getComputedStyle(observedInputPane).display === "none") return
+
+      const normalizedVal = value.replace(/\r\n/g, "\n")
+      const paneRect = observedInputPane.getBoundingClientRect()
+      if (
+        lastClientX < paneRect.left ||
+        lastClientX > paneRect.right ||
+        lastClientY < paneRect.top ||
+        lastClientY > paneRect.bottom
+      ) {
+        if (editorLinkAction?.trigger === "hover") {
+          scheduleHideLinkAction("hover")
+        }
+        return
+      }
+
+      for (const link of editorLinks) {
+        const rects = measureLinkRectsInHighlight(
+          observedHighlight,
+          normalizedVal,
+          link.start,
+          link.end,
+        )
+        if (!rects) continue
+        const hit = rects.find(
+          (r) =>
+            isRectVisibleInPane(r, paneRect) &&
+            lastClientX >= r.left - 4 &&
+            lastClientX <= r.right + 4 &&
+            lastClientY >= r.top - 3 &&
+            lastClientY <= r.bottom + 3,
+        )
+        if (hit) {
+          clearHideLinkActionTimer()
+          editorLinkAction = {
+            link,
+            rect: {
+              top: hit.top,
+              bottom: hit.bottom,
+              left: hit.left,
+              right: hit.right,
+            },
+            hasExisting: hasLinkDetailsForLink(normalizedVal, link),
+            trigger: "hover",
+          }
+          return
+        }
+      }
+
+      if (editorLinkAction?.trigger === "hover" && !isPointerInsideLinkAction) {
+        scheduleHideLinkAction("hover")
+      }
+    }
+
+    const onTextareaMouseMove = (e: MouseEvent) => {
+      if (!enableLinkDetails || !isHoverCapable()) return
+      lastClientX = e.clientX
+      lastClientY = e.clientY
+      if (!hoverRafId) {
+        hoverRafId = requestAnimationFrame(checkHoverAtPoint)
+      }
+    }
+
+    const onTextareaMouseLeave = () => {
+      if (hoverRafId) {
+        cancelAnimationFrame(hoverRafId)
+        hoverRafId = 0
+      }
+      if (editorLinkAction?.trigger === "hover") {
+        scheduleHideLinkAction("hover")
+      }
+    }
+
+    const onTextareaCaretCheck = () => {
+      requestAnimationFrame(updateCaretLinkAction)
+    }
+
+    const onTextareaKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && editorLinkAction) {
+        clearHideLinkActionTimer()
+        editorLinkAction = null
+        return
+      }
+      onTextareaCaretCheck()
+    }
+
+    const onTextareaBlur = () => {
+      if (editorLinkAction?.trigger === "caret") {
+        scheduleHideLinkAction("caret")
+      }
+    }
+
+    const onPaneScroll = () => {
+      if (editorLinkAction) {
+        clearHideLinkActionTimer()
+        editorLinkAction = null
+      }
+    }
+
+    const unbindTextarea = () => {
+      if (observedTextarea) {
+        observedTextarea.removeEventListener("mousemove", onTextareaMouseMove)
+        observedTextarea.removeEventListener("mouseleave", onTextareaMouseLeave)
+        observedTextarea.removeEventListener("pointerup", onTextareaCaretCheck)
+        observedTextarea.removeEventListener("click", onTextareaCaretCheck)
+        observedTextarea.removeEventListener("keyup", onTextareaKeyDown)
+        observedTextarea.removeEventListener("keydown", onTextareaKeyDown)
+        observedTextarea.removeEventListener("blur", onTextareaBlur)
+      }
+      if (observedInputPane) {
+        observedInputPane.removeEventListener("scroll", onPaneScroll)
+      }
+      observedTextarea = null
+      observedInputPane = null
+      observedHighlight = null
+    }
+
+    const bindTextarea = () => {
+      const nextPane = node.querySelector<HTMLElement>(".carta-input")
+      const nextTextarea = nextPane?.querySelector<HTMLTextAreaElement>("textarea") ?? null
+      const nextHighlight = nextPane?.querySelector<HTMLElement>(".carta-highlight") ?? null
+      if (
+        nextPane === observedInputPane &&
+        nextTextarea === observedTextarea &&
+        nextHighlight === observedHighlight
+      ) {
+        return
+      }
+
+      unbindTextarea()
+      observedInputPane = nextPane
+      observedTextarea = nextTextarea
+      observedHighlight = nextHighlight
+
+      if (observedTextarea && observedInputPane) {
+        observedTextarea.addEventListener("mousemove", onTextareaMouseMove)
+        observedTextarea.addEventListener("mouseleave", onTextareaMouseLeave)
+        observedTextarea.addEventListener("pointerup", onTextareaCaretCheck)
+        observedTextarea.addEventListener("click", onTextareaCaretCheck)
+        observedTextarea.addEventListener("keyup", onTextareaKeyDown)
+        observedTextarea.addEventListener("keydown", onTextareaKeyDown)
+        observedTextarea.addEventListener("blur", onTextareaBlur)
+        observedInputPane.addEventListener("scroll", onPaneScroll, { passive: true })
+      }
+    }
+
+    const mutationObserver = new MutationObserver(() => {
+      bindTextarea()
+    })
+
+    bindTextarea()
+    mutationObserver.observe(node, { childList: true, subtree: true })
+
+    return () => {
+      if (hoverRafId) cancelAnimationFrame(hoverRafId)
+      clearHideLinkActionTimer()
+      mutationObserver.disconnect()
+      unbindTextarea()
+    }
+  }
+
+  async function handleGetLinkDetails() {
+    const currentAction = editorLinkAction
+    if (!currentAction || isFetchingLinkDetails) return
+    const targetLink = currentAction.link
+    const wasExisting = currentAction.hasExisting
+
+    isFetchingLinkDetails = true
+    clearHideLinkActionTimer()
+
+    try {
+      const res = await fetch("/api/dash/unfurl", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          url: targetLink.url,
+          purpose: "note-link",
+        }),
+      })
+
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        message?: string
+        title?: string | null
+        description?: string | null
+        imageAsset?: {
+          id?: string
+          url?: string
+          thumbnailUrl?: string | null
+          previewUrl?: string
+        } | null
+      }
+
+      if (!res.ok || data.ok === false) {
+        toast.error(
+          typeof data.error === "string"
+            ? data.error
+            : typeof data.message === "string"
+              ? data.message
+              : "Could not load link details.",
+        )
+        return
+      }
+
+      const imageUrl =
+        data.imageAsset?.previewUrl || data.imageAsset?.thumbnailUrl || data.imageAsset?.url || null
+      const entry: LinkDetailEntry = {
+        url: targetLink.url,
+        title: typeof data.title === "string" && data.title.trim() ? data.title.trim() : null,
+        description:
+          typeof data.description === "string" && data.description.trim()
+            ? data.description.trim()
+            : null,
+        image: imageUrl,
+      }
+
+      if (!entry.title && !entry.description && !entry.image) {
+        toast.info("No title, description, or image found for this link.")
+        return
+      }
+
+      if (data.imageAsset?.id && entry.image) {
+        sessionLinkPreviewAssets.set(entry.image, data.imageAsset.id)
+      }
+
+      const textarea = rootEl?.querySelector<HTMLTextAreaElement>(".carta-input textarea")
+      const inputPane = rootEl?.querySelector<HTMLElement>(".carta-input")
+      const prevPaneScrollTop = inputPane?.scrollTop ?? 0
+      const prevTextareaScrollTop = textarea?.scrollTop ?? 0
+
+      if (carta?.input && textarea) {
+        carta.input.history?.saveState(textarea.value, textarea.selectionStart)
+      }
+
+      const nextValue = upsertLinkDetailsBlock(value, targetLink, entry)
+      value = nextValue
+
+      if (textarea) {
+        textarea.value = nextValue
+        const cursorPos = Math.min(targetLink.end, nextValue.length)
+        textarea.setSelectionRange(cursorPos, cursorPos)
+        textarea.dispatchEvent(new Event("input", { bubbles: true }))
+        carta?.input?.update()
+        carta?.input?.history?.saveState(nextValue, cursorPos)
+        textarea.focus({ preventScroll: true })
+        textarea.scrollTop = prevTextareaScrollTop
+      }
+
+      if (inputPane) {
+        requestAnimationFrame(() => {
+          inputPane.scrollTop = prevPaneScrollTop
+        })
+      }
+
+      editorLinkAction = null
+      toast.success(wasExisting ? "Link details updated!" : "Link details added!")
+    } catch {
+      toast.error("Could not load link details.")
+    } finally {
+      isFetchingLinkDetails = false
+    }
+  }
+
   function insertAtCursor(target: EventTarget | null, insertion: string) {
     if (target instanceof HTMLTextAreaElement) {
       const start = target.selectionStart ?? target.value.length
@@ -992,7 +1504,7 @@
       code(),
     ]
 
-    return new Carta({
+    const instance = new Carta({
       sanitizer: (html) =>
         DOMPurify.sanitize(transformHtmlEmbeds(html), {
           ADD_TAGS: ["iframe"],
@@ -1009,6 +1521,21 @@
         }),
       extensions,
     })
+
+    const rawRender = instance.render.bind(instance)
+    const rawRenderSSR = instance.renderSSR.bind(instance)
+    instance.render = async (markdown: string) => {
+      const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(markdown)
+      const html = await rawRender(cleanedMarkdown)
+      return enrichRenderedLinksHtml(html, detailsList)
+    }
+    instance.renderSSR = (markdown: string) => {
+      const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(markdown)
+      const html = rawRenderSSR(cleanedMarkdown)
+      return enrichRenderedLinksHtml(html, detailsList)
+    }
+
+    return instance
   }
 
   let carta = $state.raw<Carta | null>(
@@ -1032,6 +1559,8 @@
   class="markdown-editor"
   {@attach wheelScrollChain}
   {@attach syncHiddenInputResize}
+  {@attach attachWriteLinkActions}
+  {@attach previewHoverController.attachContainer}
   onpaste={onPaste}
   style:--editor-min-height={minHeight}
 >
@@ -1202,6 +1731,68 @@
         rows={12}
       ></textarea>
     </div>
+  {/if}
+
+  {#if enableLinkDetails}
+    <div
+      bind:this={linkActionPopoverEl}
+      popover="manual"
+      class={["markdown-editor__link-action", editorLinkAction && "is-open"]}
+      aria-hidden={editorLinkAction ? undefined : "true"}
+      style:left={editorLinkActionPos ? `${editorLinkActionPos.left}px` : undefined}
+      style:top={editorLinkActionPos && editorLinkActionPos.top !== null
+        ? `${editorLinkActionPos.top}px`
+        : undefined}
+      style:bottom={editorLinkActionPos && editorLinkActionPos.bottom !== null
+        ? `${editorLinkActionPos.bottom}px`
+        : undefined}
+      onpointerenter={() => {
+        isPointerInsideLinkAction = true
+        clearHideLinkActionTimer()
+      }}
+      onpointerleave={() => {
+        isPointerInsideLinkAction = false
+        if (editorLinkAction?.trigger === "hover") {
+          scheduleHideLinkAction("hover")
+        }
+      }}
+    >
+      {#if editorLinkAction}
+        <button
+          type="button"
+          class="markdown-editor__link-action-btn"
+          disabled={isFetchingLinkDetails}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => void handleGetLinkDetails()}
+        >
+          <span class="markdown-editor__link-action-icon" aria-hidden="true">
+            {#if isFetchingLinkDetails}
+              ⏳
+            {:else if editorLinkAction.hasExisting}
+              ↻
+            {:else}
+              🔗
+            {/if}
+          </span>
+          <span>
+            {#if isFetchingLinkDetails}
+              Fetching link details…
+            {:else if editorLinkAction.hasExisting}
+              Refresh link details
+            {:else}
+              Get link details
+            {/if}
+          </span>
+        </button>
+      {/if}
+    </div>
+
+    <LinkHoverCard
+      target={previewHoverTarget}
+      onPointerEnter={() => previewHoverController.handleCardEnter()}
+      onPointerLeave={() => previewHoverController.handleCardLeave()}
+      onDismiss={() => previewHoverController.dismiss()}
+    />
   {/if}
 </div>
 
@@ -1908,5 +2499,87 @@
     .markdown-editor__fallback-input {
       font-size: 16px;
     }
+  }
+
+  .markdown-editor__link-action {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    z-index: 1250;
+    overflow: visible;
+  }
+
+  .markdown-editor__link-action:not(.is-open) {
+    display: none;
+  }
+
+  .markdown-editor__link-action.is-open,
+  .markdown-editor__link-action:is(:popover-open, :global(.\:popover-open)) {
+    display: block;
+  }
+
+  .markdown-editor__link-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.36rem 0.72rem;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, #0284c7 35%, var(--color-border, #cbd5e1));
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow:
+      0 8px 22px rgba(15, 23, 42, 0.16),
+      0 2px 6px rgba(15, 23, 42, 0.08);
+    transition:
+      background-color 0.14s ease,
+      border-color 0.14s ease,
+      transform 0.12s ease;
+  }
+
+  .markdown-editor__link-action-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, #0284c7 8%, var(--color-surface, #ffffff));
+    border-color: #0284c7;
+  }
+
+  .markdown-editor__link-action-btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .markdown-editor__link-action-btn:disabled {
+    opacity: 0.75;
+    cursor: progress;
+  }
+
+  :global(html[data-theme="dark"]) .markdown-editor__link-action-btn,
+  :global(html.dark) .markdown-editor__link-action-btn {
+    background: #1e293b;
+    color: #f8fafc;
+    border-color: rgba(56, 189, 248, 0.42);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  :global(html[data-theme="dark"]) .markdown-editor__link-action-btn:hover:not(:disabled),
+  :global(html.dark) .markdown-editor__link-action-btn:hover:not(:disabled) {
+    background: #283548;
+    border-color: #38bdf8;
+  }
+
+  .markdown-editor__link-action-icon {
+    font-size: 0.84rem;
+    line-height: 1;
+  }
+
+  .markdown-editor :global(.carta-renderer a[data-link-details="true"]) {
+    text-decoration-style: dotted;
+    text-underline-offset: 3px;
   }
 </style>

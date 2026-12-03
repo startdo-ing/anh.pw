@@ -4,6 +4,7 @@
     computeLinkMenuPosition,
     type LinkContextTarget,
   } from "../lib/notes/linkMenu"
+  import { formatLinkDisplayHost } from "../lib/notes/linkPreview"
   import { toast } from "../lib/toast"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
 
@@ -16,6 +17,12 @@
 
   let dialogEl = $state<HTMLDialogElement | null>(null)
   let menuListEl = $state<HTMLDivElement | null>(null)
+  let failedImageRef = $state<object | null>(null)
+
+  const detailImageSrc = $derived(
+    target?.details?.image && failedImageRef !== target ? target.details.image : null,
+  )
+  const detailHost = $derived(target ? formatLinkDisplayHost(target.url) : "")
 
   const canNativeShare = $derived(
     typeof navigator !== "undefined" && typeof navigator.share === "function",
@@ -207,6 +214,34 @@
           </span>
         </a>
       </div>
+
+      {#if target.details}
+        <div class="link-context-details" aria-label="Link preview details">
+          {#if detailImageSrc}
+            <div class="link-context-details-media">
+              <img
+                src={detailImageSrc}
+                alt={target.details.title || detailHost || "Link preview"}
+                loading="lazy"
+                decoding="async"
+                referrerpolicy="no-referrer"
+                onerror={() => {
+                  failedImageRef = target
+                }}
+              />
+            </div>
+          {/if}
+          <div class="link-context-details-body">
+            <div class="link-context-details-host">{detailHost}</div>
+            {#if target.details.title}
+              <div class="link-context-details-title">{target.details.title}</div>
+            {/if}
+            {#if target.details.description}
+              <p class="link-context-details-desc">{target.details.description}</p>
+            {/if}
+          </div>
+        </div>
+      {/if}
     </div>
   {/if}
 </dialog>
@@ -439,5 +474,88 @@
   :global(html[data-theme="dark"]) .link-context-desc,
   :global(html.dark) .link-context-desc {
     color: #94a3b8;
+  }
+
+  .link-context-details {
+    border-top: 1px solid var(--color-border, #e2e8f0);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
+    display: flex;
+    flex-direction: column;
+  }
+
+  :global(html[data-theme="dark"]) .link-context-details,
+  :global(html.dark) .link-context-details {
+    border-top-color: rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .link-context-details-media {
+    width: 100%;
+    max-height: 140px;
+    overflow: hidden;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 75%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .link-context-details-media,
+  :global(html.dark) .link-context-details-media {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .link-context-details-media img {
+    display: block;
+    width: 100%;
+    max-height: 140px;
+    object-fit: cover;
+  }
+
+  .link-context-details-body {
+    padding: 0.6rem 0.75rem 0.7rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+  }
+
+  .link-context-details-host {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #0284c7;
+    letter-spacing: 0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(html[data-theme="dark"]) .link-context-details-host,
+  :global(html.dark) .link-context-details-host {
+    color: #38bdf8;
+  }
+
+  .link-context-details-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: inherit;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .link-context-details-desc {
+    margin: 0;
+    font-size: 0.74rem;
+    line-height: 1.4;
+    color: var(--color-secondary, #64748b);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  :global(html[data-theme="dark"]) .link-context-details-desc,
+  :global(html.dark) .link-context-details-desc {
+    color: #cbd5e1;
   }
 </style>

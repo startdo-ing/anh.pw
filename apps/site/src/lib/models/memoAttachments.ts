@@ -5,10 +5,12 @@ import {
   type AttachmentsCounts,
   classifyAttachmentCategory,
   extractMemoAttachmentRefs,
+  filenameFromUrl,
   formatAttachmentExtLabel,
   type NoteAttachmentItem,
   stripMarkdownForPreview,
 } from "../notes/attachments"
+import { parseAndStripLinkDetails } from "../notes/linkDetails"
 import {
   aggregateSidebarStats,
   hasTaskChecklist,
@@ -16,6 +18,8 @@ import {
   type SidebarStats,
   toLocalDateKey,
 } from "../notes/listing"
+import { LINK_PREVIEW_MEDIA_TAG } from "../unfurl"
+import { getMediaTagNamesMap, slugifyMediaTag } from "./mediaTags"
 import { bodyMentionsAsset, getMediaUsageMap } from "./mediaUsage"
 import { getRegisteredSpaces, type ListMemosOptions, type MemoMetadata } from "./memos"
 
@@ -43,7 +47,10 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
     filters.onlyPinned || filters.onlyTasks || filters.tag || filters.space || filters.date,
   )
 
-  const [memoRows, assetRows, contentUsageMap, registeredSpaces] = await Promise.all([
+  const assetRows = await db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt))
+  const assetIds = assetRows.map((a) => a.id)
+
+  const [memoRows, contentUsageMap, registeredSpaces, tagNamesMap] = await Promise.all([
     db
       .select({
         id: memos.id,
@@ -56,10 +63,13 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
       .from(memos)
       .where(eq(memos.isArchived, false))
       .orderBy(desc(memos.createdAt)),
-    db.select().from(mediaAssets).orderBy(desc(mediaAssets.createdAt)),
-    getMediaUsageMap(),
+    getMediaUsageMap(assetIds),
     getRegisteredSpaces(),
+    getMediaTagNamesMap(assetIds),
   ])
+
+  const isLinkPreviewAsset = (assetId: string): boolean =>
+    (tagNamesMap[assetId] ?? []).some((name) => slugifyMediaTag(name) === LINK_PREVIEW_MEDIA_TAG)
 
   const assetByUrl = new Map<string, (typeof assetRows)[number]>()
   for (const asset of assetRows) {
@@ -77,6 +87,7 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
   const matchedAssetIds = new Set<string>()
   const allEntries: AttachmentEntryWithMeta[] = []
   const seenMemoUrlKeys = new Set<string>()
+  const seenPreviewKeys = new Set<string>()
 
   for (const memo of memoRows) {
     const snippet = stripMarkdownForPreview(memo.content, 84) || null
@@ -84,11 +95,13 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
     const memoTags = Array.isArray(meta.tags) ? meta.tags : []
     const memoHasTask = hasTaskChecklist(memo.content)
     const memoDateKey = toLocalDateKey(memo.createdAt)
-    const refs = extractMemoAttachmentRefs(memo.content, meta)
+    const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(memo.content)
+    const refs = extractMemoAttachmentRefs(cleanedMarkdown, meta)
 
-    // Also detect media assets referenced via /media/{id} or CDN URL even if not markdown-linked
+    // Also detect media assets referenced directly in the cleaned note body (excluding :::link-details blocks)
     for (const asset of assetRows) {
-      if (bodyMentionsAsset(memo.content, asset.id, asset.cdnUrl)) {
+      if (isLinkPreviewAsset(asset.id)) continue
+      if (bodyMentionsAsset(cleanedMarkdown, asset.id, asset.cdnUrl)) {
         if (!refs.some((r) => r.url === asset.cdnUrl || r.url.includes(`/media/${asset.id}`))) {
           refs.push({ url: asset.cdnUrl, filename: asset.filename, mime: asset.mime })
         }
@@ -100,6 +113,7 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
       if (asset) {
         matchedAssetIds.add(asset.id)
       }
+      const assetIsLinkPreview = asset ? isLinkPreviewAsset(asset.id) : false
 
       const dedupKey = `${memo.id}::${asset?.id ?? ref.url}`
       if (seenMemoUrlKeys.has(dedupKey)) continue
@@ -123,6 +137,57 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
           height: asset?.height ?? null,
           category,
           isUnused: false,
+          isLinkPreview: assetIsLinkPreview,
+          memoId: memo.id,
+          memoSpace: memo.space ?? null,
+          memoSnippet: snippet,
+          memoContent: memo.content,
+          createdAt: new Date(memo.createdAt).toISOString(),
+        },
+        isPinned: Boolean(memo.isPinned),
+        hasTask: memoHasTask,
+        space: memo.space ?? null,
+        tags: memoTags,
+        dateKey: memoDateKey,
+      })
+    }
+
+    // Collect :::link-details preview images separately so they appear under Link Previews
+    for (const detail of detailsList) {
+      if (!detail.image) continue
+      const asset = findMatchingAsset(detail.image)
+      if (asset) {
+        matchedAssetIds.add(asset.id)
+      }
+
+      const dedupKey = `${memo.id}::preview::${asset?.id ?? detail.image}`
+      if (seenPreviewKeys.has(dedupKey)) continue
+      seenPreviewKeys.add(dedupKey)
+
+      const filename =
+        asset?.filename ?? (detail.title || filenameFromUrl(detail.image, "link-preview"))
+      const mime = asset?.mime ?? ""
+      const category = classifyAttachmentCategory(filename || detail.image, mime)
+
+      allEntries.push({
+        item: {
+          id: asset
+            ? `memo-${memo.id}-preview-${asset.id}`
+            : `memo-${memo.id}-preview-${allEntries.length}`,
+          assetId: asset?.id ?? null,
+          filename,
+          url: asset?.cdnUrl ?? detail.image,
+          thumbnailUrl: asset?.thumbnailUrl ?? null,
+          mime,
+          extLabel: formatAttachmentExtLabel(filename || detail.image, mime),
+          size: asset?.size ?? null,
+          width: asset?.width ?? null,
+          height: asset?.height ?? null,
+          category,
+          isUnused: false,
+          isLinkPreview: true,
+          linkSourceUrl: detail.url,
+          linkTitle: detail.title,
           memoId: memo.id,
           memoSpace: memo.space ?? null,
           memoSnippet: snippet,
@@ -145,6 +210,7 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
     if (contentRefs && contentRefs.length > 0) continue
 
     const category = classifyAttachmentCategory(asset.filename, asset.mime)
+    const linkPreview = isLinkPreviewAsset(asset.id)
     allEntries.push({
       item: {
         id: `unused-${asset.id}`,
@@ -159,6 +225,7 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
         height: asset.height ?? null,
         category,
         isUnused: true,
+        isLinkPreview: linkPreview,
         memoId: null,
         memoSpace: null,
         memoSnippet: null,
@@ -199,10 +266,11 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 
   const counts: AttachmentsCounts = {
-    all: items.length,
-    media: items.filter((i) => i.category === "media").length,
-    audio: items.filter((i) => i.category === "audio").length,
-    documents: items.filter((i) => i.category === "documents").length,
+    all: items.filter((i) => !i.isLinkPreview).length,
+    media: items.filter((i) => !i.isLinkPreview && i.category === "media").length,
+    audio: items.filter((i) => !i.isLinkPreview && i.category === "audio").length,
+    documents: items.filter((i) => !i.isLinkPreview && i.category === "documents").length,
+    linkPreviews: items.filter((i) => Boolean(i.isLinkPreview)).length,
     unused: items.filter((i) => i.isUnused).length,
   }
 

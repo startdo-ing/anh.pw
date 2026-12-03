@@ -15,6 +15,7 @@ import {
   or,
   sql,
 } from "drizzle-orm"
+import { parseAndStripLinkDetails } from "../notes/linkDetails"
 import {
   aggregateSidebarStats,
   DEFAULT_UNSPACED_SPACE_ID,
@@ -134,7 +135,9 @@ export function extractTags(content: string, existingTags: string[] = []): strin
   for (const t of existingTags) {
     if (t) tagsSet.add(t.replace(/^#/, "").trim())
   }
-  const matches = content.matchAll(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu)
+  const { cleanedMarkdown } = parseAndStripLinkDetails(content)
+  const stripped = cleanedMarkdown.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, "")
+  const matches = stripped.matchAll(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu)
   for (const match of matches) {
     if (match[1]) {
       tagsSet.add(match[1].trim())

@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { computeLinkMenuPosition, isPrimaryUnmodifiedClick } from "./linkMenu"
+import {
+  computeFloatingPopoverPosition,
+  computeLinkMenuPosition,
+  isPrimaryUnmodifiedClick,
+} from "./linkMenu"
 
 describe("computeLinkMenuPosition", () => {
   test("opens below link and clamps horizontally within narrow mobile viewport", () => {
@@ -70,6 +74,49 @@ describe("computeLinkMenuPosition", () => {
     expect(pos.left).toBe(50)
     expect(pos.top).toBe(332)
     expect(pos.bottom).toBeNull()
+  })
+
+  test("flips above earlier when link details block makes the mobile menu taller", () => {
+    const pos = computeLinkMenuPosition(
+      {
+        url: "https://example.com",
+        label: "Example",
+        anchorRect: { top: 480, bottom: 500, left: 40, right: 160 },
+        tapX: 100,
+        tapY: 490,
+        details: {
+          url: "https://example.com",
+          title: "Example Site",
+          description: "Detailed summary",
+          image: "https://cdn.anh.pw/media/og.webp",
+        },
+      },
+      { width: 390, height: 844 },
+    )
+
+    expect(pos.top).toBeNull()
+    expect(pos.bottom).toBe(844 - 480 + 8)
+  })
+})
+
+describe("computeFloatingPopoverPosition", () => {
+  test("positions above when preferAbove is true and space permits, or flips below near top", () => {
+    const above = computeFloatingPopoverPosition(
+      { top: 240, bottom: 260, left: 100, right: 260 },
+      { width: 1200, height: 800 },
+      { maxWidth: 240, minWidth: 160, approxHeight: 44, preferAbove: true },
+    )
+    expect(above.top).toBeNull()
+    expect(above.bottom).toBe(800 - 240 + 8)
+    expect(above.left).toBe(100)
+
+    const flippedBelow = computeFloatingPopoverPosition(
+      { top: 24, bottom: 44, left: 100, right: 260 },
+      { width: 1200, height: 800 },
+      { maxWidth: 240, minWidth: 160, approxHeight: 44, preferAbove: true },
+    )
+    expect(flippedBelow.top).toBe(52)
+    expect(flippedBelow.bottom).toBeNull()
   })
 })
 

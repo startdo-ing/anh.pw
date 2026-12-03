@@ -1,3 +1,5 @@
+import type { LinkDetailEntry } from "./linkDetails"
+
 export interface LinkMenuRect {
   top: number
   bottom: number
@@ -11,6 +13,7 @@ export interface LinkContextTarget {
   anchorRect: LinkMenuRect
   tapX?: number
   tapY?: number
+  details?: LinkDetailEntry | null
 }
 
 export interface LinkMenuPosition {
@@ -60,9 +63,11 @@ export function computeLinkMenuPosition(
   const maxLeft = Math.max(VIEWPORT_MARGIN, vw - width - VIEWPORT_MARGIN)
   const left = Math.round(Math.min(Math.max(VIEWPORT_MARGIN, anchorX - width / 2), maxLeft))
 
+  const approxMenuHeight = target.details ? (target.details.image ? 420 : 330) : APPROX_MENU_HEIGHT
+
   const spaceBelow = vh - anchorBottom - VIEWPORT_MARGIN
   const spaceAbove = anchorTop - VIEWPORT_MARGIN
-  const openAbove = spaceBelow < APPROX_MENU_HEIGHT && spaceAbove > spaceBelow
+  const openAbove = spaceBelow < approxMenuHeight && spaceAbove > spaceBelow
 
   if (openAbove) {
     const rawBottom = Math.round(vh - anchorTop + ANCHOR_GAP)
@@ -75,6 +80,61 @@ export function computeLinkMenuPosition(
   const maxTop = Math.max(VIEWPORT_MARGIN, vh - MIN_MENU_HEIGHT - VIEWPORT_MARGIN)
   const top = Math.min(Math.max(VIEWPORT_MARGIN, rawTop), maxTop)
   const maxHeight = Math.max(MIN_MENU_HEIGHT, Math.round(vh - top - VIEWPORT_MARGIN))
+  return { left, top, bottom: null, maxHeight, width }
+}
+
+export interface FloatingPopoverOptions {
+  maxWidth?: number
+  minWidth?: number
+  approxHeight?: number
+  minHeight?: number
+  gap?: number
+  preferAbove?: boolean
+  align?: "center" | "start"
+}
+
+/**
+ * Compute viewport-clamped fixed coordinates for a floating hovercard or editor pill
+ * anchored to a DOMRect.
+ */
+export function computeFloatingPopoverPosition(
+  anchorRect: LinkMenuRect,
+  viewport: { width: number; height: number },
+  options: FloatingPopoverOptions = {},
+): LinkMenuPosition {
+  const vw = Math.max(240, viewport.width)
+  const vh = Math.max(240, viewport.height)
+  const maxWidth = options.maxWidth ?? 336
+  const minWidth = Math.min(options.minWidth ?? 200, vw - VIEWPORT_MARGIN * 2)
+  const approxHeight = options.approxHeight ?? 220
+  const minHeight = options.minHeight ?? 64
+  const gap = options.gap ?? 8
+  const preferAbove = options.preferAbove ?? false
+  const align = options.align ?? "start"
+
+  const width = Math.min(maxWidth, Math.max(minWidth, vw - VIEWPORT_MARGIN * 2))
+  const anchorCenterX = (anchorRect.left + anchorRect.right) / 2
+  const desiredLeft = align === "center" ? anchorCenterX - width / 2 : anchorRect.left
+  const maxLeft = Math.max(VIEWPORT_MARGIN, vw - width - VIEWPORT_MARGIN)
+  const left = Math.round(Math.min(Math.max(VIEWPORT_MARGIN, desiredLeft), maxLeft))
+
+  const spaceBelow = vh - anchorRect.bottom - VIEWPORT_MARGIN
+  const spaceAbove = anchorRect.top - VIEWPORT_MARGIN
+  const openAbove = preferAbove
+    ? spaceAbove >= approxHeight || spaceAbove >= spaceBelow
+    : spaceBelow < approxHeight && spaceAbove > spaceBelow
+
+  if (openAbove) {
+    const rawBottom = Math.round(vh - anchorRect.top + gap)
+    const bottom = Math.min(Math.max(VIEWPORT_MARGIN, rawBottom), vh - minHeight)
+    const maxHeight = Math.max(minHeight, Math.round(vh - bottom - VIEWPORT_MARGIN))
+    return { left, top: null, bottom, maxHeight, width }
+  }
+
+  const rawTop = Math.round(anchorRect.bottom + gap)
+  const maxTop = Math.max(VIEWPORT_MARGIN, vh - minHeight - VIEWPORT_MARGIN)
+  const top = Math.min(Math.max(VIEWPORT_MARGIN, rawTop), maxTop)
+  const maxHeight = Math.max(minHeight, Math.round(vh - top - VIEWPORT_MARGIN))
   return { left, top, bottom: null, maxHeight, width }
 }
 

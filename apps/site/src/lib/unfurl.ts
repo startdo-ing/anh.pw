@@ -2,6 +2,9 @@ import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
 import { saveUpload } from "./media/storage"
 import { previewUrl } from "./media/thumbnails"
+import { addMediaTag } from "./models/mediaTags"
+
+export const LINK_PREVIEW_MEDIA_TAG = "link-preview"
 
 const FETCH_TIMEOUT_MS = 8_000
 const MAX_HTML_BYTES = 1_000_000
@@ -236,7 +239,10 @@ function filenameFromUrl(url: URL, mime: string): string {
 }
 
 /** Fetch and persist a remote http(s) image into the media library with SSRF checks. */
-export async function importRemoteImage(imageUrl: string): Promise<UnfurlImageAsset | null> {
+export async function importRemoteImage(
+  imageUrl: string,
+  options?: { tagNames?: readonly string[] },
+): Promise<UnfurlImageAsset | null> {
   let safe: URL
   try {
     safe = await assertSafeUrl(imageUrl)
@@ -261,6 +267,14 @@ export async function importRemoteImage(imageUrl: string): Promise<UnfurlImageAs
     const asset = await saveUpload(file)
     if (!asset) return null
 
+    if (options?.tagNames?.length) {
+      for (const tagName of options.tagNames) {
+        if (tagName.trim()) {
+          await addMediaTag(asset.id, tagName.trim()).catch(() => {})
+        }
+      }
+    }
+
     return {
       id: asset.id,
       url: asset.cdnUrl,
@@ -278,7 +292,10 @@ export async function importRemoteImage(imageUrl: string): Promise<UnfurlImageAs
 }
 
 /** Fetch a public page and extract title, description, and optional cover image asset. */
-export async function unfurlUrl(rawUrl: string): Promise<UnfurlResult> {
+export async function unfurlUrl(
+  rawUrl: string,
+  options?: { tagNames?: readonly string[] },
+): Promise<UnfurlResult> {
   const url = await assertSafeUrl(rawUrl.trim())
   const response = await fetchWithTimeout(url.toString())
   if (!response.ok) {
@@ -305,7 +322,7 @@ export async function unfurlUrl(rawUrl: string): Promise<UnfurlResult> {
   const title = extractTitle(html)
   const description = extractDescription(html)
   const imageUrl = extractImageUrl(html, new URL(finalUrl))
-  const imageAsset = imageUrl ? await importRemoteImage(imageUrl) : null
+  const imageAsset = imageUrl ? await importRemoteImage(imageUrl, options) : null
 
   return {
     title,
