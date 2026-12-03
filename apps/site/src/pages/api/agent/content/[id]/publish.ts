@@ -6,11 +6,18 @@ import {
   readJsonBody,
   requireManagementToken,
 } from "../../../../../lib/auth/managementToken"
-import { getContentById } from "../../../../../lib/models/content"
+import {
+  getContentById,
+  listTranslations,
+  setContentStatus,
+  updateContent,
+} from "../../../../../lib/models/content"
+import { getMediaAssetForCover, listContentMedia } from "../../../../../lib/models/contentMedia"
+import { getAliasesForContent } from "../../../../../lib/models/slug"
 import { crossPost, formatPosseResults } from "../../../../../lib/posse/index"
 
 export const POST: APIRoute = async ({ params, request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "content:write")
   if (denied) return denied
 
   const id = params.id
@@ -24,6 +31,7 @@ export const POST: APIRoute = async ({ params, request }) => {
     status?: "draft" | "scheduled" | "public" | "unlisted" | "protected" | "published"
     password?: string
     scheduledAt?: string | null
+    posseChannels?: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
   }>(request)
   if (!body.ok) return body.response
 
@@ -72,22 +80,36 @@ export const POST: APIRoute = async ({ params, request }) => {
   }
 
   const wasPublic = existing.status === "public" || existing.status === "published"
-  const { setContentStatus } = await import("../../../../../lib/models/content")
+  if (body.data.posseChannels !== undefined) {
+    const nextChannels =
+      body.data.posseChannels && typeof body.data.posseChannels === "object"
+        ? {
+            x: Boolean(body.data.posseChannels.x),
+            facebook: Boolean(body.data.posseChannels.facebook),
+            zalo: Boolean(body.data.posseChannels.zalo),
+            linkedin: Boolean(body.data.posseChannels.linkedin),
+          }
+        : null
+    await updateContent(id, { posseChannels: nextChannels })
+  }
   await setContentStatus(id, targetStatus, passwordHash, scheduledAt)
 
+  const refreshed = (await getContentById(id)) ?? existing
   let posseMessage: string | undefined
-  if (targetStatus === "public" && !wasPublic && existing.posseChannels) {
-    const results = await crossPost(existing, existing.posseChannels)
+  if (targetStatus === "public" && !wasPublic && refreshed.posseChannels) {
+    const results = await crossPost(refreshed, refreshed.posseChannels)
     const formatted = formatPosseResults(results)
     if (formatted) posseMessage = formatted
   }
 
-  const updated = await getContentById(id)
-  if (!updated) return jsonError(404, "Content not found")
-  const { listTranslations } = await import("../../../../../lib/models/content")
-  const translations = await listTranslations(id)
+  const [translations, media, aliases, cover] = await Promise.all([
+    listTranslations(id),
+    listContentMedia(id),
+    getAliasesForContent(id),
+    getMediaAssetForCover(refreshed.coverMediaAssetId),
+  ])
   return jsonOk({
-    ...serializeContent(updated, translations),
+    ...serializeContent(refreshed, translations, { media, aliases, cover }),
     ...(posseMessage ? { posse: posseMessage } : {}),
   })
 }

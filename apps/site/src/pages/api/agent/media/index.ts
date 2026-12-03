@@ -6,7 +6,7 @@ import {
   type MediaUsageFilter,
   saveUpload,
 } from "../../../../lib/media/storage"
-import { getMediaTagNamesMap } from "../../../../lib/models/mediaTags"
+import { getMediaTagNamesMap, syncMediaTags } from "../../../../lib/models/mediaTags"
 import { getMediaUsageMap } from "../../../../lib/models/mediaUsage"
 
 function parseKind(value: string | null): MediaKindFilter {
@@ -20,7 +20,7 @@ function parseUsage(value: string | null): MediaUsageFilter {
 }
 
 export const GET: APIRoute = async ({ request, url }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "media:read")
   if (denied) return denied
 
   const q = url.searchParams.get("q") ?? undefined
@@ -60,7 +60,7 @@ export const GET: APIRoute = async ({ request, url }) => {
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "media:write")
   if (denied) return denied
 
   let form: FormData
@@ -75,8 +75,18 @@ export const POST: APIRoute = async ({ request }) => {
     return jsonError(400, "file is required")
   }
 
+  const rawTags = form.get("tags")
+  const initialTags =
+    typeof rawTags === "string" && rawTags.trim()
+      ? rawTags
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : []
+
   try {
     const asset = await saveUpload(file)
+    const tagNames = initialTags.length > 0 ? await syncMediaTags(asset.id, initialTags) : []
     return jsonOk(
       {
         id: asset.id,
@@ -84,6 +94,8 @@ export const POST: APIRoute = async ({ request }) => {
         mime: asset.mime,
         size: asset.size,
         cdnUrl: asset.cdnUrl,
+        thumbnailUrl: asset.thumbnailUrl,
+        tagNames,
         createdAt: asset.createdAt.toISOString(),
       },
       201,

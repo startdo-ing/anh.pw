@@ -10,6 +10,7 @@ export function isPublicCacheableApi(pathname: string, method: string): boolean 
   const upper = method.toUpperCase()
   if (upper !== "GET" && upper !== "HEAD") return false
   if (
+    pathname === "/llms.txt" ||
     pathname === "/api/feed.json" ||
     pathname === "/api/heatmap.json" ||
     pathname === "/api/search.json" ||

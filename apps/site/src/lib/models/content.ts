@@ -466,6 +466,10 @@ export async function getContentById(id: string): Promise<ContentItem | null> {
 export async function listAllContent(opts?: {
   type?: ContentType
   status?: ContentStatus
+  tag?: string
+  q?: string
+  limit?: number
+  offset?: number
 }): Promise<ContentItem[]> {
   const conditions = []
   if (opts?.type) conditions.push(eq(contentItems.type, opts.type))
@@ -476,12 +480,53 @@ export async function listAllContent(opts?: {
       conditions.push(eq(contentItems.status, opts.status))
     }
   }
+  const searchQ = opts?.q?.trim()
+  if (searchQ && searchQ.length >= 2) {
+    const pattern = `%${searchQ}%`
+    conditions.push(
+      or(
+        ilike(contentItems.title, pattern),
+        ilike(contentItems.summary, pattern),
+        ilike(contentItems.body, pattern),
+        sql`EXISTS (
+          SELECT 1 FROM ${contentTranslations}
+          WHERE ${contentTranslations.contentItemId} = ${contentItems.id}
+            AND (
+              ${ilike(contentTranslations.title, pattern)}
+              OR ${ilike(contentTranslations.summary, pattern)}
+              OR ${ilike(contentTranslations.body, pattern)}
+            )
+        )`,
+      ),
+    )
+  }
+  if (opts?.tag?.trim()) {
+    const cleanTag = opts.tag.trim().toLowerCase()
+    const tagRow = await db
+      .select({ id: tags.id })
+      .from(tags)
+      .where(or(eq(tags.slug, cleanTag), ilike(tags.name, opts.tag.trim())))
+      .limit(1)
+    if (!tagRow[0]) return []
+    const taggedIds = await db
+      .select({ contentItemId: contentTags.contentItemId })
+      .from(contentTags)
+      .where(eq(contentTags.tagId, tagRow[0].id))
+    const ids = taggedIds.map((r) => r.contentItemId)
+    if (ids.length === 0) return []
+    conditions.push(inArray(contentItems.id, ids))
+  }
 
-  const rows = await db
+  const baseQuery = db
     .select()
     .from(contentItems)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(contentItems.updatedAt))
+
+  const rows =
+    opts?.limit !== undefined
+      ? await baseQuery.limit(opts.limit).offset(opts.offset ?? 0)
+      : await baseQuery
 
   return enrichWithTags(rows)
 }
@@ -508,6 +553,15 @@ export async function searchContentForAgent(opts: {
       ilike(contentItems.title, pattern),
       ilike(contentItems.body, pattern),
       ilike(contentItems.summary, pattern),
+      sql`EXISTS (
+        SELECT 1 FROM ${contentTranslations}
+        WHERE ${contentTranslations.contentItemId} = ${contentItems.id}
+          AND (
+            ${ilike(contentTranslations.title, pattern)}
+            OR ${ilike(contentTranslations.summary, pattern)}
+            OR ${ilike(contentTranslations.body, pattern)}
+          )
+      )`,
     ),
   ]
   if (status !== "all") {

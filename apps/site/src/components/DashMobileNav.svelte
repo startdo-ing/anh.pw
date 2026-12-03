@@ -17,7 +17,8 @@
 
   const navItems = $derived<NavItem[]>([
     { href: "/dash", label: "Overview", isActive: path === "/dash" },
-    { href: "/dash/posts", label: "Posts", section: "Content", isActive: path.startsWith("/dash/posts") },
+    { href: "/notes", label: "Notes (Memos)", section: "Content", isActive: path.startsWith("/notes") },
+    { href: "/dash/posts", label: "Posts", isActive: path.startsWith("/dash/posts") },
     { href: "/dash/media", label: "Media", isActive: path.startsWith("/dash/media") },
     { href: "/dash/tags", label: "Tags", isActive: path.startsWith("/dash/tags") },
     {
@@ -42,6 +43,12 @@
       label: "AI & Prompts",
       section: "Site",
       isActive: path.startsWith("/dash/prompts"),
+    },
+    {
+      href: "/dash/tokens",
+      label: "API Tokens",
+      section: "Site",
+      isActive: path.startsWith("/dash/tokens"),
     },
     {
       href: "/dash/settings",

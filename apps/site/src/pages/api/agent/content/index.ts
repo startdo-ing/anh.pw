@@ -9,17 +9,34 @@ import {
 } from "../../../../lib/auth/managementToken"
 import { getContentTypeMeta } from "../../../../lib/contentTypes"
 import type { ContentStatus, ContentType } from "../../../../lib/models/content"
-import { createContent, getContentById, listAllContent } from "../../../../lib/models/content"
+import {
+  createContent,
+  getContentById,
+  listAllContent,
+  listTranslations,
+  upsertTranslation,
+} from "../../../../lib/models/content"
+import {
+  getMediaAssetForCover,
+  listContentMedia,
+  setContentMedia,
+} from "../../../../lib/models/contentMedia"
 import { checkSlugAvailability } from "../../../../lib/models/slug"
 import { crossPost, formatPosseResults } from "../../../../lib/posse/index"
 import { slugify } from "../../../../lib/slug"
 
 export const GET: APIRoute = async ({ request, url }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "content:read")
   if (denied) return denied
 
   const typeParam = url.searchParams.get("type")
   const statusParam = url.searchParams.get("status")
+  const tagParam = url.searchParams.get("tag")?.trim() || undefined
+  const qParam = url.searchParams.get("q")?.trim() || undefined
+  const limitRaw = url.searchParams.get("limit")
+  const offsetRaw = url.searchParams.get("offset")
+  const limit = limitRaw ? Number(limitRaw) : undefined
+  const offset = offsetRaw ? Number(offsetRaw) : undefined
 
   if (typeParam && !isContentType(typeParam)) {
     return jsonError(
@@ -36,17 +53,27 @@ export const GET: APIRoute = async ({ request, url }) => {
       "Invalid status. Expected draft, scheduled, public, unlisted, protected, or published",
     )
   }
+  if (limit !== undefined && (!Number.isFinite(limit) || limit < 1 || limit > 200)) {
+    return jsonError(400, "limit must be between 1 and 200")
+  }
+  if (offset !== undefined && (!Number.isFinite(offset) || offset < 0)) {
+    return jsonError(400, "offset must be >= 0")
+  }
 
   const items = await listAllContent({
     type: typeParam as ContentType | undefined,
     status: statusParam as ContentStatus | undefined,
+    tag: tagParam,
+    q: qParam,
+    limit: limit !== undefined ? Math.trunc(limit) : undefined,
+    offset: offset !== undefined ? Math.trunc(offset) : undefined,
   })
 
   return jsonOk({ items: items.map((item) => serializeContent(item)) })
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "content:write")
   if (denied) return denied
 
   const body = await readJsonBody<{
@@ -59,6 +86,8 @@ export const POST: APIRoute = async ({ request }) => {
     seoDescription?: string | null
     externalUrl?: string
     coverMediaAssetId?: string | null
+    mediaIds?: unknown
+    posseChannels?: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
     tagNames?: unknown
     publish?: boolean
     status?: "draft" | "scheduled" | "public" | "unlisted" | "protected" | "published"
@@ -255,6 +284,22 @@ export const POST: APIRoute = async ({ request }) => {
     }
   }
 
+  const mediaIds = asStringArray(data.mediaIds)
+  if (data.mediaIds !== undefined && !mediaIds) {
+    return jsonError(400, "mediaIds must be an array of media UUIDs")
+  }
+  const posseChannels =
+    data.posseChannels &&
+    typeof data.posseChannels === "object" &&
+    !Array.isArray(data.posseChannels)
+      ? {
+          x: Boolean(data.posseChannels.x),
+          facebook: Boolean(data.posseChannels.facebook),
+          zalo: Boolean(data.posseChannels.zalo),
+          linkedin: Boolean(data.posseChannels.linkedin),
+        }
+      : undefined
+
   const tagNames = asStringArray(data.tagNames) ?? []
   const item = await createContent({
     type,
@@ -269,6 +314,7 @@ export const POST: APIRoute = async ({ request }) => {
     status,
     passwordHash,
     scheduledAt,
+    posseChannels,
     primaryLanguage,
     allowedLanguages,
     languageFallbacks,
@@ -276,7 +322,6 @@ export const POST: APIRoute = async ({ request }) => {
   })
 
   if (translationsInput?.length) {
-    const { upsertTranslation } = await import("../../../../lib/models/content")
     for (const tr of translationsInput) {
       await upsertTranslation({
         contentItemId: item.id,
@@ -290,6 +335,10 @@ export const POST: APIRoute = async ({ request }) => {
     }
   }
 
+  if (mediaIds && mediaIds.length > 0) {
+    await setContentMedia(item.id, mediaIds)
+  }
+
   let posseMessage: string | undefined
   if (status === "public" && item.posseChannels) {
     const results = await crossPost(item, item.posseChannels)
@@ -298,11 +347,14 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const saved = (await getContentById(item.id)) ?? item
-  const { listTranslations } = await import("../../../../lib/models/content")
-  const translations = await listTranslations(item.id)
+  const [translations, media, cover] = await Promise.all([
+    listTranslations(item.id),
+    listContentMedia(item.id),
+    getMediaAssetForCover(saved.coverMediaAssetId),
+  ])
   return jsonOk(
     {
-      ...serializeContent(saved, translations),
+      ...serializeContent(saved, translations, { media, cover }),
       ...(enrich.warnings.length > 0 ? { unfurlWarnings: enrich.warnings } : {}),
       ...(posseMessage ? { posse: posseMessage } : {}),
     },

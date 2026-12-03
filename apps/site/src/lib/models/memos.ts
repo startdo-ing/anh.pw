@@ -28,7 +28,10 @@ import {
   type RegisteredSpace,
   type SidebarStats,
 } from "../notes/listing"
+import { extractMemoTasks, MEMO_TASK_LINE_RE, type MemoTaskItem } from "../notes/taskList"
 import { getSetting, setSetting } from "./siteSettings"
+
+export { extractMemoTasks, type MemoTaskItem }
 
 export interface MemoMetadata {
   tags?: string[]
@@ -50,6 +53,7 @@ export interface ListMemosOptions {
   tag?: string
   space?: string
   lockedSpaces?: readonly string[]
+  visibility?: "private" | "protected" | "public"
   search?: string
   date?: string // YYYY-MM-DD
   month?: string // YYYY-MM
@@ -67,6 +71,7 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     tag,
     space,
     lockedSpaces,
+    visibility,
     search,
     date,
     month,
@@ -80,6 +85,10 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     conditions.push(eq(memos.isArchived, false))
   }
 
+  if (visibility) {
+    conditions.push(eq(memos.visibility, visibility))
+  }
+
   if (onlyPinned) {
     conditions.push(eq(memos.isPinned, true))
   }
@@ -88,7 +97,9 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     conditions.push(sql`${memos.content} ~ ${TASK_CHECKLIST_SQL_REGEX}`)
   }
 
-  if (space) {
+  if (space === DEFAULT_UNSPACED_SPACE_ID) {
+    conditions.push(or(isNull(memos.space), eq(memos.space, "")))
+  } else if (space) {
     conditions.push(eq(memos.space, space))
   } else if (lockedSpaces && lockedSpaces.length > 0) {
     conditions.push(or(isNull(memos.space), notInArray(memos.space, [...lockedSpaces])))
@@ -173,11 +184,25 @@ export interface PublicMemoSummary {
 export async function listPublicMemos(options?: {
   limit?: number
   offset?: number
+  tag?: string
+  space?: string
+  search?: string
 }): Promise<{ notes: PublicMemoSummary[]; total: number }> {
   const limit = Math.min(Math.max(options?.limit ?? 30, 1), 100)
   const offset = Math.max(options?.offset ?? 0, 0)
 
-  const whereClause = and(eq(memos.visibility, "public"), eq(memos.isArchived, false))
+  const conditions = [eq(memos.visibility, "public"), eq(memos.isArchived, false)]
+  if (options?.tag?.trim()) {
+    const cleanTag = options.tag.replace(/^#/, "").trim()
+    if (cleanTag) conditions.push(sql`${memos.metadata}->'tags' ? ${cleanTag}`)
+  }
+  if (options?.space?.trim()) {
+    conditions.push(eq(memos.space, options.space.trim()))
+  }
+  if (options?.search?.trim()) {
+    conditions.push(ilike(memos.content, `%${options.search.trim()}%`))
+  }
+  const whereClause = and(...conditions)
 
   const [rows, countRows] = await Promise.all([
     db
@@ -333,7 +358,7 @@ export async function toggleMemoTask(
   let modified = false
 
   const newLines = lines.map((line) => {
-    const taskMatch = line.match(/^(\s*[-*]\s+)\[([ xX])\](\s+.*)$/)
+    const taskMatch = line.match(MEMO_TASK_LINE_RE)
     if (taskMatch) {
       if (currentTaskIdx === taskIndex) {
         modified = true

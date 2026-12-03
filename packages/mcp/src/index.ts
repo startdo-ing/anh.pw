@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * anh.pw MCP server — wraps /api/agent/* for Cursor and other hosts.
+ * anh.pw MCP server — wraps /api/agent/* for Cursor, Claude, and other MCP hosts.
  * Tool schemas are registered with a typed wrapper to avoid Zod+SDK deep instantiation errors.
  */
 import { readFile } from "node:fs/promises"
@@ -56,6 +56,17 @@ function bool(args: Record<string, unknown>, key: string): boolean | undefined {
   return typeof value === "boolean" ? value : undefined
 }
 
+function numStr(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key]
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : str(args, key)
+}
+
+function boolStr(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key]
+  if (typeof value === "boolean") return value ? "true" : "false"
+  return str(args, key)
+}
+
 function strArray(args: Record<string, unknown>, key: string): string[] | undefined {
   const value = args[key]
   if (!Array.isArray(value)) return undefined
@@ -80,20 +91,352 @@ function registerTool(
 }
 
 function registerTools(server: McpServer, api: AgentClient): void {
+  // ── Discovery & Overview ───────────────────────────────────────────────────
+  registerTool(
+    server,
+    "get_help",
+    "ENTRYPOINT: Fetch the live anh.pw agent operating guide (endpoints with request/response schemas, workflows, examples, guardrails). Always call this first before any other anh.pw tool.",
+    {},
+    async () => {
+      try {
+        return textResult(await api.getHelp())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "get_openapi_spec",
+    "Fetch the live OpenAPI 3.1 specification for all /api/agent/* endpoints.",
+    {},
+    async () => {
+      try {
+        return textResult(await api.getOpenApiSpec())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "get_overview",
+    "Get anh.pw dashboard overview (content counts, pending comments, tags, and recent notes).",
+    {},
+    async () => {
+      try {
+        return textResult(await api.getOverview())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  // ── Notes / Memos ──────────────────────────────────────────────────────────
+  registerTool(
+    server,
+    "list_notes",
+    "List personal notes (memos) with optional tag, space, search, date, month, visibility, pinned, task, and archive filters.",
+    {
+      tag: z.string().optional().describe("Tag name without #"),
+      space: z
+        .string()
+        .optional()
+        .describe("Space name (or __UNSPACED__ for notes without a space)"),
+      search: z.string().optional().describe("Search substring in note content"),
+      date: z.string().optional().describe("YYYY-MM-DD (Asia/Ho_Chi_Minh)"),
+      month: z.string().optional().describe("YYYY-MM (Asia/Ho_Chi_Minh)"),
+      visibility: z.enum(["all", "private", "protected", "public"]).optional(),
+      onlyPinned: z.boolean().optional(),
+      onlyTasks: z.boolean().optional(),
+      includeArchived: z.boolean().optional(),
+      includeLockedSpaces: z.boolean().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+      offset: z.number().int().min(0).optional(),
+    },
+    async (args) => {
+      try {
+        return textResult(
+          await api.listNotes({
+            tag: str(args, "tag"),
+            space: str(args, "space"),
+            search: str(args, "search"),
+            date: str(args, "date"),
+            month: str(args, "month"),
+            visibility: str(args, "visibility"),
+            onlyPinned: boolStr(args, "onlyPinned"),
+            onlyTasks: boolStr(args, "onlyTasks"),
+            includeArchived: boolStr(args, "includeArchived"),
+            includeLockedSpaces: boolStr(args, "includeLockedSpaces"),
+            limit: numStr(args, "limit"),
+            offset: numStr(args, "offset"),
+          }),
+        )
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "get_note",
+    "Get a single personal note (memo) by UUID, including parsed checklist tasks.",
+    { id: z.string().uuid() },
+    async (args) => {
+      try {
+        const id = str(args, "id")
+        if (!id) return errorResult(new Error("id is required"))
+        return textResult(await api.getNote(id))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "create_note",
+    "Create a personal note (memo) in Markdown with inline #tags and optional - [ ] checklist tasks.",
+    {
+      content: z.string().min(1).describe("Markdown content"),
+      visibility: z.enum(["private", "protected", "public"]).optional().describe("Default private"),
+      password: z.string().optional().describe("Required if visibility is protected"),
+      isPinned: z.boolean().optional(),
+      space: z.string().nullable().optional().describe("Space name (auto-created if new)"),
+      metadata: z.record(z.unknown()).optional(),
+    },
+    async (args) => {
+      try {
+        const payload: Record<string, unknown> = { content: str(args, "content") }
+        for (const key of ["visibility", "password", "isPinned", "space", "metadata"] as const) {
+          if (key in args) payload[key] = args[key]
+        }
+        return textResult(await api.createNote(payload))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "update_note",
+    "Update a personal note (memo): edit/append content, change visibility/space/pin/archive, or toggle a checklist task in place.",
+    {
+      id: z.string().uuid(),
+      content: z.string().optional().describe("Full replacement Markdown content"),
+      appendContent: z
+        .string()
+        .optional()
+        .describe("Markdown text to append to the end of the note"),
+      visibility: z.enum(["private", "protected", "public"]).optional(),
+      password: z.string().nullable().optional(),
+      isPinned: z.boolean().optional(),
+      isArchived: z.boolean().optional(),
+      space: z.string().nullable().optional(),
+      metadata: z.record(z.unknown()).optional(),
+      taskIndex: z.number().int().min(0).optional().describe("0-based checklist task index"),
+      taskCompleted: z.boolean().optional().describe("New completion state for taskIndex"),
+    },
+    async (args) => {
+      try {
+        const id = str(args, "id")
+        if (!id) return errorResult(new Error("id is required"))
+        const patch: Record<string, unknown> = {}
+        for (const key of [
+          "content",
+          "appendContent",
+          "visibility",
+          "password",
+          "isPinned",
+          "isArchived",
+          "space",
+          "metadata",
+          "taskIndex",
+          "taskCompleted",
+        ] as const) {
+          if (key in args) patch[key] = args[key]
+        }
+        return textResult(await api.updateNote(id, patch))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "delete_note",
+    "Permanently delete a personal note (memo). Requires confirm=true.",
+    {
+      id: z.string().uuid(),
+      confirm: z.literal(true),
+    },
+    async (args) => {
+      if (args.confirm !== true) return errorResult(new Error("confirm must be true"))
+      try {
+        const id = str(args, "id")
+        if (!id) return errorResult(new Error("id is required"))
+        return textResult(await api.deleteNote(id))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "promote_note_to_content",
+    "Convert a personal note (memo) into a CMS post/article draft (optionally expanded with site AI).",
+    {
+      id: z.string().uuid(),
+      type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
+      title: z.string().optional(),
+      slug: z.string().optional(),
+      summary: z.string().optional(),
+      body: z.string().optional(),
+      tagNames: z.array(z.string()).optional(),
+      publish: z.boolean().optional(),
+      status: z.enum(["draft", "scheduled", "public", "unlisted", "protected"]).optional(),
+      scheduledAt: z.string().optional(),
+      password: z.string().optional(),
+      useAi: z.boolean().optional().describe("Expand note outline into an article using site AI"),
+      language: z.string().optional(),
+      tone: z.string().optional(),
+      instructions: z.string().optional(),
+      archiveNote: z.boolean().optional(),
+    },
+    async (args) => {
+      try {
+        const id = str(args, "id")
+        if (!id) return errorResult(new Error("id is required"))
+        const payload: Record<string, unknown> = {}
+        for (const key of [
+          "type",
+          "title",
+          "slug",
+          "summary",
+          "body",
+          "tagNames",
+          "publish",
+          "status",
+          "scheduledAt",
+          "password",
+          "useAi",
+          "language",
+          "tone",
+          "instructions",
+          "archiveNote",
+        ] as const) {
+          if (key in args) payload[key] = args[key]
+        }
+        return textResult(await api.promoteNote(id, payload))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "list_note_spaces",
+    "List all note spaces, note counts, and lock states.",
+    {},
+    async () => {
+      try {
+        return textResult(await api.listNoteSpaces())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "manage_note_space",
+    "Create, lock/unlock, rename, merge, or delete note spaces. Merge/delete require confirm=true.",
+    {
+      action: z.enum(["create", "set_locked", "rename", "merge", "delete"]),
+      name: z.string().optional(),
+      locked: z.boolean().optional(),
+      oldName: z.string().optional(),
+      newName: z.string().optional(),
+      sourceName: z.string().optional(),
+      targetName: z.string().optional(),
+      spaceName: z.string().optional(),
+      deleteNotes: z.boolean().optional(),
+      confirm: z.boolean().optional(),
+    },
+    async (args) => {
+      try {
+        return textResult(await api.manageNoteSpace(args))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "list_note_attachments",
+    "List files and images referenced across notes as well as unused uploads.",
+    {
+      tag: z.string().optional(),
+      space: z.string().optional(),
+      date: z.string().optional(),
+      onlyPinned: z.boolean().optional(),
+      onlyTasks: z.boolean().optional(),
+      category: z.enum(["media", "audio", "documents"]).optional(),
+      unused: z.boolean().optional(),
+    },
+    async (args) => {
+      try {
+        return textResult(
+          await api.listNoteAttachments({
+            tag: str(args, "tag"),
+            space: str(args, "space"),
+            date: str(args, "date"),
+            onlyPinned: boolStr(args, "onlyPinned"),
+            onlyTasks: boolStr(args, "onlyTasks"),
+            category: str(args, "category"),
+            unused: boolStr(args, "unused"),
+          }),
+        )
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  // ── Content & Publishing ───────────────────────────────────────────────────
   registerTool(
     server,
     "list_content",
-    "List anh.pw content items. Filter by type and/or status (draft|scheduled|public|unlisted|protected|published).",
+    "List anh.pw content items. Filter by type, status, tag, search text, limit, or offset.",
     {
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
       status: z
         .enum(["draft", "scheduled", "public", "unlisted", "protected", "published"])
         .optional(),
+      tag: z.string().optional(),
+      q: z.string().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+      offset: z.number().int().min(0).optional(),
     },
     async (args) => {
       try {
         return textResult(
-          await api.listContent({ type: str(args, "type"), status: str(args, "status") }),
+          await api.listContent({
+            type: str(args, "type"),
+            status: str(args, "status"),
+            tag: str(args, "tag"),
+            q: str(args, "q"),
+            limit: numStr(args, "limit"),
+            offset: numStr(args, "offset"),
+          }),
         )
       } catch (error) {
         return errorResult(error)
@@ -104,7 +447,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "search_content",
-    "Agent workflow search on anh.pw (not public UI search). Returns actionable admin payloads: id, type, slug, title, status, summary, body (generous; bodyTruncated if cut), tagNames, externalUrl, dates, url. Searches drafts+published by default so you can update/delete/publish without guessing.",
+    "Agent workflow search on anh.pw (not public UI search). Searches primary and translated fields across drafts+published.",
     {
       q: z.string().min(2).describe("Search query (min 2 characters)"),
       type: z
@@ -121,13 +464,12 @@ function registerTools(server: McpServer, api: AgentClient): void {
       try {
         const q = str(args, "q")
         if (!q || q.length < 2) return errorResult(new Error("q must be at least 2 characters"))
-        const limit = typeof args.limit === "number" ? args.limit : undefined
         return textResult(
           await api.searchContent({
             q,
             type: str(args, "type"),
             status: str(args, "status"),
-            limit: limit !== undefined ? String(limit) : undefined,
+            limit: numStr(args, "limit"),
           }),
         )
       } catch (error) {
@@ -139,7 +481,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "get_content",
-    "Get a single anh.pw content item by id.",
+    "Get a single anh.pw content item by id (includes translations, gallery media, cover, and aliases).",
     { id: z.string().uuid() },
     async (args) => {
       try {
@@ -161,10 +503,17 @@ function registerTools(server: McpServer, api: AgentClient): void {
     seoDescription: z.string().nullable().optional(),
   })
 
+  const posseChannelsSchema = z.object({
+    x: z.boolean().optional(),
+    facebook: z.boolean().optional(),
+    zalo: z.boolean().optional(),
+    linkedin: z.boolean().optional(),
+  })
+
   registerTool(
     server,
     "create_content",
-    "Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Body is Markdown. Supports multilingual content via primaryLanguage and translations array.",
+    "Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Supports gallery mediaIds, POSSE channels, scheduling, and translations.",
     {
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
       title: z
@@ -187,6 +536,8 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .optional()
         .describe("Required for link/video. Server fetches OG/meta for title, summary, cover."),
       coverMediaAssetId: z.string().uuid().optional(),
+      mediaIds: z.array(z.string().uuid()).optional().describe("Gallery media asset UUIDs"),
+      posseChannels: posseChannelsSchema.optional(),
       tagNames: z.array(z.string()).optional(),
       publish: z
         .boolean()
@@ -195,9 +546,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
       status: z
         .enum(["draft", "scheduled", "public", "unlisted", "protected"])
         .optional()
-        .describe(
-          "Visibility status: draft | scheduled | public | unlisted | protected (default: draft)",
-        ),
+        .describe("Visibility status (default: draft)"),
       password: z.string().optional().describe("Password for protected content"),
       scheduledAt: z
         .string()
@@ -227,6 +576,11 @@ function registerTools(server: McpServer, api: AgentClient): void {
             slug: str(args, "slug"),
             externalUrl: str(args, "externalUrl"),
             coverMediaAssetId: str(args, "coverMediaAssetId"),
+            mediaIds: strArray(args, "mediaIds"),
+            posseChannels:
+              typeof args.posseChannels === "object" && args.posseChannels !== null
+                ? args.posseChannels
+                : undefined,
             tagNames: strArray(args, "tagNames"),
             publish: bool(args, "publish") ?? false,
             status: str(args, "status"),
@@ -250,7 +604,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "update_content",
-    "Update fields on an existing anh.pw content item. Supports multilingual content via primaryLanguage, allowedLanguages, languageFallbacks, and translations array.",
+    "Update fields, gallery mediaIds, slug (+ keepPreviousSlug), POSSE channels, status, or translations on an existing anh.pw content item.",
     {
       id: z.string().uuid(),
       title: z.string().optional(),
@@ -259,6 +613,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
       seoTitle: z.string().nullable().optional(),
       seoDescription: z.string().nullable().optional(),
       slug: z.string().optional(),
+      keepPreviousSlug: z.boolean().optional().describe("Save old slug as 301 alias when renaming"),
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
       status: z.enum(["draft", "scheduled", "public", "unlisted", "protected"]).optional(),
       password: z.string().optional().describe("Password for protected content"),
@@ -269,6 +624,8 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .describe("ISO-8601 publish date/time in the future when status is scheduled"),
       externalUrl: z.string().nullable().optional(),
       coverMediaAssetId: z.string().uuid().nullable().optional(),
+      mediaIds: z.array(z.string().uuid()).optional(),
+      posseChannels: posseChannelsSchema.nullable().optional(),
       tagNames: z.array(z.string()).optional(),
       unfurl: z
         .boolean()
@@ -297,12 +654,15 @@ function registerTools(server: McpServer, api: AgentClient): void {
           "seoTitle",
           "seoDescription",
           "slug",
+          "keepPreviousSlug",
           "type",
           "status",
           "password",
           "scheduledAt",
           "externalUrl",
           "coverMediaAssetId",
+          "mediaIds",
+          "posseChannels",
           "tagNames",
           "unfurl",
           "primaryLanguage",
@@ -322,7 +682,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "publish_content",
-    "Publish, unpublish, or set visibility status for an anh.pw content item.",
+    "Publish, unpublish, schedule, or set visibility status for an anh.pw content item.",
     {
       id: z.string().uuid(),
       published: z.boolean().optional().describe("true to publish, false to revert to draft"),
@@ -335,6 +695,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
         .string()
         .optional()
         .describe("ISO-8601 publish date/time in the future when status is scheduled"),
+      posseChannels: posseChannelsSchema.nullable().optional(),
     },
     async (args) => {
       try {
@@ -343,12 +704,67 @@ function registerTools(server: McpServer, api: AgentClient): void {
         const status = str(args, "status")
         const password = str(args, "password")
         const scheduledAt = str(args, "scheduledAt")
+        const posseChannels =
+          typeof args.posseChannels === "object"
+            ? (args.posseChannels as Record<string, boolean> | null)
+            : undefined
         if (!id || (published === undefined && !status)) {
           return errorResult(new Error("id and either published or status are required"))
         }
         return textResult(
-          await api.publishContent(id, { published, status, password, scheduledAt }),
+          await api.publishContent(id, { published, status, password, scheduledAt, posseChannels }),
         )
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "upsert_translation",
+    "Add or update a single translation locale on an existing content item without overwriting other locales.",
+    {
+      id: z.string().uuid(),
+      locale: z.string().min(2),
+      title: z.string().min(1),
+      summary: z.string().nullable().optional(),
+      body: z.string().optional(),
+      seoTitle: z.string().nullable().optional(),
+      seoDescription: z.string().nullable().optional(),
+    },
+    async (args) => {
+      try {
+        const id = str(args, "id")
+        const locale = str(args, "locale")
+        if (!id || !locale) return errorResult(new Error("id and locale are required"))
+        const payload: Record<string, unknown> = {}
+        for (const key of ["title", "summary", "body", "seoTitle", "seoDescription"] as const) {
+          if (key in args) payload[key] = args[key]
+        }
+        return textResult(await api.upsertTranslation(id, locale, payload))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "delete_translation",
+    "Delete a single translation locale from a content item. Requires confirm=true.",
+    {
+      id: z.string().uuid(),
+      locale: z.string().min(2),
+      confirm: z.literal(true),
+    },
+    async (args) => {
+      if (args.confirm !== true) return errorResult(new Error("confirm must be true"))
+      try {
+        const id = str(args, "id")
+        const locale = str(args, "locale")
+        if (!id || !locale) return errorResult(new Error("id and locale are required"))
+        return textResult(await api.deleteTranslation(id, locale))
       } catch (error) {
         return errorResult(error)
       }
@@ -396,6 +812,23 @@ function registerTools(server: McpServer, api: AgentClient): void {
 
   registerTool(
     server,
+    "unfurl_url",
+    "Fetch Open Graph title, description, and import cover image from an external URL.",
+    { url: z.string().url() },
+    async (args) => {
+      try {
+        const url = str(args, "url")
+        if (!url) return errorResult(new Error("url is required"))
+        return textResult(await api.unfurlUrl(url))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  // ── Media ──────────────────────────────────────────────────────────────────
+  registerTool(
+    server,
     "list_media",
     "List media assets uploaded to anh.pw (R2 / assets.anh.pw). Supports search, type/usage/tag filters, and cursor pagination.",
     {
@@ -411,17 +844,32 @@ function registerTools(server: McpServer, api: AgentClient): void {
     },
     async (args) => {
       try {
-        const limit = typeof args.limit === "number" ? String(args.limit) : str(args, "limit")
         return textResult(
           await api.listMedia({
             q: str(args, "q"),
             kind: str(args, "kind"),
             usage: str(args, "usage"),
             tag: str(args, "tag"),
-            limit,
+            limit: numStr(args, "limit"),
             cursor: str(args, "cursor"),
           }),
         )
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "get_media",
+    "Get details, tags, and usage for a single media asset by UUID.",
+    { id: z.string().uuid() },
+    async (args) => {
+      try {
+        const id = str(args, "id")
+        if (!id) return errorResult(new Error("id is required"))
+        return textResult(await api.getMedia(id))
       } catch (error) {
         return errorResult(error)
       }
@@ -435,6 +883,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
     {
       path: z.string().describe("Absolute path to a local file"),
       filename: z.string().optional().describe("Optional override for the uploaded filename"),
+      tags: z.array(z.string()).optional().describe("Optional initial media tags"),
     },
     async (args) => {
       try {
@@ -444,7 +893,51 @@ function registerTools(server: McpServer, api: AgentClient): void {
         const name = str(args, "filename") || basename(path)
         const form = new FormData()
         form.append("file", new Blob([new Uint8Array(bytes)]), name)
+        const tags = strArray(args, "tags")
+        if (tags?.length) form.append("tags", tags.join(","))
         return textResult(await api.uploadMedia(form))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "import_media_url",
+    "Import an image from a remote URL into the anh.pw R2 media library.",
+    { url: z.string().url() },
+    async (args) => {
+      try {
+        const url = str(args, "url")
+        if (!url) return errorResult(new Error("url is required"))
+        return textResult(await api.importMediaUrl(url))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "update_media",
+    "Rename a media asset filename and/or update its media tags.",
+    {
+      id: z.string().uuid(),
+      filename: z.string().optional(),
+      tagNames: z.array(z.string()).optional(),
+      action: z.enum(["add", "remove"]).optional(),
+      tag: z.string().optional(),
+    },
+    async (args) => {
+      try {
+        const id = str(args, "id")
+        if (!id) return errorResult(new Error("id is required"))
+        const patch: Record<string, unknown> = {}
+        for (const key of ["filename", "tagNames", "action", "tag"] as const) {
+          if (key in args) patch[key] = args[key]
+        }
+        return textResult(await api.updateMedia(id, patch))
       } catch (error) {
         return errorResult(error)
       }
@@ -471,13 +964,20 @@ function registerTools(server: McpServer, api: AgentClient): void {
     },
   )
 
-  registerTool(server, "list_tags", "List all tags on anh.pw.", {}, async () => {
-    try {
-      return textResult(await api.listTags())
-    } catch (error) {
-      return errorResult(error)
-    }
-  })
+  // ── Tags ───────────────────────────────────────────────────────────────────
+  registerTool(
+    server,
+    "list_tags",
+    "List all tags on anh.pw with slugs and counts.",
+    {},
+    async () => {
+      try {
+        return textResult(await api.listTags())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
 
   registerTool(
     server,
@@ -489,6 +989,26 @@ function registerTools(server: McpServer, api: AgentClient): void {
         const name = str(args, "name")
         if (!name) return errorResult(new Error("name is required"))
         return textResult(await api.createTag(name))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "update_tag",
+    "Rename an existing tag on anh.pw.",
+    {
+      id: z.string().uuid(),
+      name: z.string().min(1),
+    },
+    async (args) => {
+      try {
+        const id = str(args, "id")
+        const name = str(args, "name")
+        if (!id || !name) return errorResult(new Error("id and name are required"))
+        return textResult(await api.updateTag(id, name))
       } catch (error) {
         return errorResult(error)
       }
@@ -515,6 +1035,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
     },
   )
 
+  // ── Comments ───────────────────────────────────────────────────────────────
   registerTool(
     server,
     "list_comments",
@@ -555,18 +1076,25 @@ function registerTools(server: McpServer, api: AgentClient): void {
 
   registerTool(
     server,
-    "get_help",
-    "ENTRYPOINT: Fetch the live anh.pw agent operating guide (endpoints with request/response schemas, workflows, examples, guardrails). Always call this first before any other anh.pw tool.",
-    {},
-    async () => {
+    "delete_comment",
+    "Permanently delete a comment by UUID. Requires confirm=true.",
+    {
+      id: z.string().uuid(),
+      confirm: z.literal(true),
+    },
+    async (args) => {
+      if (args.confirm !== true) return errorResult(new Error("confirm must be true"))
       try {
-        return textResult(await api.getHelp())
+        const id = str(args, "id")
+        if (!id) return errorResult(new Error("id is required"))
+        return textResult(await api.deleteComment(id))
       } catch (error) {
         return errorResult(error)
       }
     },
   )
 
+  // ── Pages ──────────────────────────────────────────────────────────────────
   registerTool(
     server,
     "list_pages",
@@ -628,13 +1156,215 @@ function registerTools(server: McpServer, api: AgentClient): void {
       }
     },
   )
+
+  // ── Reserved Paths, AI Prompts, Settings, Analytics, POSSE ────────────────
+  registerTool(
+    server,
+    "list_reserved_paths",
+    "List reserved URL paths/slugs on anh.pw.",
+    {},
+    async () => {
+      try {
+        return textResult(await api.listReservedPaths())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "create_reserved_path",
+    "Reserve a URL path/slug so posts cannot claim it.",
+    {
+      path: z.string().min(1),
+      note: z.string().optional(),
+    },
+    async (args) => {
+      try {
+        const path = str(args, "path")
+        if (!path) return errorResult(new Error("path is required"))
+        return textResult(await api.createReservedPath(path, str(args, "note")))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "update_reserved_path",
+    "Update a reserved URL path or its note.",
+    {
+      id: z.string().uuid(),
+      path: z.string().min(1),
+      note: z.string().nullable().optional(),
+    },
+    async (args) => {
+      try {
+        const id = str(args, "id")
+        const path = str(args, "path")
+        if (!id || !path) return errorResult(new Error("id and path are required"))
+        return textResult(
+          await api.updateReservedPath(id, path, args.note === null ? null : str(args, "note")),
+        )
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "delete_reserved_path",
+    "Remove a reserved URL path. Requires confirm=true.",
+    {
+      id: z.string().uuid(),
+      confirm: z.literal(true),
+    },
+    async (args) => {
+      if (args.confirm !== true) return errorResult(new Error("confirm must be true"))
+      try {
+        const id = str(args, "id")
+        if (!id) return errorResult(new Error("id is required"))
+        return textResult(await api.deleteReservedPath(id))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "list_prompts",
+    "List customizable AI system prompts used by anh.pw.",
+    {},
+    async () => {
+      try {
+        return textResult(await api.listPrompts())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "update_prompt",
+    "Update a site AI system prompt or restore its default.",
+    {
+      key: z.string().min(1),
+      prompt: z.string().optional(),
+      restore: z.boolean().optional(),
+    },
+    async (args) => {
+      try {
+        const key = str(args, "key")
+        if (!key) return errorResult(new Error("key is required"))
+        return textResult(
+          await api.updatePrompt(key, {
+            prompt: str(args, "prompt"),
+            restore: bool(args, "restore"),
+          }),
+        )
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "get_analytics",
+    "Fetch top articles and trending view analytics from Google Analytics.",
+    { range: z.string().optional().describe("e.g. 7daysAgo, 30daysAgo, 90daysAgo") },
+    async (args) => {
+      try {
+        return textResult(await api.getAnalytics(str(args, "range")))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "get_settings",
+    "Get non-secret site settings (Google Analytics ID, AI endpoint & model).",
+    {},
+    async () => {
+      try {
+        return textResult(await api.getSettings())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "update_settings",
+    "Update site settings (googleAnalyticsId, aiEndpoint, aiModel).",
+    {
+      googleAnalyticsId: z.string().nullable().optional(),
+      aiEndpoint: z.string().nullable().optional(),
+      aiModel: z.string().nullable().optional(),
+    },
+    async (args) => {
+      try {
+        const patch: Record<string, unknown> = {}
+        for (const key of ["googleAnalyticsId", "aiEndpoint", "aiModel"] as const) {
+          if (key in args) patch[key] = args[key]
+        }
+        return textResult(await api.updateSettings(patch))
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "get_posse_status",
+    "Check configured POSSE social syndication channels (X, Facebook, Zalo, LinkedIn).",
+    {},
+    async () => {
+      try {
+        return textResult(await api.getPosseStatus())
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
+
+  registerTool(
+    server,
+    "verify_posse",
+    "Verify POSSE social channel configuration or live token connectivity.",
+    {
+      channel: z.enum(["all", "x", "facebook", "zalo", "linkedin"]).optional(),
+      mode: z.enum(["check", "live"]).optional(),
+    },
+    async (args) => {
+      try {
+        return textResult(
+          await api.verifyPosse({
+            channel: str(args, "channel"),
+            mode: str(args, "mode"),
+          }),
+        )
+      } catch (error) {
+        return errorResult(error)
+      }
+    },
+  )
 }
 
 async function main() {
   const api = createAgentClient()
   const server = new McpServer({
     name: "anh-pw",
-    version: "0.2.0",
+    version: "0.3.0",
   })
 
   registerTools(server, api)

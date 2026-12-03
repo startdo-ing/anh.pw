@@ -2,45 +2,39 @@
 
 **Start here** if you are an AI assistant (CLI, coding agent, or MCP host) tasked with managing [anh.pw](https://anh.pw).
 
-**First call (always):** `GET /api/agent/help` (or MCP `get_help`) — live entrypoint with request/response schemas, examples, and workflows. Keep this handoff for env/setup detail.
+**First call (always):** `GET /api/agent/help` (or MCP `get_help`) — live entrypoint with schemas, examples, and workflows. You can also fetch `GET /api/agent/openapi.json` for the full OpenAPI 3.1 spec, or `GET /llms.txt` for public discovery.
 
-Humans use `/dash` (Keycloak). You use the **Agent Management API** over HTTPS (`/api/agent/*`), or the optional MCP package that wraps the same routes. Do **not** use the public site search (`/api/search.json`) — that returns lightweight UI cards, not admin payloads.
+Humans use `/dash` and `/notes` (Keycloak). You use the **Agent Management API** over HTTPS (`/api/agent/*`), or the MCP package (`@anh-pw/mcp`) that wraps those routes.
 
 Full endpoint table and MCP tool names: [AGENT-API.md](./AGENT-API.md).
 
 ---
 
-## What anh.pw is / what you can manage
-
-anh.pw is a personal publishing site (posts, articles, quotes, media, tags, comments) plus configurable static pages.
-
-You can:
+## What you can manage
 
 | Area | Capabilities |
 |---|---|
-| **Help** | `GET /help` — operating guide (start here) |
-| **Content** | List, **search** (drafts + published), get by id, create, update, publish/unpublish, delete |
-| **Pages** | List/get/update `about`, `legal`, `affiliate` (per locale `en`/`zh`/`vi`; Markdown body). Humans: `/dash/pages` |
-| **Media** | List, upload (multipart), delete; embed returned `cdnUrl` in Markdown |
-| **Tags** | List, create, delete |
-| **Comments** | List by status, moderate (`approve` / `reject` / `spam`) |
-
-Content types: `post`, `article`, `image`, `link`, `code`, `video`, `quote`. Bodies are **Markdown**.
+| **Discovery & Overview** | `GET /help`, `GET /openapi.json`, `GET /overview`, `GET /llms.txt` |
+| **Notes (Memos)** | `GET/POST/PATCH/DELETE /notes` (aliased at `/memos`), toggle inline checklists, manage spaces, inspect attachments, and `POST /notes/:id/promote` into CMS drafts |
+| **Content & Publishing** | List, search (drafts + published + translations), create, update, schedule, publish/unpublish, manage gallery `mediaIds`, `posseChannels`, 301 aliases, and per-locale translations |
+| **Pages** | List/get/update `about`, `legal`, `affiliate` (per locale `en`/`zh`/`vi`; Markdown body) |
+| **Media** | List, upload (multipart), import from URL, rename/tag, delete |
+| **Tags & Reserved Paths** | List, create, rename, delete tags and reserved slugs |
+| **Comments** | List by status, moderate (`approve` / `reject` / `spam`), delete |
+| **AI Prompts, Analytics & Settings** | Read/edit system prompts, trigger built-in AI draft/improve/translate, read analytics, update safe site settings, verify POSSE channels |
 
 ---
 
-## Permission model
+## Authentication & Scopes
 
-1. The **server** must have `MANAGEMENT_API_TOKEN` set (long random secret). If unset, all `/api/agent/*` routes return `503` (fail closed).
-2. Every agent request sends:
+1. Generate an API token in `/dash/` or `/dash/tokens` (format `anh_...`, optional expiry & scopes), or use server env `MANAGEMENT_API_TOKEN`.
+2. Send it on every request:
 
 ```http
-Authorization: Bearer <MANAGEMENT_API_TOKEN>
+Authorization: Bearer <token>
 ```
 
-3. Wrong or missing bearer → `401`.
-
-You never use Keycloak cookies for this API. Rotate access by changing the server token and restarting the site process; update the token in your env to match.
+3. Wrong/expired/revoked bearer → `401`. Token lacking a required scope → `403`. No tokens configured → `503`.
 
 ---
 
@@ -48,149 +42,30 @@ You never use Keycloak cookies for this API. Rotate access by changing the serve
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `APP_URL` | Yes (for clients) | Site origin, e.g. `https://anh.pw` or `http://localhost:3512`. Same as the server. No trailing slash. |
-| `MANAGEMENT_API_TOKEN` | Yes | Same secret as the server’s `MANAGEMENT_API_TOKEN`. |
-
-API base path is always `${APP_URL}/api/agent`. (`AGENT_API_BASE_URL` is a legacy alias for `APP_URL`.)
-
-Example shell setup:
-
-```bash
-export APP_URL=https://anh.pw
-export MANAGEMENT_API_TOKEN='…same-as-server…'
-export BASE="$APP_URL"
-export TOKEN="$MANAGEMENT_API_TOKEN"
-```
+| `APP_URL` | Yes | Site origin, e.g. `https://anh.pw` or `http://localhost:3512`. No trailing slash. |
+| `MANAGEMENT_API_TOKEN` | Yes | API token from `/dash/tokens` (`anh_...`) or server env token. (`ANH_PW_API_TOKEN` also accepted by MCP.) |
 
 ---
 
-## Recommended workflow
+## Recommended workflows
 
-0. **Help first (always)** — `GET /api/agent/help` (or MCP `get_help`) before mutations.
-1. **Search first** — `GET /api/agent/content/search?q=…` (or MCP `search_content`). Returns admin-rich hits: `id`, `type`, `slug`, `title`, `status`, `summary`, `body` (may truncate with `bodyTruncated`), `tagNames`, dates, public `url`. Default status scope is drafts **and** published.
-2. **Get if needed** — `GET /api/agent/content/:id` when you need the full body or before a careful edit.
-3. **Mutate with guardrails**
-   - Create defaults to **draft** unless `"publish": true` (prefer draft).
-   - Prefer draft → review → `POST …/publish` with `{ "published": true }`.
-   - Deletes require JSON `{ "confirm": true }` (also accepted as `?confirm=true` on some routes).
-4. **Never invent IDs** — resolve them via search/list. Confirm destructive actions with the operator when unclear.
-5. **Site pages** — `GET/PATCH /api/agent/pages/:key` for `about` | `legal` | `affiliate` (include `locale`). Body is Markdown.
+### Notes → Article workflow
+1. `GET /api/agent/notes?tag=ideas` — search/list relevant notes.
+2. `PATCH /api/agent/notes/:id` — append notes or toggle checklist tasks (`{ "taskIndex": 0, "taskCompleted": true }`).
+3. `POST /api/agent/notes/:id/promote` — turn a note into a draft article (optionally with `useAi: true`).
+4. Review & `POST /api/agent/content/:id/publish` with `{ "published": true }`.
 
-Do **not** treat public `/api/search.json` as your discovery tool.
-
----
-
-## Content & media notes
-
-- **Create/update fields (JSON):** `type`, `title` (required on create), `slug` (optional; auto from title), `summary`, `body` (Markdown), `externalUrl`, `tagNames` (string array), `publish` (create only).
-- **Publish separately:** `POST /api/agent/content/:id/publish` with `{ "published": true|false }`.
-- **Media:** `POST /api/agent/media` multipart field `file`. Response includes `cdnUrl` (e.g. assets CDN). Embed in Markdown:
-
-  ```markdown
-  ![alt text](https://assets.anh.pw/…)
-  ```
-
-  Then PATCH the content `body` to include that Markdown.
-- **Slug check:** `GET /api/agent/content/check-slug?slug=…` before inventing a custom slug.
+### Content & Publishing workflow
+1. `GET /api/agent/content/search?q=…` — find existing items across drafts, published, and translations.
+2. `POST /api/agent/content` (defaults to `draft`) or `PATCH /api/agent/content/:id`.
+3. `PUT /api/agent/content/:id/translations/:locale` to add/update translations safely one locale at a time.
+4. `POST /api/agent/content/:id/publish` to publish, schedule (`status: "scheduled", scheduledAt`), protect, or cross-post via POSSE.
 
 ---
 
 ## Safety rules
 
-- Do not guess UUIDs; **search** (or list) first.
+- Never invent UUIDs — search or list first.
 - Prefer **drafts**, then publish when asked or after confirmation.
-- Deletes need `confirm: true`; ask the human before deleting published content or media.
-- Don’t put secrets in content bodies or commit real tokens to git.
-- Prefer HTTP/curl or the MCP package; don’t scrape `/dash`.
-
----
-
-## Example curl workflows
-
-Assume:
-
-```bash
-export BASE="${APP_URL:-https://anh.pw}"
-export TOKEN="$MANAGEMENT_API_TOKEN"
-auth=(-H "Authorization: Bearer $TOKEN")
-json=(-H "Content-Type: application/json")
-```
-
-### 1) Find a quote and update it
-
-```bash
-# Search
-curl -s "${auth[@]}" --get "$BASE/api/agent/content/search" \
-  --data-urlencode "q=beginnings" --data-urlencode "type=quote" | jq
-
-# Take id from results, then update body
-ID='…uuid-from-search…'
-curl -s -X PATCH "${auth[@]}" "${json[@]}" \
-  -d '{"body":"> Start where you are.\n\n— revised"}' \
-  "$BASE/api/agent/content/$ID" | jq
-```
-
-### 2) Create a draft article
-
-```bash
-curl -s -X POST "${auth[@]}" "${json[@]}" \
-  -d '{
-    "type": "article",
-    "title": "Working notes",
-    "summary": "Draft for review",
-    "body": "# Working notes\n\nOutline goes here.",
-    "tagNames": ["notes"]
-  }' \
-  "$BASE/api/agent/content" | jq
-
-# Later, publish
-ID='…uuid-from-create…'
-curl -s -X POST "${auth[@]}" "${json[@]}" \
-  -d '{"published":true}' \
-  "$BASE/api/agent/content/$ID/publish" | jq
-```
-
-### 3) Upload an image and attach it to a post
-
-```bash
-# Upload
-curl -s -X POST "${auth[@]}" \
-  -F "file=@./photo.jpg" \
-  "$BASE/api/agent/media" | jq
-# → note cdnUrl
-
-CDN='https://assets.anh.pw/…from-response…'
-ID='…existing-post-id…'
-
-# Optionally fetch current body, then PATCH with image Markdown appended
-curl -s -X PATCH "${auth[@]}" "${json[@]}" \
-  -d "{\"body\":\"Intro paragraph.\\n\\n![Photo]($CDN)\\n\"}" \
-  "$BASE/api/agent/content/$ID" | jq
-```
-
-### Delete (confirm required)
-
-```bash
-curl -s -X DELETE "${auth[@]}" "${json[@]}" \
-  -d '{"confirm":true}' \
-  "$BASE/api/agent/content/$ID" | jq
-```
-
----
-
-## Optional: MCP package
-
-If your host speaks MCP, run `@anh-pw/mcp` from this monorepo (`bun run mcp` at repo root). It needs the same `APP_URL` and `MANAGEMENT_API_TOKEN`. Prefer `search_content` before mutations. Tool list and host config notes: [AGENT-API.md](./AGENT-API.md).
-
----
-
-## Quick reference
-
-| Do | Don’t |
-|---|---|
-| `Authorization: Bearer …` on `/api/agent/*` | Use public `/api/search.json` for admin work |
-| Search → get → draft update → publish | Invent content/media IDs |
-| Embed media via `cdnUrl` in Markdown | Rely on `/dash` UI automation |
-| Require `confirm: true` for deletes | Publish by default without ask |
-
-Endpoint details: [AGENT-API.md](./AGENT-API.md).
+- Deletes and space merges require `{ "confirm": true }` (or `?confirm=true`).
+- Do not put secrets in content bodies or notes unless intentionally storing private encrypted/protected data, and never commit real tokens to git.

@@ -307,6 +307,9 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
           <a href="/dash/prompts" data-active={path.startsWith("/dash/prompts") ? "true" : undefined}>
             🤖 AI & Prompts
           </a>
+          <a href="/dash/tokens" data-active={path.startsWith("/dash/tokens") ? "true" : undefined}>
+            🔑 API Tokens
+          </a>
           <a href="/dash/settings" data-active={path.startsWith("/dash/settings") ? "true" : undefined}>
             ⚙️ Settings
           </a>

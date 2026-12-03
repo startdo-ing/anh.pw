@@ -1,3 +1,29 @@
+export interface MemoTaskItem {
+  index: number
+  text: string
+  completed: boolean
+}
+
+export const MEMO_TASK_LINE_RE = /^(\s*[-*+]\s+)\[([ xX])\](\s+.*)$/
+
+/** Parse inline GFM task list items in the exact order used by `toggleMemoTask`. */
+export function extractMemoTasks(content: string): MemoTaskItem[] {
+  const tasks: MemoTaskItem[] = []
+  let index = 0
+  for (const line of content.split("\n")) {
+    const match = MEMO_TASK_LINE_RE.exec(line)
+    if (match) {
+      tasks.push({
+        index,
+        text: match[3].trim(),
+        completed: match[2].toLowerCase() === "x",
+      })
+      index++
+    }
+  }
+  return tasks
+}
+
 const INTERACTIVE_OR_IGNORED_SELECTOR =
   "a, button, input, textarea, select, summary, pre, .copy-code-btn, .inline-tag-pill"
 

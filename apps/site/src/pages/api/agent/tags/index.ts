@@ -5,24 +5,28 @@ import {
   readJsonBody,
   requireManagementToken,
 } from "../../../../lib/auth/managementToken"
-import { createTag, listTags } from "../../../../lib/models/tags"
+import { createTag, getTagsWithCounts, listTags } from "../../../../lib/models/tags"
 
 export const GET: APIRoute = async ({ request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "tags:read")
   if (denied) return denied
 
-  const tags = await listTags()
+  const [tags, counts] = await Promise.all([listTags(), getTagsWithCounts()])
+  const countMap = new Map(counts.map((c) => [c.id, c.count]))
+
   return jsonOk({
     items: tags.map((tag) => ({
       id: tag.id,
       name: tag.name,
+      slug: tag.slug,
+      count: countMap.get(tag.id) ?? 0,
       createdAt: tag.createdAt.toISOString(),
     })),
   })
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "tags:write")
   if (denied) return denied
 
   const body = await readJsonBody<{ name?: string }>(request)
@@ -37,6 +41,7 @@ export const POST: APIRoute = async ({ request }) => {
       {
         id: tag.id,
         name: tag.name,
+        slug: tag.slug,
         createdAt: tag.createdAt.toISOString(),
       },
       201,

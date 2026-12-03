@@ -13,12 +13,22 @@ import {
   type ContentStatus,
   deleteContent,
   getContentById,
+  listTranslations,
   updateContent,
 } from "../../../../../lib/models/content"
-import { checkSlugAvailability } from "../../../../../lib/models/slug"
+import {
+  getMediaAssetForCover,
+  listContentMedia,
+  setContentMedia,
+} from "../../../../../lib/models/contentMedia"
+import {
+  checkSlugAvailability,
+  createSlugAlias,
+  getAliasesForContent,
+} from "../../../../../lib/models/slug"
 
 export const GET: APIRoute = async ({ params, request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "content:read")
   if (denied) return denied
 
   const id = params.id
@@ -26,13 +36,17 @@ export const GET: APIRoute = async ({ params, request }) => {
 
   const item = await getContentById(id)
   if (!item) return jsonError(404, "Content not found")
-  const { listTranslations } = await import("../../../../../lib/models/content")
-  const translations = await listTranslations(id)
-  return jsonOk(serializeContent(item, translations))
+  const [translations, media, aliases, cover] = await Promise.all([
+    listTranslations(id),
+    listContentMedia(id),
+    getAliasesForContent(id),
+    getMediaAssetForCover(item.coverMediaAssetId),
+  ])
+  return jsonOk(serializeContent(item, translations, { media, aliases, cover }))
 }
 
 export const PATCH: APIRoute = async ({ params, request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "content:write")
   if (denied) return denied
 
   const id = params.id
@@ -49,7 +63,10 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     seoDescription?: string | null
     externalUrl?: string | null
     coverMediaAssetId?: string | null
+    mediaIds?: unknown
+    posseChannels?: { x?: boolean; facebook?: boolean; zalo?: boolean; linkedin?: boolean } | null
     slug?: string
+    keepPreviousSlug?: boolean
     type?: string
     tagNames?: unknown
     status?: string
@@ -155,6 +172,29 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       })
     }
     patch.slug = slugCheck.slug
+    if (data.keepPreviousSlug === true && slugCheck.slug !== existing.slug) {
+      await createSlugAlias(existing.slug, id)
+    }
+  }
+  if (data.posseChannels !== undefined) {
+    if (data.posseChannels === null) {
+      patch.posseChannels = null
+    } else if (typeof data.posseChannels === "object" && !Array.isArray(data.posseChannels)) {
+      patch.posseChannels = {
+        x: Boolean(data.posseChannels.x),
+        facebook: Boolean(data.posseChannels.facebook),
+        zalo: Boolean(data.posseChannels.zalo),
+        linkedin: Boolean(data.posseChannels.linkedin),
+      }
+    } else {
+      return jsonError(400, "posseChannels must be an object or null")
+    }
+  }
+  let mediaIdsToSync: string[] | undefined
+  if (data.mediaIds !== undefined) {
+    const parsedMediaIds = asStringArray(data.mediaIds)
+    if (!parsedMediaIds) return jsonError(400, "mediaIds must be an array of media UUIDs")
+    mediaIdsToSync = parsedMediaIds
   }
 
   if (data.primaryLanguage !== undefined) {
@@ -330,16 +370,23 @@ export const PATCH: APIRoute = async ({ params, request }) => {
 
   const updated = await updateContent(id, patch)
   if (!updated) return jsonError(404, "Content not found")
-  const { listTranslations } = await import("../../../../../lib/models/content")
-  const updatedTranslations = await listTranslations(id)
+  if (mediaIdsToSync !== undefined) {
+    await setContentMedia(id, mediaIdsToSync)
+  }
+  const [updatedTranslations, media, aliases, cover] = await Promise.all([
+    listTranslations(id),
+    listContentMedia(id),
+    getAliasesForContent(id),
+    getMediaAssetForCover(updated.coverMediaAssetId),
+  ])
   return jsonOk({
-    ...serializeContent(updated, updatedTranslations),
+    ...serializeContent(updated, updatedTranslations, { media, aliases, cover }),
     ...(unfurlWarnings.length > 0 ? { unfurlWarnings } : {}),
   })
 }
 
 export const DELETE: APIRoute = async ({ params, request, url }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "content:write")
   if (denied) return denied
 
   const id = params.id

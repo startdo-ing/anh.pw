@@ -136,6 +136,12 @@
     { href: "/dash/tags", label: "Manage tags", keywords: ["tags", "manage"] },
     { href: "/dash/comments", label: "Moderate comments", keywords: ["comments", "moderate"] },
     { href: "/dash/pages", label: "Edit site pages", keywords: ["pages", "about", "legal", "affiliate"] },
+    { href: "/dash/prompts", label: "AI & Prompts", keywords: ["ai", "prompts", "llm", "model"] },
+    {
+      href: "/dash/tokens",
+      label: "API Tokens",
+      keywords: ["api", "tokens", "agent", "bearer", "mcp", "key"],
+    },
     {
       href: "/dash/settings",
       label: "Settings",

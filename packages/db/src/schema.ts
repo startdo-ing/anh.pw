@@ -345,9 +345,43 @@ export const memos = pgTable(
   ],
 )
 
+// ─── API Tokens (Agent / Automation Bearer Auth) ──────────────────────────────
+
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    tokenPrefix: text("token_prefix").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    scopes: jsonb("scopes").$type<string[]>().notNull().default(["*"]),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("api_tokens_token_hash_idx").on(t.tokenHash),
+    index("api_tokens_revoked_at_idx").on(t.revokedAt),
+    index("api_tokens_created_at_idx").on(t.createdAt),
+  ],
+)
+
 // ─── Relations ────────────────────────────────────────────────────────────────
 
-export const usersRelations = relations(users, () => ({}))
+export const usersRelations = relations(users, ({ many }) => ({
+  apiTokens: many(apiTokens),
+}))
+
+export const apiTokensRelations = relations(apiTokens, ({ one }) => ({
+  createdBy: one(users, {
+    fields: [apiTokens.createdByUserId],
+    references: [users.id],
+  }),
+}))
 
 export const contentItemsRelations = relations(contentItems, ({ many, one }) => ({
   contentTags: many(contentTags),

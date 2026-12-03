@@ -8,7 +8,7 @@ import {
 import { approveComment, rejectComment } from "../../../../../lib/models/comments"
 
 export const POST: APIRoute = async ({ params, request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "comments:write")
   if (denied) return denied
 
   const id = params.id

@@ -28,6 +28,7 @@ export interface RenderedContentTranslation {
   title: string
   summary: string | null
   bodyHtml: string
+  rawBody: string
   rawQuote: string
   seoTitle?: string | null
   seoDescription?: string | null
@@ -184,6 +185,7 @@ export async function loadContentPageData({
       title: tr.title,
       summary: tr.summary,
       bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
+      rawBody: tr.body,
       rawQuote: getQuoteExcerpt(tr.body) || tr.summary || "",
       seoTitle: tr.seoTitle,
       seoDescription: tr.seoDescription,
@@ -194,6 +196,7 @@ export async function loadContentPageData({
     title: item.title,
     summary: item.summary,
     bodyHtml: "",
+    rawBody: item.body,
     rawQuote: item.summary || "",
     seoTitle: item.seoTitle,
     seoDescription: item.seoDescription,

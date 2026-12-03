@@ -1,16 +1,47 @@
 import type { APIRoute } from "astro"
+import { markdownResponse, wantsMarkdownResponse } from "../../lib/agent/markdownNegotiation"
 import { CACHE_FEED } from "../../lib/http/cacheControl"
 import { listPublicMemos } from "../../lib/models/memos"
 import { renderMarkdown } from "../../lib/renderMarkdown"
 
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ request, url }) => {
   const limitParam = Number(url.searchParams.get("limit") || 30)
   const offsetParam = Number(url.searchParams.get("offset") || 0)
+  const tag = url.searchParams.get("tag")?.trim() || undefined
+  const space = url.searchParams.get("space")?.trim() || undefined
+  const search = (url.searchParams.get("search") ?? url.searchParams.get("q"))?.trim() || undefined
 
   const { notes, total } = await listPublicMemos({
     limit: Number.isFinite(limitParam) ? limitParam : 30,
     offset: Number.isFinite(offsetParam) ? offsetParam : 0,
+    tag,
+    space,
+    search,
   })
+
+  if (wantsMarkdownResponse(request, url)) {
+    const origin = (process.env.APP_URL?.trim() || url.origin).replace(/\/$/, "")
+    const lines = [
+      `# Public Notes — anh.pw (${notes.length} of ${total})`,
+      "",
+      ...notes.flatMap((note) => {
+        const tags = note.metadata?.tags?.length
+          ? ` (${note.metadata.tags.map((t) => `#${t}`).join(" ")})`
+          : ""
+        const created = new Date(note.createdAt).toISOString()
+        return [
+          `## ${created}${note.space ? ` [${note.space}]` : ""}${tags}`,
+          `URL: ${origin}/notes/${note.id}`,
+          "",
+          note.content.trim(),
+          "",
+          "---",
+          "",
+        ]
+      }),
+    ]
+    return markdownResponse(lines.join("\n"), CACHE_FEED)
+  }
 
   const enriched = await Promise.all(
     notes.map(async (note) => {

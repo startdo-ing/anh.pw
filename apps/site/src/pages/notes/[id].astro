@@ -3,12 +3,14 @@ import CopyButton from "../../components/CopyButton.svelte"
 import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { formatFrontmatterMarkdown, markdownResponse, wantsMarkdownResponse } from "../../lib/agent/markdownNegotiation"
 import {
   createUnlockToken,
   getUnlockCookieName,
   verifyPostPassword,
   verifyUnlockToken,
 } from "../../lib/auth/postPassword"
+import { CACHE_NO_STORE, CACHE_SHORT } from "../../lib/http/cacheControl"
 import { createTranslator, localeToDateLocale } from "../../lib/i18n"
 import { getMemoById } from "../../lib/models/memos"
 import { renderMarkdown } from "../../lib/renderMarkdown"
@@ -84,6 +86,30 @@ const formattedDate = new Intl.DateTimeFormat(dateLocale, {
 const tags = ((memo.metadata as { tags?: string[] })?.tags) || []
 const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
 const noteUrl = `${siteUrl}/notes/${memo.id}`
+
+if (
+  wantsMarkdownResponse(Astro.request, Astro.url) &&
+  isUnlocked &&
+  !isProtected &&
+  (memo.visibility === "public" || isAdmin)
+) {
+  const md = formatFrontmatterMarkdown(
+    {
+      id: memo.id,
+      title: displayTitle,
+      type: "note",
+      visibility: memo.visibility,
+      space: memo.space,
+      isPinned: memo.isPinned,
+      tags,
+      url: noteUrl,
+      createdAt: createdAtDate.toISOString(),
+      updatedAt: new Date(memo.updatedAt).toISOString(),
+    },
+    memo.content,
+  )
+  return markdownResponse(md, memo.visibility === "public" ? CACHE_SHORT : CACHE_NO_STORE)
+}
 ---
 
 <BaseLayout

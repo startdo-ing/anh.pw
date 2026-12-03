@@ -9,7 +9,7 @@ import { searchContentForAgent } from "../../../../lib/models/content"
  * Includes drafts by default so follow-up tools can act without guessing.
  */
 export const GET: APIRoute = async ({ request, url }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "content:read")
   if (denied) return denied
 
   const q = url.searchParams.get("q")?.trim() ?? ""
@@ -18,8 +18,15 @@ export const GET: APIRoute = async ({ request, url }) => {
   }
 
   const statusParam = url.searchParams.get("status") ?? "all"
-  if (statusParam !== "all" && statusParam !== "draft" && statusParam !== "published") {
-    return jsonError(400, "Invalid status. Expected all, draft, or published")
+  if (
+    !["all", "draft", "scheduled", "public", "unlisted", "protected", "published"].includes(
+      statusParam,
+    )
+  ) {
+    return jsonError(
+      400,
+      "Invalid status. Expected all, draft, scheduled, public, unlisted, protected, or published",
+    )
   }
 
   const typeParam = url.searchParams.get("type")

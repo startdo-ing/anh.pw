@@ -1,0 +1,31 @@
+---
+import ApiTokensManager from "../../components/ApiTokensManager.svelte"
+import DashLayout from "../../layouts/DashLayout.astro"
+import { getManagementApiToken } from "../../lib/auth/managementToken"
+import { listApiTokens, type ApiTokenSummary } from "../../lib/models/apiTokens"
+
+let initialTokens: ApiTokenSummary[] = []
+let dbWarning = ""
+try {
+  initialTokens = await listApiTokens()
+} catch {
+  dbWarning = "Run database migrations (0018_api_tokens.sql) to enable dashboard-managed API tokens."
+}
+
+const envTokenConfigured = Boolean(getManagementApiToken())
+const siteOrigin = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
+---
+
+<DashLayout title="API Tokens — anh.pw">
+  {dbWarning && (
+    <div class="banner banner--error" role="alert" style="margin-bottom:var(--spacing-md);">
+      {dbWarning}
+    </div>
+  )}
+  <ApiTokensManager
+    client:load
+    initialTokens={initialTokens}
+    initialEnvTokenConfigured={envTokenConfigured}
+    siteOrigin={siteOrigin}
+  />
+</DashLayout>

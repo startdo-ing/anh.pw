@@ -1,6 +1,10 @@
 import { createPreviewToken } from "../auth/preview"
 import { CONTENT_TYPES, isContentType } from "../contentTypes"
 import type { ContentItem, ContentTranslation } from "../models/content"
+import type { ContentMediaItem } from "../models/contentMedia"
+import type { MemoItem } from "../models/memos"
+import type { SlugAlias } from "../models/slug"
+import { extractMemoTasks } from "../notes/taskList"
 
 export { CONTENT_TYPES, isContentType }
 
@@ -31,7 +35,15 @@ export function serializeTranslation(tr: ContentTranslation) {
   }
 }
 
-export function serializeContent(item: ContentItem, translations?: ContentTranslation[]) {
+export function serializeContent(
+  item: ContentItem,
+  translations?: ContentTranslation[],
+  extras?: {
+    media?: ContentMediaItem[]
+    aliases?: SlugAlias[]
+    cover?: ContentMediaItem | null
+  },
+) {
   return {
     id: item.id,
     type: item.type,
@@ -43,7 +55,15 @@ export function serializeContent(item: ContentItem, translations?: ContentTransl
     seoDescription: item.seoDescription,
     externalUrl: item.externalUrl,
     coverMediaAssetId: item.coverMediaAssetId,
+    ...(extras?.cover !== undefined ? { cover: extras.cover } : {}),
+    ...(extras?.media !== undefined
+      ? {
+          mediaIds: extras.media.map((m) => m.id),
+          media: extras.media,
+        }
+      : {}),
     status: item.status,
+    hasPassword: Boolean(item.passwordHash),
     publishedAt: item.publishedAt?.toISOString() ?? null,
     scheduledAt: item.scheduledAt?.toISOString() ?? null,
     posseChannels: item.posseChannels,
@@ -51,6 +71,15 @@ export function serializeContent(item: ContentItem, translations?: ContentTransl
     allowedLanguages: item.allowedLanguages ?? ["vi", "en", "zh"],
     languageFallbacks: item.languageFallbacks ?? {},
     translations: translations ? translations.map(serializeTranslation) : undefined,
+    ...(extras?.aliases !== undefined
+      ? {
+          aliases: extras.aliases.map((a) => ({
+            id: a.id,
+            slug: a.slug,
+            createdAt: a.createdAt.toISOString(),
+          })),
+        }
+      : {}),
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
     tagNames: item.tagNames,
@@ -78,6 +107,7 @@ export function serializeAgentSearchHit(item: ContentItem) {
     bodyLength: fullLength,
     externalUrl: item.externalUrl,
     status: item.status,
+    hasPassword: Boolean(item.passwordHash),
     primaryLanguage: item.primaryLanguage ?? "vi",
     allowedLanguages: item.allowedLanguages ?? ["vi", "en", "zh"],
     tagNames: item.tagNames,
@@ -87,6 +117,46 @@ export function serializeAgentSearchHit(item: ContentItem) {
     updatedAt: item.updatedAt.toISOString(),
     url: contentPublicUrl(item.slug),
     previewUrl: contentPreviewUrl(item),
+  }
+}
+
+export function serializeMemo(memo: MemoItem, origin = appBaseUrl()) {
+  const base = origin.replace(/\/$/, "")
+  const meta = (memo.metadata || {}) as {
+    tags?: string[]
+    links?: Array<{
+      url: string
+      title?: string
+      description?: string
+      image?: string
+      icon?: string
+    }>
+    attachments?: unknown[]
+    [key: string]: unknown
+  }
+  const tasks = extractMemoTasks(memo.content)
+  const completedTasks = tasks.filter((t) => t.completed).length
+
+  return {
+    id: memo.id,
+    content: memo.content,
+    visibility: memo.visibility,
+    hasPassword: Boolean(memo.passwordHash),
+    isPinned: memo.isPinned,
+    isArchived: memo.isArchived,
+    space: memo.space,
+    tags: Array.isArray(meta.tags) ? meta.tags : [],
+    tasks,
+    taskSummary: {
+      total: tasks.length,
+      completed: completedTasks,
+      pending: tasks.length - completedTasks,
+    },
+    metadata: memo.metadata ?? null,
+    url: memo.visibility !== "private" ? `${base}/notes/${memo.id}` : null,
+    dashUrl: `${base}/notes?note=${memo.id}`,
+    createdAt: memo.createdAt.toISOString(),
+    updatedAt: memo.updatedAt.toISOString(),
   }
 }
 

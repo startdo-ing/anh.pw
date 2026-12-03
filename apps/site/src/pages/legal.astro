@@ -1,6 +1,7 @@
 ---
 import PageIntro from "../components/PageIntro.astro"
 import BaseLayout from "../layouts/BaseLayout.astro"
+import { serveSitePageMarkdownIfRequested } from "../lib/agent/markdownNegotiation"
 import { createTranslator } from "../lib/i18n"
 import { resolveSitePage } from "../lib/models/sitePages"
 import { renderMarkdown } from "../lib/renderMarkdown"
@@ -8,6 +9,8 @@ import { renderMarkdown } from "../lib/renderMarkdown"
 const i18n = createTranslator(Astro.locals.locale)
 const { t, locale } = i18n
 const page = await resolveSitePage("legal", locale)
+const mdResponse = serveSitePageMarkdownIfRequested(Astro.request, Astro.url, page)
+if (mdResponse) return mdResponse
 const bodyHtml = page.body ? await renderMarkdown(page.body) : ""
 ---
 

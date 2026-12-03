@@ -28,7 +28,7 @@ function serializePage(page: SitePage) {
 }
 
 export const GET: APIRoute = async ({ request, params, url }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "pages:read")
   if (denied) return denied
 
   const key = params.key ?? ""
@@ -56,7 +56,7 @@ export const GET: APIRoute = async ({ request, params, url }) => {
 }
 
 export const PATCH: APIRoute = async ({ request, params }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "pages:write")
   if (denied) return denied
 
   const key = params.key ?? ""

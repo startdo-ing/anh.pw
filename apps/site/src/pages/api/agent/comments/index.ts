@@ -3,7 +3,7 @@ import { jsonError, jsonOk, requireManagementToken } from "../../../../lib/auth/
 import { getAllComments } from "../../../../lib/models/comments"
 
 export const GET: APIRoute = async ({ request, url }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "comments:read")
   if (denied) return denied
 
   const statusParam = url.searchParams.get("status")
@@ -22,6 +22,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     items: comments.map((comment) => ({
       id: comment.id,
       contentItemId: comment.contentItemId,
+      contentSlug: comment.contentSlug ?? null,
       body: comment.body,
       status: comment.status,
       autoApproved: comment.autoApproved,

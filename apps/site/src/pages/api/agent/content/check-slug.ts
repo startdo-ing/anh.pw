@@ -3,7 +3,7 @@ import { jsonOk, requireManagementToken } from "../../../../lib/auth/managementT
 import { checkSlugAvailability } from "../../../../lib/models/slug"
 
 export const GET: APIRoute = async ({ request, url }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "content:read")
   if (denied) return denied
 
   const slug = url.searchParams.get("slug") ?? ""

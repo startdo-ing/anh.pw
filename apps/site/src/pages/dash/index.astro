@@ -1,15 +1,22 @@
 ---
-import DashLayout from "../../layouts/DashLayout.astro"
+import ApiTokensManager from "../../components/ApiTokensManager.svelte"
 import DashArticleAnalytics from "../../components/DashArticleAnalytics.svelte"
-import { listAllContent } from "../../lib/models/content"
+import DashLayout from "../../layouts/DashLayout.astro"
+import { getManagementApiToken } from "../../lib/auth/managementToken"
+import { listApiTokens, type ApiTokenSummary } from "../../lib/models/apiTokens"
 import { getAllComments } from "../../lib/models/comments"
+import { listAllContent } from "../../lib/models/content"
 import { getTagsWithCounts } from "../../lib/models/tags"
 
-const [allContent, pendingComments, tags] = await Promise.all([
+const [allContent, pendingComments, tags, initialTokens] = await Promise.all([
   listAllContent(),
   getAllComments("pending"),
   getTagsWithCounts(),
+  listApiTokens().catch((): ApiTokenSummary[] => []),
 ])
+
+const envTokenConfigured = Boolean(getManagementApiToken())
+const siteOrigin = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
 
 const published = allContent.filter((c) => c.status === "public" || c.status === "published").length
 const scheduled = allContent.filter((c) => c.status === "scheduled").length
@@ -61,11 +68,23 @@ function getStatusBadgeClass(status: string) {
   <!-- Quick actions -->
   <div class="row-actions" style="margin-bottom:var(--spacing-lg);">
     <a href="/dash/posts/new" class="btn">✏️ New Post</a>
+    <a href="/dash/tokens" class="btn" data-variant="secondary">🔑 API Tokens</a>
     {pendingComments.length > 0 && (
       <a href="/dash/comments" class="btn" data-variant="secondary">
         💬 Review {pendingComments.length} comment{pendingComments.length !== 1 ? "s" : ""}
       </a>
     )}
+  </div>
+
+  <!-- AI Agent API Tokens -->
+  <div style="margin-bottom:var(--spacing-xl);">
+    <ApiTokensManager
+      client:load
+      compact={true}
+      initialTokens={initialTokens}
+      initialEnvTokenConfigured={envTokenConfigured}
+      siteOrigin={siteOrigin}
+    />
   </div>
 
   <!-- Article Analytics -->

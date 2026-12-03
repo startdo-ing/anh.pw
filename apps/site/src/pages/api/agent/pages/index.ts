@@ -5,7 +5,7 @@ import { listSitePageSummaries, SITE_PAGE_KEYS } from "../../../../lib/models/si
 import { defaultSitePageFields } from "../../../../lib/sitePages/defaults"
 
 export const GET: APIRoute = async ({ request }) => {
-  const denied = requireManagementToken(request)
+  const denied = await requireManagementToken(request, "pages:read")
   if (denied) return denied
 
   const summaries = await listSitePageSummaries()

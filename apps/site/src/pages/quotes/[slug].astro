@@ -2,7 +2,9 @@
 import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import { formatFrontmatterMarkdown, markdownResponse, wantsMarkdownResponse } from "../../lib/agent/markdownNegotiation"
 import { loadContentPageData } from "../../lib/contentPage"
+import { CACHE_NO_STORE, CACHE_SHORT } from "../../lib/http/cacheControl"
 import { createTranslator, type Locale, localeToHtmlLang } from "../../lib/i18n"
 
 const i18n = createTranslator(Astro.locals.locale)
@@ -42,6 +44,23 @@ const {
   canonicalUrl: quoteUrl,
   jsonLd,
 } = result
+
+if (wantsMarkdownResponse(Astro.request, Astro.url) && isUnlocked && !isProtected) {
+  const md = formatFrontmatterMarkdown(
+    {
+      title: attribution,
+      type: "quote",
+      slug: canonicalSlug,
+      url: quoteUrl,
+      locale: activeLocale,
+      summary: activeContent.summary,
+      tags: item.tagNames,
+      publishedAt: item.publishedAt ? new Date(item.publishedAt).toISOString() : null,
+    },
+    activeContent.rawBody || item.body,
+  )
+  return markdownResponse(md, isPreview || isUnlisted ? CACHE_NO_STORE : CACHE_SHORT)
+}
 
 const quotePlain = activeContent.rawQuote
 const bodyHtml = activeContent.bodyHtml
