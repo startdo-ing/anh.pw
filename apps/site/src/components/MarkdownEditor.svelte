@@ -50,7 +50,7 @@
     parseAndStripLinkDetails,
     upsertLinkDetailsBlock,
   } from "../lib/notes/linkDetails"
-  import { computeFloatingPopoverPosition } from "../lib/notes/linkMenu"
+  import { computeEditorLinkActionPosition, type LinkMenuRect } from "../lib/notes/linkMenu"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
   import { toast } from "../lib/toast"
   import LinkHoverCard from "./LinkHoverCard.svelte"
@@ -142,6 +142,8 @@
   interface EditorLinkActionState {
     link: EditorLinkMatch
     rect: { top: number; bottom: number; left: number; right: number }
+    paneRight: number
+    isEndOfLine: boolean
     hasExisting: boolean
     trigger: "hover" | "caret"
   }
@@ -155,17 +157,13 @@
 
   const editorLinkActionPos = $derived.by(() => {
     if (!editorLinkAction || typeof window === "undefined") return null
-    return computeFloatingPopoverPosition(
+    return computeEditorLinkActionPosition(
       editorLinkAction.rect,
       { width: window.innerWidth, height: window.innerHeight },
       {
-        maxWidth: 250,
-        minWidth: 164,
-        approxHeight: 42,
-        minHeight: 36,
-        gap: 6,
-        preferAbove: true,
-        align: "start",
+        paneRight: editorLinkAction.paneRight,
+        isEndOfLine: editorLinkAction.isEndOfLine,
+        preferInlineRight: editorLinkAction.trigger === "hover",
       },
     )
   })
@@ -185,6 +183,7 @@
         if (!el.matches(":popover-open")) el.showPopover()
       } catch {}
     } else {
+      isPointerInsideLinkAction = false
       try {
         if (el.matches(":popover-open")) el.hidePopover()
       } catch {}
@@ -250,6 +249,9 @@
     activeTab = "write"
     sessionUploadedUrls.clear()
     sessionLinkPreviewAssets.clear()
+    isPointerInsideLinkAction = false
+    clearHideLinkActionTimer()
+    clearSwitchLinkActionTimer()
     editorLinkAction = null
     previewHoverController.dismiss()
     pendingDeletes = []
@@ -881,7 +883,13 @@
   }
 
   let hideLinkActionTimer: ReturnType<typeof setTimeout> | null = null
+  let switchLinkActionTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingSwitchKey: string | null = null
   let isPointerInsideLinkAction = false
+
+  function linkActionKey(link: EditorLinkMatch): string {
+    return `${link.start}:${link.end}:${link.url}`
+  }
 
   function clearHideLinkActionTimer() {
     if (hideLinkActionTimer) {
@@ -890,12 +898,21 @@
     }
   }
 
+  function clearSwitchLinkActionTimer() {
+    if (switchLinkActionTimer) {
+      clearTimeout(switchLinkActionTimer)
+      switchLinkActionTimer = null
+    }
+    pendingSwitchKey = null
+  }
+
   function scheduleHideLinkAction(expectedTrigger?: "hover" | "caret") {
     clearHideLinkActionTimer()
     hideLinkActionTimer = setTimeout(() => {
       hideLinkActionTimer = null
       if (isPointerInsideLinkAction || isFetchingLinkDetails) return
       if (expectedTrigger && editorLinkAction?.trigger !== expectedTrigger) return
+      clearSwitchLinkActionTimer()
       editorLinkAction = null
     }, 180)
   }
@@ -1020,6 +1037,7 @@
       }
 
       clearHideLinkActionTimer()
+      clearSwitchLinkActionTimer()
       editorLinkAction = {
         link: matched,
         rect: {
@@ -1028,15 +1046,29 @@
           left: rect.left,
           right: rect.right,
         },
+        paneRight: paneRect.right,
+        isEndOfLine: normalizedVal.slice(matched.end, matched.lineEnd).trim().length === 0,
         hasExisting: hasLinkDetailsForLink(normalizedVal, matched),
         trigger: "caret",
       }
     }
 
+    const isInsideButtonCorridor = (x: number, y: number): boolean => {
+      if (!editorLinkAction || !linkActionPopoverEl) return false
+      const btnRect = linkActionPopoverEl.getBoundingClientRect()
+      if (btnRect.width === 0 && btnRect.height === 0) return false
+      const activeRect: LinkMenuRect = editorLinkAction.rect
+      const minX = Math.min(activeRect.left, btnRect.left) - 6
+      const maxX = Math.max(activeRect.right, btnRect.right) + 6
+      const minY = Math.min(activeRect.top, btnRect.top) - 4
+      const maxY = Math.max(activeRect.bottom, btnRect.bottom) + 4
+      return x >= minX && x <= maxX && y >= minY && y <= maxY
+    }
+
     const checkHoverAtPoint = () => {
       hoverRafId = 0
       if (!enableLinkDetails || !observedTextarea || !observedInputPane || !observedHighlight) return
-      if (!isHoverCapable() || isFetchingLinkDetails) return
+      if (!isHoverCapable() || isFetchingLinkDetails || isPointerInsideLinkAction) return
       if (getComputedStyle(observedInputPane).display === "none") return
 
       const normalizedVal = value.replace(/\r\n/g, "\n")
@@ -1047,6 +1079,7 @@
         lastClientY < paneRect.top ||
         lastClientY > paneRect.bottom
       ) {
+        clearSwitchLinkActionTimer()
         if (editorLinkAction?.trigger === "hover") {
           scheduleHideLinkAction("hover")
         }
@@ -1070,8 +1103,7 @@
             lastClientY <= r.bottom + 3,
         )
         if (hit) {
-          clearHideLinkActionTimer()
-          editorLinkAction = {
+          const nextState: EditorLinkActionState = {
             link,
             rect: {
               top: hit.top,
@@ -1079,13 +1111,39 @@
               left: hit.left,
               right: hit.right,
             },
+            paneRight: paneRect.right,
+            isEndOfLine: normalizedVal.slice(link.end, link.lineEnd).trim().length === 0,
             hasExisting: hasLinkDetailsForLink(normalizedVal, link),
             trigger: "hover",
           }
+
+          const nextKey = linkActionKey(link)
+          const currentKey = editorLinkAction ? linkActionKey(editorLinkAction.link) : null
+
+          if (!editorLinkAction || currentKey === nextKey) {
+            clearHideLinkActionTimer()
+            clearSwitchLinkActionTimer()
+            editorLinkAction = nextState
+            return
+          }
+
+          // When another link's pill is already visible, wait briefly before switching
+          // so moving the pointer across an adjacent link line into the pill doesn't jump away.
+          if (pendingSwitchKey === nextKey) return
+          clearSwitchLinkActionTimer()
+          pendingSwitchKey = nextKey
+          switchLinkActionTimer = setTimeout(() => {
+            switchLinkActionTimer = null
+            pendingSwitchKey = null
+            if (isPointerInsideLinkAction || isFetchingLinkDetails) return
+            clearHideLinkActionTimer()
+            editorLinkAction = nextState
+          }, isInsideButtonCorridor(lastClientX, lastClientY) ? 240 : 160)
           return
         }
       }
 
+      clearSwitchLinkActionTimer()
       if (editorLinkAction?.trigger === "hover" && !isPointerInsideLinkAction) {
         scheduleHideLinkAction("hover")
       }
@@ -1117,6 +1175,7 @@
     const onTextareaKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && editorLinkAction) {
         clearHideLinkActionTimer()
+        clearSwitchLinkActionTimer()
         editorLinkAction = null
         return
       }
@@ -1132,6 +1191,7 @@
     const onPaneScroll = () => {
       if (editorLinkAction) {
         clearHideLinkActionTimer()
+        clearSwitchLinkActionTimer()
         editorLinkAction = null
       }
     }
@@ -1193,6 +1253,7 @@
     return () => {
       if (hoverRafId) cancelAnimationFrame(hoverRafId)
       clearHideLinkActionTimer()
+      clearSwitchLinkActionTimer()
       mutationObserver.disconnect()
       unbindTextarea()
     }
@@ -1206,6 +1267,7 @@
 
     isFetchingLinkDetails = true
     clearHideLinkActionTimer()
+    clearSwitchLinkActionTimer()
 
     try {
       const res = await fetch("/api/dash/unfurl", {
@@ -1293,6 +1355,7 @@
         })
       }
 
+      isPointerInsideLinkAction = false
       editorLinkAction = null
       toast.success(wasExisting ? "Link details updated!" : "Link details added!")
     } catch {
@@ -1749,6 +1812,7 @@
       onpointerenter={() => {
         isPointerInsideLinkAction = true
         clearHideLinkActionTimer()
+        clearSwitchLinkActionTimer()
       }}
       onpointerleave={() => {
         isPointerInsideLinkAction = false

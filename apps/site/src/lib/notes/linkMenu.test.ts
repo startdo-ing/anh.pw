@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  computeEditorLinkActionPosition,
   computeFloatingPopoverPosition,
   computeLinkMenuPosition,
   isPrimaryUnmodifiedClick,
@@ -117,6 +118,38 @@ describe("computeFloatingPopoverPosition", () => {
     )
     expect(flippedBelow.top).toBe(52)
     expect(flippedBelow.bottom).toBeNull()
+  })
+})
+
+describe("computeEditorLinkActionPosition", () => {
+  test("places pill inline to the right on end-of-line links when room permits", () => {
+    const pos = computeEditorLinkActionPosition(
+      { top: 180, bottom: 202, left: 120, right: 320 },
+      { width: 1200, height: 800 },
+      { paneRight: 780, isEndOfLine: true, preferInlineRight: true },
+    )
+
+    expect(pos.left).toBe(330)
+    expect(pos.top).toBe(175)
+    expect(pos.bottom).toBeNull()
+  })
+
+  test("falls back above the link when text follows or horizontal room is tight", () => {
+    const inlineMidLine = computeEditorLinkActionPosition(
+      { top: 180, bottom: 202, left: 120, right: 320 },
+      { width: 1200, height: 800 },
+      { paneRight: 780, isEndOfLine: false, preferInlineRight: true },
+    )
+    expect(inlineMidLine.top).toBeNull()
+    expect(inlineMidLine.bottom).toBe(800 - 180 + 6)
+
+    const longUrl = computeEditorLinkActionPosition(
+      { top: 180, bottom: 202, left: 120, right: 700 },
+      { width: 1200, height: 800 },
+      { paneRight: 780, isEndOfLine: true, preferInlineRight: true },
+    )
+    expect(longUrl.top).toBeNull()
+    expect(longUrl.bottom).toBe(800 - 180 + 6)
   })
 })
 

@@ -138,6 +138,54 @@ export function computeFloatingPopoverPosition(
   return { left, top, bottom: null, maxHeight, width }
 }
 
+export interface EditorLinkActionPositionOptions {
+  paneRight: number
+  isEndOfLine: boolean
+  preferInlineRight: boolean
+}
+
+/**
+ * Position the editor's "Get link details" pill inline to the right of end-of-line links
+ * when horizontal room permits (avoiding overlap with adjacent link rows), otherwise above/below.
+ */
+export function computeEditorLinkActionPosition(
+  anchorRect: LinkMenuRect,
+  viewport: { width: number; height: number },
+  options: EditorLinkActionPositionOptions,
+): LinkMenuPosition {
+  const vw = Math.max(240, viewport.width)
+  const vh = Math.max(240, viewport.height)
+  const inlineGap = 10
+  const minInlineWidth = 172
+
+  if (options.preferInlineRight && options.isEndOfLine) {
+    const rightBound = Math.min(options.paneRight, vw - VIEWPORT_MARGIN)
+    const availableRight = rightBound - (anchorRect.right + inlineGap)
+    if (availableRight >= minInlineWidth) {
+      const left = Math.round(anchorRect.right + inlineGap)
+      const centerY = (anchorRect.top + anchorRect.bottom) / 2
+      const top = Math.round(Math.min(Math.max(VIEWPORT_MARGIN, centerY - 16), vh - 44))
+      return {
+        left,
+        top,
+        bottom: null,
+        maxHeight: Math.max(36, Math.round(vh - top - VIEWPORT_MARGIN)),
+        width: Math.min(250, Math.round(availableRight)),
+      }
+    }
+  }
+
+  return computeFloatingPopoverPosition(anchorRect, viewport, {
+    maxWidth: 250,
+    minWidth: 164,
+    approxHeight: 42,
+    minHeight: 36,
+    gap: 6,
+    preferAbove: true,
+    align: "start",
+  })
+}
+
 /**
  * Determine whether a click/tap event should trigger the mobile link context menu.
  */
