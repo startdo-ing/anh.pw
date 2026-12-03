@@ -98,6 +98,9 @@ export function createAgentClient() {
       visibility?: string
       onlyPinned?: string
       onlyTasks?: string
+      taskScope?: string
+      priority?: string
+      hasGeo?: string
       includeArchived?: string
       includeLockedSpaces?: string
       limit?: string

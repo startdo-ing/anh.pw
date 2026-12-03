@@ -151,9 +151,15 @@ function registerTools(server: McpServer, api: AgentClient): void {
       visibility: z.enum(["all", "private", "protected", "public"]).optional(),
       onlyPinned: z.boolean().optional(),
       onlyTasks: z.boolean().optional(),
+      taskScope: z
+        .enum(["agenda", "today", "week", "month", "completed", "all"])
+        .optional()
+        .describe("Filter and sort tasks by agenda scope"),
+      priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+      hasGeo: z.boolean().optional().describe("Only notes with geo location metadata"),
       includeArchived: z.boolean().optional(),
       includeLockedSpaces: z.boolean().optional(),
-      limit: z.number().int().min(1).max(200).optional(),
+      limit: z.number().int().min(1).max(500).optional(),
       offset: z.number().int().min(0).optional(),
     },
     async (args) => {
@@ -168,6 +174,9 @@ function registerTools(server: McpServer, api: AgentClient): void {
             visibility: str(args, "visibility"),
             onlyPinned: boolStr(args, "onlyPinned"),
             onlyTasks: boolStr(args, "onlyTasks"),
+            taskScope: str(args, "taskScope"),
+            priority: str(args, "priority"),
+            hasGeo: boolStr(args, "hasGeo"),
             includeArchived: boolStr(args, "includeArchived"),
             includeLockedSpaces: boolStr(args, "includeLockedSpaces"),
             limit: numStr(args, "limit"),
@@ -206,7 +215,12 @@ function registerTools(server: McpServer, api: AgentClient): void {
       password: z.string().optional().describe("Required if visibility is protected"),
       isPinned: z.boolean().optional(),
       space: z.string().nullable().optional().describe("Space name (auto-created if new)"),
-      metadata: z.record(z.unknown()).optional(),
+      metadata: z
+        .record(z.unknown())
+        .optional()
+        .describe(
+          "Optional structured metadata: task ({ status, dueAt, priority }), geo ({ lat, lng, label }), custom",
+        ),
     },
     async (args) => {
       try {
@@ -237,7 +251,10 @@ function registerTools(server: McpServer, api: AgentClient): void {
       isPinned: z.boolean().optional(),
       isArchived: z.boolean().optional(),
       space: z.string().nullable().optional(),
-      metadata: z.record(z.unknown()).optional(),
+      metadata: z
+        .record(z.unknown())
+        .optional()
+        .describe("Structured metadata updates (task, geo, custom); set null to clear a block"),
       taskIndex: z.number().int().min(0).optional().describe("0-based checklist task index"),
       taskCompleted: z.boolean().optional().describe("New completion state for taskIndex"),
     },

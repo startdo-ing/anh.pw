@@ -1,0 +1,1021 @@
+<script lang="ts">
+  import { untrack } from "svelte"
+  import {
+    addDaysToDateKey,
+    buildGeoMapUrl,
+    createCustomPropertyEntry,
+    type CustomPropertyType,
+    formatDateKey,
+    formatGeoDisplay,
+    type NoteDialogMetadataState,
+    parseGeoLocationInput,
+    TASK_PRIORITY_LABELS,
+    TASK_STATUS_LABELS,
+    type TaskPriority,
+    type TaskStatus,
+  } from "../lib/notes/metadata"
+  import { toast } from "../lib/toast"
+
+  type SectionId = "task" | "geo" | "custom"
+
+  interface Props {
+    value: NoteDialogMetadataState
+    initialSection?: SectionId | null
+  }
+
+  let { value = $bindable(), initialSection = null }: Props = $props()
+
+  const uid = $props.id()
+
+  let expandedSection = $state<SectionId | null>(untrack(() => initialSection))
+  let geoQuickInput = $state("")
+  let isCapturingGeo = $state(false)
+  let geoFeedback = $state<string | null>(null)
+
+  const hasTaskSummary = $derived(
+    Boolean(value.taskEnabled || value.dueDate || value.scheduledDate || value.priority),
+  )
+
+  const hasGeoSummary = $derived(
+    Boolean(
+      value.geoLabel.trim() ||
+        value.geoAddress.trim() ||
+        (value.geoLat.trim() && value.geoLng.trim()) ||
+        value.geoMapUrl.trim(),
+    ),
+  )
+
+  const activeCustomCount = $derived(
+    value.customEntries.filter((e) => e.key.trim().length > 0).length,
+  )
+
+  const taskPillBadge = $derived.by(() => {
+    if (!hasTaskSummary) return ""
+    const parts: string[] = []
+    if (value.taskStatus === "done") parts.push("Done")
+    else if (value.taskStatus === "in_progress") parts.push("In Progress")
+    else if (value.taskStatus === "cancelled") parts.push("Cancelled")
+    if (value.dueDate) parts.push(value.dueDate)
+    if (value.priority) parts.push(TASK_PRIORITY_LABELS[value.priority])
+    return parts.join(" · ") || "Active"
+  })
+
+  const geoPillBadge = $derived.by(() => {
+    if (!hasGeoSummary) return ""
+    const latNum = Number(value.geoLat)
+    const lngNum = Number(value.geoLng)
+    return formatGeoDisplay({
+      label: value.geoLabel || undefined,
+      address: value.geoAddress || undefined,
+      lat: value.geoLat.trim() && Number.isFinite(latNum) ? latNum : undefined,
+      lng: value.geoLng.trim() && Number.isFinite(lngNum) ? lngNum : undefined,
+      mapUrl: value.geoMapUrl || undefined,
+    })
+  })
+
+  const previewMapUrl = $derived.by(() => {
+    const latNum = Number(value.geoLat)
+    const lngNum = Number(value.geoLng)
+    return buildGeoMapUrl({
+      lat: value.geoLat.trim() && Number.isFinite(latNum) ? latNum : undefined,
+      lng: value.geoLng.trim() && Number.isFinite(lngNum) ? lngNum : undefined,
+      mapUrl: value.geoMapUrl || undefined,
+    })
+  })
+
+  function toggleSection(section: SectionId) {
+    expandedSection = expandedSection === section ? null : section
+  }
+
+  function setTaskStatus(status: TaskStatus) {
+    value.taskEnabled = true
+    value.taskStatus = status
+    if (status === "done" || status === "cancelled") {
+      value.completedAt = value.completedAt ?? new Date().toISOString()
+    } else {
+      value.completedAt = null
+    }
+  }
+
+  function applyDuePreset(offsetDays: number | null) {
+    if (offsetDays === null) {
+      value.dueDate = ""
+      value.dueTime = ""
+      return
+    }
+    const todayKey = formatDateKey(new Date())
+    value.taskEnabled = true
+    value.dueDate = addDaysToDateKey(todayKey, offsetDays)
+  }
+
+  function handleQuickGeoInput(raw: string) {
+    geoQuickInput = raw
+    geoFeedback = null
+    const parsed = parseGeoLocationInput(raw)
+    if (parsed) {
+      value.geoLat = String(parsed.lat)
+      value.geoLng = String(parsed.lng)
+      if (/^https?:\/\//i.test(raw.trim())) {
+        value.geoMapUrl = raw.trim()
+      }
+      geoFeedback = `Detected coordinates: ${parsed.lat}, ${parsed.lng}`
+    }
+  }
+
+  function captureCurrentGps() {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      geoFeedback = "Geolocation is not supported in this browser."
+      toast.error(geoFeedback)
+      return
+    }
+
+    isCapturingGeo = true
+    geoFeedback = "Requesting GPS coordinates..."
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        isCapturingGeo = false
+        value.geoLat = String(Number(pos.coords.latitude.toFixed(6)))
+        value.geoLng = String(Number(pos.coords.longitude.toFixed(6)))
+        value.geoAccuracyMeters = Number.isFinite(pos.coords.accuracy)
+          ? Math.round(pos.coords.accuracy)
+          : null
+        geoFeedback = value.geoAccuracyMeters
+          ? `Captured (±${value.geoAccuracyMeters}m)`
+          : "Location captured"
+        toast.success("Location attached to note")
+      },
+      (err) => {
+        isCapturingGeo = false
+        const msg =
+          err.code === err.PERMISSION_DENIED
+            ? "Location permission denied. You can still paste coordinates or a map link."
+            : err.code === err.TIMEOUT
+              ? "Location request timed out. Try again or enter coordinates manually."
+              : "Unable to determine current location."
+        geoFeedback = msg
+        toast.error(msg)
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    )
+  }
+
+  function clearGeo() {
+    value.geoLat = ""
+    value.geoLng = ""
+    value.geoLabel = ""
+    value.geoAddress = ""
+    value.geoMapUrl = ""
+    value.geoAccuracyMeters = null
+    geoQuickInput = ""
+    geoFeedback = null
+  }
+
+  function addCustomProperty(presetKey = "", presetType: CustomPropertyType = "text") {
+    value.customEntries = [
+      ...value.customEntries,
+      createCustomPropertyEntry({ key: presetKey, type: presetType }),
+    ]
+  }
+
+  function removeCustomProperty(id: string) {
+    value.customEntries = value.customEntries.filter((entry) => entry.id !== id)
+  }
+
+  function updateEntryType(id: string, nextType: CustomPropertyType) {
+    value.customEntries = value.customEntries.map((entry) =>
+      entry.id === id ? { ...entry, type: nextType, value: "" } : entry,
+    )
+  }
+</script>
+
+<section class="meta-panel" aria-label="Note metadata">
+  <div class="meta-pill-bar">
+    <span class="meta-bar-label">Metadata</span>
+
+    <button
+      type="button"
+      class={["meta-toggle-pill", { "has-data": hasTaskSummary, expanded: expandedSection === "task" }]}
+      aria-expanded={expandedSection === "task"}
+      onclick={() => toggleSection("task")}
+    >
+      <span aria-hidden="true">☑️</span>
+      <span>Task</span>
+      {#if taskPillBadge}
+        <span class="meta-pill-badge">{taskPillBadge}</span>
+      {/if}
+    </button>
+
+    <button
+      type="button"
+      class={["meta-toggle-pill", { "has-data": hasGeoSummary, expanded: expandedSection === "geo" }]}
+      aria-expanded={expandedSection === "geo"}
+      onclick={() => toggleSection("geo")}
+    >
+      <span aria-hidden="true">📍</span>
+      <span>Location</span>
+      {#if geoPillBadge}
+        <span class="meta-pill-badge">{geoPillBadge}</span>
+      {/if}
+    </button>
+
+    <button
+      type="button"
+      class={["meta-toggle-pill", { "has-data": activeCustomCount > 0, expanded: expandedSection === "custom" }]}
+      aria-expanded={expandedSection === "custom"}
+      onclick={() => toggleSection("custom")}
+    >
+      <span aria-hidden="true">🧩</span>
+      <span>Properties</span>
+      {#if activeCustomCount > 0}
+        <span class="meta-pill-badge">+{activeCustomCount}</span>
+      {/if}
+    </button>
+  </div>
+
+  {#if expandedSection === "task"}
+    <div class="meta-section-body">
+      <div class="meta-row-between">
+        <label class="meta-checkbox-label" for="{uid}-task-enabled">
+          <input
+            id="{uid}-task-enabled"
+            type="checkbox"
+            bind:checked={value.taskEnabled}
+          />
+          <span>Track this note as a Task</span>
+        </label>
+
+        {#if hasTaskSummary}
+          <button
+            type="button"
+            class="meta-text-btn danger"
+            onclick={() => {
+              value.taskEnabled = false
+              value.taskStatus = "todo"
+              value.dueDate = ""
+              value.dueTime = ""
+              value.scheduledDate = ""
+              value.priority = ""
+              value.completedAt = null
+            }}
+          >
+            Clear task metadata
+          </button>
+        {/if}
+      </div>
+
+      <fieldset class="meta-fieldset">
+        <legend class="meta-legend">Status</legend>
+        <div class="meta-status-group">
+          {#each (["todo", "in_progress", "done", "cancelled"] as TaskStatus[]) as statusOption (statusOption)}
+            <button
+              type="button"
+              class={["meta-chip-btn", { active: value.taskEnabled && value.taskStatus === statusOption }]}
+              aria-pressed={value.taskEnabled && value.taskStatus === statusOption}
+              onclick={() => setTaskStatus(statusOption)}
+            >
+              {TASK_STATUS_LABELS[statusOption]}
+            </button>
+          {/each}
+        </div>
+      </fieldset>
+
+      <div class="meta-grid-2">
+        <div class="meta-field">
+          <label class="meta-field-label" for="{uid}-due-date">Due Date</label>
+          <div class="meta-preset-row">
+            <button type="button" class="meta-mini-btn" onclick={() => applyDuePreset(0)}>
+              Today
+            </button>
+            <button type="button" class="meta-mini-btn" onclick={() => applyDuePreset(1)}>
+              Tomorrow
+            </button>
+            <button type="button" class="meta-mini-btn" onclick={() => applyDuePreset(7)}>
+              +1 Week
+            </button>
+            {#if value.dueDate}
+              <button type="button" class="meta-mini-btn clear" onclick={() => applyDuePreset(null)}>
+                Clear
+              </button>
+            {/if}
+          </div>
+          <div class="meta-date-time-pair">
+            <input
+              id="{uid}-due-date"
+              type="date"
+              class="meta-input"
+              value={value.dueDate}
+              oninput={(e) => {
+                value.dueDate = (e.currentTarget as HTMLInputElement).value
+                if (value.dueDate) value.taskEnabled = true
+              }}
+            />
+            <input
+              id="{uid}-due-time"
+              type="time"
+              class="meta-input meta-time-input"
+              aria-label="Due time (optional)"
+              disabled={!value.dueDate}
+              value={value.dueTime}
+              oninput={(e) => {
+                value.dueTime = (e.currentTarget as HTMLInputElement).value
+                if (value.dueTime) value.taskEnabled = true
+              }}
+            />
+          </div>
+        </div>
+
+        <div class="meta-field">
+          <label class="meta-field-label" for="{uid}-scheduled-date">Scheduled / Plan Date</label>
+          <input
+            id="{uid}-scheduled-date"
+            type="date"
+            class="meta-input"
+            value={value.scheduledDate}
+            oninput={(e) => {
+              value.scheduledDate = (e.currentTarget as HTMLInputElement).value
+              if (value.scheduledDate) value.taskEnabled = true
+            }}
+          />
+
+          <label class="meta-field-label meta-label-spacer" for="{uid}-priority">Priority</label>
+          <select
+            id="{uid}-priority"
+            class="meta-input"
+            value={value.priority}
+            onchange={(e) => {
+              const next = (e.currentTarget as HTMLSelectElement).value as TaskPriority | ""
+              value.priority = next
+              if (next) value.taskEnabled = true
+            }}
+          >
+            <option value="">None</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="urgent">Urgent</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  {:else if expandedSection === "geo"}
+    <div class="meta-section-body">
+      <div class="meta-row-between">
+        <div class="meta-geo-actions">
+          <button
+            type="button"
+            class="meta-gps-btn"
+            disabled={isCapturingGeo}
+            onclick={captureCurrentGps}
+          >
+            <span aria-hidden="true">📍</span>
+            <span>{isCapturingGeo ? "Locating..." : "Use current location"}</span>
+          </button>
+          {#if previewMapUrl}
+            <a
+              href={previewMapUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="meta-map-link"
+            >
+              Open Map ↗
+            </a>
+          {/if}
+        </div>
+        {#if hasGeoSummary}
+          <button type="button" class="meta-text-btn danger" onclick={clearGeo}>
+            Clear location
+          </button>
+        {/if}
+      </div>
+
+      {#if geoFeedback}
+        <p class="meta-geo-feedback" role="status">{geoFeedback}</p>
+      {/if}
+
+      <div class="meta-grid-2">
+        <div class="meta-field">
+          <label class="meta-field-label" for="{uid}-geo-label">Place / Label</label>
+          <input
+            id="{uid}-geo-label"
+            type="text"
+            class="meta-input"
+            placeholder="e.g. Home Office, Cafe..."
+            bind:value={value.geoLabel}
+          />
+        </div>
+
+        <div class="meta-field">
+          <label class="meta-field-label" for="{uid}-geo-quick">
+            Paste Coordinates or Google/OSM Link
+          </label>
+          <input
+            id="{uid}-geo-quick"
+            type="text"
+            class="meta-input"
+            placeholder="10.7769, 106.7009 or https://maps.google.com/..."
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            value={geoQuickInput}
+            oninput={(e) => handleQuickGeoInput((e.currentTarget as HTMLInputElement).value)}
+          />
+        </div>
+      </div>
+
+      <div class="meta-grid-3">
+        <div class="meta-field">
+          <label class="meta-field-label" for="{uid}-geo-lat">Latitude</label>
+          <input
+            id="{uid}-geo-lat"
+            type="text"
+            inputmode="decimal"
+            class="meta-input"
+            placeholder="10.7769"
+            autocorrect="off"
+            spellcheck="false"
+            bind:value={value.geoLat}
+          />
+        </div>
+        <div class="meta-field">
+          <label class="meta-field-label" for="{uid}-geo-lng">Longitude</label>
+          <input
+            id="{uid}-geo-lng"
+            type="text"
+            inputmode="decimal"
+            class="meta-input"
+            placeholder="106.7009"
+            autocorrect="off"
+            spellcheck="false"
+            bind:value={value.geoLng}
+          />
+        </div>
+        <div class="meta-field">
+          <label class="meta-field-label" for="{uid}-geo-address">Address / Note</label>
+          <input
+            id="{uid}-geo-address"
+            type="text"
+            class="meta-input"
+            placeholder="Optional address"
+            bind:value={value.geoAddress}
+          />
+        </div>
+      </div>
+    </div>
+  {:else if expandedSection === "custom"}
+    <div class="meta-section-body">
+      <div class="meta-row-between">
+        <span class="meta-custom-hint">
+          Attach structured attributes stored cleanly with this note.
+        </span>
+        <button type="button" class="meta-mini-btn accent" onclick={() => addCustomProperty()}>
+          + Add property
+        </button>
+      </div>
+
+      {#if value.customEntries.length === 0}
+        <div class="meta-quick-props">
+          <span class="meta-quick-props-label">Quick add:</span>
+          <button
+            type="button"
+            class="meta-mini-btn"
+            onclick={() => addCustomProperty("effort", "text")}
+          >
+            + effort
+          </button>
+          <button
+            type="button"
+            class="meta-mini-btn"
+            onclick={() => addCustomProperty("source", "text")}
+          >
+            + source
+          </button>
+          <button
+            type="button"
+            class="meta-mini-btn"
+            onclick={() => addCustomProperty("mood", "text")}
+          >
+            + mood
+          </button>
+          <button
+            type="button"
+            class="meta-mini-btn"
+            onclick={() => addCustomProperty("energy", "number")}
+          >
+            + energy
+          </button>
+        </div>
+      {:else}
+        <div class="meta-custom-list">
+          {#each value.customEntries as entry (entry.id)}
+            <div class="meta-custom-row">
+              <input
+                type="text"
+                class="meta-input meta-prop-key"
+                aria-label="Property key"
+                placeholder="key (e.g. effort)"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                bind:value={entry.key}
+              />
+              <select
+                class="meta-input meta-prop-type"
+                aria-label="Property type"
+                value={entry.type}
+                onchange={(e) =>
+                  updateEntryType(
+                    entry.id,
+                    (e.currentTarget as HTMLSelectElement).value as CustomPropertyType,
+                  )}
+              >
+                <option value="text">Text</option>
+                <option value="number">Number</option>
+                <option value="boolean">Yes/No</option>
+                <option value="date">Date</option>
+              </select>
+
+              {#if entry.type === "boolean"}
+                <label class="meta-bool-toggle">
+                  <input type="checkbox" bind:checked={entry.boolValue} />
+                  <span>{entry.boolValue ? "Yes" : "No"}</span>
+                </label>
+              {:else if entry.type === "number"}
+                <input
+                  type="number"
+                  step="any"
+                  class="meta-input meta-prop-val"
+                  aria-label="Property number value"
+                  placeholder="0"
+                  bind:value={entry.value}
+                />
+              {:else if entry.type === "date"}
+                <input
+                  type="date"
+                  class="meta-input meta-prop-val"
+                  aria-label="Property date value"
+                  bind:value={entry.value}
+                />
+              {:else}
+                <input
+                  type="text"
+                  class="meta-input meta-prop-val"
+                  aria-label="Property value"
+                  placeholder="value"
+                  bind:value={entry.value}
+                />
+              {/if}
+
+              <button
+                type="button"
+                class="meta-remove-btn"
+                title="Remove property"
+                aria-label="Remove property"
+                onclick={() => removeCustomProperty(entry.id)}
+              >
+                ✕
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .meta-panel {
+    border-top: 1px solid var(--color-border, #e2e8f0);
+    background: color-mix(in srgb, var(--color-neutral, #f8fafc) 55%, transparent);
+    flex-shrink: 0;
+  }
+
+  :global(html[data-theme="dark"]) .meta-panel,
+  :global(html.dark) .meta-panel {
+    border-top-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .meta-pill-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 1.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .meta-bar-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary, #64748b);
+    margin-inline-end: 0.2rem;
+    flex-shrink: 0;
+  }
+
+  .meta-toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 9999px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #475569);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .meta-toggle-pill:hover {
+    border-color: #0284c7;
+    color: #0284c7;
+  }
+
+  .meta-toggle-pill.has-data {
+    border-color: color-mix(in srgb, #0284c7 45%, var(--color-border, #cbd5e1));
+    color: #0369a1;
+    background: color-mix(in srgb, #0284c7 8%, var(--color-surface, #ffffff));
+  }
+
+  .meta-toggle-pill.expanded {
+    border-color: #0284c7;
+    background: #0284c7;
+    color: #ffffff;
+  }
+
+  .meta-toggle-pill:focus-visible,
+  .meta-chip-btn:focus-visible,
+  .meta-mini-btn:focus-visible,
+  .meta-gps-btn:focus-visible,
+  .meta-input:focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: 2px;
+  }
+
+  :global(html[data-theme="dark"]) .meta-toggle-pill,
+  :global(html.dark) .meta-toggle-pill {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
+  }
+
+  :global(html[data-theme="dark"]) .meta-toggle-pill.has-data,
+  :global(html.dark) .meta-toggle-pill.has-data {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .meta-toggle-pill.expanded,
+  :global(html.dark) .meta-toggle-pill.expanded {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #ffffff;
+  }
+
+  .meta-pill-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.05rem 0.4rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meta-section-body {
+    padding: 0.7rem 1.25rem 0.9rem;
+    border-top: 1px dashed var(--color-border, #e2e8f0);
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    max-height: 230px;
+    overflow-y: auto;
+  }
+
+  :global(html[data-theme="dark"]) .meta-section-body,
+  :global(html.dark) .meta-section-body {
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .meta-row-between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .meta-checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-primary, #0f172a);
+    cursor: pointer;
+    accent-color: #0284c7;
+  }
+
+  :global(html[data-theme="dark"]) .meta-checkbox-label,
+  :global(html.dark) .meta-checkbox-label {
+    color: #f1f5f9;
+  }
+
+  .meta-fieldset {
+    border: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .meta-legend,
+  .meta-field-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--color-secondary, #64748b);
+    padding: 0;
+  }
+
+  .meta-label-spacer {
+    margin-top: 0.45rem;
+  }
+
+  .meta-status-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .meta-chip-btn {
+    padding: 0.3rem 0.65rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #475569);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .meta-chip-btn.active {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+  }
+
+  :global(html[data-theme="dark"]) .meta-chip-btn,
+  :global(html.dark) .meta-chip-btn {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
+  }
+
+  :global(html[data-theme="dark"]) .meta-chip-btn.active,
+  :global(html.dark) .meta-chip-btn.active {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #ffffff;
+  }
+
+  .meta-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .meta-grid-3 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 0.6rem;
+  }
+
+  .meta-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .meta-preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.15rem;
+  }
+
+  .meta-mini-btn {
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .meta-mini-btn.accent {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+  }
+
+  .meta-mini-btn.clear {
+    color: #dc2626;
+  }
+
+  :global(html[data-theme="dark"]) .meta-mini-btn,
+  :global(html.dark) .meta-mini-btn {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+  }
+
+  .meta-date-time-pair {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+  }
+
+  .meta-time-input {
+    width: 112px;
+    flex-shrink: 0;
+  }
+
+  .meta-input {
+    width: 100%;
+    min-height: 34px;
+    box-sizing: border-box;
+    padding: 0.35rem 0.55rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    font-family: inherit;
+    font-size: 0.82rem;
+    color-scheme: light;
+  }
+
+  :global(html[data-theme="dark"]) .meta-input,
+  :global(html.dark) .meta-input {
+    background: #09090b;
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f1f5f9;
+    color-scheme: dark;
+  }
+
+  .meta-text-btn {
+    border: none;
+    background: transparent;
+    padding: 0.2rem 0.4rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .meta-text-btn.danger {
+    color: #dc2626;
+  }
+
+  .meta-geo-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .meta-gps-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 7px;
+    border: 1px solid #0284c7;
+    background: color-mix(in srgb, #0284c7 10%, var(--color-surface, #ffffff));
+    color: #0369a1;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .meta-gps-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  :global(html[data-theme="dark"]) .meta-gps-btn,
+  :global(html.dark) .meta-gps-btn {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+  }
+
+  .meta-map-link {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #0284c7;
+    text-decoration: none;
+  }
+
+  .meta-map-link:hover {
+    text-decoration: underline;
+  }
+
+  .meta-geo-feedback {
+    margin: 0;
+    font-size: 0.76rem;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .meta-custom-hint,
+  .meta-quick-props-label {
+    font-size: 0.76rem;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .meta-quick-props {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .meta-custom-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .meta-custom-row {
+    display: grid;
+    grid-template-columns: minmax(100px, 1fr) 96px minmax(110px, 1.4fr) 32px;
+    gap: 0.4rem;
+    align-items: center;
+  }
+
+  .meta-bool-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 34px;
+    padding: 0 0.55rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    font-size: 0.82rem;
+    cursor: pointer;
+    accent-color: #0284c7;
+  }
+
+  :global(html[data-theme="dark"]) .meta-bool-toggle,
+  :global(html.dark) .meta-bool-toggle {
+    background: #09090b;
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f1f5f9;
+  }
+
+  .meta-remove-btn {
+    width: 32px;
+    height: 34px;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: transparent;
+    color: var(--color-secondary, #64748b);
+    cursor: pointer;
+  }
+
+  .meta-remove-btn:hover {
+    color: #dc2626;
+    border-color: #fca5a5;
+  }
+
+  @media (max-width: 679px) {
+    .meta-pill-bar,
+    .meta-section-body {
+      padding-inline: 0.85rem;
+    }
+
+    .meta-grid-2,
+    .meta-grid-3 {
+      grid-template-columns: 1fr;
+    }
+
+    .meta-custom-row {
+      grid-template-columns: 1fr 90px 1fr 32px;
+    }
+
+    .meta-input {
+      font-size: max(1rem, 0.9rem);
+      min-height: 40px;
+    }
+  }
+</style>

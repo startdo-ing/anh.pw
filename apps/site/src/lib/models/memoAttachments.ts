@@ -13,11 +13,11 @@ import {
 import { parseAndStripLinkDetails } from "../notes/linkDetails"
 import {
   aggregateSidebarStats,
-  hasTaskChecklist,
   mergeKnownSpaces,
   type SidebarStats,
   toLocalDateKey,
 } from "../notes/listing"
+import { isTaskMemo } from "../notes/metadata"
 import { LINK_PREVIEW_MEDIA_TAG } from "../unfurl"
 import { getMediaTagNamesMap, slugifyMediaTag } from "./mediaTags"
 import { bodyMentionsAsset, getMediaUsageMap } from "./mediaUsage"
@@ -93,7 +93,7 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
     const snippet = stripMarkdownForPreview(memo.content, 84) || null
     const meta = (memo.metadata || {}) as MemoMetadata
     const memoTags = Array.isArray(meta.tags) ? meta.tags : []
-    const memoHasTask = hasTaskChecklist(memo.content)
+    const memoHasTask = isTaskMemo({ content: memo.content, metadata: meta })
     const memoDateKey = toLocalDateKey(memo.createdAt)
     const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(memo.content)
     const refs = extractMemoAttachmentRefs(cleanedMarkdown, meta)

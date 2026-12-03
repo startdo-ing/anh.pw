@@ -21,7 +21,6 @@ import {
   DEFAULT_UNSPACED_SPACE_ID,
   getSaigonDayBounds,
   getSaigonMonthBounds,
-  hasTaskChecklist,
   isReservedSpaceName,
   mergeKnownSpaces,
   normalizeRegisteredSpaces,
@@ -29,24 +28,23 @@ import {
   type RegisteredSpace,
   type SidebarStats,
 } from "../notes/listing"
+import {
+  compareTaskMemos,
+  DEFAULT_NOTES_TIMEZONE,
+  isTaskMemo,
+  type MemoStructuredMetadata,
+  matchesTaskScope,
+  mergeIncomingMemoMetadata,
+  resolveMemoTaskSummary,
+  type TaskPriority,
+  type TaskScope,
+} from "../notes/metadata"
 import { extractMemoTasks, MEMO_TASK_LINE_RE, type MemoTaskItem } from "../notes/taskList"
 import { getSetting, setSetting } from "./siteSettings"
 
 export { extractMemoTasks, type MemoTaskItem }
 
-export interface MemoMetadata {
-  tags?: string[]
-  links?: Array<{
-    url: string
-    title?: string
-    description?: string
-    image?: string
-    icon?: string
-  }>
-  attachments?: unknown[]
-  originalName?: string
-  [key: string]: unknown
-}
+export type MemoMetadata = MemoStructuredMetadata
 
 export type MemoItem = typeof memos.$inferSelect
 
@@ -60,6 +58,9 @@ export interface ListMemosOptions {
   month?: string // YYYY-MM
   onlyPinned?: boolean
   onlyTasks?: boolean
+  taskScope?: TaskScope
+  priority?: TaskPriority
+  hasGeo?: boolean
   includeArchived?: boolean
   limit?: number
   offset?: number
@@ -78,6 +79,9 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     month,
     onlyPinned,
     onlyTasks,
+    taskScope,
+    priority,
+    hasGeo,
     includeArchived = false,
   } = options
   const conditions = []
@@ -94,8 +98,24 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     conditions.push(eq(memos.isPinned, true))
   }
 
-  if (onlyTasks) {
-    conditions.push(sql`${memos.content} ~ ${TASK_CHECKLIST_SQL_REGEX}`)
+  if (onlyTasks || taskScope) {
+    conditions.push(
+      or(
+        sql`${memos.content} ~ ${TASK_CHECKLIST_SQL_REGEX}`,
+        sql`COALESCE((${memos.metadata}->'task'->>'enabled')::boolean, false) = true`,
+        sql`${memos.metadata}->'task'->>'status' IS NOT NULL`,
+        sql`${memos.metadata}->'task'->>'dueAt' IS NOT NULL`,
+        sql`${memos.metadata}->'task'->>'scheduledAt' IS NOT NULL`,
+      ),
+    )
+  }
+
+  if (priority) {
+    conditions.push(sql`${memos.metadata}->'task'->>'priority' = ${priority}`)
+  }
+
+  if (hasGeo) {
+    conditions.push(sql`${memos.metadata} ? 'geo'`)
   }
 
   if (space === DEFAULT_UNSPACED_SPACE_ID) {
@@ -153,9 +173,34 @@ async function resolveLockedSpacesOption(options: ListMemosOptions): Promise<rea
 }
 
 export async function listMemos(options: ListMemosOptions = {}): Promise<MemoItem[]> {
-  const { limit = 50, offset = 0 } = options
+  const { limit = 50, offset = 0, taskScope } = options
   const lockedSpaces = await resolveLockedSpacesOption(options)
   const whereClause = buildMemosWhereClause({ ...options, lockedSpaces })
+
+  if (taskScope) {
+    const candidates = await db
+      .select()
+      .from(memos)
+      .where(whereClause)
+      .orderBy(desc(memos.isPinned), desc(memos.createdAt), asc(memos.id))
+
+    const filtered = candidates
+      .filter((m) =>
+        matchesTaskScope(
+          resolveMemoTaskSummary(m, { timeZone: DEFAULT_NOTES_TIMEZONE }),
+          taskScope,
+          { timeZone: DEFAULT_NOTES_TIMEZONE },
+        ),
+      )
+      .sort((a, b) =>
+        compareTaskMemos(a, b, {
+          timeZone: DEFAULT_NOTES_TIMEZONE,
+          mode: taskScope === "completed" ? "completed" : "agenda",
+        }),
+      )
+
+    return filtered.slice(offset, offset + limit)
+  }
 
   return db
     .select()
@@ -169,6 +214,21 @@ export async function listMemos(options: ListMemosOptions = {}): Promise<MemoIte
 export async function countMemos(options: ListMemosOptions = {}): Promise<number> {
   const lockedSpaces = await resolveLockedSpacesOption(options)
   const whereClause = buildMemosWhereClause({ ...options, lockedSpaces })
+
+  if (options.taskScope) {
+    const scope = options.taskScope
+    const candidates = await db
+      .select({ id: memos.id, content: memos.content, metadata: memos.metadata })
+      .from(memos)
+      .where(whereClause)
+
+    return candidates.filter((m) =>
+      matchesTaskScope(resolveMemoTaskSummary(m, { timeZone: DEFAULT_NOTES_TIMEZONE }), scope, {
+        timeZone: DEFAULT_NOTES_TIMEZONE,
+      }),
+    ).length
+  }
+
   const rows = await db.select({ value: count() }).from(memos).where(whereClause)
   return Number(rows[0]?.value ?? 0)
 }
@@ -252,9 +312,10 @@ export async function createMemo(input: {
   space?: string | null
   metadata?: MemoMetadata
 }): Promise<MemoItem> {
-  const tags = extractTags(input.content, input.metadata?.tags || [])
+  const sanitized = mergeIncomingMemoMetadata({}, input.metadata)
+  const tags = extractTags(input.content, sanitized.tags || [])
   const metadata: MemoMetadata = {
-    ...input.metadata,
+    ...sanitized,
     tags,
   }
   const space = await ensureSpaceRegistered(input.space)
@@ -297,12 +358,14 @@ export async function updateMemo(
 
   const newContent = input.content !== undefined ? input.content : existing.content
   const existingMeta = (existing.metadata || {}) as MemoMetadata
-  const incomingMeta = input.metadata || existingMeta
-  const tags = extractTags(newContent, incomingMeta.tags || [])
+  const mergedMeta =
+    input.metadata !== undefined
+      ? mergeIncomingMemoMetadata(existingMeta, input.metadata)
+      : existingMeta
+  const tags = extractTags(newContent, mergedMeta.tags || [])
 
   const updatedMeta: MemoMetadata = {
-    ...existingMeta,
-    ...incomingMeta,
+    ...mergedMeta,
     tags,
   }
 
@@ -414,7 +477,7 @@ export async function getMemosStats(): Promise<MemosStats> {
 
     return {
       isPinned: m.isPinned,
-      hasTask: hasTaskChecklist(m.content),
+      hasTask: isTaskMemo(m),
       space: m.space,
       tags: meta.tags || [],
     }
@@ -450,7 +513,45 @@ export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
     const meta = (m.metadata || {}) as MemoMetadata
     return {
       isPinned: m.isPinned,
-      hasTask: hasTaskChecklist(m.content),
+      hasTask: isTaskMemo(m),
+      space: m.space,
+      tags: meta.tags || [],
+    }
+  })
+
+  const knownSpaces = mergeKnownSpaces(
+    registered,
+    distinctSpaceRows.map((r) => r.space),
+  )
+
+  return aggregateSidebarStats(entries, knownSpaces)
+}
+
+/** Build view-scoped sidebar counters & tags for the Tasks & Agenda view. */
+export async function getMemosTasksStats(): Promise<SidebarStats> {
+  const whereClause = buildMemosWhereClause({ onlyTasks: true, includeArchived: false })
+  const [rows, registered, distinctSpaceRows] = await Promise.all([
+    db
+      .select({
+        content: memos.content,
+        isPinned: memos.isPinned,
+        space: memos.space,
+        metadata: memos.metadata,
+      })
+      .from(memos)
+      .where(whereClause),
+    getRegisteredSpaces(),
+    db
+      .selectDistinct({ space: memos.space })
+      .from(memos)
+      .where(and(eq(memos.isArchived, false), isNotNull(memos.space))),
+  ])
+
+  const entries = rows.map((m) => {
+    const meta = (m.metadata || {}) as MemoMetadata
+    return {
+      isPinned: m.isPinned,
+      hasTask: isTaskMemo(m),
       space: m.space,
       tags: meta.tags || [],
     }

@@ -9,6 +9,8 @@ describe("notes URL view-state helpers", () => {
       layout: null,
       onlyPinned: false,
       onlyTasks: false,
+      taskScope: "agenda",
+      taskPriority: null,
       space: null,
       tag: null,
       date: null,
@@ -35,6 +37,8 @@ describe("notes URL view-state helpers", () => {
       layout: "2-col",
       onlyPinned: true,
       onlyTasks: false,
+      taskScope: "agenda",
+      taskPriority: null,
       space: "Work",
       tag: "roadmap",
       date: null,
@@ -74,6 +78,8 @@ describe("notes URL view-state helpers", () => {
         layout: "auto",
         onlyPinned: false,
         onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
         space: null,
         tag: null,
         date: null,
@@ -99,6 +105,8 @@ describe("notes URL view-state helpers", () => {
         layout: "single",
         onlyPinned: false,
         onlyTasks: true,
+        taskScope: "agenda",
+        taskPriority: null,
         space: "__UNSPACED__",
         tag: "ai",
         date: "2026-11-15",
@@ -143,5 +151,41 @@ describe("notes URL view-state helpers", () => {
     const parsed = parseNotesUrlState("?view=attachments&att=link-previews")
     expect(parsed.view).toBe("attachments")
     expect(parsed.att).toBe("link-previews")
+  })
+
+  test("parses and serializes tasks view with scope and priority", () => {
+    const parsed = parseNotesUrlState("?view=tasks&taskScope=today&priority=high&space=Work")
+    expect(parsed.view).toBe("tasks")
+    expect(parsed.taskScope).toBe("today")
+    expect(parsed.taskPriority).toBe("high")
+    expect(parsed.space).toBe("Work")
+
+    const refDate = new Date("2026-11-30T00:00:00+07:00")
+    const serialized = buildNotesUrlSearchParams(
+      {
+        view: "tasks",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "week",
+        taskPriority: "urgent",
+        space: null,
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        editId: null,
+        isNewModal: false,
+        spaces: false,
+        sidebarCollapsed: false,
+      },
+      refDate,
+    )
+    expect(serialized.toString()).toBe("view=tasks&taskScope=week&priority=urgent")
   })
 })

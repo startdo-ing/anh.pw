@@ -332,6 +332,27 @@ export const memos = pgTable(
         image?: string
         icon?: string
       }>
+      attachments?: unknown[]
+      originalName?: string
+      task?: {
+        enabled?: boolean
+        status?: "todo" | "in_progress" | "done" | "cancelled"
+        dueAt?: string | null
+        dueHasTime?: boolean
+        scheduledAt?: string | null
+        priority?: "low" | "medium" | "high" | "urgent" | null
+        completedAt?: string | null
+      }
+      geo?: {
+        lat?: number
+        lng?: number
+        label?: string
+        address?: string
+        mapUrl?: string
+        accuracyMeters?: number
+      }
+      custom?: Record<string, string | number | boolean | null>
+      [key: string]: unknown
     }>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

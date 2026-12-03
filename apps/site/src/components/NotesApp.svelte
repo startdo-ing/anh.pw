@@ -25,7 +25,6 @@
     DEFAULT_UNSPACED_SPACE_LABEL,
     filterAndSortMemos,
     getUnspacedNoteCount,
-    hasTaskChecklist,
     isMemoContentOverflowing,
     mergeAndSortMemos,
     mergePreservingPagedTail,
@@ -35,6 +34,27 @@
     type SidebarStats,
     sortMemos,
   } from "../lib/notes/listing"
+  import {
+    buildGeoMapUrl,
+    createEmptyNoteDialogMetadata,
+    extractNoteDialogMetadata,
+    formatDueBadgeLabel,
+    formatGeoDisplay,
+    getCustomMetadataEntries,
+    isTaskMemo,
+    type MemoGeoMeta,
+    type MemoTaskMeta,
+    mergeIncomingMemoMetadata,
+    mergeNoteDialogMetadata,
+    type NoteDialogMetadataState,
+    resolveMemoTaskSummary,
+    serializeDialogMetadataState,
+    TASK_PRIORITY_LABELS,
+    type TaskPriority,
+    type TaskScope,
+    type TaskStatus,
+    toMemoMetadataPatch,
+  } from "../lib/notes/metadata"
   import {
     type AttachmentFilter,
     type AttachmentsCounts,
@@ -86,8 +106,10 @@
   import LinkHoverCard from "./LinkHoverCard.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
+  import NoteMetadataPanel from "./NoteMetadataPanel.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
   import NotesCalendarView from "./NotesCalendarView.svelte"
+  import NotesTasksView from "./NotesTasksView.svelte"
   import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
 
   interface Props {
@@ -105,6 +127,10 @@
       memos: MemoItem[]
       viewStats: SidebarStats
     }
+    initialTasks?: {
+      memos: MemoItem[]
+      viewStats: SidebarStats
+    }
     locale?: string
   }
 
@@ -115,6 +141,7 @@
     initialUrlSearch = "",
     initialAttachments,
     initialCalendar,
+    initialTasks,
     locale,
   }: Props = $props()
 
@@ -148,16 +175,22 @@
   let feedScrollEl = $state<HTMLElement | null>(null)
   let loadMoreSentinelEl = $state<HTMLDivElement | null>(null)
 
-  // Primary Views: timeline | calendar | attachments
+  // Primary Views: timeline | tasks | calendar | attachments
   let activeView = $state<NotesPrimaryView>(initialUrlState.view)
 
   // Layout Views (Timeline): single | 2-col | 3-col | auto
   type ViewMode = NotesViewMode
   let viewMode = $state<ViewMode>(initialUrlState.layout ?? "auto")
 
-  // Calendar & Attachments view state
+  // Tasks, Calendar & Attachments view state
+  const ssrTasks = untrack(() => initialTasks)
   const ssrCalendar = untrack(() => initialCalendar)
   const ssrAttachments = untrack(() => initialAttachments)
+  let tasksMemos = $state<MemoItem[]>(ssrTasks ? sortMemos(ssrTasks.memos) : [])
+  let tasksStats = $state<SidebarStats | null>(ssrTasks?.viewStats ?? null)
+  let isLoadingTasks = $state(false)
+  let taskScope = $state<TaskScope>(initialUrlState.taskScope)
+  let taskPriorityFilter = $state<TaskPriority | null>(initialUrlState.taskPriority)
   let calendarMemos = $state<MemoItem[]>(ssrCalendar ? sortMemos(ssrCalendar.memos) : [])
   let calendarStats = $state<SidebarStats | null>(ssrCalendar?.viewStats ?? null)
   let isLoadingCalendar = $state(false)
@@ -182,14 +215,18 @@
     resolveActiveSidebarStats({
       activeView,
       timelineStats: stats,
+      tasksStats,
       calendarStats,
       attachmentViewStats,
     }),
   )
   const isSidebarViewStatsPending = $derived(
-    (activeView === "calendar" && !calendarStats && isLoadingCalendar) ||
+    (activeView === "tasks" && !tasksStats && isLoadingTasks) ||
+      (activeView === "calendar" && !calendarStats && isLoadingCalendar) ||
       (activeView === "attachments" && !attachmentViewStats && isLoadingAttachments),
   )
+  let latestTasksSeq = 0
+  let activeTasksController: AbortController | null = null
   let latestCalendarSeq = 0
   let activeCalendarController: AbortController | null = null
   let latestAttachmentsSeq = 0
@@ -276,6 +313,12 @@
   let modalPassword = $state("")
   let modalSpace = $state<string>("")
   let modalIsPinned = $state(false)
+  let modalMetaState = $state<NoteDialogMetadataState>(createEmptyNoteDialogMetadata())
+  let modalMetaInitialSnapshot = $state(
+    serializeDialogMetadataState(createEmptyNoteDialogMetadata()),
+  )
+  let modalMetaInitialSection = $state<"task" | "geo" | "custom" | null>(null)
+  let modalExistingMetadata = $state<unknown>(null)
   let modalEditor = $state<any>(null)
   let modalTextarea = $state<HTMLTextAreaElement | null>(null)
   let modalFileInput = $state<HTMLInputElement | null>(null)
@@ -361,6 +404,8 @@
         layout: viewMode,
         onlyPinned: filterOnlyPinned,
         onlyTasks: filterOnlyTasks,
+        taskScope,
+        taskPriority: taskPriorityFilter,
         space: activeSpace,
         tag: activeTag,
         date: activeDate,
@@ -988,6 +1033,8 @@
     }
     if (activeView === "calendar") {
       void fetchCalendarMemos()
+    } else if (activeView === "tasks") {
+      void fetchTasksMemos()
     } else if (activeView === "attachments") {
       void fetchAttachments()
     } else if (activeView === "timeline") {
@@ -1005,6 +1052,8 @@
       searchDebounceTimer = null
       if (activeView === "calendar") {
         void fetchCalendarMemos()
+      } else if (activeView === "tasks") {
+        void fetchTasksMemos()
       } else if (activeView === "timeline") {
         void fetchMemos({ resetPagination: true, filtering: true })
       }
@@ -1137,6 +1186,8 @@
 
     filterOnlyPinned = next.onlyPinned
     filterOnlyTasks = next.onlyTasks
+    taskScope = next.taskScope
+    taskPriorityFilter = next.taskPriority
     activeSpace = next.space
     activeTag = next.tag
     activeDate = next.date
@@ -1175,6 +1226,8 @@
     if (viewChanged || filtersChanged || (next.view === "calendar" && monthChanged)) {
       if (next.view === "calendar") {
         void fetchCalendarMemos()
+      } else if (next.view === "tasks") {
+        void fetchTasksMemos()
       } else if (next.view === "attachments") {
         void fetchAttachments()
       } else {
@@ -1234,7 +1287,11 @@
     }
 
     // Load initial data for active URL view unless SSR already preloaded matching data
-    if (activeView === "calendar") {
+    if (activeView === "tasks") {
+      if (!initialTasks) {
+        void fetchTasksMemos()
+      }
+    } else if (activeView === "calendar") {
       const activeMonthKey = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}`
       if (!initialCalendar || initialCalendar.month !== activeMonthKey) {
         void fetchCalendarMemos()
@@ -1362,6 +1419,7 @@
       if (updateFallbackTimer) clearTimeout(updateFallbackTimer)
       activeFetchController?.abort()
       activeLoadMoreController?.abort()
+      activeTasksController?.abort()
       activeCalendarController?.abort()
       activeAttachmentsController?.abort()
       clipboardUploadController?.abort()
@@ -1381,11 +1439,156 @@
     syncUrl("push")
     if (view === "calendar") {
       void fetchCalendarMemos()
+    } else if (view === "tasks") {
+      void fetchTasksMemos()
     } else if (view === "attachments") {
       void fetchAttachments()
     } else {
       void fetchMemos({ silent: true })
     }
+  }
+
+  async function fetchTasksMemos() {
+    const seq = ++latestTasksSeq
+    activeTasksController?.abort()
+    const controller = new AbortController()
+    activeTasksController = controller
+    isLoadingTasks = true
+
+    try {
+      const params = buildNotesQueryParams(
+        {
+          ...getActiveFilterOptions(),
+          onlyTasks: true,
+        },
+        { limit: 500 },
+      )
+      params.set("view", "tasks")
+      const res = await fetch(`/api/notes?${params.toString()}`, {
+        signal: controller.signal,
+      })
+      if (!res.ok) throw new Error("Failed to load tasks")
+      const data = await res.json()
+      if (seq !== latestTasksSeq) return
+      tasksMemos = sortMemos(Array.isArray(data.memos) ? data.memos : [])
+      if (data.stats) stats = data.stats
+      if (data.viewStats) tasksStats = data.viewStats
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return
+      if (seq !== latestTasksSeq) return
+      toast.error("Could not load tasks")
+    } finally {
+      if (seq === latestTasksSeq) {
+        isLoadingTasks = false
+        activeTasksController = null
+      }
+    }
+  }
+
+  function syncMemoAcrossViews(updated: MemoItem) {
+    memos = sortMemos(memos.map((m) => (m.id === updated.id ? updated : m)))
+    if (calendarMemos.length > 0) {
+      calendarMemos = sortMemos(calendarMemos.map((m) => (m.id === updated.id ? updated : m)))
+    }
+    if (isTaskMemo(updated)) {
+      const existsInTasks = tasksMemos.some((m) => m.id === updated.id)
+      tasksMemos = sortMemos(
+        existsInTasks
+          ? tasksMemos.map((m) => (m.id === updated.id ? updated : m))
+          : [updated, ...tasksMemos],
+      )
+    } else if (tasksMemos.length > 0) {
+      tasksMemos = tasksMemos.filter((m) => m.id !== updated.id)
+    }
+    if (drawerMemo?.id === updated.id) {
+      drawerMemo = updated
+    }
+  }
+
+  async function handleQuickCreateTask(payload: {
+    content: string
+    dueDate?: string
+    priority?: TaskPriority | ""
+  }): Promise<boolean> {
+    const trimmed = payload.content.trim()
+    if (!trimmed) return false
+    const taskMeta: MemoTaskMeta = {
+      enabled: true,
+      status: "todo",
+      ...(payload.dueDate ? { dueAt: payload.dueDate, dueHasTime: false } : {}),
+      ...(payload.priority ? { priority: payload.priority } : {}),
+    }
+
+    try {
+      const targetSpace =
+        activeSpace && activeSpace !== DEFAULT_UNSPACED_SPACE_ID ? activeSpace : null
+      const res = await fetch("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: trimmed,
+          visibility: "private",
+          isPinned: false,
+          space: targetSpace,
+          metadata: { task: taskMeta },
+        }),
+      })
+      if (!res.ok) throw new Error("Failed to add task")
+      const data = await res.json()
+      const created = (data.memo || data) as MemoItem
+      applyCreatedMemo(created)
+      toast.success("Task added!")
+      fetchStats()
+      return true
+    } catch {
+      toast.error("Failed to add task")
+      return false
+    }
+  }
+
+  async function handleUpdateTaskMeta(memo: MemoItem, patch: Partial<MemoTaskMeta>) {
+    const prevMemos = memos
+    const prevTasks = tasksMemos
+    const prevCalendar = calendarMemos
+    const prevDrawer = drawerMemo
+
+    const existingTask = ((memo.metadata as { task?: MemoTaskMeta } | null)?.task ?? {}) as MemoTaskMeta
+    const nextMetadata = mergeIncomingMemoMetadata(memo.metadata, {
+      task: {
+        ...existingTask,
+        enabled: true,
+        ...patch,
+      },
+    })
+    const optimisticMemo = { ...memo, metadata: nextMetadata } as MemoItem
+    syncMemoAcrossViews(optimisticMemo)
+
+    try {
+      const res = await fetch(`/api/notes/${memo.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ metadata: nextMetadata }),
+      })
+      if (!res.ok) throw new Error("Failed to update task")
+      const data = await res.json()
+      if (data?.memo) {
+        syncMemoAcrossViews(data.memo as MemoItem)
+      }
+      toast.success("Task updated")
+    } catch {
+      memos = prevMemos
+      tasksMemos = prevTasks
+      calendarMemos = prevCalendar
+      drawerMemo = prevDrawer
+      toast.error("Failed to update task")
+    }
+  }
+
+  async function handleToggleTaskComplete(memo: MemoItem, nextDone: boolean) {
+    await handleUpdateTaskMeta(memo, {
+      status: nextDone ? "done" : "todo",
+      completedAt: nextDone ? new Date().toISOString() : null,
+    })
   }
 
   function openDateInTimeline(dateStr: string) {
@@ -1488,7 +1691,9 @@
     }
 
     const existing =
-      memos.find((m) => m.id === memoId) ?? calendarMemos.find((m) => m.id === memoId)
+      memos.find((m) => m.id === memoId) ??
+      tasksMemos.find((m) => m.id === memoId) ??
+      calendarMemos.find((m) => m.id === memoId)
     if (existing) {
       drawerMemo = existing
       drawerLoading = false
@@ -1527,7 +1732,9 @@
 
   async function openEditModalById(memoId: string) {
     const existing =
-      memos.find((m) => m.id === memoId) ?? calendarMemos.find((m) => m.id === memoId)
+      memos.find((m) => m.id === memoId) ??
+      tasksMemos.find((m) => m.id === memoId) ??
+      calendarMemos.find((m) => m.id === memoId)
     if (existing) {
       pendingEditMemoId = null
       startEdit(existing)
@@ -1703,12 +1910,15 @@
   function hasUnsavedModalChanges(): boolean {
     if (!isNoteModalOpen) return false
     if (modalEditor?.hasPendingAttachmentChanges?.()) return true
+    const metaChanged = serializeDialogMetadataState(modalMetaState) !== modalMetaInitialSnapshot
+    if (metaChanged) return true
     if (modalMode === "create") {
       return modalContent.trim().length > 0 && modalContent !== newContent
     }
     if (modalMode === "edit" && modalMemoId) {
       const original =
         memos.find((m) => m.id === modalMemoId) ??
+        tasksMemos.find((m) => m.id === modalMemoId) ??
         calendarMemos.find((m) => m.id === modalMemoId) ??
         (drawerMemo?.id === modalMemoId ? drawerMemo : undefined)
       return original ? modalContent !== original.content : modalContent.trim().length > 0
@@ -1922,12 +2132,19 @@
     ) {
       calendarMemos = sortMemos([created, ...calendarMemos.filter((m) => m.id !== created.id)])
     }
+    if (
+      (activeView === "tasks" || tasksMemos.length > 0) &&
+      isTaskMemo(created) &&
+      (!isCreatedInLockedSpace || activeSpace === created.space)
+    ) {
+      tasksMemos = sortMemos([created, ...tasksMemos.filter((m) => m.id !== created.id)])
+    }
     if (!isCreatedInLockedSpace) {
       stats = {
         ...stats,
         total: stats.total + 1,
         pinnedCount: created.isPinned ? stats.pinnedCount + 1 : stats.pinnedCount,
-        tasksCount: hasTaskChecklist(created.content) ? stats.tasksCount + 1 : stats.tasksCount,
+        tasksCount: isTaskMemo(created) ? stats.tasksCount + 1 : stats.tasksCount,
       }
     }
     if (filterAndSortMemos([created], getActiveFilterOptions()).length > 0) {
@@ -2311,6 +2528,7 @@
 
   async function handleToggleTask(memoId: string, taskIndex: number, currentStatus: boolean) {
     const previousMemos = memos
+    const previousTasksMemos = tasksMemos
     const previousCalendarMemos = calendarMemos
     const previousDrawerMemo = drawerMemo
     const toggleTaskLine = (m: MemoItem): MemoItem => {
@@ -2331,6 +2549,9 @@
     }
     // Optimistic UI update
     memos = memos.map(toggleTaskLine)
+    if (tasksMemos.length > 0) {
+      tasksMemos = tasksMemos.map(toggleTaskLine)
+    }
     if (calendarMemos.length > 0) {
       calendarMemos = calendarMemos.map(toggleTaskLine)
     }
@@ -2350,6 +2571,7 @@
       if (!res.ok) throw new Error("Failed to update task")
     } catch {
       memos = previousMemos
+      tasksMemos = previousTasksMemos
       calendarMemos = previousCalendarMemos
       drawerMemo = previousDrawerMemo
       toast.error("Failed to update task")
@@ -2359,12 +2581,18 @@
   async function handleTogglePin(memo: MemoItem) {
     const updated = !memo.isPinned
     const previousMemos = memos
+    const previousTasksMemos = tasksMemos
     const previousCalendarMemos = calendarMemos
     const previousDrawerMemo = drawerMemo
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
 
     memos = sortMemos(memos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m)))
+    if (tasksMemos.length > 0) {
+      tasksMemos = sortMemos(
+        tasksMemos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m)),
+      )
+    }
     if (calendarMemos.length > 0) {
       calendarMemos = sortMemos(
         calendarMemos.map((m) => (m.id === memo.id ? { ...m, isPinned: updated } : m)),
@@ -2393,15 +2621,7 @@
       if (!res.ok) throw new Error("Failed to update pin")
       const data = (await res.json().catch(() => null)) as { memo?: MemoItem } | null
       if (data?.memo) {
-        memos = sortMemos(memos.map((m) => (m.id === memo.id ? data.memo! : m)))
-        if (calendarMemos.length > 0) {
-          calendarMemos = sortMemos(
-            calendarMemos.map((m) => (m.id === memo.id ? data.memo! : m)),
-          )
-        }
-        if (drawerMemo?.id === memo.id) {
-          drawerMemo = data.memo
-        }
+        syncMemoAcrossViews(data.memo)
       }
       toast.success(updated ? "Pinned to top" : "Unpinned")
       if (filterOnlyPinned) {
@@ -2409,6 +2629,7 @@
       }
     } catch {
       memos = previousMemos
+      tasksMemos = previousTasksMemos
       calendarMemos = previousCalendarMemos
       drawerMemo = previousDrawerMemo
       stats = previousStats
@@ -2420,21 +2641,24 @@
   async function handleDelete(id: string) {
     if (!confirm("Are you sure you want to delete this note?")) return
     const previousMemos = memos
+    const previousTasksMemos = tasksMemos
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
     const targetMemo =
       memos.find((m) => m.id === id) ??
+      tasksMemos.find((m) => m.id === id) ??
       (drawerMemo?.id === id ? drawerMemo : calendarMemos.find((m) => m.id === id))
     const wasInMemos = memos.some((m) => m.id === id)
     const isLockedMemo = Boolean(targetMemo?.space && lockedSpaceSet.has(targetMemo.space))
     memos = memos.filter((m) => m.id !== id)
+    tasksMemos = tasksMemos.filter((m) => m.id !== id)
     if (!isLockedMemo) {
       stats = {
         ...stats,
         total: Math.max(0, stats.total - 1),
         pinnedCount: targetMemo?.isPinned ? Math.max(0, stats.pinnedCount - 1) : stats.pinnedCount,
         tasksCount:
-          targetMemo && hasTaskChecklist(targetMemo.content)
+          targetMemo && isTaskMemo(targetMemo)
             ? Math.max(0, stats.tasksCount - 1)
             : stats.tasksCount,
       }
@@ -2454,6 +2678,7 @@
       fetchStats()
     } catch {
       memos = previousMemos
+      tasksMemos = previousTasksMemos
       stats = previousStats
       filteredTotal = previousFilteredTotal
       toast.error("Failed to delete note")
@@ -2468,7 +2693,9 @@
 
   function fetchStats() {
     void fetchMemos({ silent: true })
-    if (activeView === "calendar") {
+    if (activeView === "tasks") {
+      void fetchTasksMemos()
+    } else if (activeView === "calendar") {
       void fetchCalendarMemos()
     } else if (activeView === "attachments") {
       void fetchAttachments()
@@ -2548,7 +2775,18 @@
     }
   }
 
-  function openNewNoteModal(options: { skipUrlSync?: boolean; initialContent?: string } = {}) {
+  function openNewNoteModal(
+    options: {
+      skipUrlSync?: boolean
+      initialContent?: string
+      taskDefaults?: {
+        taskEnabled?: boolean
+        dueDate?: string
+        taskStatus?: TaskStatus
+        openMetaSection?: "task" | "geo" | "custom"
+      }
+    } = {},
+  ) {
     lastFocusedBeforeNoteModal =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     pendingEditMemoId = null
@@ -2560,6 +2798,15 @@
     modalPassword = ""
     modalSpace = activeSpace && activeSpace !== DEFAULT_UNSPACED_SPACE_ID ? activeSpace : ""
     modalIsPinned = false
+    modalExistingMetadata = null
+    modalMetaState = createEmptyNoteDialogMetadata(
+      options.taskDefaults ??
+        (activeView === "tasks" || filterOnlyTasks ? { taskEnabled: true } : {}),
+    )
+    modalMetaInitialSnapshot = serializeDialogMetadataState(modalMetaState)
+    modalMetaInitialSection =
+      options.taskDefaults?.openMetaSection ??
+      (options.taskDefaults || activeView === "tasks" || filterOnlyTasks ? "task" : null)
     isNoteModalOpen = true
     if (!options.skipUrlSync) {
       syncUrl()
@@ -2818,6 +3065,10 @@
     modalPassword = ""
     modalSpace = memo.space || ""
     modalIsPinned = Boolean(memo.isPinned)
+    modalExistingMetadata = memo.metadata ?? null
+    modalMetaState = extractNoteDialogMetadata(memo.metadata)
+    modalMetaInitialSnapshot = serializeDialogMetadataState(modalMetaState)
+    modalMetaInitialSection = null
     isNoteModalOpen = true
     if (!options.skipUrlSync) {
       syncUrl()
@@ -2839,6 +3090,8 @@
     pendingNewModal = false
     modalMemoId = null
     modalPassword = ""
+    modalExistingMetadata = null
+    modalMetaInitialSection = null
     if (!options.skipUrlSync) {
       syncUrl()
     }
@@ -2870,6 +3123,9 @@
           isSaving = false
           return
         }
+        const mergedMetadata = toMemoMetadataPatch(
+          mergeNoteDialogMetadata(modalExistingMetadata, modalMetaState),
+        )
         const res = await fetch("/api/notes", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2879,6 +3135,7 @@
             password: modalVisibility === "PROTECTED" ? modalPassword.trim() : null,
             space: modalSpace.trim() || null,
             isPinned: modalIsPinned,
+            metadata: mergedMetadata,
           }),
         })
         if (res.ok) {
@@ -2910,6 +3167,9 @@
           isSaving = false
           return
         }
+        const mergedMetadata = toMemoMetadataPatch(
+          mergeNoteDialogMetadata(modalExistingMetadata, modalMetaState),
+        )
         const res = await fetch(`/api/notes/${modalMemoId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -2919,21 +3179,14 @@
             password: modalVisibility === "PROTECTED" ? (modalPassword.trim() || undefined) : null,
             space: modalSpace.trim() || null,
             isPinned: modalIsPinned,
+            metadata: mergedMetadata,
           }),
         })
         if (res.ok) {
           const data = await res.json()
-          const updated = data.memo || data
+          const updated = (data.memo || data) as MemoItem
           await modalEditor?.commitPendingDeletes?.(modalMemoId)
-          memos = sortMemos(memos.map((m) => (m.id === modalMemoId ? updated : m)))
-          if (calendarMemos.length > 0) {
-            calendarMemos = sortMemos(
-              calendarMemos.map((m) => (m.id === modalMemoId ? updated : m)),
-            )
-          }
-          if (drawerMemo?.id === modalMemoId) {
-            drawerMemo = updated
-          }
+          syncMemoAcrossViews(updated)
           closeNoteModal({ saved: true })
           toast.success("Note updated!")
           fetchStats()
@@ -3386,6 +3639,26 @@
       <button
         type="button"
         class="primary-view-tab"
+        class:active={activeView === "tasks"}
+        role="tab"
+        aria-selected={activeView === "tasks"}
+        title="Tasks & Agenda"
+        aria-label="Tasks and Agenda view"
+        onclick={() => switchPrimaryView("tasks")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="6" height="6" rx="1" />
+          <path d="m3 17 2 2 4-4" />
+          <path d="M13 6h8" />
+          <path d="M13 12h8" />
+          <path d="M13 18h8" />
+        </svg>
+        <span class="primary-view-label">Tasks</span>
+      </button>
+
+      <button
+        type="button"
+        class="primary-view-tab"
         class:active={activeView === "calendar"}
         role="tab"
         aria-selected={activeView === "calendar"}
@@ -3715,7 +3988,40 @@
         {@render categoryFilterControl()}
       </div>
 
-      {#if activeView === "attachments"}
+      {#if activeView === "tasks"}
+        <NotesTasksView
+          memos={tasksMemos}
+          scope={taskScope}
+          priorityFilter={taskPriorityFilter}
+          isLoading={isLoadingTasks}
+          {copiedContentNoteId}
+          {renderMemoHtml}
+          onScopeChange={(nextScope) => {
+            taskScope = nextScope
+            syncUrl("push")
+          }}
+          onPriorityFilterChange={(nextPriority) => {
+            taskPriorityFilter = nextPriority
+            syncUrl("replace")
+          }}
+          onNewTask={(defaults) =>
+            openNewNoteModal({
+              taskDefaults: {
+                taskEnabled: true,
+                dueDate: defaults?.dueDate,
+                taskStatus: defaults?.taskStatus,
+                openMetaSection: "task",
+              },
+            })}
+          onQuickCreateTask={handleQuickCreateTask}
+          onToggleTaskComplete={handleToggleTaskComplete}
+          onUpdateTaskMeta={handleUpdateTaskMeta}
+          onViewMemo={(m) => void openNoteRightDrawer(m.id)}
+          onEditMemo={(m) => startEdit(m)}
+          onCopyMemo={(m) => copyNoteContent(m.id, m.content)}
+          onContentClick={handleContentClick}
+        />
+      {:else if activeView === "attachments"}
         <!-- Attachments Categories Sidebar -->
         <div
           class={[
@@ -4074,7 +4380,40 @@
         </div>
       {/if}
 
-      {#if activeView === "attachments"}
+      {#if activeView === "tasks"}
+        <NotesTasksView
+          memos={tasksMemos}
+          scope={taskScope}
+          priorityFilter={taskPriorityFilter}
+          isLoading={isLoadingTasks}
+          {copiedContentNoteId}
+          {renderMemoHtml}
+          onScopeChange={(nextScope) => {
+            taskScope = nextScope
+            syncUrl("push")
+          }}
+          onPriorityFilterChange={(nextPriority) => {
+            taskPriorityFilter = nextPriority
+            syncUrl("replace")
+          }}
+          onNewTask={(defaults) =>
+            openNewNoteModal({
+              taskDefaults: {
+                taskEnabled: true,
+                dueDate: defaults?.dueDate,
+                taskStatus: defaults?.taskStatus,
+                openMetaSection: "task",
+              },
+            })}
+          onQuickCreateTask={handleQuickCreateTask}
+          onToggleTaskComplete={handleToggleTaskComplete}
+          onUpdateTaskMeta={handleUpdateTaskMeta}
+          onViewMemo={(m) => void openNoteRightDrawer(m.id)}
+          onEditMemo={(m) => startEdit(m)}
+          onCopyMemo={(m) => copyNoteContent(m.id, m.content)}
+          onContentClick={handleContentClick}
+        />
+      {:else if activeView === "attachments"}
         <NotesAttachmentsView
           items={attachmentItems}
           filter={attachmentFilter}
@@ -4172,6 +4511,11 @@
             <div class="masonry-col">
               {#each columnMemos as memo (memo.id)}
                 {@const isNoteTruncated = overflowingMemoIds.has(memo.id)}
+                {@const taskSummary = resolveMemoTaskSummary(memo)}
+                {@const cardGeo = (memo.metadata as { geo?: MemoGeoMeta } | null)?.geo ?? null}
+                {@const cardGeoLabel = formatGeoDisplay(cardGeo)}
+                {@const cardGeoUrl = buildGeoMapUrl(cardGeo)}
+                {@const cardCustomProps = getCustomMetadataEntries(memo.metadata)}
                 <article
                   class="memo-card"
                   class:pinned={memo.isPinned}
@@ -4367,6 +4711,61 @@
                       </button>
                     </div>
                   </div>
+
+                  {#if taskSummary.hasExplicitTaskMeta || cardGeoLabel || cardCustomProps.length > 0}
+                    <div class="memo-extra-meta">
+                      {#if taskSummary.hasExplicitTaskMeta}
+                        {@const dueBadge = formatDueBadgeLabel(taskSummary)}
+                        <button
+                          type="button"
+                          class="memo-extra-chip task-chip"
+                          class:done={taskSummary.isCompleted}
+                          class:overdue={taskSummary.isOverdue}
+                          title={taskSummary.isCompleted ? "Mark task as to do" : "Mark task done"}
+                          onclick={(e) => {
+                            e.stopPropagation()
+                            void handleToggleTaskComplete(memo, !taskSummary.isCompleted)
+                          }}
+                        >
+                          <span aria-hidden="true">{taskSummary.isCompleted ? "✅" : taskSummary.isOverdue ? "🔥" : "☑️"}</span>
+                          <span>
+                            {taskSummary.isCompleted
+                              ? "Done"
+                              : dueBadge
+                                ? taskSummary.isOverdue
+                                  ? `Overdue · ${dueBadge}`
+                                  : dueBadge
+                                : "Task"}
+                          </span>
+                        </button>
+                      {/if}
+                      {#if taskSummary.priority}
+                        <span class="memo-extra-chip prio-chip prio-{taskSummary.priority}">
+                          {TASK_PRIORITY_LABELS[taskSummary.priority]}
+                        </span>
+                      {/if}
+                      {#if cardGeoLabel}
+                        {#if cardGeoUrl}
+                          <a
+                            href={cardGeoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="memo-extra-chip geo-chip"
+                            onclick={(e) => e.stopPropagation()}
+                          >
+                            📍 {cardGeoLabel}
+                          </a>
+                        {:else}
+                          <span class="memo-extra-chip geo-chip">📍 {cardGeoLabel}</span>
+                        {/if}
+                      {/if}
+                      {#each cardCustomProps as prop (prop.key)}
+                        <span class="memo-extra-chip custom-chip">
+                          <strong>{prop.key}:</strong> {String(prop.value)}
+                        </span>
+                      {/each}
+                    </div>
+                  {/if}
 
                   <!-- Body / Content (Full Markdown Rendering, tags rendered naturally in-place) -->
                   <div
@@ -4760,6 +5159,11 @@
             deferExistingAttachmentCleanup={true}
           />
         </div>
+
+        <NoteMetadataPanel
+          bind:value={modalMetaState}
+          initialSection={modalMetaInitialSection}
+        />
 
         <div class="dialog-footer">
           <div class="dialog-toolbar">
@@ -9570,5 +9974,81 @@
     font-size: 0.8rem;
     color: var(--color-secondary, #64748b);
     padding: 0.35rem 0;
+  }
+
+  .memo-extra-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.55rem;
+  }
+
+  .memo-extra-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.14rem 0.48rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 11%, transparent);
+    color: var(--color-secondary, #475569);
+    border: 1px solid transparent;
+    text-decoration: none;
+  }
+
+  .memo-extra-chip.task-chip {
+    cursor: pointer;
+    background: rgba(2, 132, 199, 0.1);
+    color: #0369a1;
+  }
+
+  .memo-extra-chip.task-chip.overdue {
+    background: rgba(220, 38, 38, 0.12);
+    color: #b91c1c;
+  }
+
+  .memo-extra-chip.task-chip.done {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+  }
+
+  .memo-extra-chip.prio-urgent {
+    background: rgba(220, 38, 38, 0.14);
+    color: #b91c1c;
+  }
+
+  .memo-extra-chip.prio-high {
+    background: rgba(234, 88, 12, 0.14);
+    color: #c2410c;
+  }
+
+  .memo-extra-chip.geo-chip {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+  }
+
+  :global(html[data-theme="dark"]) .memo-extra-chip,
+  :global(html.dark) .memo-extra-chip {
+    color: #cbd5e1;
+  }
+
+  :global(html[data-theme="dark"]) .memo-extra-chip.task-chip,
+  :global(html.dark) .memo-extra-chip.task-chip {
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .memo-extra-chip.task-chip.overdue,
+  :global(html.dark) .memo-extra-chip.task-chip.overdue {
+    background: rgba(248, 113, 113, 0.18);
+    color: #fca5a5;
+  }
+
+  :global(html[data-theme="dark"]) .memo-extra-chip.geo-chip,
+  :global(html.dark) .memo-extra-chip.geo-chip {
+    background: rgba(52, 211, 153, 0.16);
+    color: #6ee7b7;
   }
 </style>

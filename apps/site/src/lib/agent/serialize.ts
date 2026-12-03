@@ -4,6 +4,13 @@ import type { ContentItem, ContentTranslation } from "../models/content"
 import type { ContentMediaItem } from "../models/contentMedia"
 import type { MemoItem } from "../models/memos"
 import type { SlugAlias } from "../models/slug"
+import {
+  DEFAULT_NOTES_TIMEZONE,
+  resolveMemoTaskSummary,
+  sanitizeCustomMetadata,
+  sanitizeGeoMetadata,
+  sanitizeTaskMetadata,
+} from "../notes/metadata"
 import { extractMemoTasks } from "../notes/taskList"
 
 export { CONTENT_TYPES, isContentType }
@@ -136,6 +143,10 @@ export function serializeMemo(memo: MemoItem, origin = appBaseUrl()) {
   }
   const tasks = extractMemoTasks(memo.content)
   const completedTasks = tasks.filter((t) => t.completed).length
+  const taskMeta = sanitizeTaskMetadata(meta.task) ?? null
+  const geo = sanitizeGeoMetadata(meta.geo) ?? null
+  const customMeta = sanitizeCustomMetadata(meta.custom) ?? null
+  const resolvedTask = resolveMemoTaskSummary(memo, { timeZone: DEFAULT_NOTES_TIMEZONE })
 
   return {
     id: memo.id,
@@ -151,7 +162,17 @@ export function serializeMemo(memo: MemoItem, origin = appBaseUrl()) {
       total: tasks.length,
       completed: completedTasks,
       pending: tasks.length - completedTasks,
+      isTask: resolvedTask.isTask,
+      status: resolvedTask.status,
+      isCompleted: resolvedTask.isCompleted,
+      isOverdue: resolvedTask.isOverdue,
+      bucket: resolvedTask.bucket,
+      dueAt: resolvedTask.dueAt,
+      priority: resolvedTask.priority,
     },
+    taskMeta,
+    geo,
+    customMeta,
     metadata: memo.metadata ?? null,
     url: memo.visibility !== "private" ? `${base}/notes/${memo.id}` : null,
     dashUrl: `${base}/notes?note=${memo.id}`,

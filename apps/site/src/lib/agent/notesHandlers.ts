@@ -26,6 +26,7 @@ import {
   getMemoById,
   getMemosMonthStats,
   getMemosStats,
+  getMemosTasksStats,
   listMemos,
   mergeSpaces,
   renameSpace,
@@ -61,8 +62,20 @@ export async function handleListNotes(request: Request, url: URL): Promise<Respo
     params.set("search", params.get("q") ?? "")
   }
 
-  const { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset } =
-    parseNotesQueryParams(params)
+  const {
+    tag,
+    space,
+    search,
+    date,
+    month,
+    onlyPinned,
+    onlyTasks,
+    taskScope,
+    priority,
+    hasGeo,
+    limit,
+    offset,
+  } = parseNotesQueryParams(params)
   const includeArchived = parseBoolParam(url.searchParams.get("includeArchived"))
   const includeLockedSpaces = parseBoolParam(url.searchParams.get("includeLockedSpaces"))
   const rawVis = url.searchParams.get("visibility")
@@ -83,6 +96,9 @@ export async function handleListNotes(request: Request, url: URL): Promise<Respo
     month,
     onlyPinned,
     onlyTasks,
+    taskScope,
+    priority,
+    hasGeo,
     includeArchived,
   }
 
@@ -90,7 +106,7 @@ export async function handleListNotes(request: Request, url: URL): Promise<Respo
     listMemos({ ...filterOptions, limit, offset }),
     countMemos(filterOptions),
     getMemosStats(),
-    month ? getMemosMonthStats(month) : Promise.resolve(null),
+    month ? getMemosMonthStats(month) : taskScope ? getMemosTasksStats() : Promise.resolve(null),
   ])
 
   const origin = resolveOrigin(url)

@@ -1,3 +1,13 @@
+import {
+  isTaskMemo,
+  matchesTaskScope,
+  resolveMemoTaskSummary,
+  sanitizeGeoMetadata,
+  type TaskPriority,
+  type TaskScope,
+  VALID_TASK_SCOPES,
+} from "./metadata"
+
 export interface SortableMemo {
   id: string
   isPinned: boolean
@@ -7,12 +17,15 @@ export interface SortableMemo {
 export interface MemoFilterable extends SortableMemo {
   content: string
   space: string | null
-  metadata: { tags?: string[] } | null
+  metadata: { tags?: string[]; task?: unknown; geo?: unknown; custom?: unknown } | null
 }
 
 export interface MemoFilterOptions {
   onlyPinned?: boolean
   onlyTasks?: boolean
+  taskScope?: TaskScope | null
+  priority?: TaskPriority | null
+  hasGeo?: boolean
   tag?: string | null
   space?: string | null
   lockedSpaces?: readonly string[]
@@ -68,7 +81,18 @@ export function filterAndSortMemos<T extends MemoFilterable>(
       : null
   const filtered = list.filter((m) => {
     if (options.onlyPinned && !m.isPinned) return false
-    if (options.onlyTasks && !hasTaskChecklist(m.content)) {
+    if (options.onlyTasks && !isTaskMemo(m)) {
+      return false
+    }
+    if (options.taskScope) {
+      const summary = resolveMemoTaskSummary(m)
+      if (!matchesTaskScope(summary, options.taskScope)) return false
+    }
+    if (options.priority) {
+      const summary = resolveMemoTaskSummary(m)
+      if (summary.priority !== options.priority) return false
+    }
+    if (options.hasGeo && !sanitizeGeoMetadata(m.metadata?.geo)) {
       return false
     }
     if (options.tag) {
@@ -95,9 +119,14 @@ export interface NotesQueryOptions {
   month?: string
   onlyPinned?: boolean
   onlyTasks?: boolean
+  taskScope?: TaskScope
+  priority?: TaskPriority
+  hasGeo?: boolean
   limit: number
   offset: number
 }
+
+const VALID_PRIORITIES = new Set<TaskPriority>(["low", "medium", "high", "urgent"])
 
 /** Serialize active filter and pagination options into URLSearchParams for `/api/notes`. */
 export function buildNotesQueryParams(
@@ -112,6 +141,9 @@ export function buildNotesQueryParams(
   }
   if (filters.onlyPinned) params.set("onlyPinned", "true")
   if (filters.onlyTasks) params.set("onlyTasks", "true")
+  if (filters.taskScope) params.set("taskScope", filters.taskScope)
+  if (filters.priority) params.set("priority", filters.priority)
+  if (filters.hasGeo) params.set("hasGeo", "true")
   if (filters.tag) params.set("tag", filters.tag)
   if (filters.space) params.set("space", filters.space)
   if (filters.date) params.set("date", filters.date)
@@ -133,7 +165,16 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
   const onlyPinned = onlyPinnedParam === "true" || onlyPinnedParam === "1"
   const onlyTasks = onlyTasksParam === "true" || onlyTasksParam === "1"
 
-  const maxLimit = month ? 500 : 200
+  const rawTaskScope = searchParams.get("taskScope") as TaskScope | null
+  const taskScope = rawTaskScope && VALID_TASK_SCOPES.has(rawTaskScope) ? rawTaskScope : undefined
+
+  const rawPriority = searchParams.get("priority") as TaskPriority | null
+  const priority = rawPriority && VALID_PRIORITIES.has(rawPriority) ? rawPriority : undefined
+
+  const hasGeoParam = searchParams.get("hasGeo")
+  const hasGeo = hasGeoParam === "true" || hasGeoParam === "1"
+
+  const maxLimit = month || taskScope ? 500 : 200
   const rawLimit = Number(searchParams.get("limit") || 50)
   const limit = Number.isFinite(rawLimit)
     ? Math.min(Math.max(Math.trunc(rawLimit), 1), maxLimit)
@@ -142,7 +183,20 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
   const rawOffset = Number(searchParams.get("offset") || 0)
   const offset = Number.isFinite(rawOffset) ? Math.max(Math.trunc(rawOffset), 0) : 0
 
-  return { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset }
+  return {
+    tag,
+    space,
+    search,
+    date,
+    month,
+    onlyPinned,
+    onlyTasks,
+    taskScope,
+    priority,
+    hasGeo,
+    limit,
+    offset,
+  }
 }
 
 /** Compute UTC [start, end) bounds for a YYYY-MM-DD day in Asia/Ho_Chi_Minh (+07:00). */
@@ -372,11 +426,17 @@ function syncSidebarSpacesWithKnown(
 
 /** Resolve which SidebarStats to display for the active primary view without leaking timeline tags into other views. */
 export function resolveActiveSidebarStats(options: {
-  activeView: "timeline" | "calendar" | "attachments"
+  activeView: "timeline" | "tasks" | "calendar" | "attachments"
   timelineStats: SidebarStats
+  tasksStats?: SidebarStats | null
   calendarStats: SidebarStats | null
   attachmentViewStats: SidebarStats | null
 }): SidebarStats {
+  if (options.activeView === "tasks") {
+    return options.tasksStats
+      ? syncSidebarSpacesWithKnown(options.tasksStats, options.timelineStats.spaces)
+      : options.timelineStats
+  }
   if (options.activeView === "calendar") {
     return options.calendarStats
       ? syncSidebarSpacesWithKnown(options.calendarStats, options.timelineStats.spaces)

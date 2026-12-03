@@ -184,6 +184,9 @@ describe("notes listing helpers", () => {
       month: undefined,
       onlyPinned: true,
       onlyTasks: true,
+      taskScope: undefined,
+      priority: undefined,
+      hasGeo: false,
       limit: 200,
       offset: 0,
     })
@@ -191,6 +194,14 @@ describe("notes listing helpers", () => {
     const monthQuery = parseNotesQueryParams(new URLSearchParams("month=2026-11&limit=500"))
     expect(monthQuery.month).toBe("2026-11")
     expect(monthQuery.limit).toBe(500)
+
+    const tasksQuery = parseNotesQueryParams(
+      new URLSearchParams("taskScope=today&priority=high&hasGeo=1&limit=500"),
+    )
+    expect(tasksQuery.taskScope).toBe("today")
+    expect(tasksQuery.priority).toBe("high")
+    expect(tasksQuery.hasGeo).toBe(true)
+    expect(tasksQuery.limit).toBe(500)
   })
 
   test("getSaigonDayBounds and getSaigonMonthBounds compute exact +07:00 UTC ranges", () => {

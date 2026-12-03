@@ -1,0 +1,2038 @@
+<script lang="ts">
+  import { onDestroy, tick } from "svelte"
+  import type { MemoItem } from "../lib/models/memos"
+  import {
+    addDaysToDateKey,
+    buildGeoMapUrl,
+    compareTaskMemos,
+    formatDateKey,
+    formatDueBadgeLabel,
+    formatGeoDisplay,
+    getCustomMetadataEntries,
+    matchesTaskScope,
+    type MemoGeoMeta,
+    type MemoTaskMeta,
+    type MemoTaskSummary,
+    resolveMemoTaskSummary,
+    TASK_PRIORITY_LABELS,
+    TASK_STATUS_LABELS,
+    type TaskAgendaBucket,
+    type TaskPriority,
+    type TaskScope,
+    type TaskStatus,
+  } from "../lib/notes/metadata"
+  import { toast } from "../lib/toast"
+  import { copyToClipboard } from "../lib/ui/overlay"
+
+  interface Props {
+    memos: MemoItem[]
+    scope: TaskScope
+    priorityFilter: TaskPriority | null
+    isLoading: boolean
+    copiedContentNoteId?: string | null
+    renderMemoHtml: (content: string) => string
+    onScopeChange: (scope: TaskScope) => void
+    onPriorityFilterChange: (priority: TaskPriority | null) => void
+    onNewTask: (defaults?: { dueDate?: string; taskStatus?: TaskStatus }) => void
+    onQuickCreateTask: (payload: {
+      content: string
+      dueDate?: string
+      priority?: TaskPriority | ""
+    }) => Promise<boolean>
+    onToggleTaskComplete: (memo: MemoItem, nextDone: boolean) => Promise<void> | void
+    onUpdateTaskMeta: (memo: MemoItem, patch: Partial<MemoTaskMeta>) => Promise<void> | void
+    onViewMemo: (memo: MemoItem) => void
+    onEditMemo: (memo: MemoItem) => void
+    onCopyMemo?: (memo: MemoItem) => void | Promise<unknown>
+    onContentClick?: (e: MouseEvent, memo: MemoItem) => void
+  }
+
+  const {
+    memos,
+    scope,
+    priorityFilter,
+    isLoading,
+    copiedContentNoteId = null,
+    renderMemoHtml,
+    onScopeChange,
+    onPriorityFilterChange,
+    onNewTask,
+    onQuickCreateTask,
+    onToggleTaskComplete,
+    onUpdateTaskMeta,
+    onViewMemo,
+    onEditMemo,
+    onCopyMemo,
+    onContentClick,
+  }: Props = $props()
+
+  interface EnrichedTask {
+    memo: MemoItem
+    summary: MemoTaskSummary
+    geo: MemoGeoMeta | null
+    geoDisplay: string
+    geoMapUrl: string | null
+    customEntries: Array<{ key: string; value: string | number | boolean | null }>
+  }
+
+  let sortMode = $state<"agenda" | "priority" | "newest">("agenda")
+  let onlyWithGeo = $state(false)
+
+  // Inline Quick-Add Task state
+  let quickText = $state("")
+  let quickDueMode = $state<"today" | "tomorrow" | "none">("today")
+  let quickPriority = $state<TaskPriority | "">("")
+  let isQuickSubmitting = $state(false)
+
+  // Month sub-calendar navigation (for scope === "month")
+  const initNow = new Date()
+  let monthViewYear = $state(initNow.getFullYear())
+  let monthViewZero = $state(initNow.getMonth())
+  let selectedMonthDay = $state<string | null>(null)
+
+  // Shared top-layer reschedule popover
+  let reschedulePopoverEl: HTMLDivElement | null = null
+  let rescheduleTarget = $state<MemoItem | null>(null)
+  let rescheduleCustomDate = $state("")
+  let reschedulePos = $state({ top: 120, left: 120 })
+
+  function attachReschedulePopover(el: HTMLDivElement) {
+    reschedulePopoverEl = el
+    return () => {
+      if (reschedulePopoverEl === el) reschedulePopoverEl = null
+    }
+  }
+
+  // Copy feedback fallback
+  let localCopiedId = $state<string | null>(null)
+  let localCopyTimer: ReturnType<typeof setTimeout> | undefined
+
+  onDestroy(() => {
+    if (localCopyTimer) clearTimeout(localCopyTimer)
+  })
+
+  const todayKey = $derived(formatDateKey(new Date()))
+  const tomorrowKey = $derived(addDaysToDateKey(todayKey, 1))
+  const activeMonthKey = $derived(
+    `${monthViewYear}-${String(monthViewZero + 1).padStart(2, "0")}`,
+  )
+  const monthTitle = $derived.by(() =>
+    new Date(monthViewYear, monthViewZero, 1).toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+    }),
+  )
+
+  const enrichedAll = $derived.by((): EnrichedTask[] => {
+    const now = new Date()
+    const list: EnrichedTask[] = []
+    for (const memo of memos) {
+      if (memo.isArchived) continue
+      const summary = resolveMemoTaskSummary(memo, { now })
+      if (!summary.isTask) continue
+      const meta = (memo.metadata || {}) as { geo?: MemoGeoMeta } | null
+      const geo = meta?.geo ?? null
+      const geoDisplay = formatGeoDisplay(geo)
+      const geoMapUrl = buildGeoMapUrl(geo)
+      const customEntries = getCustomMetadataEntries(memo.metadata)
+      list.push({
+        memo,
+        summary,
+        geo,
+        geoDisplay,
+        geoMapUrl,
+        customEntries,
+      })
+    }
+    return list
+  })
+
+  const filteredBase = $derived.by(() =>
+    enrichedAll.filter((item) => {
+      if (priorityFilter && item.summary.priority !== priorityFilter) return false
+      if (onlyWithGeo && !item.geoDisplay) return false
+      return true
+    }),
+  )
+
+  const scopeCounts = $derived.by(() => {
+    const now = new Date()
+    let agenda = 0
+    let today = 0
+    let week = 0
+    let month = 0
+    let completed = 0
+    let all = 0
+
+    for (const item of filteredBase) {
+      all++
+      if (item.summary.isCompleted) {
+        completed++
+        continue
+      }
+      agenda++
+      if (matchesTaskScope(item.summary, "today", { now })) today++
+      if (matchesTaskScope(item.summary, "week", { now })) week++
+      if (matchesTaskScope(item.summary, "month", { now, monthKey: activeMonthKey })) month++
+    }
+    return { agenda, today, week, month, completed, all }
+  })
+
+  const scopedItems = $derived.by(() => {
+    const now = new Date()
+    const matching = filteredBase.filter((item) =>
+      matchesTaskScope(item.summary, scope, { now, monthKey: activeMonthKey }),
+    )
+    const sorted = [...matching]
+    if (sortMode === "newest") {
+      sorted.sort((a, b) => {
+        const ta = new Date(a.memo.createdAt).getTime()
+        const tb = new Date(b.memo.createdAt).getTime()
+        return tb - ta || a.memo.id.localeCompare(b.memo.id)
+      })
+    } else {
+      sorted.sort((a, b) =>
+        compareTaskMemos(a.memo, b.memo, {
+          now,
+          mode:
+            scope === "completed"
+              ? "completed"
+              : sortMode === "priority"
+                ? "priority"
+                : "agenda",
+        }),
+      )
+    }
+    return sorted
+  })
+
+  interface TaskSectionGroup {
+    id: string
+    title: string
+    icon: string
+    tone?: "danger" | "accent" | "muted"
+    items: EnrichedTask[]
+    emptyHint?: string
+  }
+
+  const agendaSections = $derived.by((): TaskSectionGroup[] => {
+    const buckets: Record<TaskAgendaBucket, EnrichedTask[]> = {
+      overdue: [],
+      today: [],
+      week: [],
+      month: [],
+      upcoming: [],
+      unscheduled: [],
+      completed: [],
+    }
+    for (const item of scopedItems) {
+      buckets[item.summary.bucket].push(item)
+    }
+
+    if (scope === "today") {
+      const sections: TaskSectionGroup[] = []
+      if (buckets.overdue.length > 0) {
+        sections.push({
+          id: "overdue",
+          title: "Overdue",
+          icon: "🔥",
+          tone: "danger",
+          items: buckets.overdue,
+        })
+      }
+      sections.push({
+        id: "today",
+        title: "Today",
+        icon: "☀️",
+        tone: "accent",
+        items: buckets.today,
+        emptyHint: "Nothing else due today.",
+      })
+      return sections
+    }
+
+    if (scope === "agenda") {
+      const groups: TaskSectionGroup[] = [
+        { id: "overdue", title: "Overdue", icon: "🔥", tone: "danger", items: buckets.overdue },
+        { id: "today", title: "Today", icon: "☀️", tone: "accent", items: buckets.today },
+        { id: "week", title: "Next 7 Days", icon: "📆", items: buckets.week },
+        { id: "month", title: "Later This Month", icon: "🗓️", items: buckets.month },
+        { id: "upcoming", title: "Upcoming", icon: "🔭", items: buckets.upcoming },
+        {
+          id: "unscheduled",
+          title: "No Due Date",
+          icon: "📥",
+          tone: "muted",
+          items: buckets.unscheduled,
+        },
+      ]
+      return groups.filter((section) => section.items.length > 0)
+    }
+
+    return []
+  })
+
+  interface WeekDayGroup {
+    dateKey: string
+    label: string
+    isToday: boolean
+    items: EnrichedTask[]
+  }
+
+  const weekViewData = $derived.by(() => {
+    const overdue: EnrichedTask[] = []
+    const days: WeekDayGroup[] = []
+    const byDate: Record<string, EnrichedTask[]> = {}
+
+    for (let offset = 0; offset < 7; offset++) {
+      const key = addDaysToDateKey(todayKey, offset)
+      const [y, m, d] = key.split("-").map(Number)
+      const dateObj = new Date(Date.UTC(y, m - 1, d))
+      const label =
+        offset === 0
+          ? "Today"
+          : offset === 1
+            ? "Tomorrow"
+            : dateObj.toLocaleDateString("en-US", {
+                timeZone: "UTC",
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+              })
+      const bucket: EnrichedTask[] = []
+      byDate[key] = bucket
+      days.push({ dateKey: key, label, isToday: offset === 0, items: bucket })
+    }
+
+    for (const item of scopedItems) {
+      if (item.summary.isOverdue) {
+        overdue.push(item)
+        continue
+      }
+      const key = item.summary.targetDateKey
+      if (key && byDate[key]) {
+        byDate[key].push(item)
+      }
+    }
+
+    return { overdue, days }
+  })
+
+  interface MonthCalendarCell {
+    day: number
+    dateKey: string
+    isCurrentMonth: boolean
+    isToday: boolean
+    items: EnrichedTask[]
+  }
+
+  const monthViewData = $derived.by(() => {
+    const overdue: EnrichedTask[] = []
+    const byDate: Record<string, EnrichedTask[]> = {}
+
+    for (const item of filteredBase) {
+      if (item.summary.isCompleted) continue
+      if (item.summary.isOverdue) {
+        overdue.push(item)
+      }
+      const key = item.summary.targetDateKey
+      if (key) {
+        if (!byDate[key]) byDate[key] = []
+        byDate[key].push(item)
+      }
+    }
+
+    const firstWeekday = new Date(monthViewYear, monthViewZero, 1).getDay()
+    const daysInMonth = new Date(monthViewYear, monthViewZero + 1, 0).getDate()
+    const daysInPrev = new Date(monthViewYear, monthViewZero, 0).getDate()
+    const cells: MonthCalendarCell[] = []
+
+    const pushCell = (y: number, mZero: number, d: number, isCurrentMonth: boolean) => {
+      const dateKey = `${y}-${String(mZero + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+      cells.push({
+        day: d,
+        dateKey,
+        isCurrentMonth,
+        isToday: dateKey === todayKey,
+        items: byDate[dateKey] ?? [],
+      })
+    }
+
+    for (let i = firstWeekday - 1; i >= 0; i--) {
+      const prevM = monthViewZero === 0 ? 11 : monthViewZero - 1
+      const prevY = monthViewZero === 0 ? monthViewYear - 1 : monthViewYear
+      pushCell(prevY, prevM, daysInPrev - i, false)
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      pushCell(monthViewYear, monthViewZero, d, true)
+    }
+    const trailing = (7 - (cells.length % 7)) % 7
+    for (let d = 1; d <= trailing; d++) {
+      const nextM = monthViewZero === 11 ? 0 : monthViewZero + 1
+      const nextY = monthViewZero === 11 ? monthViewYear + 1 : monthViewYear
+      pushCell(nextY, nextM, d, false)
+    }
+
+    const selectedDayItems = selectedMonthDay ? (byDate[selectedMonthDay] ?? []) : []
+
+    return { overdue, cells, selectedDayItems }
+  })
+
+  async function handleQuickSubmit(e: SubmitEvent) {
+    e.preventDefault()
+    const trimmed = quickText.trim()
+    if (!trimmed || isQuickSubmitting) return
+
+    const dueDate =
+      quickDueMode === "today"
+        ? todayKey
+        : quickDueMode === "tomorrow"
+          ? tomorrowKey
+          : undefined
+
+    isQuickSubmitting = true
+    try {
+      const ok = await onQuickCreateTask({
+        content: trimmed,
+        dueDate,
+        priority: quickPriority,
+      })
+      if (ok) {
+        quickText = ""
+        quickPriority = ""
+      }
+    } finally {
+      isQuickSubmitting = false
+    }
+  }
+
+  function handleQuickInputKeydown(e: KeyboardEvent) {
+    if (e.isComposing) return
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault()
+      const form = (e.currentTarget as HTMLInputElement).form
+      form?.requestSubmit()
+    }
+  }
+
+  async function handleCopy(memo: MemoItem) {
+    if (onCopyMemo) {
+      await onCopyMemo(memo)
+      return
+    }
+    const ok = await copyToClipboard(memo.content)
+    if (ok) {
+      localCopiedId = memo.id
+      toast.success("Copied note content!")
+      if (localCopyTimer) clearTimeout(localCopyTimer)
+      localCopyTimer = setTimeout(() => {
+        localCopiedId = null
+        localCopyTimer = undefined
+      }, 2000)
+    }
+  }
+
+  async function openReschedulePopover(e: MouseEvent, memo: MemoItem, summary: MemoTaskSummary) {
+    e.stopPropagation()
+    const trigger = e.currentTarget as HTMLElement
+    const rect = trigger.getBoundingClientRect()
+    rescheduleTarget = memo
+    rescheduleCustomDate = summary.dueDateKey ?? summary.scheduledDateKey ?? todayKey
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1024
+    const vh = typeof window !== "undefined" ? window.innerHeight : 768
+    const popWidth = 240
+    const popHeight = 225
+    const left = Math.max(12, Math.min(rect.left, vw - popWidth - 12))
+    const top =
+      rect.bottom + popHeight + 12 <= vh
+        ? rect.bottom + 6
+        : Math.max(12, rect.top - popHeight - 6)
+    reschedulePos = { top, left }
+
+    await tick()
+    if (reschedulePopoverEl && typeof reschedulePopoverEl.showPopover === "function") {
+      try {
+        if (!reschedulePopoverEl.matches(":popover-open")) {
+          reschedulePopoverEl.showPopover()
+        }
+      } catch {
+        // Ignore if already open
+      }
+    }
+  }
+
+  function closeReschedulePopover() {
+    if (reschedulePopoverEl && typeof reschedulePopoverEl.hidePopover === "function") {
+      try {
+        if (reschedulePopoverEl.matches(":popover-open")) {
+          reschedulePopoverEl.hidePopover()
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    rescheduleTarget = null
+  }
+
+  async function applyReschedule(dueAt: string | null) {
+    const target = rescheduleTarget
+    closeReschedulePopover()
+    if (!target) return
+    await onUpdateTaskMeta(target, {
+      enabled: true,
+      dueAt,
+      dueHasTime: false,
+    })
+  }
+
+  function prevMonth() {
+    if (monthViewZero === 0) {
+      monthViewYear -= 1
+      monthViewZero = 11
+    } else {
+      monthViewZero -= 1
+    }
+  }
+
+  function nextMonth() {
+    if (monthViewZero === 11) {
+      monthViewYear += 1
+      monthViewZero = 0
+    } else {
+      monthViewZero += 1
+    }
+  }
+
+  function goCurrentMonth() {
+    const now = new Date()
+    monthViewYear = now.getFullYear()
+    monthViewZero = now.getMonth()
+  }
+
+  const SCOPE_TABS: Array<{ id: TaskScope; label: string; icon: string }> = [
+    { id: "agenda", label: "Agenda", icon: "🧭" },
+    { id: "today", label: "Today", icon: "☀️" },
+    { id: "week", label: "This Week", icon: "📆" },
+    { id: "month", label: "This Month", icon: "🗓️" },
+    { id: "completed", label: "Completed", icon: "✅" },
+    { id: "all", label: "All", icon: "📋" },
+  ]
+</script>
+
+{#snippet taskCard(item: EnrichedTask)}
+  {@const memo = item.memo}
+  {@const summary = item.summary}
+  {@const dueLabel = formatDueBadgeLabel(summary)}
+  {@const isCopied = copiedContentNoteId === memo.id || localCopiedId === memo.id}
+  <article
+    class={[
+      "task-card",
+      {
+        completed: summary.isCompleted,
+        overdue: summary.isOverdue,
+        pinned: memo.isPinned,
+      },
+    ]}
+  >
+    <div class="task-card-main">
+      <button
+        type="button"
+        class={["task-complete-toggle", { checked: summary.isCompleted }]}
+        aria-pressed={summary.isCompleted}
+        aria-label={summary.isCompleted ? "Reopen task" : "Mark task complete"}
+        title={summary.isCompleted ? "Reopen task" : "Mark task complete"}
+        onclick={() => void onToggleTaskComplete(memo, !summary.isCompleted)}
+      >
+        {#if summary.isCompleted}
+          <span aria-hidden="true">✓</span>
+        {/if}
+      </button>
+
+      <div class="task-card-body">
+        <div class="task-meta-top">
+          {#if dueLabel}
+            <button
+              type="button"
+              class={[
+                "task-badge due-badge",
+                {
+                  "is-overdue": summary.isOverdue,
+                  "is-today": summary.bucket === "today",
+                },
+              ]}
+              title="Click to reschedule"
+              onclick={(e) => void openReschedulePopover(e, memo, summary)}
+            >
+              <span aria-hidden="true">{summary.isOverdue ? "🔥" : "📅"}</span>
+              <span>{summary.isOverdue ? `Overdue · ${dueLabel}` : dueLabel}</span>
+            </button>
+          {/if}
+
+          {#if summary.priority}
+            <span class="task-badge prio-badge prio-{summary.priority}">
+              {TASK_PRIORITY_LABELS[summary.priority]}
+            </span>
+          {/if}
+
+          {#if summary.status === "in_progress" || summary.status === "cancelled"}
+            <span class="task-badge status-badge status-{summary.status}">
+              {TASK_STATUS_LABELS[summary.status]}
+            </span>
+          {/if}
+
+          {#if summary.checklistTotal > 0}
+            <span class="task-badge checklist-badge" title="Inline checklist progress">
+              ☑ {summary.checklistCompleted}/{summary.checklistTotal}
+            </span>
+          {/if}
+
+          {#if item.geoDisplay}
+            {#if item.geoMapUrl}
+              <a
+                href={item.geoMapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="task-badge geo-badge"
+                title="Open location on map"
+              >
+                📍 {item.geoDisplay}
+              </a>
+            {:else}
+              <span class="task-badge geo-badge">📍 {item.geoDisplay}</span>
+            {/if}
+          {/if}
+
+          {#if memo.space}
+            <span class="task-badge space-badge">📁 {memo.space}</span>
+          {/if}
+
+          {#if memo.isPinned}
+            <span class="task-badge pin-badge" title="Pinned">📌</span>
+          {/if}
+        </div>
+
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="task-card-content memo-html-content"
+          onclick={(e) => onContentClick?.(e, memo)}
+        >
+          {@html renderMemoHtml(memo.content)}
+        </div>
+
+        {#if item.customEntries.length > 0}
+          <div class="task-custom-strip">
+            {#each item.customEntries as prop (prop.key)}
+              <span class="task-custom-pill">
+                <span class="prop-k">{prop.key}:</span>
+                <span class="prop-v">{String(prop.value)}</span>
+              </span>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <div class="task-card-actions">
+        <button
+          type="button"
+          class="task-icon-btn"
+          title="Schedule / Due date"
+          aria-label="Schedule due date"
+          onclick={(e) => void openReschedulePopover(e, memo, summary)}
+        >
+          📅
+        </button>
+        <button
+          type="button"
+          class={["task-icon-btn", { copied: isCopied }]}
+          title={isCopied ? "Copied!" : "Copy note"}
+          aria-label={isCopied ? "Copied" : "Copy note"}
+          onclick={() => void handleCopy(memo)}
+        >
+          {isCopied ? "✓" : "📋"}
+        </button>
+        <button
+          type="button"
+          class="task-icon-btn"
+          title="Open in drawer"
+          aria-label="Open note in drawer"
+          onclick={() => onViewMemo(memo)}
+        >
+          ↗
+        </button>
+        <button
+          type="button"
+          class="task-icon-btn"
+          title="Edit note & metadata"
+          aria-label="Edit note and metadata"
+          onclick={() => onEditMemo(memo)}
+        >
+          ✏️
+        </button>
+      </div>
+    </div>
+  </article>
+{/snippet}
+
+<section class="tasks-view-shell" aria-label="Tasks and Agenda workspace">
+  <header class="tasks-toolbar">
+    <div class="tasks-scope-tablist" role="tablist" aria-label="Task agenda views">
+      {#each SCOPE_TABS as tab (tab.id)}
+        <button
+          type="button"
+          class="tasks-scope-tab"
+          role="tab"
+          aria-selected={scope === tab.id}
+          onclick={() => onScopeChange(tab.id)}
+        >
+          <span class="tab-icon" aria-hidden="true">{tab.icon}</span>
+          <span class="tab-label">{tab.label}</span>
+          <span class="tab-count">{scopeCounts[tab.id]}</span>
+        </button>
+      {/each}
+    </div>
+
+    <div class="tasks-toolbar-controls">
+      <select
+        class="tasks-select"
+        aria-label="Filter by priority"
+        value={priorityFilter ?? ""}
+        onchange={(e) => {
+          const val = (e.currentTarget as HTMLSelectElement).value as TaskPriority | ""
+          onPriorityFilterChange(val || null)
+        }}
+      >
+        <option value="">All Priorities</option>
+        <option value="urgent">Urgent</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+
+      <button
+        type="button"
+        class={["tasks-geo-filter-btn", { active: onlyWithGeo }]}
+        aria-pressed={onlyWithGeo}
+        title="Show only tasks with location metadata"
+        onclick={() => (onlyWithGeo = !onlyWithGeo)}
+      >
+        📍 Geo
+      </button>
+
+      {#if scope !== "completed"}
+        <select
+          class="tasks-select"
+          aria-label="Sort tasks"
+          bind:value={sortMode}
+        >
+          <option value="agenda">Sort: Due Date</option>
+          <option value="priority">Sort: Priority</option>
+          <option value="newest">Sort: Newest</option>
+        </select>
+      {/if}
+
+      <button
+        type="button"
+        class="tasks-new-btn"
+        onclick={() =>
+          onNewTask({
+            dueDate: scope === "today" || scope === "agenda" ? todayKey : undefined,
+          })}
+      >
+        + New Task
+      </button>
+    </div>
+  </header>
+
+  <form class="quick-task-form" onsubmit={handleQuickSubmit}>
+    <label for="quick-task-input" class="visually-hidden">Quick add task</label>
+    <input
+      id="quick-task-input"
+      type="text"
+      class="quick-task-input"
+      placeholder="Quick add a task (supports #tags)... Press Enter to save"
+      disabled={isQuickSubmitting}
+      bind:value={quickText}
+      onkeydown={handleQuickInputKeydown}
+    />
+    <div class="quick-task-controls">
+      <div class="quick-due-pills" role="group" aria-label="Quick due date">
+        <button
+          type="button"
+          class={["quick-pill", { active: quickDueMode === "today" }]}
+          onclick={() => (quickDueMode = "today")}
+        >
+          Today
+        </button>
+        <button
+          type="button"
+          class={["quick-pill", { active: quickDueMode === "tomorrow" }]}
+          onclick={() => (quickDueMode = "tomorrow")}
+        >
+          Tomorrow
+        </button>
+        <button
+          type="button"
+          class={["quick-pill", { active: quickDueMode === "none" }]}
+          onclick={() => (quickDueMode = "none")}
+        >
+          No Date
+        </button>
+      </div>
+
+      <select
+        class="tasks-select quick-prio-select"
+        aria-label="Quick task priority"
+        bind:value={quickPriority}
+      >
+        <option value="">Priority</option>
+        <option value="urgent">Urgent</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+
+      <button
+        type="submit"
+        class="quick-add-submit"
+        disabled={!quickText.trim() || isQuickSubmitting}
+      >
+        {isQuickSubmitting ? "Adding..." : "Add"}
+      </button>
+    </div>
+  </form>
+
+  <div class="tasks-content-area">
+    {#if isLoading && enrichedAll.length === 0}
+      <div class="tasks-empty">Loading tasks...</div>
+    {:else if scope === "month"}
+      {#if monthViewData.overdue.length > 0}
+        <div class="tasks-section">
+          <div class="tasks-section-header danger">
+            <span>🔥 Overdue ({monthViewData.overdue.length})</span>
+          </div>
+          <div class="tasks-list">
+            {#each monthViewData.overdue as item (item.memo.id)}
+              {@render taskCard(item)}
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      <div class="tasks-month-shell">
+        <div class="tasks-month-header">
+          <div class="tasks-month-title-wrap">
+            <h2 class="tasks-month-title">{monthTitle}</h2>
+            <span class="tasks-month-count">
+              {scopeCounts.month} scheduled
+            </span>
+          </div>
+          <div class="tasks-month-nav">
+            <button type="button" class="tasks-nav-btn" aria-label="Previous month" onclick={prevMonth}>
+              ‹
+            </button>
+            <button type="button" class="tasks-nav-btn" aria-label="Next month" onclick={nextMonth}>
+              ›
+            </button>
+            <button type="button" class="tasks-today-btn" onclick={goCurrentMonth}>
+              Today
+            </button>
+          </div>
+        </div>
+
+        <div class="tasks-month-weekdays" aria-hidden="true">
+          <span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span>
+        </div>
+
+        <div class="tasks-month-grid">
+          {#each monthViewData.cells as cell (cell.dateKey)}
+            <div
+              class={[
+                "tasks-month-cell",
+                {
+                  "other-month": !cell.isCurrentMonth,
+                  today: cell.isToday,
+                  selected: selectedMonthDay === cell.dateKey,
+                },
+              ]}
+            >
+              <div class="month-cell-top">
+                <button
+                  type="button"
+                  class={["month-day-btn", { "today-pill": cell.isToday }]}
+                  onclick={() =>
+                    (selectedMonthDay = selectedMonthDay === cell.dateKey ? null : cell.dateKey)}
+                >
+                  {cell.day}
+                </button>
+                <button
+                  type="button"
+                  class="month-add-btn"
+                  title="Add task on {cell.dateKey}"
+                  aria-label="Add task on {cell.dateKey}"
+                  onclick={() => onNewTask({ dueDate: cell.dateKey })}
+                >
+                  +
+                </button>
+              </div>
+              <div class="month-cell-items">
+                {#each cell.items.slice(0, 3) as item (item.memo.id)}
+                  <button
+                    type="button"
+                    class={[
+                      "month-task-chip",
+                      {
+                        "prio-urgent": item.summary.priority === "urgent",
+                        "prio-high": item.summary.priority === "high",
+                      },
+                    ]}
+                    onclick={() => onViewMemo(item.memo)}
+                  >
+                    {item.memo.content.split("\n")[0]?.replace(/^[-*+\s\[\]xX#]+/, "").trim() || "Task"}
+                  </button>
+                {/each}
+                {#if cell.items.length > 3}
+                  <button
+                    type="button"
+                    class="month-more-btn"
+                    onclick={() => (selectedMonthDay = cell.dateKey)}
+                  >
+                    +{cell.items.length - 3} more
+                  </button>
+                {/if}
+              </div>
+            </div>
+          {/each}
+        </div>
+      </div>
+
+      {#if selectedMonthDay}
+        <div class="tasks-section">
+          <div class="tasks-section-header accent">
+            <span>📅 Tasks on {selectedMonthDay} ({monthViewData.selectedDayItems.length})</span>
+            <button
+              type="button"
+              class="tasks-inline-cta"
+              onclick={() => {
+                if (selectedMonthDay) onNewTask({ dueDate: selectedMonthDay })
+              }}
+            >
+              + Add on {selectedMonthDay}
+            </button>
+          </div>
+          {#if monthViewData.selectedDayItems.length === 0}
+            <div class="tasks-empty small">No tasks scheduled for {selectedMonthDay}.</div>
+          {:else}
+            <div class="tasks-list">
+              {#each monthViewData.selectedDayItems as item (item.memo.id)}
+                {@render taskCard(item)}
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+    {:else if scope === "week"}
+      {#if weekViewData.overdue.length > 0}
+        <div class="tasks-section">
+          <div class="tasks-section-header danger">
+            <span>🔥 Overdue ({weekViewData.overdue.length})</span>
+          </div>
+          <div class="tasks-list">
+            {#each weekViewData.overdue as item (item.memo.id)}
+              {@render taskCard(item)}
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      <div class="tasks-week-grid">
+        {#each weekViewData.days as day (day.dateKey)}
+          <div class={["week-day-col", { "is-today": day.isToday }]}>
+            <div class="week-day-header">
+              <div class="week-day-title">
+                <span>{day.label}</span>
+                <span class="week-day-date">{day.dateKey}</span>
+              </div>
+              <button
+                type="button"
+                class="week-day-add"
+                title="Add task on {day.dateKey}"
+                aria-label="Add task on {day.dateKey}"
+                onclick={() => onNewTask({ dueDate: day.dateKey })}
+              >
+                +
+              </button>
+            </div>
+            <div class="week-day-list">
+              {#if day.items.length === 0}
+                <div class="week-day-empty">No tasks</div>
+              {:else}
+                {#each day.items as item (item.memo.id)}
+                  {@render taskCard(item)}
+                {/each}
+              {/if}
+            </div>
+          </div>
+        {/each}
+      </div>
+    {:else if scope === "agenda" || scope === "today"}
+      {#if agendaSections.length === 0 || (scope === "today" && scopedItems.length === 0)}
+        <div class="tasks-empty">
+          <p>
+            {scope === "today"
+              ? "All clear for today! Add a task above or schedule one from your notes."
+              : "No active tasks yet. Create a task or add `- [ ]` checklists to any note."}
+          </p>
+          <button
+            type="button"
+            class="tasks-empty-cta"
+            onclick={() => onNewTask({ dueDate: todayKey })}
+          >
+            + Create First Task
+          </button>
+        </div>
+      {:else}
+        <div class="tasks-sections-stack">
+          {#each agendaSections as section (section.id)}
+            <div class="tasks-section">
+              <div class="tasks-section-header {section.tone ?? ''}">
+                <span>
+                  <span aria-hidden="true">{section.icon}</span>
+                  {section.title}
+                </span>
+                <span class="section-count">{section.items.length}</span>
+              </div>
+              {#if section.items.length === 0 && section.emptyHint}
+                <div class="tasks-empty small">{section.emptyHint}</div>
+              {:else}
+                <div class="tasks-list">
+                  {#each section.items as item (item.memo.id)}
+                    {@render taskCard(item)}
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {:else}
+      {#if scopedItems.length === 0}
+        <div class="tasks-empty">
+          {scope === "completed"
+            ? "No completed tasks matching the current filters."
+            : "No tasks match the current filters."}
+        </div>
+      {:else}
+        <div class="tasks-list">
+          {#each scopedItems as item (item.memo.id)}
+            {@render taskCard(item)}
+          {/each}
+        </div>
+      {/if}
+    {/if}
+  </div>
+</section>
+
+<div
+  {@attach attachReschedulePopover}
+  popover="auto"
+  class="reschedule-popover"
+  style:top="{reschedulePos.top}px"
+  style:left="{reschedulePos.left}px"
+  aria-label="Reschedule task"
+>
+  <div class="resched-header">Schedule Due Date</div>
+  <div class="resched-actions">
+    <button type="button" class="resched-opt" onclick={() => void applyReschedule(todayKey)}>
+      ☀️ Today
+    </button>
+    <button type="button" class="resched-opt" onclick={() => void applyReschedule(tomorrowKey)}>
+      🌤️ Tomorrow
+    </button>
+    <button
+      type="button"
+      class="resched-opt"
+      onclick={() => void applyReschedule(addDaysToDateKey(todayKey, 7))}
+    >
+      📆 Next Week
+    </button>
+  </div>
+  <div class="resched-custom-row">
+    <input
+      type="date"
+      class="resched-date-input"
+      aria-label="Pick due date"
+      bind:value={rescheduleCustomDate}
+    />
+    <button
+      type="button"
+      class="resched-apply-btn"
+      disabled={!rescheduleCustomDate}
+      onclick={() => void applyReschedule(rescheduleCustomDate)}
+    >
+      Set
+    </button>
+  </div>
+  <button type="button" class="resched-clear-btn" onclick={() => void applyReschedule(null)}>
+    Remove due date
+  </button>
+</div>
+
+<style>
+  .visually-hidden {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+
+  .tasks-view-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .tasks-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 0.85rem;
+    border-radius: 12px;
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  :global(html[data-theme="dark"]) .tasks-toolbar,
+  :global(html.dark) .tasks-toolbar {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .tasks-scope-tablist {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .tasks-scope-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex: none;
+    padding: 0.45rem 0.7rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-secondary, #64748b);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .tasks-scope-tab:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+    color: var(--color-primary, #0f172a);
+  }
+
+  .tasks-scope-tab[aria-selected="true"] {
+    color: #0284c7;
+    background: color-mix(in srgb, #0284c7 10%, transparent);
+  }
+
+  .tasks-scope-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.5rem 0;
+    border-block-end: 2.5px solid #0284c7;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-scope-tab,
+  :global(html.dark) .tasks-scope-tab {
+    color: #94a3b8;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-scope-tab[aria-selected="true"],
+  :global(html.dark) .tasks-scope-tab[aria-selected="true"] {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+  }
+
+  :global(html[data-theme="dark"]) .tasks-scope-tab[aria-selected="true"]::after,
+  :global(html.dark) .tasks-scope-tab[aria-selected="true"]::after {
+    border-block-end-color: #38bdf8;
+  }
+
+  .tab-count {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.05rem 0.42rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, currentColor 13%, transparent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tasks-toolbar-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .tasks-select,
+  .tasks-geo-filter-btn {
+    height: 34px;
+    padding: 0 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tasks-geo-filter-btn.active {
+    background: #e0f2fe;
+    border-color: #0284c7;
+    color: #0369a1;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-select,
+  :global(html[data-theme="dark"]) .tasks-geo-filter-btn,
+  :global(html.dark) .tasks-select,
+  :global(html.dark) .tasks-geo-filter-btn {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f1f5f9;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-geo-filter-btn.active,
+  :global(html.dark) .tasks-geo-filter-btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+  }
+
+  .tasks-new-btn {
+    height: 34px;
+    padding: 0 0.85rem;
+    border-radius: 8px;
+    border: none;
+    background: #0284c7;
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tasks-new-btn:hover {
+    background: #0369a1;
+  }
+
+  .quick-task-form {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    padding: 0.6rem 0.85rem;
+    border-radius: 12px;
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  :global(html[data-theme="dark"]) .quick-task-form,
+  :global(html.dark) .quick-task-form {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .quick-task-input {
+    flex: 1 1 240px;
+    min-width: 0;
+    height: 36px;
+    padding: 0 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-neutral, #f8fafc);
+    color: var(--color-primary, #0f172a);
+    font-size: 0.88rem;
+  }
+
+  :global(html[data-theme="dark"]) .quick-task-input,
+  :global(html.dark) .quick-task-input {
+    background: #09090b;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #f8fafc;
+  }
+
+  .quick-task-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .quick-due-pills {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+    gap: 2px;
+  }
+
+  .quick-pill {
+    padding: 0.28rem 0.55rem;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--color-secondary, #475569);
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .quick-pill.active {
+    background: var(--color-surface, #ffffff);
+    color: #0284c7;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  }
+
+  :global(html[data-theme="dark"]) .quick-pill,
+  :global(html.dark) .quick-pill {
+    color: #94a3b8;
+  }
+
+  :global(html[data-theme="dark"]) .quick-pill.active,
+  :global(html.dark) .quick-pill.active {
+    background: #27272a;
+    color: #38bdf8;
+  }
+
+  .quick-add-submit {
+    height: 34px;
+    padding: 0 0.85rem;
+    border-radius: 8px;
+    border: none;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .quick-add-submit:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  :global(html[data-theme="dark"]) .quick-add-submit,
+  :global(html.dark) .quick-add-submit {
+    background: #38bdf8;
+    color: #09090b;
+  }
+
+  .tasks-content-area {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .tasks-sections-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+  }
+
+  .tasks-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .tasks-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--color-primary, #0f172a);
+    padding: 0.2rem 0.25rem;
+  }
+
+  .tasks-section-header.danger {
+    color: #dc2626;
+  }
+
+  .tasks-section-header.accent {
+    color: #0284c7;
+  }
+
+  .tasks-section-header.muted {
+    color: var(--color-secondary, #64748b);
+  }
+
+  :global(html[data-theme="dark"]) .tasks-section-header,
+  :global(html.dark) .tasks-section-header {
+    color: #e2e8f0;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-section-header.danger,
+  :global(html.dark) .tasks-section-header.danger {
+    color: #f87171;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-section-header.accent,
+  :global(html.dark) .tasks-section-header.accent {
+    color: #38bdf8;
+  }
+
+  .section-count {
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 0.1rem 0.5rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  .tasks-inline-cta {
+    padding: 0.25rem 0.6rem;
+    border-radius: 7px;
+    border: 1px solid #0284c7;
+    background: transparent;
+    color: #0284c7;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tasks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .task-card {
+    border-radius: 12px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, #ffffff);
+    padding: 0.85rem 1rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .task-card:hover {
+    border-color: color-mix(in srgb, #0284c7 45%, var(--color-border, #e2e8f0));
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+  }
+
+  .task-card.overdue {
+    border-inline-start: 3px solid #dc2626;
+  }
+
+  .task-card.completed {
+    opacity: 0.75;
+  }
+
+  :global(html[data-theme="dark"]) .task-card,
+  :global(html.dark) .task-card {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .task-card-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .task-complete-toggle {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    margin-top: 2px;
+    border-radius: 9999px;
+    border: 2px solid var(--color-secondary, #64748b);
+    background: transparent;
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .task-complete-toggle:hover {
+    border-color: #0284c7;
+  }
+
+  .task-complete-toggle.checked {
+    background: #10b981;
+    border-color: #10b981;
+  }
+
+  .task-card-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .task-meta-top {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .task-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.14rem 0.5rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    color: var(--color-secondary, #475569);
+    border: 1px solid transparent;
+    text-decoration: none;
+  }
+
+  .due-badge {
+    cursor: pointer;
+  }
+
+  .due-badge.is-overdue {
+    background: rgba(220, 38, 38, 0.12);
+    color: #b91c1c;
+    border-color: rgba(220, 38, 38, 0.25);
+  }
+
+  .due-badge.is-today {
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+    border-color: rgba(2, 132, 199, 0.25);
+  }
+
+  .prio-badge.prio-urgent {
+    background: rgba(220, 38, 38, 0.14);
+    color: #b91c1c;
+  }
+
+  .prio-badge.prio-high {
+    background: rgba(234, 88, 12, 0.14);
+    color: #c2410c;
+  }
+
+  .prio-badge.prio-medium {
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+  }
+
+  .geo-badge {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+  }
+
+  :global(html[data-theme="dark"]) .task-badge,
+  :global(html.dark) .task-badge {
+    color: #cbd5e1;
+  }
+
+  :global(html[data-theme="dark"]) .due-badge.is-overdue,
+  :global(html.dark) .due-badge.is-overdue {
+    background: rgba(248, 113, 113, 0.18);
+    color: #fca5a5;
+  }
+
+  :global(html[data-theme="dark"]) .due-badge.is-today,
+  :global(html.dark) .due-badge.is-today {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .geo-badge,
+  :global(html.dark) .geo-badge {
+    background: rgba(52, 211, 153, 0.16);
+    color: #6ee7b7;
+  }
+
+  .task-card-content {
+    font-size: 0.92rem;
+    line-height: 1.55;
+    word-break: break-word;
+  }
+
+  .task-card.completed .task-card-content {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  }
+
+  .task-custom-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .task-custom-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+  }
+
+  .prop-k {
+    font-weight: 700;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .task-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+  }
+
+  .task-icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: transparent;
+    color: var(--color-secondary, #475569);
+    font-size: 0.82rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .task-icon-btn:hover {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+    color: var(--color-primary, #0f172a);
+  }
+
+  :global(html[data-theme="dark"]) .task-icon-btn,
+  :global(html.dark) .task-icon-btn {
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #cbd5e1;
+  }
+
+  /* Week view */
+  .tasks-week-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .week-day-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-radius: 12px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: color-mix(in srgb, var(--color-neutral, #f8fafc) 50%, var(--color-surface, #ffffff));
+  }
+
+  .week-day-col.is-today {
+    border-color: #0284c7;
+    background: color-mix(in srgb, #0284c7 4%, var(--color-surface, #ffffff));
+  }
+
+  :global(html[data-theme="dark"]) .week-day-col,
+  :global(html.dark) .week-day-col {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .week-day-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .week-day-title {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  .week-day-date {
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .week-day-add {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: transparent;
+    color: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .week-day-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .week-day-empty {
+    font-size: 0.78rem;
+    color: var(--color-secondary, #94a3b8);
+    padding: 0.65rem 0;
+    text-align: center;
+  }
+
+  /* Month view */
+  .tasks-month-shell {
+    border-radius: 12px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, #ffffff);
+    overflow: hidden;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-month-shell,
+  :global(html.dark) .tasks-month-shell {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .tasks-month-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  .tasks-month-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .tasks-month-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .tasks-month-count {
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.12rem 0.5rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+  }
+
+  .tasks-month-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .tasks-nav-btn,
+  .tasks-today-btn {
+    height: 28px;
+    padding: 0 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: transparent;
+    color: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tasks-month-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .tasks-month-weekdays span {
+    padding: 0.35rem 0.5rem;
+  }
+
+  .tasks-month-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: minmax(92px, auto);
+  }
+
+  .tasks-month-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.35rem 0.45rem;
+    border-right: 1px solid var(--color-border, #e2e8f0);
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    min-width: 0;
+  }
+
+  .tasks-month-cell:nth-child(7n) {
+    border-right: none;
+  }
+
+  .tasks-month-cell.other-month {
+    opacity: 0.45;
+  }
+
+  .tasks-month-cell.selected {
+    background: color-mix(in srgb, #0284c7 8%, transparent);
+  }
+
+  .month-cell-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .month-day-btn {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.1rem 0.35rem;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .month-day-btn.today-pill {
+    background: #0284c7;
+    color: #ffffff;
+  }
+
+  .month-add-btn {
+    border: none;
+    background: transparent;
+    color: var(--color-secondary, #64748b);
+    font-weight: 700;
+    cursor: pointer;
+    opacity: 0.5;
+  }
+
+  .tasks-month-cell:hover .month-add-btn {
+    opacity: 1;
+  }
+
+  .month-cell-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .month-task-chip {
+    text-align: left;
+    font-size: 0.7rem;
+    padding: 0.14rem 0.35rem;
+    border-radius: 4px;
+    border: none;
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .month-task-chip.prio-urgent {
+    background: rgba(220, 38, 38, 0.14);
+    color: #b91c1c;
+  }
+
+  .month-task-chip.prio-high {
+    background: rgba(234, 88, 12, 0.14);
+    color: #c2410c;
+  }
+
+  :global(html[data-theme="dark"]) .month-task-chip,
+  :global(html.dark) .month-task-chip {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+  }
+
+  .month-more-btn {
+    border: none;
+    background: transparent;
+    color: #0284c7;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-align: left;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .tasks-empty {
+    padding: 2.5rem 1rem;
+    text-align: center;
+    color: var(--color-secondary, #64748b);
+    border-radius: 12px;
+    border: 1px dashed var(--color-border, #cbd5e1);
+  }
+
+  .tasks-empty.small {
+    padding: 1rem;
+  }
+
+  .tasks-empty-cta {
+    margin-top: 0.6rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    border: none;
+    background: #0284c7;
+    color: #ffffff;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Reschedule Popover */
+  .reschedule-popover {
+    position: fixed;
+    margin: 0;
+    width: 240px;
+    padding: 0.75rem;
+    border-radius: 12px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+    display: none;
+    flex-direction: column;
+    gap: 0.55rem;
+    z-index: 1200;
+  }
+
+  .reschedule-popover:popover-open {
+    display: flex;
+  }
+
+  :global(html[data-theme="dark"]) .reschedule-popover,
+  :global(html.dark) .reschedule-popover {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f8fafc;
+  }
+
+  .resched-header {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .resched-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .resched-opt,
+  .resched-clear-btn {
+    text-align: left;
+    padding: 0.35rem 0.55rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: transparent;
+    color: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .resched-opt:hover {
+    background: color-mix(in srgb, #0284c7 10%, transparent);
+    border-color: #0284c7;
+  }
+
+  .resched-clear-btn {
+    color: #dc2626;
+    text-align: center;
+  }
+
+  .resched-custom-row {
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  .resched-date-input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 0.45rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-neutral, #f8fafc);
+    color: inherit;
+    font-size: 0.8rem;
+    color-scheme: light;
+  }
+
+  :global(html[data-theme="dark"]) .resched-date-input,
+  :global(html.dark) .resched-date-input {
+    background: #09090b;
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f8fafc;
+    color-scheme: dark;
+  }
+
+  .resched-apply-btn {
+    height: 32px;
+    padding: 0 0.65rem;
+    border-radius: 7px;
+    border: none;
+    background: #0284c7;
+    color: #ffffff;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  @media (max-width: 679px) {
+    .tasks-toolbar,
+    .quick-task-form {
+      padding: 0.55rem 0.65rem;
+    }
+
+    .task-card {
+      padding: 0.7rem 0.75rem;
+    }
+
+    .task-card-main {
+      gap: 0.55rem;
+    }
+
+    .tasks-month-grid {
+      grid-auto-rows: minmax(68px, auto);
+    }
+  }
+</style>

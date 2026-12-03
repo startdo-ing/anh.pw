@@ -32,15 +32,23 @@ describe("agent discovery & markdown helpers", () => {
     ).toBe(false)
   })
 
-  test("formatFrontmatterMarkdown emits YAML frontmatter and body", () => {
+  test("formatFrontmatterMarkdown emits YAML frontmatter including nested metadata and body", () => {
     const md = formatFrontmatterMarkdown(
-      { title: "Hello", tags: ["notes", "ai"], isPinned: false },
+      {
+        title: "Hello",
+        tags: ["notes", "ai"],
+        isPinned: false,
+        task: { enabled: true, status: "todo", dueAt: "2026-12-05" },
+        geo: { lat: 10.77, lng: 106.7, label: "Office" },
+      },
       "\n# Heading\n\nBody text.",
     )
     expect(md).toContain("---\n")
     expect(md).toContain('title: "Hello"')
     expect(md).toContain('tags: ["notes", "ai"]')
     expect(md).toContain("isPinned: false")
+    expect(md).toContain('task:\n  enabled: true\n  status: "todo"\n  dueAt: "2026-12-05"')
+    expect(md).toContain('geo:\n  lat: 10.77\n  lng: 106.7\n  label: "Office"')
     expect(md).toContain("# Heading\n\nBody text.")
   })
 

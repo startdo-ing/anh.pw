@@ -14,6 +14,17 @@ import {
 import { CACHE_NO_STORE, CACHE_SHORT } from "../../lib/http/cacheControl"
 import { createTranslator, localeToDateLocale } from "../../lib/i18n"
 import { getMemoById } from "../../lib/models/memos"
+import {
+  buildGeoMapUrl,
+  buildMemoExportFrontmatter,
+  formatDueBadgeLabel,
+  formatGeoDisplay,
+  getCustomMetadataEntries,
+  type MemoGeoMeta,
+  resolveMemoTaskSummary,
+  TASK_PRIORITY_LABELS,
+  TASK_STATUS_LABELS,
+} from "../../lib/notes/metadata"
 import { renderMarkdown } from "../../lib/renderMarkdown"
 
 const i18n = createTranslator(Astro.locals.locale)
@@ -85,6 +96,14 @@ const formattedDate = new Intl.DateTimeFormat(dateLocale, {
 }).format(createdAtDate)
 
 const tags = ((memo.metadata as { tags?: string[] })?.tags) || []
+const soloTaskSummary = resolveMemoTaskSummary(memo)
+const soloDueBadge = soloTaskSummary.hasExplicitTaskMeta
+  ? formatDueBadgeLabel(soloTaskSummary)
+  : ""
+const soloGeo = (memo.metadata as { geo?: MemoGeoMeta } | null)?.geo ?? null
+const soloGeoLabel = formatGeoDisplay(soloGeo)
+const soloGeoUrl = buildGeoMapUrl(soloGeo)
+const soloCustomProps = getCustomMetadataEntries(memo.metadata)
 const siteUrl = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
 const noteUrl = `${siteUrl}/notes/${memo.id}`
 
@@ -95,18 +114,7 @@ if (
   (memo.visibility === "public" || isAdmin)
 ) {
   const md = formatFrontmatterMarkdown(
-    {
-      id: memo.id,
-      title: displayTitle,
-      type: "note",
-      visibility: memo.visibility,
-      space: memo.space,
-      isPinned: memo.isPinned,
-      tags,
-      url: noteUrl,
-      createdAt: createdAtDate.toISOString(),
-      updatedAt: new Date(memo.updatedAt).toISOString(),
-    },
+    buildMemoExportFrontmatter(memo, displayTitle, noteUrl),
     memo.content,
   )
   return markdownResponse(md, memo.visibility === "public" ? CACHE_SHORT : CACHE_NO_STORE)
@@ -196,6 +204,40 @@ if (
           <Fragment set:html={bodyHtml} />
         </div>
         <NoteLinkOverlay client:load containerSelector=".note-content-body" />
+
+        {(soloTaskSummary.hasExplicitTaskMeta || soloGeoLabel || soloCustomProps.length > 0) && (
+          <div class="note-structured-meta">
+            {soloTaskSummary.hasExplicitTaskMeta && (
+              <span class="meta-pill meta-pill--task">
+                {soloTaskSummary.isCompleted ? "✅" : "☑️"} {TASK_STATUS_LABELS[soloTaskSummary.status]}
+                {soloDueBadge ? ` · ${soloDueBadge}` : ""}
+              </span>
+            )}
+            {soloTaskSummary.priority && (
+              <span class="meta-pill">
+                Priority: {TASK_PRIORITY_LABELS[soloTaskSummary.priority]}
+              </span>
+            )}
+            {soloGeoLabel &&
+              (soloGeoUrl ? (
+                <a
+                  href={soloGeoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="meta-pill meta-pill--geo"
+                >
+                  📍 {soloGeoLabel} ↗
+                </a>
+              ) : (
+                <span class="meta-pill meta-pill--geo">📍 {soloGeoLabel}</span>
+              ))}
+            {soloCustomProps.map((prop) => (
+              <span class="meta-pill">
+                <strong>{prop.key}:</strong> {String(prop.value)}
+              </span>
+            ))}
+          </div>
+        )}
 
         {tags.length > 0 && (
           <div class="note-tags-footer">
@@ -460,5 +502,36 @@ if (
     border: 1px solid var(--color-border);
     border-radius: 8px;
     font-size: 0.95rem;
+  }
+
+  .note-structured-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed color-mix(in srgb, var(--color-border) 75%, transparent);
+  }
+
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
+    color: var(--color-secondary);
+    text-decoration: none;
+  }
+
+  .meta-pill--task {
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+  }
+
+  .meta-pill--geo {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
   }
 </style>

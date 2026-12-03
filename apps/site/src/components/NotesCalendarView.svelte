@@ -4,6 +4,12 @@
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
   import { sortMemos, toLocalDateKey } from "../lib/notes/listing"
+  import {
+    formatDueBadgeLabel,
+    formatGeoDisplay,
+    type MemoGeoMeta,
+    resolveMemoTaskSummary,
+  } from "../lib/notes/metadata"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
   import LinkHoverCard from "./LinkHoverCard.svelte"
@@ -392,6 +398,9 @@
           {#each selectedDayNotes as memo (memo.id)}
             {@const isContentCopied =
               copiedContentNoteId === memo.id || localCopiedId === memo.id}
+            {@const calTask = resolveMemoTaskSummary(memo)}
+            {@const calDue = calTask.hasExplicitTaskMeta ? formatDueBadgeLabel(calTask) : ""}
+            {@const calGeo = formatGeoDisplay((memo.metadata as { geo?: MemoGeoMeta } | null)?.geo)}
             <article class="cal-day-note-card">
               <div class="cal-day-note-meta">
                 <span class="cal-day-note-time">
@@ -401,6 +410,12 @@
                   })}
                 </span>
                 <div class="cal-day-note-badges">
+                  {#if calDue}
+                    <span class="cal-day-chip">📅 {calDue}</span>
+                  {/if}
+                  {#if calGeo}
+                    <span class="cal-day-chip">📍 {calGeo}</span>
+                  {/if}
                   {#if memo.isPinned}
                     <span class="cal-day-chip">📌 Pinned</span>
                   {/if}

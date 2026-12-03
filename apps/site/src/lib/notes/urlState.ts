@@ -1,6 +1,7 @@
 import type { AttachmentFilter } from "./attachments"
+import type { TaskPriority, TaskScope } from "./metadata"
 
-export type NotesPrimaryView = "timeline" | "calendar" | "attachments"
+export type NotesPrimaryView = "timeline" | "tasks" | "calendar" | "attachments"
 export type NotesViewMode = "single" | "2-col" | "3-col" | "auto"
 
 export interface NotesUrlState {
@@ -8,6 +9,8 @@ export interface NotesUrlState {
   layout: NotesViewMode | null
   onlyPinned: boolean
   onlyTasks: boolean
+  taskScope: TaskScope
+  taskPriority: TaskPriority | null
   space: string | null
   tag: string | null
   date: string | null
@@ -29,6 +32,8 @@ export interface NotesUrlSerializableState {
   layout: NotesViewMode
   onlyPinned: boolean
   onlyTasks: boolean
+  taskScope: TaskScope
+  taskPriority: TaskPriority | null
   space: string | null
   tag: string | null
   date: string | null
@@ -45,8 +50,17 @@ export interface NotesUrlSerializableState {
   sidebarCollapsed: boolean
 }
 
-const VALID_VIEWS = new Set<NotesPrimaryView>(["timeline", "calendar", "attachments"])
+const VALID_VIEWS = new Set<NotesPrimaryView>(["timeline", "tasks", "calendar", "attachments"])
 const VALID_LAYOUTS = new Set<NotesViewMode>(["single", "2-col", "3-col", "auto"])
+const VALID_TASK_SCOPES = new Set<TaskScope>([
+  "agenda",
+  "today",
+  "week",
+  "month",
+  "completed",
+  "all",
+])
+const VALID_TASK_PRIORITIES = new Set<TaskPriority>(["low", "medium", "high", "urgent"])
 const VALID_ATT_FILTERS = new Set<AttachmentFilter>([
   "all",
   "media",
@@ -77,6 +91,14 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
 
   const onlyPinned = isTruthyParam(params.get("onlyPinned"))
   const onlyTasks = !onlyPinned && isTruthyParam(params.get("onlyTasks"))
+
+  const rawTaskScope = params.get("taskScope") as TaskScope | null
+  const taskScope: TaskScope =
+    rawTaskScope && VALID_TASK_SCOPES.has(rawTaskScope) ? rawTaskScope : "agenda"
+
+  const rawTaskPriority = params.get("priority") as TaskPriority | null
+  const taskPriority: TaskPriority | null =
+    rawTaskPriority && VALID_TASK_PRIORITIES.has(rawTaskPriority) ? rawTaskPriority : null
 
   const space = params.get("space")?.trim() || null
   const tag = params.get("tag")?.trim() || null
@@ -128,6 +150,8 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     layout,
     onlyPinned,
     onlyTasks,
+    taskScope,
+    taskPriority,
     space,
     tag,
     date,
@@ -160,8 +184,14 @@ export function buildNotesUrlSearchParams(
   }
   if (state.onlyPinned) {
     params.set("onlyPinned", "1")
-  } else if (state.onlyTasks) {
+  } else if (state.onlyTasks && state.view !== "tasks") {
     params.set("onlyTasks", "1")
+  }
+  if (state.view === "tasks" && state.taskScope !== "agenda") {
+    params.set("taskScope", state.taskScope)
+  }
+  if (state.view === "tasks" && state.taskPriority) {
+    params.set("priority", state.taskPriority)
   }
   if (state.space) {
     params.set("space", state.space)

@@ -2,6 +2,16 @@
   import { onDestroy, onMount } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
+  import {
+    buildGeoMapUrl,
+    formatDueBadgeLabel,
+    formatGeoDisplay,
+    type MemoGeoMeta,
+    resolveMemoTaskSummary,
+    TASK_PRIORITY_LABELS,
+    TASK_STATUS_LABELS,
+    getCustomMetadataEntries,
+  } from "../lib/notes/metadata"
   import { toast } from "../lib/toast"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import LinkHoverCard from "./LinkHoverCard.svelte"
@@ -139,6 +149,12 @@
     return Array.isArray(meta?.tags) ? meta.tags : []
   })
 
+  const memoTaskSummary = $derived(memo ? resolveMemoTaskSummary(memo) : null)
+  const memoGeo = $derived((memo?.metadata as { geo?: MemoGeoMeta } | null | undefined)?.geo ?? null)
+  const memoGeoLabel = $derived(formatGeoDisplay(memoGeo))
+  const memoGeoUrl = $derived(buildGeoMapUrl(memoGeo))
+  const memoCustomProps = $derived(memo ? getCustomMetadataEntries(memo.metadata) : [])
+
   const memoLocalDate = $derived.by(() => {
     if (!memo) return ""
     const d = new Date(memo.createdAt)
@@ -203,6 +219,49 @@
         >
           {@html renderMemoHtml(memo.content)}
         </div>
+
+        {#if memoTaskSummary?.hasExplicitTaskMeta || memoGeoLabel || memoCustomProps.length > 0}
+          <div class="note-drawer-structured-meta">
+            {#if memoTaskSummary?.hasExplicitTaskMeta}
+              {@const dueBadge = formatDueBadgeLabel(memoTaskSummary)}
+              <span
+                class="note-drawer-meta-pill task"
+                class:overdue={memoTaskSummary.isOverdue}
+                class:done={memoTaskSummary.isCompleted}
+              >
+                {memoTaskSummary.isCompleted ? "✅" : memoTaskSummary.isOverdue ? "🔥" : "☑️"}
+                {TASK_STATUS_LABELS[memoTaskSummary.status]}
+                {#if dueBadge}
+                  · {dueBadge}
+                {/if}
+              </span>
+            {/if}
+            {#if memoTaskSummary?.priority}
+              <span class="note-drawer-meta-pill prio-{memoTaskSummary.priority}">
+                Priority: {TASK_PRIORITY_LABELS[memoTaskSummary.priority]}
+              </span>
+            {/if}
+            {#if memoGeoLabel}
+              {#if memoGeoUrl}
+                <a
+                  href={memoGeoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="note-drawer-meta-pill geo"
+                >
+                  📍 {memoGeoLabel} ↗
+                </a>
+              {:else}
+                <span class="note-drawer-meta-pill geo">📍 {memoGeoLabel}</span>
+              {/if}
+            {/if}
+            {#each memoCustomProps as prop (prop.key)}
+              <span class="note-drawer-meta-pill">
+                <strong>{prop.key}:</strong> {String(prop.value)}
+              </span>
+            {/each}
+          </div>
+        {/if}
 
         {#if memoTags.length > 0}
           <div class="note-drawer-tags">
@@ -516,6 +575,63 @@
     gap: 0.4rem;
     padding-top: 0.5rem;
     border-top: 1px dashed var(--color-border, #e2e8f0);
+  }
+
+  .note-drawer-structured-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-top: 0.4rem;
+  }
+
+  .note-drawer-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.18rem 0.58rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    color: var(--color-secondary, #475569);
+    text-decoration: none;
+  }
+
+  .note-drawer-meta-pill.task {
+    background: rgba(2, 132, 199, 0.12);
+    color: #0369a1;
+  }
+
+  .note-drawer-meta-pill.task.overdue {
+    background: rgba(220, 38, 38, 0.14);
+    color: #b91c1c;
+  }
+
+  .note-drawer-meta-pill.task.done {
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+  }
+
+  .note-drawer-meta-pill.geo {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-meta-pill,
+  :global(html.dark) .note-drawer-meta-pill {
+    color: #cbd5e1;
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-meta-pill.task,
+  :global(html.dark) .note-drawer-meta-pill.task {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-meta-pill.geo,
+  :global(html.dark) .note-drawer-meta-pill.geo {
+    background: rgba(52, 211, 153, 0.16);
+    color: #6ee7b7;
   }
 
   .note-drawer-tag {

@@ -6,6 +6,7 @@ import {
   getLockedSpaceNames,
   getMemosMonthStats,
   getMemosStats,
+  getMemosTasksStats,
   listMemos,
 } from "../../../lib/models/memos"
 import { parseNotesQueryParams } from "../../../lib/notes/listing"
@@ -16,16 +17,45 @@ export const GET: APIRoute = async ({ url, locals }) => {
   }
 
   try {
-    const { tag, space, search, date, month, onlyPinned, onlyTasks, limit, offset } =
-      parseNotesQueryParams(url.searchParams)
+    const {
+      tag,
+      space,
+      search,
+      date,
+      month,
+      onlyPinned,
+      onlyTasks,
+      taskScope,
+      priority,
+      hasGeo,
+      limit,
+      offset,
+    } = parseNotesQueryParams(url.searchParams)
+    const isTasksView = url.searchParams.get("view") === "tasks"
     const lockedSpaces = space ? [] : await getLockedSpaceNames()
-    const filterOptions = { tag, space, lockedSpaces, search, date, month, onlyPinned, onlyTasks }
+    const filterOptions = {
+      tag,
+      space,
+      lockedSpaces,
+      search,
+      date,
+      month,
+      onlyPinned,
+      onlyTasks,
+      taskScope,
+      priority,
+      hasGeo,
+    }
 
     const [items, filteredTotal, stats, viewStats] = await Promise.all([
       listMemos({ ...filterOptions, limit, offset }),
       countMemos(filterOptions),
       getMemosStats(),
-      month ? getMemosMonthStats(month) : Promise.resolve(null),
+      month
+        ? getMemosMonthStats(month)
+        : isTasksView
+          ? getMemosTasksStats()
+          : Promise.resolve(null),
     ])
 
     return Response.json({
