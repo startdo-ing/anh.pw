@@ -5719,16 +5719,17 @@
 
   /* Main Feed Column (Content Block): The ONLY element that scrolls! */
   .feed-column {
+    --notes-listing-gap: 1rem;
     flex: 1;
     min-width: 0;
     height: 100%;
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
-    padding: 1.25rem 2rem 4rem;
+    padding: var(--notes-listing-gap) var(--notes-listing-gap) 4rem;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: var(--notes-listing-gap);
     box-sizing: border-box;
     background: color-mix(in srgb, var(--color-neutral, #f8fafc) 60%, transparent);
     transition: padding 0.2s ease;
@@ -5871,8 +5872,10 @@
     }
 
     .feed-column {
-      padding: 0.85rem 0.75rem max(3rem, env(safe-area-inset-bottom, 0px));
-      gap: 0.85rem;
+      --notes-listing-gap: 0.75rem;
+      padding: var(--notes-listing-gap) var(--notes-listing-gap)
+        max(3rem, env(safe-area-inset-bottom, 0px));
+      gap: var(--notes-listing-gap);
       overscroll-behavior: contain;
     }
 
@@ -6760,7 +6763,7 @@
   /* Feed Layouts: True Left-to-Right Fluid Masonry Grid */
   .masonry-grid {
     display: flex;
-    gap: 1rem;
+    gap: var(--notes-listing-gap, 1rem);
     align-items: flex-start;
     width: 100%;
   }
@@ -6773,7 +6776,7 @@
   .masonry-col {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: var(--notes-listing-gap, 1rem);
     flex: 1;
     min-width: 0;
   }
