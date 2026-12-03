@@ -1,6 +1,20 @@
 import { db } from "@anh-pw/db"
 import { memos } from "@anh-pw/db/schema"
-import { and, asc, count, desc, eq, gte, ilike, isNull, lt, notInArray, or, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  isNotNull,
+  isNull,
+  lt,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm"
 import {
   aggregateSidebarStats,
   DEFAULT_UNSPACED_SPACE_ID,
@@ -8,6 +22,7 @@ import {
   getSaigonMonthBounds,
   hasTaskChecklist,
   isReservedSpaceName,
+  mergeKnownSpaces,
   normalizeRegisteredSpaces,
   parseRegisteredSpaces,
   type RegisteredSpace,
@@ -214,6 +229,7 @@ export async function createMemo(input: {
     ...input.metadata,
     tags,
   }
+  const space = await ensureSpaceRegistered(input.space)
 
   let passwordHash: string | null = null
   if (input.visibility === "protected" && input.password?.trim()) {
@@ -228,7 +244,7 @@ export async function createMemo(input: {
       visibility: input.visibility ?? "private",
       passwordHash,
       isPinned: input.isPinned ?? false,
-      space: input.space ?? null,
+      space,
       metadata,
     })
     .returning()
@@ -277,6 +293,9 @@ export async function updateMemo(
     passwordHash = null
   }
 
+  const nextSpace =
+    input.space !== undefined ? await ensureSpaceRegistered(input.space) : existing.space
+
   const [row] = await db
     .update(memos)
     .set({
@@ -285,7 +304,7 @@ export async function updateMemo(
       passwordHash,
       isPinned: input.isPinned !== undefined ? input.isPinned : existing.isPinned,
       isArchived: input.isArchived !== undefined ? input.isArchived : existing.isArchived,
-      space: input.space !== undefined ? input.space : existing.space,
+      space: nextSpace,
       metadata: updatedMeta,
       updatedAt: new Date(),
     })
@@ -382,7 +401,7 @@ export async function getMemosStats(): Promise<MemosStats> {
 /** Build view-scoped sidebar counters & tags for a specific month in Calendar view. */
 export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
   const whereClause = buildMemosWhereClause({ month, includeArchived: false })
-  const [rows, registered] = await Promise.all([
+  const [rows, registered, distinctSpaceRows] = await Promise.all([
     db
       .select({
         content: memos.content,
@@ -393,6 +412,10 @@ export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
       .from(memos)
       .where(whereClause),
     getRegisteredSpaces(),
+    db
+      .selectDistinct({ space: memos.space })
+      .from(memos)
+      .where(and(eq(memos.isArchived, false), isNotNull(memos.space))),
   ])
 
   const entries = rows.map((m) => {
@@ -405,7 +428,12 @@ export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
     }
   })
 
-  return aggregateSidebarStats(entries, registered)
+  const knownSpaces = mergeKnownSpaces(
+    registered,
+    distinctSpaceRows.map((r) => r.space),
+  )
+
+  return aggregateSidebarStats(entries, knownSpaces)
 }
 
 // ─── Spaces Management Functions ──────────────────────────────────────────────
@@ -434,6 +462,20 @@ export async function saveRegisteredSpaces(
 ): Promise<void> {
   const normalized = normalizeRegisteredSpaces(spacesList)
   await setSetting(MEMO_SPACES_SETTING_KEY, JSON.stringify(normalized))
+}
+
+/** Normalize a memo space name and auto-register it in `memo_spaces` when absent. */
+export async function ensureSpaceRegistered(
+  space: string | null | undefined,
+): Promise<string | null> {
+  const trimmed = space?.trim() ?? ""
+  if (!trimmed || isReservedSpaceName(trimmed)) return null
+
+  const current = await getRegisteredSpaces()
+  if (!current.some((s) => s.name === trimmed)) {
+    await saveRegisteredSpaces([...current, { name: trimmed, locked: false }])
+  }
+  return trimmed
 }
 
 export async function createSpace(name: string, locked = false): Promise<string> {

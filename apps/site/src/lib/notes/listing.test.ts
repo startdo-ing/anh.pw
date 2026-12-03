@@ -13,6 +13,7 @@ import {
   isReservedSpaceName,
   type MemoFilterable,
   mergeAndSortMemos,
+  mergeKnownSpaces,
   mergePreservingPagedTail,
   normalizeRegisteredSpaces,
   parseNotesQueryParams,
@@ -479,5 +480,79 @@ describe("notes listing helpers", () => {
     expect(isMemoContentOverflowing(900, 544)).toBe(true)
     expect(isMemoContentOverflowing(300, 0)).toBe(false)
     expect(isMemoContentOverflowing(Number.NaN, 544)).toBe(false)
+  })
+
+  test("mergeKnownSpaces combines registered spaces with unregistered memo spaces", () => {
+    expect(
+      mergeKnownSpaces(
+        [{ name: "Personal", locked: true }],
+        ["one", null, "home-server", "Personal", "   ", "__UNSPACED__", "No Space", "one"],
+      ),
+    ).toEqual([
+      { name: "Personal", locked: true },
+      { name: "one", locked: false },
+      { name: "home-server", locked: false },
+    ])
+  })
+
+  test("resolveActiveSidebarStats reconciles missing or updated spaces from timelineStats", () => {
+    const timelineStats = {
+      total: 202,
+      pinnedCount: 3,
+      tasksCount: 4,
+      tags: [{ name: "journal", count: 8 }],
+      spaces: [
+        { name: "one", count: 3, locked: false },
+        { name: "home-server", count: 1, locked: false },
+        { name: "Personal", count: 1, locked: true },
+      ],
+    }
+    const partialCalendarStats = {
+      total: 2,
+      pinnedCount: 0,
+      tasksCount: 0,
+      tags: [],
+      spaces: [{ name: "Personal", count: 0, locked: true }],
+    }
+
+    expect(
+      resolveActiveSidebarStats({
+        activeView: "calendar",
+        timelineStats,
+        calendarStats: partialCalendarStats,
+        attachmentViewStats: null,
+      }),
+    ).toEqual({
+      total: 2,
+      pinnedCount: 0,
+      tasksCount: 0,
+      tags: [],
+      spaces: [
+        { name: "home-server", count: 0, locked: false },
+        { name: "one", count: 0, locked: false },
+        { name: "Personal", count: 0, locked: true },
+      ],
+    })
+
+    const attachmentsWithDifferentOrder = {
+      total: 4,
+      pinnedCount: 0,
+      tasksCount: 1,
+      tags: [],
+      spaces: [
+        { name: "Personal", count: 2, locked: true },
+        { name: "home-server", count: 1, locked: false },
+        { name: "one", count: 0, locked: false },
+      ],
+    }
+
+    expect(
+      resolveActiveSidebarStats({
+        activeView: "attachments",
+        timelineStats,
+        calendarStats: null,
+        attachmentViewStats: attachmentsWithDifferentOrder,
+      }),
+    ).toBe(attachmentsWithDifferentOrder)
   })
 })

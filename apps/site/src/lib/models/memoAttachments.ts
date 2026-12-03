@@ -12,6 +12,7 @@ import {
 import {
   aggregateSidebarStats,
   hasTaskChecklist,
+  mergeKnownSpaces,
   type SidebarStats,
   toLocalDateKey,
 } from "../notes/listing"
@@ -171,8 +172,12 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
     })
   }
 
-  const lockedSpaceSet = new Set(registeredSpaces.filter((s) => s.locked).map((s) => s.name))
-  const viewStats = aggregateSidebarStats(allEntries, registeredSpaces)
+  const knownSpaces = mergeKnownSpaces(
+    registeredSpaces,
+    memoRows.map((m) => m.space),
+  )
+  const lockedSpaceSet = new Set(knownSpaces.filter((s) => s.locked).map((s) => s.name))
+  const viewStats = aggregateSidebarStats(allEntries, knownSpaces)
 
   const filteredEntries = allEntries.filter((entry) => {
     if (!filters.space && entry.space && lockedSpaceSet.has(entry.space)) return false

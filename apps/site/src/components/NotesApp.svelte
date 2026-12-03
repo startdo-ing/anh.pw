@@ -3476,8 +3476,10 @@
       }}
     >
       <option value="">All Spaces ({activeSidebarStats.total})</option>
-      {#each activeSidebarStats.spaces as sp}
-        <option value={sp.name}>{sp.locked ? "🔒 " : ""}{sp.name} ({sp.count})</option>
+      {#each activeSidebarStats.spaces as sp (sp.name)}
+        <option value={sp.name} disabled={sp.count === 0}>
+          {sp.locked ? "🔒 " : ""}{sp.name} ({sp.count})
+        </option>
       {/each}
     </select>
   {/snippet}
@@ -7704,11 +7706,18 @@
   .space-dropdown:focus {
     border-color: #0284c7;
   }
+  .space-dropdown option:disabled {
+    color: var(--color-muted, #94a3b8);
+  }
   :global(html[data-theme="dark"]) .space-dropdown,
   :global(html.dark) .space-dropdown {
     background: #18181b;
     color: #f1f5f9;
     border-color: rgba(255, 255, 255, 0.12);
+  }
+  :global(html[data-theme="dark"]) .space-dropdown option:disabled,
+  :global(html.dark) .space-dropdown option:disabled {
+    color: #64748b;
   }
 
   /* Space Manager Dialog & Components */

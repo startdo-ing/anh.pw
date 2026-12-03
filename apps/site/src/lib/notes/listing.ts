@@ -214,6 +214,20 @@ export function normalizeRegisteredSpaces(
   return Array.from(byName.values())
 }
 
+/** Merge `registeredSpaces` with raw space names from memos, preserving lock state and ignoring reserved/empty names. */
+export function mergeKnownSpaces(
+  registeredSpaces: readonly (string | { name?: unknown; locked?: unknown })[],
+  memoSpaces: readonly (string | null | undefined)[],
+): RegisteredSpace[] {
+  const combined: Array<string | { name?: unknown; locked?: unknown }> = [...registeredSpaces]
+  for (const space of memoSpaces) {
+    if (typeof space === "string") {
+      combined.push(space)
+    }
+  }
+  return normalizeRegisteredSpaces(combined)
+}
+
 /** Parse persisted JSON from `memo_spaces` into normalized `RegisteredSpace[]`, supporting legacy `string[]`. */
 export function parseRegisteredSpaces(raw: string | null | undefined): RegisteredSpace[] {
   if (!raw) return []
@@ -326,6 +340,36 @@ export function createPendingSidebarStats(
   }
 }
 
+function syncSidebarSpacesWithKnown(
+  viewStats: SidebarStats,
+  knownSpaces: readonly SidebarSpaceStat[],
+): SidebarStats {
+  const viewByName = new Map(viewStats.spaces.map((sp) => [sp.name, sp]))
+  const matchesKnown =
+    viewStats.spaces.length === knownSpaces.length &&
+    knownSpaces.every((sp) => {
+      const existing = viewByName.get(sp.name)
+      return Boolean(existing && existing.locked === sp.locked)
+    })
+
+  if (matchesKnown) {
+    return viewStats
+  }
+
+  const spaces = knownSpaces
+    .map((sp) => ({
+      name: sp.name,
+      count: viewByName.get(sp.name)?.count ?? 0,
+      locked: sp.locked,
+    }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+
+  return {
+    ...viewStats,
+    spaces,
+  }
+}
+
 /** Resolve which SidebarStats to display for the active primary view without leaking timeline tags into other views. */
 export function resolveActiveSidebarStats(options: {
   activeView: "timeline" | "calendar" | "attachments"
@@ -334,10 +378,14 @@ export function resolveActiveSidebarStats(options: {
   attachmentViewStats: SidebarStats | null
 }): SidebarStats {
   if (options.activeView === "calendar") {
-    return options.calendarStats ?? createPendingSidebarStats(options.timelineStats.spaces)
+    return options.calendarStats
+      ? syncSidebarSpacesWithKnown(options.calendarStats, options.timelineStats.spaces)
+      : createPendingSidebarStats(options.timelineStats.spaces)
   }
   if (options.activeView === "attachments") {
-    return options.attachmentViewStats ?? createPendingSidebarStats(options.timelineStats.spaces)
+    return options.attachmentViewStats
+      ? syncSidebarSpacesWithKnown(options.attachmentViewStats, options.timelineStats.spaces)
+      : createPendingSidebarStats(options.timelineStats.spaces)
   }
   return options.timelineStats
 }
