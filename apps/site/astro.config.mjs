@@ -29,7 +29,22 @@ export default defineConfig({
     ssr: {
       // Deploy ships dist/ only (no node_modules). Bundle runtime deps that
       // SSR pages import so they resolve without a node_modules tree.
-      noExternal: ["postgres", "drizzle-orm", "@anh-pw/db", "marked", /^shiki/, /^@shikijs\//],
+      noExternal: [
+        "postgres",
+        "drizzle-orm",
+        "@anh-pw/db",
+        "marked",
+        /^shiki/,
+        /^@shikijs\//,
+        /^photoswipe/,
+        /^@ui-sdk\//,
+        /^zod/,
+        "aws4fetch",
+        "svelte-sonner",
+        "carta-md",
+        /^@cartamd\//,
+        "bits-ui",
+      ],
     },
   },
 })

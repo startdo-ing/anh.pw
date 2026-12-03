@@ -1,5 +1,3 @@
-import sharp from "sharp"
-
 export const THUMB_MAX_EDGE = 300
 
 export type ImageMeta = {
@@ -13,6 +11,7 @@ export async function processImageUpload(input: Buffer, mime: string): Promise<I
   if (!mime.startsWith("image/") || mime === "image/svg+xml") return null
 
   try {
+    const { default: sharp } = await import("sharp")
     const image = sharp(input, { failOn: "none" })
     const meta = await image.metadata()
     const width = meta.width ?? 0

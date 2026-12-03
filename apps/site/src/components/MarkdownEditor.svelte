@@ -20,7 +20,6 @@
   import { code } from "@cartamd/plugin-code"
   import { emoji } from "@cartamd/plugin-emoji"
   import { slash } from "@cartamd/plugin-slash"
-  import DOMPurify from "isomorphic-dompurify"
   import { extractIframeSrc, transformHtmlEmbeds } from "../lib/embeds"
   import type { ResolvedEditorMediaAsset } from "../lib/media/storage"
   import { hasArmedMediaPicker, isMediaPickPayload, markdownForMedia } from "../lib/media/picker"
@@ -1477,6 +1476,15 @@
     input.update()
   }
 
+  let cachedDomPurify: typeof import("isomorphic-dompurify").default | null = null
+  const domPurifyReady =
+    typeof window !== "undefined"
+      ? import("isomorphic-dompurify").then((mod) => {
+          cachedDomPurify = mod.default
+          return mod.default
+        })
+      : null
+
   function createCartaInstance() {
     const embedPlugin: Plugin = {
       icons: [
@@ -1568,8 +1576,10 @@
     ]
 
     const instance = new Carta({
-      sanitizer: (html) =>
-        DOMPurify.sanitize(transformHtmlEmbeds(html), {
+      sanitizer: (html) => {
+        const transformed = transformHtmlEmbeds(html)
+        if (!cachedDomPurify) return transformed
+        return cachedDomPurify.sanitize(transformed, {
           ADD_TAGS: ["iframe"],
           ADD_ATTR: [
             "allow",
@@ -1581,7 +1591,8 @@
             "width",
             "height",
           ],
-        }),
+        })
+      },
       extensions,
     })
 
@@ -1606,9 +1617,14 @@
   )
 
   onMount(() => {
-    if (!carta) {
-      carta = createCartaInstance()
-    }
+    void (async () => {
+      if (!cachedDomPurify && domPurifyReady) {
+        await domPurifyReady
+      }
+      if (!carta) {
+        carta = createCartaInstance()
+      }
+    })()
     return () => {
       pasteUploadController?.abort()
     }
