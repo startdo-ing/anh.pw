@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { extractTaskAriaLabel, resolveTaskCheckboxTarget } from "./taskList"
+import { analyzeTaskContent, extractTaskAriaLabel, resolveTaskCheckboxTarget } from "./taskList"
 
 class MockElement {
   tagName: string
@@ -210,5 +210,43 @@ describe("resolveTaskCheckboxTarget", () => {
     expect(
       resolveTaskCheckboxTarget(li0 as unknown as EventTarget, selectionOutside)?.taskIndex,
     ).toBe(0)
+  })
+})
+
+describe("analyzeTaskContent", () => {
+  test("identifies pure checklist notes without extra content", () => {
+    expect(analyzeTaskContent("- [ ] Buy milk\n- [x] Walk dog\n\n  - [ ] Nested check")).toEqual({
+      hasCheckboxes: true,
+      hasNonCheckboxContent: false,
+    })
+  })
+
+  test("flags mixed notes containing headings, prose, or plain bullets alongside checkboxes", () => {
+    expect(
+      analyzeTaskContent(
+        "# Sprint Plan\nContext paragraph\n\n- [ ] Ship feature\n- [x] Write tests\n\n- Regular bullet",
+      ),
+    ).toEqual({
+      hasCheckboxes: true,
+      hasNonCheckboxContent: true,
+    })
+  })
+
+  test("ignores link-details metadata blocks when checking for non-checkbox content", () => {
+    expect(
+      analyzeTaskContent(
+        "- [ ] Read [Docs](https://example.com)\n:::link-details\nurl: https://example.com\ntitle: Docs\n:::",
+      ),
+    ).toEqual({
+      hasCheckboxes: true,
+      hasNonCheckboxContent: false,
+    })
+  })
+
+  test("does not treat checkboxes inside fenced code blocks as real task rows", () => {
+    expect(analyzeTaskContent("Example markdown:\n```md\n- [ ] Fake task\n```")).toEqual({
+      hasCheckboxes: false,
+      hasNonCheckboxContent: true,
+    })
   })
 })

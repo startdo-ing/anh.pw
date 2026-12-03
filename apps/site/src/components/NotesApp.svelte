@@ -49,6 +49,7 @@
     type NoteDialogMetadataState,
     resolveMemoTaskSummary,
     serializeDialogMetadataState,
+    TASK_PRIORITY_ICONS,
     TASK_PRIORITY_LABELS,
     type TaskPriority,
     type TaskScope,
@@ -1502,47 +1503,6 @@
     }
     if (drawerMemo?.id === updated.id) {
       drawerMemo = updated
-    }
-  }
-
-  async function handleQuickCreateTask(payload: {
-    content: string
-    dueDate?: string
-    priority?: TaskPriority | ""
-  }): Promise<boolean> {
-    const trimmed = payload.content.trim()
-    if (!trimmed) return false
-    const taskMeta: MemoTaskMeta = {
-      enabled: true,
-      status: "todo",
-      ...(payload.dueDate ? { dueAt: payload.dueDate, dueHasTime: false } : {}),
-      ...(payload.priority ? { priority: payload.priority } : {}),
-    }
-
-    try {
-      const targetSpace =
-        activeSpace && activeSpace !== DEFAULT_UNSPACED_SPACE_ID ? activeSpace : null
-      const res = await fetch("/api/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: trimmed,
-          visibility: "private",
-          isPinned: false,
-          space: targetSpace,
-          metadata: { task: taskMeta },
-        }),
-      })
-      if (!res.ok) throw new Error("Failed to add task")
-      const data = await res.json()
-      const created = (data.memo || data) as MemoItem
-      applyCreatedMemo(created)
-      toast.success("Task added!")
-      fetchStats()
-      return true
-    } catch {
-      toast.error("Failed to add task")
-      return false
     }
   }
 
@@ -3816,7 +3776,7 @@
         </div>
       </div>
 
-      {#if activeView === "timeline"}
+      {#if activeView === "timeline" || activeView === "tasks"}
         <!-- View Switcher Controls -->
         <div class="view-switcher" role="radiogroup" aria-label="View Layout">
           <button
@@ -4336,7 +4296,7 @@
       bind:this={feedScrollEl}
       onscroll={scheduleLoadMoreCheck}
       class="feed-column"
-      class:view-single={activeView === "timeline" && viewMode === "single"}
+      class:view-single={(activeView === "timeline" || activeView === "tasks") && viewMode === "single"}
       class:view-calendar={activeView === "calendar"}
     >
 
@@ -4352,6 +4312,8 @@
           memos={tasksMemos}
           scope={taskScope}
           priorityFilter={taskPriorityFilter}
+          {columnCount}
+          layoutMode={viewMode}
           isLoading={isLoadingTasks}
           {copiedContentNoteId}
           {renderMemoHtml}
@@ -4372,7 +4334,6 @@
                 openMetaSection: "task",
               },
             })}
-          onQuickCreateTask={handleQuickCreateTask}
           onToggleTaskComplete={handleToggleTaskComplete}
           onUpdateTaskMeta={handleUpdateTaskMeta}
           onViewMemo={(m) => void openNoteRightDrawer(m.id)}
@@ -4708,7 +4669,7 @@
                       {/if}
                       {#if taskSummary.priority}
                         <span class="memo-extra-chip prio-chip prio-{taskSummary.priority}">
-                          {TASK_PRIORITY_LABELS[taskSummary.priority]}
+                          {TASK_PRIORITY_ICONS[taskSummary.priority]} {TASK_PRIORITY_LABELS[taskSummary.priority]}
                         </span>
                       {/if}
                       {#if cardGeoLabel}

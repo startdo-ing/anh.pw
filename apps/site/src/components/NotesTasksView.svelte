@@ -1,6 +1,11 @@
 <script lang="ts">
-  import { onDestroy, tick } from "svelte"
+  import { onDestroy, tick, untrack } from "svelte"
+  import type { Attachment } from "svelte/attachments"
+  import { SvelteSet } from "svelte/reactivity"
   import type { MemoItem } from "../lib/models/memos"
+  import { isMemoContentOverflowing } from "../lib/notes/listing"
+  import { analyzeTaskContent, type TaskContentAnalysis } from "../lib/notes/taskList"
+  import type { NotesViewMode } from "../lib/notes/urlState"
   import {
     addDaysToDateKey,
     buildGeoMapUrl,
@@ -14,7 +19,9 @@
     type MemoTaskMeta,
     type MemoTaskSummary,
     resolveMemoTaskSummary,
+    TASK_PRIORITY_ICONS,
     TASK_PRIORITY_LABELS,
+    TASK_STATUS_ICONS,
     TASK_STATUS_LABELS,
     type TaskAgendaBucket,
     type TaskPriority,
@@ -28,17 +35,14 @@
     memos: MemoItem[]
     scope: TaskScope
     priorityFilter: TaskPriority | null
+    columnCount?: number
+    layoutMode?: NotesViewMode
     isLoading: boolean
     copiedContentNoteId?: string | null
     renderMemoHtml: (content: string) => string
     onScopeChange: (scope: TaskScope) => void
     onPriorityFilterChange: (priority: TaskPriority | null) => void
     onNewTask: (defaults?: { dueDate?: string; taskStatus?: TaskStatus }) => void
-    onQuickCreateTask: (payload: {
-      content: string
-      dueDate?: string
-      priority?: TaskPriority | ""
-    }) => Promise<boolean>
     onToggleTaskComplete: (memo: MemoItem, nextDone: boolean) => Promise<void> | void
     onUpdateTaskMeta: (memo: MemoItem, patch: Partial<MemoTaskMeta>) => Promise<void> | void
     onViewMemo: (memo: MemoItem) => void
@@ -51,13 +55,14 @@
     memos,
     scope,
     priorityFilter,
+    columnCount = 1,
+    layoutMode = "auto",
     isLoading,
     copiedContentNoteId = null,
     renderMemoHtml,
     onScopeChange,
     onPriorityFilterChange,
     onNewTask,
-    onQuickCreateTask,
     onToggleTaskComplete,
     onUpdateTaskMeta,
     onViewMemo,
@@ -69,6 +74,7 @@
   interface EnrichedTask {
     memo: MemoItem
     summary: MemoTaskSummary
+    contentAnalysis: TaskContentAnalysis
     geo: MemoGeoMeta | null
     geoDisplay: string
     geoMapUrl: string | null
@@ -77,12 +83,63 @@
 
   let sortMode = $state<"agenda" | "priority" | "newest">("agenda")
   let onlyWithGeo = $state(false)
+  let smartView = $state(true)
+  const overflowingTaskIds = new SvelteSet<string>()
 
-  // Inline Quick-Add Task state
-  let quickText = $state("")
-  let quickDueMode = $state<"today" | "tomorrow" | "none">("today")
-  let quickPriority = $state<TaskPriority | "">("")
-  let isQuickSubmitting = $state(false)
+  function setTaskOverflowing(memoId: string, overflowing: boolean) {
+    const currentlyOverflowing = untrack(() => overflowingTaskIds.has(memoId))
+    if (overflowing === currentlyOverflowing) return
+    if (overflowing) {
+      overflowingTaskIds.add(memoId)
+    } else {
+      overflowingTaskIds.delete(memoId)
+    }
+  }
+
+  function observeTaskCardOverflow(memoId: string): Attachment<HTMLElement> {
+    return (clipEl) => {
+      const contentEl = clipEl.querySelector<HTMLElement>(".memo-html-content")
+      const checkOverflow = () => {
+        const naturalHeight = Math.max(
+          clipEl.scrollHeight,
+          contentEl ? Math.ceil(contentEl.getBoundingClientRect().height) : 0,
+        )
+        const visibleHeight = clipEl.clientHeight
+        setTaskOverflowing(memoId, isMemoContentOverflowing(naturalHeight, visibleHeight))
+      }
+
+      let rafId = 0
+      const scheduleCheck = () => {
+        if (rafId) cancelAnimationFrame(rafId)
+        rafId = requestAnimationFrame(() => {
+          rafId = 0
+          checkOverflow()
+        })
+      }
+
+      scheduleCheck()
+
+      const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(scheduleCheck) : null
+      ro?.observe(clipEl)
+      if (contentEl) ro?.observe(contentEl)
+
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId)
+        ro?.disconnect()
+      }
+    }
+  }
+
+  const effectiveColumnCount = $derived(Math.max(1, Math.min(4, Math.floor(columnCount))))
+
+  function distributeTaskColumns(items: EnrichedTask[], count: number): EnrichedTask[][] {
+    const safeCount = Math.max(1, count)
+    const cols: EnrichedTask[][] = Array.from({ length: safeCount }, () => [])
+    items.forEach((item, index) => {
+      cols[index % safeCount].push(item)
+    })
+    return cols
+  }
 
   // Month sub-calendar navigation (for scope === "month")
   const initNow = new Date()
@@ -138,6 +195,7 @@
       list.push({
         memo,
         summary,
+        contentAnalysis: analyzeTaskContent(memo.content),
         geo,
         geoDisplay,
         geoMapUrl,
@@ -378,40 +436,22 @@
     return { overdue, cells, selectedDayItems }
   })
 
-  async function handleQuickSubmit(e: SubmitEvent) {
-    e.preventDefault()
-    const trimmed = quickText.trim()
-    if (!trimmed || isQuickSubmitting) return
-
-    const dueDate =
-      quickDueMode === "today"
-        ? todayKey
-        : quickDueMode === "tomorrow"
-          ? tomorrowKey
-          : undefined
-
-    isQuickSubmitting = true
-    try {
-      const ok = await onQuickCreateTask({
-        content: trimmed,
-        dueDate,
-        priority: quickPriority,
-      })
-      if (ok) {
-        quickText = ""
-        quickPriority = ""
-      }
-    } finally {
-      isQuickSubmitting = false
+  function handleTaskCardClick(e: MouseEvent, memo: MemoItem) {
+    if (e.defaultPrevented) return
+    const target = e.target as HTMLElement | null
+    if (
+      !target ||
+      window.matchMedia("(max-width: 679px)").matches ||
+      target.closest(
+        "button, a, input, textarea, select, summary, pre, label, .copy-code-btn, .code-block-wrapper, .task-checkbox",
+      )
+    ) {
+      return
     }
-  }
-
-  function handleQuickInputKeydown(e: KeyboardEvent) {
-    if (e.isComposing) return
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault()
-      const form = (e.currentTarget as HTMLInputElement).form
-      form?.requestSubmit()
+    const selection = window.getSelection()?.toString().trim()
+    if (selection) return
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      onViewMemo(memo)
     }
   }
 
@@ -524,6 +564,12 @@
   {@const summary = item.summary}
   {@const dueLabel = formatDueBadgeLabel(summary)}
   {@const isCopied = copiedContentNoteId === memo.id || localCopiedId === memo.id}
+  {@const isSmartCollapsed = smartView && item.contentAnalysis.hasCheckboxes}
+  {@const hasHiddenNonCheckbox = isSmartCollapsed && item.contentAnalysis.hasNonCheckboxContent}
+  {@const isTaskOverflowing = overflowingTaskIds.has(memo.id)}
+  {@const showFullTaskBtn = hasHiddenNonCheckbox || isTaskOverflowing}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <article
     class={[
       "task-card",
@@ -533,6 +579,7 @@
         pinned: memo.isPinned,
       },
     ]}
+    onclick={(e) => handleTaskCardClick(e, memo)}
   >
     <div class="task-card-main">
       <button
@@ -570,13 +617,13 @@
 
           {#if summary.priority}
             <span class="task-badge prio-badge prio-{summary.priority}">
-              {TASK_PRIORITY_LABELS[summary.priority]}
+              {TASK_PRIORITY_ICONS[summary.priority]} {TASK_PRIORITY_LABELS[summary.priority]}
             </span>
           {/if}
 
           {#if summary.status === "in_progress" || summary.status === "cancelled"}
             <span class="task-badge status-badge status-{summary.status}">
-              {TASK_STATUS_LABELS[summary.status]}
+              {TASK_STATUS_ICONS[summary.status]} {TASK_STATUS_LABELS[summary.status]}
             </span>
           {/if}
 
@@ -611,13 +658,19 @@
           {/if}
         </div>
 
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
-          class="task-card-content memo-html-content"
-          onclick={(e) => onContentClick?.(e, memo)}
+          class="task-card-content-clip"
+          data-overflowing={isTaskOverflowing ? "true" : undefined}
+          {@attach observeTaskCardOverflow(memo.id)}
         >
-          {@html renderMemoHtml(memo.content)}
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class={["task-card-content memo-html-content", { "smart-tasks-only": isSmartCollapsed }]}
+            onclick={(e) => onContentClick?.(e, memo)}
+          >
+            {@html renderMemoHtml(memo.content)}
+          </div>
         </div>
 
         {#if item.customEntries.length > 0}
@@ -671,7 +724,60 @@
         </button>
       </div>
     </div>
+    {#if showFullTaskBtn}
+      <div class="task-full-row">
+        <button
+          type="button"
+          class="task-full-btn"
+          title="View full task in drawer"
+          aria-label="View full task"
+          onclick={(e) => {
+            e.stopPropagation()
+            onViewMemo(memo)
+          }}
+        >
+          <span>View full task</span>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+      </div>
+    {/if}
   </article>
+{/snippet}
+
+{#snippet taskList(items: EnrichedTask[])}
+  {#if effectiveColumnCount <= 1}
+    <div class="tasks-list">
+      {#each items as item (item.memo.id)}
+        {@render taskCard(item)}
+      {/each}
+    </div>
+  {:else}
+    {@const columns = distributeTaskColumns(items, effectiveColumnCount)}
+    <div class="tasks-masonry-grid">
+      {#each columns as colItems, colIndex (colIndex)}
+        <div class="tasks-masonry-col">
+          {#each colItems as item (item.memo.id)}
+            {@render taskCard(item)}
+          {/each}
+        </div>
+      {/each}
+    </div>
+  {/if}
 {/snippet}
 
 <section class="tasks-view-shell" aria-label="Tasks and Agenda workspace">
@@ -702,12 +808,21 @@
           onPriorityFilterChange(val || null)
         }}
       >
-        <option value="">All Priorities</option>
-        <option value="urgent">Urgent</option>
-        <option value="high">High</option>
-        <option value="medium">Medium</option>
-        <option value="low">Low</option>
+        <option value="">🚩 All Priorities</option>
+        {#each (["urgent", "high", "medium", "low"] as TaskPriority[]) as prio (prio)}
+          <option value={prio}>{TASK_PRIORITY_ICONS[prio]} {TASK_PRIORITY_LABELS[prio]}</option>
+        {/each}
       </select>
+
+      <button
+        type="button"
+        class={["tasks-geo-filter-btn", { active: smartView }]}
+        aria-pressed={smartView}
+        title="Smart view: hide non-checkbox content when checklists exist"
+        onclick={() => (smartView = !smartView)}
+      >
+        ✨ Smart
+      </button>
 
       <button
         type="button"
@@ -725,9 +840,9 @@
           aria-label="Sort tasks"
           bind:value={sortMode}
         >
-          <option value="agenda">Sort: Due Date</option>
-          <option value="priority">Sort: Priority</option>
-          <option value="newest">Sort: Newest</option>
+          <option value="agenda">📅 Sort: Due Date</option>
+          <option value="priority">⚡ Sort: Priority</option>
+          <option value="newest">🕒 Sort: Newest</option>
         </select>
       {/if}
 
@@ -744,64 +859,6 @@
     </div>
   </header>
 
-  <form class="quick-task-form" onsubmit={handleQuickSubmit}>
-    <label for="quick-task-input" class="visually-hidden">Quick add task</label>
-    <input
-      id="quick-task-input"
-      type="text"
-      class="quick-task-input"
-      placeholder="Quick add a task (supports #tags)... Press Enter to save"
-      disabled={isQuickSubmitting}
-      bind:value={quickText}
-      onkeydown={handleQuickInputKeydown}
-    />
-    <div class="quick-task-controls">
-      <div class="quick-due-pills" role="group" aria-label="Quick due date">
-        <button
-          type="button"
-          class={["quick-pill", { active: quickDueMode === "today" }]}
-          onclick={() => (quickDueMode = "today")}
-        >
-          Today
-        </button>
-        <button
-          type="button"
-          class={["quick-pill", { active: quickDueMode === "tomorrow" }]}
-          onclick={() => (quickDueMode = "tomorrow")}
-        >
-          Tomorrow
-        </button>
-        <button
-          type="button"
-          class={["quick-pill", { active: quickDueMode === "none" }]}
-          onclick={() => (quickDueMode = "none")}
-        >
-          No Date
-        </button>
-      </div>
-
-      <select
-        class="tasks-select quick-prio-select"
-        aria-label="Quick task priority"
-        bind:value={quickPriority}
-      >
-        <option value="">Priority</option>
-        <option value="urgent">Urgent</option>
-        <option value="high">High</option>
-        <option value="medium">Medium</option>
-        <option value="low">Low</option>
-      </select>
-
-      <button
-        type="submit"
-        class="quick-add-submit"
-        disabled={!quickText.trim() || isQuickSubmitting}
-      >
-        {isQuickSubmitting ? "Adding..." : "Add"}
-      </button>
-    </div>
-  </form>
-
   <div class="tasks-content-area">
     {#if isLoading && enrichedAll.length === 0}
       <div class="tasks-empty">Loading tasks...</div>
@@ -811,11 +868,7 @@
           <div class="tasks-section-header danger">
             <span>🔥 Overdue ({monthViewData.overdue.length})</span>
           </div>
-          <div class="tasks-list">
-            {#each monthViewData.overdue as item (item.memo.id)}
-              {@render taskCard(item)}
-            {/each}
-          </div>
+          {@render taskList(monthViewData.overdue)}
         </div>
       {/if}
 
@@ -923,11 +976,7 @@
           {#if monthViewData.selectedDayItems.length === 0}
             <div class="tasks-empty small">No tasks scheduled for {selectedMonthDay}.</div>
           {:else}
-            <div class="tasks-list">
-              {#each monthViewData.selectedDayItems as item (item.memo.id)}
-                {@render taskCard(item)}
-              {/each}
-            </div>
+            {@render taskList(monthViewData.selectedDayItems)}
           {/if}
         </div>
       {/if}
@@ -937,15 +986,15 @@
           <div class="tasks-section-header danger">
             <span>🔥 Overdue ({weekViewData.overdue.length})</span>
           </div>
-          <div class="tasks-list">
-            {#each weekViewData.overdue as item (item.memo.id)}
-              {@render taskCard(item)}
-            {/each}
-          </div>
+          {@render taskList(weekViewData.overdue)}
         </div>
       {/if}
 
-      <div class="tasks-week-grid">
+      <div
+        class="tasks-week-grid"
+        data-layout={layoutMode}
+        style:--tasks-week-cols={effectiveColumnCount}
+      >
         {#each weekViewData.days as day (day.dateKey)}
           <div class={["week-day-col", { "is-today": day.isToday }]}>
             <div class="week-day-header">
@@ -980,7 +1029,7 @@
         <div class="tasks-empty">
           <p>
             {scope === "today"
-              ? "All clear for today! Add a task above or schedule one from your notes."
+              ? "All clear for today! Click + New Task or schedule one from your notes."
               : "No active tasks yet. Create a task or add `- [ ]` checklists to any note."}
           </p>
           <button
@@ -1005,11 +1054,7 @@
               {#if section.items.length === 0 && section.emptyHint}
                 <div class="tasks-empty small">{section.emptyHint}</div>
               {:else}
-                <div class="tasks-list">
-                  {#each section.items as item (item.memo.id)}
-                    {@render taskCard(item)}
-                  {/each}
-                </div>
+                {@render taskList(section.items)}
               {/if}
             </div>
           {/each}
@@ -1023,11 +1068,7 @@
             : "No tasks match the current filters."}
         </div>
       {:else}
-        <div class="tasks-list">
-          {#each scopedItems as item (item.memo.id)}
-            {@render taskCard(item)}
-          {/each}
-        </div>
+        {@render taskList(scopedItems)}
       {/if}
     {/if}
   </div>
@@ -1084,18 +1125,6 @@
 </div>
 
 <style>
-  .visually-hidden {
-    position: absolute;
-    clip-path: inset(50%);
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    white-space: nowrap;
-  }
-
   .tasks-view-shell {
     display: flex;
     flex-direction: column;
@@ -1283,129 +1312,6 @@
     background: #0369a1;
   }
 
-  .quick-task-form {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    flex-wrap: wrap;
-    padding: 0.6rem 0.85rem;
-    border-radius: 12px;
-    background: var(--color-surface, #ffffff);
-    border: 1px solid var(--color-border, #e2e8f0);
-  }
-
-  :global(html[data-theme="dark"]) .quick-task-form,
-  :global(html.dark) .quick-task-form {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.09);
-  }
-
-  .quick-task-input {
-    width: auto;
-    box-sizing: border-box;
-    flex: 1 1 240px;
-    min-width: 0;
-    height: 36px;
-    padding: 0 0.75rem;
-    border-radius: 8px;
-    border: 1px solid var(--color-border, #cbd5e1);
-    background: var(--color-neutral, #f8fafc);
-    color: var(--color-primary, #0f172a);
-    font-size: 0.88rem;
-  }
-
-  :global(html[data-theme="dark"]) .quick-task-input,
-  :global(html.dark) .quick-task-input {
-    background: #09090b;
-    border-color: rgba(255, 255, 255, 0.12);
-    color: #f8fafc;
-  }
-
-  .quick-task-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-    flex-shrink: 0;
-    max-width: 100%;
-  }
-
-  .quick-due-pills {
-    display: inline-flex;
-    padding: 2px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
-    gap: 2px;
-    flex-shrink: 0;
-  }
-
-  .quick-pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.28rem 0.55rem;
-    border-radius: 6px;
-    border: none;
-    background: transparent;
-    color: var(--color-secondary, #475569);
-    font-size: 0.76rem;
-    font-weight: 600;
-    line-height: 1.2;
-    cursor: pointer;
-    transform: none;
-  }
-
-  .quick-pill:hover {
-    opacity: 1;
-    transform: none;
-    color: var(--color-primary, #0f172a);
-  }
-
-  .quick-pill.active {
-    background: var(--color-surface, #ffffff);
-    color: #0284c7;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-  }
-
-  :global(html[data-theme="dark"]) .quick-pill,
-  :global(html.dark) .quick-pill {
-    color: #94a3b8;
-  }
-
-  :global(html[data-theme="dark"]) .quick-pill.active,
-  :global(html.dark) .quick-pill.active {
-    background: #27272a;
-    color: #38bdf8;
-  }
-
-  .quick-add-submit {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    height: 34px;
-    padding: 0 0.85rem;
-    border-radius: 8px;
-    border: none;
-    background: #0f172a;
-    color: #ffffff;
-    font-size: 0.8rem;
-    font-weight: 600;
-    line-height: 1;
-    cursor: pointer;
-  }
-
-  .quick-add-submit:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  :global(html[data-theme="dark"]) .quick-add-submit,
-  :global(html.dark) .quick-add-submit {
-    background: #38bdf8;
-    color: #09090b;
-  }
-
   .tasks-content-area {
     display: flex;
     flex-direction: column;
@@ -1499,14 +1405,50 @@
     min-width: 0;
   }
 
+  .tasks-masonry-grid {
+    display: flex;
+    gap: var(--notes-listing-gap, 0.75rem);
+    align-items: flex-start;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tasks-masonry-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  @media (max-width: 679px) {
+    .tasks-masonry-grid {
+      flex-direction: column;
+    }
+
+    .tasks-masonry-col {
+      width: 100%;
+    }
+  }
+
   .task-card {
+    --task-card-px: 1rem;
+    --task-card-pb: 0.85rem;
+    width: 100%;
+    box-sizing: border-box;
     min-width: 0;
     container-type: inline-size;
     border-radius: 12px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
-    padding: 0.85rem 1rem;
+    padding: 0.85rem var(--task-card-px) var(--task-card-pb);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .task-card {
+      cursor: pointer;
+    }
   }
 
   .task-card:hover {
@@ -1690,12 +1632,108 @@
     color: #7dd3fc;
   }
 
+  .task-card-content-clip {
+    display: flow-root;
+    max-block-size: 22rem;
+    overflow: clip;
+    min-width: 0;
+  }
+
+  .task-card-content-clip[data-overflowing="true"] {
+    mask-image: linear-gradient(to top, transparent, black 2.5lh);
+  }
+
   .task-card-content {
     min-width: 0;
     font-size: 0.92rem;
     line-height: 1.55;
     word-break: break-word;
     overflow-wrap: anywhere;
+  }
+
+  .task-card-content.smart-tasks-only > :global(:not(:has(input.task-checkbox))) {
+    display: none;
+  }
+
+  .task-card-content.smart-tasks-only :global(li:not(:has(input.task-checkbox))),
+  .task-card-content.smart-tasks-only :global(blockquote > :not(:has(input.task-checkbox))) {
+    display: none;
+  }
+
+  .task-card-content.smart-tasks-only
+    :global(li:has(> input.task-checkbox, > p > input.task-checkbox)
+      > :not(input.task-checkbox):not(p:has(> input.task-checkbox)):not(ul:has(input.task-checkbox)):not(ol:has(input.task-checkbox))) {
+    display: none;
+  }
+
+  .task-card-content.smart-tasks-only
+    :global(li:has(> input.task-checkbox, > p > input.task-checkbox)
+      > p
+      + p:not(:has(> input.task-checkbox))) {
+    display: none;
+  }
+
+  .task-card-content.smart-tasks-only :global(ul:has(input.task-checkbox)),
+  .task-card-content.smart-tasks-only :global(ol:has(input.task-checkbox)) {
+    margin: 0.15rem 0;
+  }
+
+  .task-full-row {
+    display: flex;
+    align-items: stretch;
+    margin: 0.65rem calc(-1 * var(--task-card-px)) calc(-1 * var(--task-card-pb));
+    border-top: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 0 0 11px 11px;
+    overflow: hidden;
+  }
+
+  .task-full-btn {
+    width: 100%;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.85rem;
+    border: none;
+    border-radius: 0;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
+    color: var(--color-secondary, #475569);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transform: none;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .task-full-btn:hover {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+      color: var(--color-primary, #0f172a);
+    }
+  }
+
+  :global(html[data-theme="dark"]) .task-full-row,
+  :global(html.dark) .task-full-row {
+    border-top-color: rgba(255, 255, 255, 0.1);
+  }
+
+  :global(html[data-theme="dark"]) .task-full-btn,
+  :global(html.dark) .task-full-btn {
+    background: rgba(255, 255, 255, 0.03);
+    color: #cbd5e1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :global(html[data-theme="dark"]) .task-full-btn:hover,
+    :global(html.dark) .task-full-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+    }
   }
 
   .task-card.completed .task-card-content {
@@ -1784,6 +1822,12 @@
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 0.75rem;
     min-width: 0;
+  }
+
+  .tasks-week-grid[data-layout="single"],
+  .tasks-week-grid[data-layout="2-col"],
+  .tasks-week-grid[data-layout="3-col"] {
+    grid-template-columns: repeat(var(--tasks-week-cols, 1), minmax(0, 1fr));
   }
 
   .week-day-col {
@@ -2261,22 +2305,14 @@
   }
 
   @media (max-width: 679px) {
-    .tasks-toolbar,
-    .quick-task-form {
+    .tasks-toolbar {
       padding: 0.55rem 0.65rem;
     }
 
-    .quick-task-input {
-      flex: 1 1 100%;
-    }
-
-    .quick-task-controls {
-      width: 100%;
-      justify-content: space-between;
-    }
-
     .task-card {
-      padding: 0.7rem 0.75rem;
+      --task-card-px: 0.75rem;
+      --task-card-pb: 0.7rem;
+      padding: 0.7rem var(--task-card-px) var(--task-card-pb);
     }
 
     .task-card-main {

@@ -9,7 +9,9 @@
     formatGeoDisplay,
     type NoteDialogMetadataState,
     parseGeoLocationInput,
+    TASK_PRIORITY_ICONS,
     TASK_PRIORITY_LABELS,
+    TASK_STATUS_ICONS,
     TASK_STATUS_LABELS,
     type TaskPriority,
     type TaskStatus,
@@ -56,7 +58,7 @@
     else if (value.taskStatus === "in_progress") parts.push("In Progress")
     else if (value.taskStatus === "cancelled") parts.push("Cancelled")
     if (value.dueDate) parts.push(value.dueDate)
-    if (value.priority) parts.push(TASK_PRIORITY_LABELS[value.priority])
+    if (value.priority) parts.push(`${TASK_PRIORITY_ICONS[value.priority]} ${TASK_PRIORITY_LABELS[value.priority]}`)
     return parts.join(" · ") || "Active"
   })
 
@@ -273,7 +275,7 @@
               aria-pressed={value.taskEnabled && value.taskStatus === statusOption}
               onclick={() => setTaskStatus(statusOption)}
             >
-              {TASK_STATUS_LABELS[statusOption]}
+              {TASK_STATUS_ICONS[statusOption]} {TASK_STATUS_LABELS[statusOption]}
             </button>
           {/each}
         </div>
@@ -348,11 +350,10 @@
               if (next) value.taskEnabled = true
             }}
           >
-            <option value="">None</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="urgent">Urgent</option>
+            <option value="">➖ None</option>
+            {#each (["low", "medium", "high", "urgent"] as TaskPriority[]) as prio (prio)}
+              <option value={prio}>{TASK_PRIORITY_ICONS[prio]} {TASK_PRIORITY_LABELS[prio]}</option>
+            {/each}
           </select>
         </div>
       </div>

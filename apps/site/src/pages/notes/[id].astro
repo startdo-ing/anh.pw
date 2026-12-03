@@ -22,6 +22,7 @@ import {
   getCustomMetadataEntries,
   type MemoGeoMeta,
   resolveMemoTaskSummary,
+  TASK_PRIORITY_ICONS,
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
 } from "../../lib/notes/metadata"
@@ -215,7 +216,7 @@ if (
             )}
             {soloTaskSummary.priority && (
               <span class="meta-pill">
-                Priority: {TASK_PRIORITY_LABELS[soloTaskSummary.priority]}
+                {TASK_PRIORITY_ICONS[soloTaskSummary.priority]} Priority: {TASK_PRIORITY_LABELS[soloTaskSummary.priority]}
               </span>
             )}
             {soloGeoLabel &&

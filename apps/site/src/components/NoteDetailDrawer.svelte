@@ -8,6 +8,7 @@
     formatGeoDisplay,
     type MemoGeoMeta,
     resolveMemoTaskSummary,
+    TASK_PRIORITY_ICONS,
     TASK_PRIORITY_LABELS,
     TASK_STATUS_LABELS,
     getCustomMetadataEntries,
@@ -238,7 +239,7 @@
             {/if}
             {#if memoTaskSummary?.priority}
               <span class="note-drawer-meta-pill prio-{memoTaskSummary.priority}">
-                Priority: {TASK_PRIORITY_LABELS[memoTaskSummary.priority]}
+                {TASK_PRIORITY_ICONS[memoTaskSummary.priority]} Priority: {TASK_PRIORITY_LABELS[memoTaskSummary.priority]}
               </span>
             {/if}
             {#if memoGeoLabel}

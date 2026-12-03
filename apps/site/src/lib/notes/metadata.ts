@@ -133,11 +133,25 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   cancelled: "Cancelled",
 }
 
+export const TASK_STATUS_ICONS: Record<TaskStatus, string> = {
+  todo: "☑️",
+  in_progress: "⏳",
+  done: "✅",
+  cancelled: "🚫",
+}
+
 export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
   low: "Low",
   medium: "Medium",
   high: "High",
   urgent: "Urgent",
+}
+
+export const TASK_PRIORITY_ICONS: Record<TaskPriority, string> = {
+  low: "🌿",
+  medium: "🎯",
+  high: "⚡",
+  urgent: "🚨",
 }
 
 /** Format a Date in a specific IANA timezone (or local runtime timezone when omitted) as YYYY-MM-DD. */

@@ -4,7 +4,45 @@ export interface MemoTaskItem {
   completed: boolean
 }
 
+export interface TaskContentAnalysis {
+  hasCheckboxes: boolean
+  hasNonCheckboxContent: boolean
+}
+
 export const MEMO_TASK_LINE_RE = /^(\s*[-*+]\s+)\[([ xX])\](\s+.*)$/
+const LINK_DETAILS_FENCE_RE = /^:::\s*link-details\b[\s\S]*?^:::\s*$/gm
+
+/**
+ * Inspect markdown content to determine if it contains GFM checkbox rows outside
+ * code fences and whether any non-checkbox prose/blocks exist.
+ */
+export function analyzeTaskContent(content: string): TaskContentAnalysis {
+  const cleaned = content.replace(LINK_DETAILS_FENCE_RE, "")
+  let hasCheckboxes = false
+  let hasNonCheckboxContent = false
+  let inCodeFence = false
+
+  for (const line of cleaned.split("\n")) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    if (/^(```|~~~)/.test(trimmed)) {
+      inCodeFence = !inCodeFence
+      hasNonCheckboxContent = true
+      continue
+    }
+    if (inCodeFence) {
+      hasNonCheckboxContent = true
+      continue
+    }
+    if (MEMO_TASK_LINE_RE.test(line)) {
+      hasCheckboxes = true
+    } else {
+      hasNonCheckboxContent = true
+    }
+  }
+
+  return { hasCheckboxes, hasNonCheckboxContent }
+}
 
 /** Parse inline GFM task list items in the exact order used by `toggleMemoTask`. */
 export function extractMemoTasks(content: string): MemoTaskItem[] {
