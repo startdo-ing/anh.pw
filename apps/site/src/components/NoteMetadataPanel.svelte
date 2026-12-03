@@ -625,14 +625,18 @@
     color: var(--color-secondary, #475569);
     font-size: 0.78rem;
     font-weight: 600;
+    line-height: 1.2;
     cursor: pointer;
     flex-shrink: 0;
+    transform: none;
     transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
 
   .meta-toggle-pill:hover {
     border-color: #0284c7;
     color: #0284c7;
+    opacity: 1;
+    transform: none;
   }
 
   .meta-toggle-pill.has-data {
@@ -716,8 +720,11 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
+    margin-bottom: 0;
     font-size: 0.82rem;
     font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
     color: var(--color-primary, #0f172a);
     cursor: pointer;
     accent-color: #0284c7;
@@ -739,8 +746,11 @@
 
   .meta-legend,
   .meta-field-label {
+    margin-bottom: 0;
     font-size: 0.74rem;
     font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
     color: var(--color-secondary, #64748b);
     padding: 0;
   }
@@ -763,7 +773,14 @@
     color: var(--color-secondary, #475569);
     font-size: 0.78rem;
     font-weight: 600;
+    line-height: 1.2;
     cursor: pointer;
+    transform: none;
+  }
+
+  .meta-chip-btn:hover {
+    opacity: 1;
+    transform: none;
   }
 
   .meta-chip-btn.active {
@@ -820,7 +837,14 @@
     color: var(--color-primary, #0f172a);
     font-size: 0.72rem;
     font-weight: 600;
+    line-height: 1.2;
     cursor: pointer;
+    transform: none;
+  }
+
+  .meta-mini-btn:hover {
+    opacity: 1;
+    transform: none;
   }
 
   .meta-mini-btn.accent {
@@ -879,7 +903,9 @@
     padding: 0.2rem 0.4rem;
     font-size: 0.75rem;
     font-weight: 600;
+    line-height: 1.2;
     cursor: pointer;
+    transform: none;
   }
 
   .meta-text-btn.danger {
@@ -904,7 +930,9 @@
     color: #0369a1;
     font-size: 0.78rem;
     font-weight: 600;
+    line-height: 1.2;
     cursor: pointer;
+    transform: none;
   }
 
   .meta-gps-btn:disabled {
@@ -967,11 +995,16 @@
     align-items: center;
     gap: 0.4rem;
     min-height: 34px;
+    margin-bottom: 0;
     padding: 0 0.55rem;
     border-radius: 7px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     font-size: 0.82rem;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-primary, #0f172a);
     cursor: pointer;
     accent-color: #0284c7;
   }
@@ -986,16 +1019,24 @@
   .meta-remove-btn {
     width: 32px;
     height: 34px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
     border-radius: 7px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: transparent;
     color: var(--color-secondary, #64748b);
     cursor: pointer;
+    transform: none;
   }
 
   .meta-remove-btn:hover {
     color: #dc2626;
     border-color: #fca5a5;
+    opacity: 1;
+    transform: none;
   }
 
   @media (max-width: 679px) {

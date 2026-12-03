@@ -1040,6 +1040,11 @@
   style:top="{reschedulePos.top}px"
   style:left="{reschedulePos.left}px"
   aria-label="Reschedule task"
+  ontoggle={(e) => {
+    if ((e as ToggleEvent).newState === "closed") {
+      rescheduleTarget = null
+    }
+  }}
 >
   <div class="resched-header">Schedule Due Date</div>
   <div class="resched-actions">
@@ -1096,6 +1101,7 @@
     flex-direction: column;
     gap: 0.9rem;
     flex: 1;
+    min-width: 0;
     min-height: 0;
   }
 
@@ -1140,13 +1146,19 @@
     color: var(--color-secondary, #64748b);
     font-size: 0.82rem;
     font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
+    transform: none;
     transition: background 0.15s ease, color 0.15s ease;
   }
 
-  .tasks-scope-tab:hover {
+  .tasks-scope-tab:hover,
+  .tasks-scope-tab:active {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
     color: var(--color-primary, #0f172a);
+    opacity: 1;
+    transform: none;
   }
 
   .tasks-scope-tab[aria-selected="true"] {
@@ -1191,10 +1203,15 @@
     align-items: center;
     gap: 0.45rem;
     flex-wrap: wrap;
+    flex-shrink: 0;
+    max-width: 100%;
   }
 
   .tasks-select,
   .tasks-geo-filter-btn {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
     height: 34px;
     padding: 0 0.65rem;
     border-radius: 8px;
@@ -1203,7 +1220,23 @@
     color: var(--color-primary, #0f172a);
     font-size: 0.8rem;
     font-weight: 600;
+    line-height: 1.2;
+    flex-shrink: 0;
     cursor: pointer;
+  }
+
+  .tasks-geo-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    white-space: nowrap;
+    transform: none;
+  }
+
+  .tasks-geo-filter-btn:hover {
+    opacity: 1;
+    transform: none;
+    border-color: color-mix(in srgb, #0284c7 45%, var(--color-border, #cbd5e1));
   }
 
   .tasks-geo-filter-btn.active {
@@ -1229,6 +1262,10 @@
   }
 
   .tasks-new-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
     height: 34px;
     padding: 0 0.85rem;
     border-radius: 8px;
@@ -1237,6 +1274,8 @@
     color: #ffffff;
     font-size: 0.82rem;
     font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
   }
 
@@ -1262,6 +1301,8 @@
   }
 
   .quick-task-input {
+    width: auto;
+    box-sizing: border-box;
     flex: 1 1 240px;
     min-width: 0;
     height: 36px;
@@ -1285,6 +1326,8 @@
     align-items: center;
     gap: 0.45rem;
     flex-wrap: wrap;
+    flex-shrink: 0;
+    max-width: 100%;
   }
 
   .quick-due-pills {
@@ -1293,9 +1336,13 @@
     border-radius: 8px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
     gap: 2px;
+    flex-shrink: 0;
   }
 
   .quick-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 0.28rem 0.55rem;
     border-radius: 6px;
     border: none;
@@ -1303,7 +1350,15 @@
     color: var(--color-secondary, #475569);
     font-size: 0.76rem;
     font-weight: 600;
+    line-height: 1.2;
     cursor: pointer;
+    transform: none;
+  }
+
+  .quick-pill:hover {
+    opacity: 1;
+    transform: none;
+    color: var(--color-primary, #0f172a);
   }
 
   .quick-pill.active {
@@ -1324,6 +1379,10 @@
   }
 
   .quick-add-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
     height: 34px;
     padding: 0 0.85rem;
     border-radius: 8px;
@@ -1332,6 +1391,7 @@
     color: #ffffff;
     font-size: 0.8rem;
     font-weight: 600;
+    line-height: 1;
     cursor: pointer;
   }
 
@@ -1350,18 +1410,21 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
+    min-width: 0;
   }
 
   .tasks-sections-stack {
     display: flex;
     flex-direction: column;
     gap: 1.15rem;
+    min-width: 0;
   }
 
   .tasks-section {
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
+    min-width: 0;
   }
 
   .tasks-section-header {
@@ -1418,16 +1481,27 @@
     color: #0284c7;
     font-size: 0.76rem;
     font-weight: 600;
+    line-height: 1.2;
     cursor: pointer;
+    transform: none;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-inline-cta,
+  :global(html.dark) .tasks-inline-cta {
+    border-color: #38bdf8;
+    color: #38bdf8;
   }
 
   .tasks-list {
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
+    min-width: 0;
   }
 
   .task-card {
+    min-width: 0;
+    container-type: inline-size;
     border-radius: 12px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
@@ -1461,9 +1535,13 @@
   }
 
   .task-complete-toggle {
+    position: relative;
     flex-shrink: 0;
     width: 22px;
     height: 22px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
     margin-top: 2px;
     border-radius: 9999px;
     border: 2px solid var(--color-secondary, #64748b);
@@ -1474,12 +1552,24 @@
     justify-content: center;
     font-size: 0.75rem;
     font-weight: 800;
+    line-height: 1;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transform: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  @media (pointer: coarse) {
+    .task-complete-toggle::before {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
   }
 
   .task-complete-toggle:hover {
     border-color: #0284c7;
+    opacity: 1;
+    transform: none;
   }
 
   .task-complete-toggle.checked {
@@ -1510,14 +1600,21 @@
     border-radius: 9999px;
     font-size: 0.72rem;
     font-weight: 600;
+    line-height: 1.25;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: var(--color-secondary, #475569);
     border: 1px solid transparent;
     text-decoration: none;
+    transform: none;
   }
 
   .due-badge {
     cursor: pointer;
+  }
+
+  .due-badge:hover {
+    opacity: 1;
+    transform: none;
   }
 
   .due-badge.is-overdue {
@@ -1575,10 +1672,30 @@
     color: #6ee7b7;
   }
 
+  :global(html[data-theme="dark"]) .prio-badge.prio-urgent,
+  :global(html.dark) .prio-badge.prio-urgent {
+    background: rgba(248, 113, 113, 0.2);
+    color: #fca5a5;
+  }
+
+  :global(html[data-theme="dark"]) .prio-badge.prio-high,
+  :global(html.dark) .prio-badge.prio-high {
+    background: rgba(251, 146, 60, 0.2);
+    color: #fdba74;
+  }
+
+  :global(html[data-theme="dark"]) .prio-badge.prio-medium,
+  :global(html.dark) .prio-badge.prio-medium {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+  }
+
   .task-card-content {
+    min-width: 0;
     font-size: 0.92rem;
     line-height: 1.55;
     word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   .task-card.completed .task-card-content {
@@ -1617,20 +1734,42 @@
   .task-icon-btn {
     width: 30px;
     height: 30px;
+    padding: 0;
+    flex-shrink: 0;
     border-radius: 7px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: transparent;
     color: var(--color-secondary, #475569);
     font-size: 0.82rem;
+    line-height: 1;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    transform: none;
   }
 
   .task-icon-btn:hover {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
     color: var(--color-primary, #0f172a);
+    opacity: 1;
+    transform: none;
+  }
+
+  @container (max-width: 440px) {
+    .task-card-main {
+      flex-wrap: wrap;
+    }
+
+    .task-card-body {
+      flex: 1 1 calc(100% - 36px);
+    }
+
+    .task-card-actions {
+      width: 100%;
+      justify-content: flex-end;
+      padding-top: 0.15rem;
+    }
   }
 
   :global(html[data-theme="dark"]) .task-icon-btn,
@@ -1644,12 +1783,14 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 0.75rem;
+    min-width: 0;
   }
 
   .week-day-col {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    min-width: 0;
     padding: 0.75rem;
     border-radius: 12px;
     border: 1px solid var(--color-border, #e2e8f0);
@@ -1690,12 +1831,25 @@
   .week-day-add {
     width: 26px;
     height: 26px;
+    padding: 0;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: transparent;
     color: inherit;
     font-weight: 700;
+    line-height: 1;
     cursor: pointer;
+    transform: none;
+  }
+
+  .week-day-add:hover {
+    opacity: 1;
+    transform: none;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
   }
 
   .week-day-list {
@@ -1729,6 +1883,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     padding: 0.65rem 1rem;
     border-bottom: 1px solid var(--color-border, #e2e8f0);
   }
@@ -1762,13 +1918,32 @@
   .tasks-nav-btn,
   .tasks-today-btn {
     height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 0 0.6rem;
     border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: transparent;
     color: inherit;
+    font-size: 0.78rem;
     font-weight: 600;
+    line-height: 1;
     cursor: pointer;
+    transform: none;
+  }
+
+  .tasks-nav-btn {
+    width: 28px;
+    padding: 0;
+    font-size: 1rem;
+  }
+
+  .tasks-nav-btn:hover,
+  .tasks-today-btn:hover {
+    opacity: 1;
+    transform: none;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
   }
 
   .tasks-month-weekdays {
@@ -1819,14 +1994,27 @@
   }
 
   .month-day-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
     border: none;
     background: transparent;
     color: inherit;
     font-size: 0.75rem;
     font-weight: 700;
+    line-height: 1;
     padding: 0.1rem 0.35rem;
     border-radius: 5px;
     cursor: pointer;
+    transform: none;
+  }
+
+  .month-day-btn:hover {
+    opacity: 1;
+    transform: none;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
   }
 
   .month-day-btn.today-pill {
@@ -1834,28 +2022,52 @@
     color: #ffffff;
   }
 
+  .month-day-btn.today-pill:hover {
+    background: #0369a1;
+  }
+
   .month-add-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border: none;
+    border-radius: 5px;
     background: transparent;
     color: var(--color-secondary, #64748b);
+    font-size: 0.88rem;
     font-weight: 700;
+    line-height: 1;
     cursor: pointer;
     opacity: 0.5;
+    transform: none;
   }
 
   .tasks-month-cell:hover .month-add-btn {
     opacity: 1;
   }
 
+  .month-add-btn:hover {
+    opacity: 1;
+    transform: none;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+  }
+
   .month-cell-items {
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
+    min-width: 0;
   }
 
   .month-task-chip {
+    display: block;
+    width: 100%;
     text-align: left;
     font-size: 0.7rem;
+    line-height: 1.3;
     padding: 0.14rem 0.35rem;
     border-radius: 4px;
     border: none;
@@ -1865,6 +2077,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     cursor: pointer;
+    transform: none;
   }
 
   .month-task-chip.prio-urgent {
@@ -1883,15 +2096,32 @@
     color: #7dd3fc;
   }
 
+  :global(html[data-theme="dark"]) .month-task-chip.prio-urgent,
+  :global(html.dark) .month-task-chip.prio-urgent {
+    background: rgba(248, 113, 113, 0.22);
+    color: #fca5a5;
+  }
+
+  :global(html[data-theme="dark"]) .month-task-chip.prio-high,
+  :global(html.dark) .month-task-chip.prio-high {
+    background: rgba(251, 146, 60, 0.22);
+    color: #fdba74;
+  }
+
   .month-more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
     border: none;
     background: transparent;
     color: #0284c7;
     font-size: 0.68rem;
     font-weight: 600;
+    line-height: 1.2;
     text-align: left;
     padding: 0;
     cursor: pointer;
+    transform: none;
   }
 
   .tasks-empty {
@@ -1920,6 +2150,7 @@
   /* Reschedule Popover */
   .reschedule-popover {
     position: fixed;
+    inset: auto;
     margin: 0;
     width: 240px;
     padding: 0.75rem;
@@ -1959,6 +2190,7 @@
 
   .resched-opt,
   .resched-clear-btn {
+    width: 100%;
     text-align: left;
     padding: 0.35rem 0.55rem;
     border-radius: 7px;
@@ -1967,16 +2199,21 @@
     color: inherit;
     font-size: 0.8rem;
     font-weight: 600;
+    line-height: 1.25;
     cursor: pointer;
+    transform: none;
   }
 
   .resched-opt:hover {
     background: color-mix(in srgb, #0284c7 10%, transparent);
     border-color: #0284c7;
+    opacity: 1;
+    transform: none;
   }
 
   .resched-clear-btn {
     color: #dc2626;
+    justify-content: center;
     text-align: center;
   }
 
@@ -2007,13 +2244,19 @@
   }
 
   .resched-apply-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
     height: 32px;
     padding: 0 0.65rem;
     border-radius: 7px;
     border: none;
     background: #0284c7;
     color: #ffffff;
+    font-size: 0.8rem;
     font-weight: 600;
+    line-height: 1;
     cursor: pointer;
   }
 
@@ -2021,6 +2264,15 @@
     .tasks-toolbar,
     .quick-task-form {
       padding: 0.55rem 0.65rem;
+    }
+
+    .quick-task-input {
+      flex: 1 1 100%;
+    }
+
+    .quick-task-controls {
+      width: 100%;
+      justify-content: space-between;
     }
 
     .task-card {
@@ -2033,6 +2285,23 @@
 
     .tasks-month-grid {
       grid-auto-rows: minmax(68px, auto);
+    }
+
+    .tasks-month-cell {
+      padding: 0.25rem;
+    }
+
+    .month-day-btn {
+      min-width: 20px;
+      height: 20px;
+      padding: 0.05rem 0.25rem;
+      font-size: 0.7rem;
+    }
+
+    .month-add-btn {
+      width: 18px;
+      height: 18px;
+      font-size: 0.78rem;
     }
   }
 </style>

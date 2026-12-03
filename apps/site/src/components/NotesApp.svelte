@@ -3988,40 +3988,7 @@
         {@render categoryFilterControl()}
       </div>
 
-      {#if activeView === "tasks"}
-        <NotesTasksView
-          memos={tasksMemos}
-          scope={taskScope}
-          priorityFilter={taskPriorityFilter}
-          isLoading={isLoadingTasks}
-          {copiedContentNoteId}
-          {renderMemoHtml}
-          onScopeChange={(nextScope) => {
-            taskScope = nextScope
-            syncUrl("push")
-          }}
-          onPriorityFilterChange={(nextPriority) => {
-            taskPriorityFilter = nextPriority
-            syncUrl("replace")
-          }}
-          onNewTask={(defaults) =>
-            openNewNoteModal({
-              taskDefaults: {
-                taskEnabled: true,
-                dueDate: defaults?.dueDate,
-                taskStatus: defaults?.taskStatus,
-                openMetaSection: "task",
-              },
-            })}
-          onQuickCreateTask={handleQuickCreateTask}
-          onToggleTaskComplete={handleToggleTaskComplete}
-          onUpdateTaskMeta={handleUpdateTaskMeta}
-          onViewMemo={(m) => void openNoteRightDrawer(m.id)}
-          onEditMemo={(m) => startEdit(m)}
-          onCopyMemo={(m) => copyNoteContent(m.id, m.content)}
-          onContentClick={handleContentClick}
-        />
-      {:else if activeView === "attachments"}
+      {#if activeView === "attachments"}
         <!-- Attachments Categories Sidebar -->
         <div
           class={[
@@ -9992,10 +9959,12 @@
     border-radius: 9999px;
     font-size: 0.72rem;
     font-weight: 600;
+    line-height: 1.3;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 11%, transparent);
     color: var(--color-secondary, #475569);
     border: 1px solid transparent;
     text-decoration: none;
+    transform: none !important;
   }
 
   .memo-extra-chip.task-chip {
