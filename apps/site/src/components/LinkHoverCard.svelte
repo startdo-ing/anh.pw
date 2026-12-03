@@ -79,6 +79,7 @@
   style:bottom={cardPos && cardPos.bottom !== null ? `${cardPos.bottom}px` : undefined}
   style:width={cardPos ? `${cardPos.width}px` : undefined}
   style:max-height={cardPos ? `${cardPos.maxHeight}px` : undefined}
+  style:transform-origin={cardPos ? (cardPos.bottom !== null ? "bottom left" : "top left") : undefined}
   onpointerenter={() => onPointerEnter?.()}
   onpointerleave={() => onPointerLeave?.()}
 >
@@ -148,12 +149,12 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .link-hover-card {
-      transform: translateY(-4px) scale(0.97);
+      transform: translateY(-4px) scale(0.96);
       transition:
-        opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-        display 0.16s,
-        overlay 0.16s;
+        opacity 160ms var(--ease-out),
+        transform 160ms var(--ease-out),
+        display 160ms,
+        overlay 160ms;
       transition-behavior: allow-discrete;
     }
 
@@ -166,7 +167,24 @@
       .link-hover-card.is-open,
       .link-hover-card:is(:popover-open, :global(.\:popover-open)) {
         opacity: 0;
-        transform: translateY(-4px) scale(0.97);
+        transform: translateY(-4px) scale(0.96);
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .link-hover-card {
+      transition:
+        opacity 120ms ease,
+        display 120ms,
+        overlay 120ms;
+      transition-behavior: allow-discrete;
+    }
+
+    @starting-style {
+      .link-hover-card.is-open,
+      .link-hover-card:is(:popover-open, :global(.\:popover-open)) {
+        opacity: 0;
       }
     }
   }

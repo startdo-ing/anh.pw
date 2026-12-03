@@ -5784,15 +5784,25 @@
     border-radius: 8px !important;
     border: none !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      box-shadow 150ms ease,
+      transform var(--duration-press) var(--ease-out) !important;
     white-space: nowrap !important;
     box-shadow: 0 1px 2px rgba(2, 132, 199, 0.3) !important;
   }
-  .new-note-btn:hover,
-  button.new-note-btn:hover {
-    background: #0369a1 !important;
-    transform: translateY(-1px);
-    box-shadow: 0 3px 6px rgba(2, 132, 199, 0.4) !important;
+  @media (hover: hover) and (pointer: fine) {
+    .new-note-btn:hover,
+    button.new-note-btn:hover {
+      background: #0369a1 !important;
+      box-shadow: 0 3px 6px rgba(2, 132, 199, 0.4) !important;
+    }
+  }
+  .new-note-btn:active,
+  button.new-note-btn:active,
+  .new-note-btn.is-pressed,
+  button.new-note-btn.is-pressed {
+    transform: scale(0.97) !important;
   }
   .clipboard-note-btn,
   button.clipboard-note-btn {
@@ -5811,7 +5821,11 @@
     border-radius: 8px !important;
     border: 1px solid var(--color-border, #cbd5e1) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      transform var(--duration-press) var(--ease-out) !important;
     white-space: nowrap !important;
   }
   .clipboard-note-btn:hover:not(:disabled),
@@ -5880,13 +5894,20 @@
     border-radius: 8px;
     border: none;
     cursor: pointer;
-    transition: opacity 0.2s, transform 0.15s;
+    transition:
+      opacity 150ms ease,
+      transform var(--duration-press) var(--ease-out);
     white-space: nowrap;
     box-shadow: 0 1px 2px rgba(22, 163, 74, 0.28);
   }
-  .update-btn:hover:not(:disabled) {
-    opacity: 0.92;
-    transform: translateY(-1px);
+  @media (hover: hover) and (pointer: fine) {
+    .update-btn:hover:not(:disabled) {
+      opacity: 0.92;
+    }
+  }
+  .update-btn:active:not(:disabled),
+  .update-btn.is-pressed:not(:disabled) {
+    transform: scale(0.97);
   }
   .update-btn:disabled {
     opacity: 0.65;
@@ -5909,7 +5930,9 @@
     background: var(--color-surface, #ffffff);
     color: inherit;
     outline: none;
-    transition: all 0.15s ease;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
     width: clamp(160px, 16vw, 220px);
   }
 
@@ -6259,7 +6282,7 @@
       padding: 0.85rem 0.85rem max(1.25rem, env(safe-area-inset-bottom, 0px));
       gap: 0.9rem;
       transform: translateX(-100%);
-      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: transform 280ms var(--ease-drawer);
       box-shadow: 4px 0 24px rgba(0, 0, 0, 0.2);
     }
 
@@ -6620,7 +6643,10 @@
     color: var(--color-primary, #0f172a) !important;
     font-family: inherit !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease !important;
     min-width: 0 !important;
     box-sizing: border-box !important;
     transform: none !important;
@@ -7052,7 +7078,10 @@
     color: var(--color-secondary, #475569);
     cursor: pointer;
     outline: none;
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
   }
   :global(html[data-theme="dark"]) .visibility-select,
   :global(html.dark) .visibility-select {
@@ -7095,7 +7124,10 @@
     background: transparent !important;
     color: var(--color-secondary, #475569) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease !important;
     white-space: nowrap !important;
     box-sizing: border-box !important;
   }
@@ -7383,7 +7415,10 @@
     text-decoration: none;
     background: transparent;
     border: 1px solid transparent;
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
     line-height: 1;
   }
   .vis-open-link:hover {
@@ -7829,7 +7864,10 @@
     border: 1px solid rgba(255, 255, 255, 0.15) !important;
     border-radius: 4px !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease !important;
     margin-left: auto !important;
   }
 
@@ -8179,7 +8217,9 @@
     border-radius: 8px !important;
     cursor: pointer !important;
     white-space: nowrap !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      transform var(--duration-press) var(--ease-out) !important;
   }
   .space-add-btn:hover,
   button.space-add-btn:hover {
@@ -8306,7 +8346,10 @@
     background: var(--color-surface, #ffffff) !important;
     color: var(--color-primary, #1e293b) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease !important;
   }
   .space-btn-action:hover:not(:disabled),
   button.space-btn-action:hover:not(:disabled) {
@@ -8514,12 +8557,12 @@
     justify-content: center;
     padding: 1.25rem;
     box-sizing: border-box;
-    animation: fadeIn 0.15s ease-out;
-  }
+    opacity: 1;
+    transition: opacity 180ms var(--ease-out);
 
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    @starting-style {
+      opacity: 0;
+    }
   }
 
   .note-dialog {
@@ -8533,17 +8576,15 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: slideUp 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  }
+    opacity: 1;
+    transform: scale(1);
+    transition:
+      opacity 220ms var(--ease-out),
+      transform 220ms var(--ease-out);
 
-  @keyframes slideUp {
-    from {
+    @starting-style {
       opacity: 0;
-      transform: translateY(12px) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: scale(0.96);
     }
   }
 
@@ -8632,7 +8673,10 @@
     background: var(--color-surface, #ffffff) !important;
     color: var(--color-secondary, #64748b) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      color 150ms ease,
+      border-color 150ms ease,
+      background-color 150ms ease !important;
   }
 
   .dialog-upload-cancel-btn:hover,
@@ -8698,7 +8742,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out);
     opacity: 1;
     transform: scale(1);
     pointer-events: none;
@@ -8713,9 +8759,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out);
     opacity: 0;
-    transform: scale(0.65);
+    transform: scale(0.85);
     pointer-events: none;
   }
 
@@ -8730,7 +8778,7 @@
   .dialog-icon-close-btn:hover .mode-icon,
   .dialog-icon-close-btn:focus-visible .mode-icon {
     opacity: 0;
-    transform: scale(0.65);
+    transform: scale(0.85);
   }
 
   .dialog-icon-close-btn:hover .close-hover-icon,
@@ -8796,7 +8844,10 @@
     color: var(--color-primary, #0f172a) !important;
     border: 1px solid var(--color-border, #cbd5e1) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease !important;
     transform: none !important;
   }
   .dialog-copy-link-btn:hover,
@@ -8841,7 +8892,9 @@
     padding: 0.2rem 0.5rem !important;
     border-radius: 6px !important;
     line-height: 1 !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease !important;
   }
 
   .dialog-close-btn:hover,
@@ -8924,7 +8977,10 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
   }
 
   .modal-pin-btn:hover {
@@ -8962,7 +9018,10 @@
     font-weight: 500 !important;
     color: var(--color-secondary, #475569) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      transform var(--duration-press) var(--ease-out) !important;
   }
 
   .dialog-cancel-btn:hover,
@@ -8981,7 +9040,9 @@
     font-size: 0.85rem !important;
     font-weight: 600 !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition:
+      background-color 150ms ease,
+      transform var(--duration-press) var(--ease-out) !important;
     box-shadow: 0 1px 2px rgba(2, 132, 199, 0.3) !important;
   }
 
@@ -9832,8 +9893,35 @@
     .calendar-header,
     .attachments-sidebar-section,
     .sidebar-collapsible,
-    .section-collapse-chevron {
+    .section-collapse-chevron,
+    .sidebar-column {
       transition: none !important;
+    }
+
+    .modal-backdrop,
+    .note-dialog {
+      transition: opacity 120ms ease !important;
+    }
+
+    .note-dialog {
+      @starting-style {
+        opacity: 0;
+        transform: none;
+      }
+    }
+
+    .dialog-icon-close-btn .mode-icon,
+    .dialog-icon-close-btn .close-hover-icon {
+      transition: opacity 120ms ease;
+      transform: none;
+    }
+
+    .new-note-btn:active,
+    button.new-note-btn:active,
+    .update-btn:active,
+    .mobile-pinned-pill:active,
+    button.mobile-pinned-pill:active {
+      transform: none !important;
     }
 
     .load-more-spinner {

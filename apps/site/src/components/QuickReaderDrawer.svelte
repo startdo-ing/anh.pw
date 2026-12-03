@@ -682,14 +682,14 @@
 
     opacity: 0;
     transition-property: opacity, transform, display, overlay;
-    transition-duration: 0.24s;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 280ms;
+    transition-timing-function: var(--ease-drawer);
     transition-behavior: allow-discrete;
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .reader-drawer {
-      transform: translateX(24px);
+      transform: translateX(100%);
     }
   }
 
@@ -700,7 +700,7 @@
     @starting-style {
       opacity: 0;
       @media (prefers-reduced-motion: no-preference) {
-        transform: translateX(24px);
+        transform: translateX(100%);
       }
     }
   }
@@ -709,8 +709,8 @@
     background-color: rgba(25, 25, 24, 0);
     backdrop-filter: blur(0px);
     transition-property: background-color, backdrop-filter, display, overlay;
-    transition-duration: 0.24s;
-    transition-timing-function: ease-out;
+    transition-duration: 240ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -727,7 +727,8 @@
   @media (prefers-reduced-motion: reduce) {
     .reader-drawer,
     .reader-drawer::backdrop {
-      transition-duration: 0.1s;
+      transition-duration: 120ms;
+      transform: none;
     }
   }
 
@@ -824,10 +825,12 @@
     cursor: pointer;
   }
 
-  .drawer-close-btn:hover {
-    color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
-    transform: none;
+  @media (hover: hover) and (pointer: fine) {
+    .drawer-close-btn:hover {
+      color: var(--color-primary);
+      background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
+      transform: none;
+    }
   }
 
   .share-menu-wrap :global(.drawer-icon-btn) {
@@ -844,6 +847,16 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    transform-origin: var(--transform-origin);
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out);
+  }
+
+  :global(.share-popover[data-starting-style]),
+  :global(.share-popover[data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.95);
   }
 
   :global(.share-popover__item) {
@@ -861,14 +874,33 @@
     color: var(--color-primary);
     font-size: 0.82rem;
     font-weight: 500;
+    transition: background-color 140ms ease, color 140ms ease;
   }
 
-  :global(.share-popover__item:hover),
+  @media (hover: hover) and (pointer: fine) {
+    :global(.share-popover__item:hover) {
+      background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
+      color: var(--color-tertiary);
+      transform: none;
+      opacity: 1;
+    }
+  }
+
   :global(.share-popover__item[data-highlighted]) {
     background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
     color: var(--color-tertiary);
     transform: none;
     opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.share-popover) {
+      transition: opacity 120ms ease;
+    }
+    :global(.share-popover[data-starting-style]),
+    :global(.share-popover[data-ending-style]) {
+      transform: none;
+    }
   }
 
   .reader-drawer__body {

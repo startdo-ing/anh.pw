@@ -78,17 +78,26 @@
     align-items: center;
     justify-content: center;
     padding: 6px 8px;
-    color: var(--ink-muted);
+    color: var(--color-secondary);
     transition:
-      color var(--t-fast),
-      background var(--t-fast);
+      color 150ms ease,
+      background-color 150ms ease,
+      transform var(--duration-press) var(--ease-out);
   }
 
-  .header-share-btn:hover {
-    color: var(--ink);
+  @media (hover: hover) and (pointer: fine) {
+    .header-share-btn:hover {
+      color: var(--color-primary);
+    }
   }
 
   .header-share-btn[data-copied="true"] {
-    color: var(--accent);
+    color: var(--color-tertiary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .header-share-btn {
+      transition: color 150ms ease, background-color 150ms ease;
+    }
   }
 </style>

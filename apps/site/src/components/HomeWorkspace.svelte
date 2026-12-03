@@ -1448,7 +1448,7 @@
           {#if loading}
             <div class="bento-grid" data-cols={columnMode}>
               {#each Array.from({ length: 6 }) as _, i (i)}
-                <div class="skeleton-box" style="animation-delay: {i * 0.06}s">
+                <div class="skeleton-box">
                   <div class="skeleton" style="width: 72px; height: 18px; margin-bottom: 10px;"></div>
                   <div class="skeleton" style="width: 78%; height: 22px; margin-bottom: 8px;"></div>
                   <div class="skeleton" style="width: 100%; height: 48px;"></div>
@@ -2600,13 +2600,25 @@
     color: #ffffff;
     cursor: pointer;
     transition:
-      border-color 0.18s ease,
-      box-shadow 0.18s ease;
+      border-color 180ms ease,
+      box-shadow 180ms ease;
   }
 
-  .spot-card--film:hover {
-    border-color: var(--color-tertiary);
-    box-shadow: var(--shadow-card-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .spot-card--film:hover {
+      border-color: var(--color-tertiary);
+      box-shadow: var(--shadow-card-hover);
+    }
+
+    .spot-card--film:hover .spot-film-bg {
+      transform: scale(1.04);
+    }
+
+    .spot-card--film:hover .spot-film-play {
+      background: var(--color-tertiary);
+      border-color: var(--color-tertiary);
+      transform: scale(1.08);
+    }
   }
 
   .spot-film-bg {
@@ -2615,11 +2627,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.35s ease;
-  }
-
-  .spot-card--film:hover .spot-film-bg {
-    transform: scale(1.04);
+    transition: transform 240ms var(--ease-out);
   }
 
   .spot-film-scrim {
@@ -2687,14 +2695,9 @@
     padding-left: 3px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
     transition:
-      transform 0.18s ease,
-      background-color 0.18s ease;
-  }
-
-  .spot-card--film:hover .spot-film-play {
-    background: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    transform: scale(1.08);
+      transform 180ms var(--ease-out),
+      background-color 180ms ease,
+      border-color 180ms ease;
   }
 
   .spot-film-bottom {
@@ -3096,17 +3099,29 @@
     box-shadow: var(--shadow-card);
     cursor: pointer;
     transition:
-      border-color 0.18s ease,
-      box-shadow 0.18s ease;
+      border-color 180ms ease,
+      box-shadow 180ms ease;
   }
 
   .film-card--single {
     min-height: 360px;
   }
 
-  .film-card:hover {
-    border-color: var(--color-tertiary);
-    box-shadow: var(--shadow-card-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .film-card:hover {
+      border-color: var(--color-tertiary);
+      box-shadow: var(--shadow-card-hover);
+    }
+
+    .film-card:hover .film-card__bg {
+      transform: scale(1.04);
+    }
+
+    .film-card:hover .film-card__play {
+      background: var(--color-tertiary);
+      border-color: var(--color-tertiary);
+      transform: scale(1.08);
+    }
   }
 
   .film-card__bg {
@@ -3116,11 +3131,7 @@
     height: 100%;
     object-fit: cover;
     display: block;
-    transition: transform 0.35s ease;
-  }
-
-  .film-card:hover .film-card__bg {
-    transform: scale(1.04);
+    transition: transform 240ms var(--ease-out);
   }
 
   .film-card__scrim {
@@ -3215,15 +3226,9 @@
     font-size: 1.05rem;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
     transition:
-      background-color 0.18s ease,
-      border-color 0.18s ease,
-      transform 0.18s ease;
-  }
-
-  .film-card:hover .film-card__play {
-    background: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    transform: scale(1.08);
+      background-color 180ms ease,
+      border-color 180ms ease,
+      transform 180ms var(--ease-out);
   }
 
   .film-card__bottom {
@@ -3650,14 +3655,14 @@
     overflow: hidden;
     opacity: 0;
     transition-property: opacity, transform, display, overlay;
-    transition-duration: 0.24s;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 300ms;
+    transition-timing-function: var(--ease-drawer);
     transition-behavior: allow-discrete;
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .activity-sheet {
-      transform: translateY(24px);
+      transform: translateY(100%);
     }
   }
 
@@ -3668,7 +3673,7 @@
     @starting-style {
       opacity: 0;
       @media (prefers-reduced-motion: no-preference) {
-        transform: translateY(24px);
+        transform: translateY(100%);
       }
     }
   }
@@ -3677,8 +3682,8 @@
     background-color: rgba(25, 25, 24, 0);
     backdrop-filter: blur(0px);
     transition-property: background-color, backdrop-filter, display, overlay;
-    transition-duration: 0.24s;
-    transition-timing-function: ease-out;
+    transition-duration: 240ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -3689,6 +3694,28 @@
     @starting-style {
       background-color: rgba(25, 25, 24, 0);
       backdrop-filter: blur(0px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .activity-sheet,
+    .activity-sheet::backdrop {
+      transition-duration: 120ms;
+      transform: none;
+    }
+
+    .spot-film-bg,
+    .film-card__bg,
+    .spot-film-play,
+    .film-card__play {
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .spot-card--film:hover .spot-film-bg,
+    .spot-card--film:hover .spot-film-play,
+    .film-card:hover .film-card__bg,
+    .film-card:hover .film-card__play {
+      transform: none;
     }
   }
 

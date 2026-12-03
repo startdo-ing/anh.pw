@@ -110,20 +110,32 @@
     font-weight: 500;
     text-decoration: none;
     transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease,
-      transform 0.1s ease;
+      background-color 150ms ease,
+      border-color 150ms ease,
+      transform var(--duration-press) var(--ease-out);
   }
 
-  .social-login__btn:hover {
-    background: color-mix(in srgb, var(--color-secondary) 6%, var(--color-surface));
-    border-color: color-mix(in srgb, var(--color-secondary) 30%, var(--color-border));
-    transform: translateY(-1px);
-    text-decoration: none;
+  @media (hover: hover) and (pointer: fine) {
+    .social-login__btn:hover {
+      background: color-mix(in srgb, var(--color-secondary) 6%, var(--color-surface));
+      border-color: color-mix(in srgb, var(--color-secondary) 30%, var(--color-border));
+      text-decoration: none;
+    }
   }
 
-  .social-login__btn:active {
-    transform: translateY(0);
+  .social-login__btn:active,
+  .social-login__btn.is-pressed {
+    transform: scale(0.98);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .social-login__btn {
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+    .social-login__btn:active,
+    .social-login__btn.is-pressed {
+      transform: none;
+    }
   }
 
   @media (min-width: 640px) {

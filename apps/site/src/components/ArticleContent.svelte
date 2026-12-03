@@ -228,7 +228,9 @@
     background: transparent;
     color: var(--color-secondary);
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
   }
 
   .lang-pill:hover {

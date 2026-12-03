@@ -213,7 +213,7 @@
   <div class="feed-list">
     {#if loading}
       {#each Array.from({ length: 5 }) as _, i (i)}
-        <div class="skeleton-card" style="animation-delay: {i * 0.08}s">
+        <div class="skeleton-card">
           <div class="skeleton" style="width:80px; height:18px; margin-bottom:10px;"></div>
           <div class="skeleton" style="width:70%; height:22px; margin-bottom:8px;"></div>
           <div class="skeleton" style="width:90%; height:14px;"></div>
@@ -305,7 +305,6 @@
     border-radius: var(--radius-lg);
     padding: 20px 24px;
     border: 1px solid var(--color-border);
-    animation: fade-in 0.3s ease both;
   }
 
   .empty-state {

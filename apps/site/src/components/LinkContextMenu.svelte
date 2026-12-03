@@ -153,6 +153,7 @@
   style:bottom={menuPos && menuPos.bottom !== null ? `${menuPos.bottom}px` : undefined}
   style:width={menuPos ? `${menuPos.width}px` : undefined}
   style:max-height={menuPos ? `${menuPos.maxHeight}px` : undefined}
+  style:transform-origin={menuPos ? (menuPos.bottom !== null ? "bottom center" : "top center") : undefined}
 >
   {#if target}
     <div class="link-context-panel">
@@ -265,8 +266,8 @@
 
     opacity: 0;
     transition-property: opacity, transform, display, overlay;
-    transition-duration: 0.16s;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -399,7 +400,9 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    transition: background-color 100ms ease-out, transform 100ms ease-out !important;
+    transition:
+      background-color 120ms var(--ease-out),
+      transform var(--duration-press) var(--ease-out) !important;
   }
 
   :global(html[data-theme="dark"]) .link-context-item,

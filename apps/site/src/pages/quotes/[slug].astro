@@ -192,7 +192,7 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
     right: 16px;
     z-index: 10;
     opacity: 0.72;
-    transition: opacity var(--t-fast);
+    transition: opacity 150ms var(--ease-out);
   }
 
   .quote-solo-corner-theme:hover {
@@ -264,7 +264,7 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
     font-weight: 500;
     color: var(--color-secondary);
     text-decoration: none;
-    transition: color var(--t-fast);
+    transition: color 150ms var(--ease-out);
   }
 
   .quote-solo-origin:hover {

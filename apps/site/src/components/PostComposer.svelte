@@ -1873,7 +1873,9 @@
     border-radius: var(--radius-md);
     cursor: pointer;
     background: var(--color-surface);
-    transition: all var(--press-dur) var(--press-ease);
+    transition:
+      border-color var(--press-dur) var(--press-ease),
+      background-color var(--press-dur) var(--press-ease);
     text-align: left;
     width: 100%;
     color: inherit;
@@ -1911,7 +1913,10 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.15s ease;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease,
+      box-shadow 150ms ease;
   }
 
   .status-option__radio[data-checked="true"] {
@@ -2090,7 +2095,9 @@
     font-weight: 500;
     color: var(--color-secondary);
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
   }
 
   .trans-tab-btn:hover {

@@ -131,16 +131,27 @@
     color: var(--color-secondary);
     cursor: pointer;
     line-height: 1;
-    transition: all 0.15s ease;
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      transform var(--duration-press) var(--ease-out);
     box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.04));
   }
 
-  .share-button:hover {
-    color: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    background: color-mix(in srgb, var(--color-tertiary) 10%, var(--color-surface));
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-md, 0 2px 4px rgba(0, 0, 0, 0.08));
+  @media (hover: hover) and (pointer: fine) {
+    .share-button:hover {
+      color: var(--color-tertiary);
+      border-color: var(--color-tertiary);
+      background: color-mix(in srgb, var(--color-tertiary) 10%, var(--color-surface));
+      box-shadow: var(--shadow-md, 0 2px 4px rgba(0, 0, 0, 0.08));
+    }
+  }
+
+  .share-button:active,
+  .share-button.is-pressed {
+    transform: scale(0.96);
   }
 
   .share-button:focus-visible {
@@ -164,10 +175,9 @@
     align-items: center;
     justify-content: center;
     transition:
-      opacity 180ms ease-in-out,
-      filter 180ms ease-in-out,
-      transform 180ms ease-in-out;
-    will-change: opacity, filter, transform;
+      opacity 180ms var(--ease-out),
+      filter 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
   }
 
   .t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
@@ -181,14 +191,15 @@
   .t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
     opacity: 0;
     filter: blur(2px);
-    transform: scale(0.25);
+    transform: scale(0.85);
   }
 
   .share-tooltip {
     position: absolute;
     bottom: calc(100% + 8px);
     left: 50%;
-    transform: translateX(-50%);
+    transform: translate(-50%, 0) scale(1);
+    transform-origin: bottom center;
     padding: 4px 8px;
     font-size: 0.75rem;
     font-weight: 600;
@@ -200,7 +211,15 @@
     pointer-events: none;
     box-shadow: var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.15));
     z-index: 10;
-    animation: share-tooltip-fade 0.15s ease;
+    opacity: 1;
+    transition:
+      opacity 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: translate(-50%, 4px) scale(0.95);
+    }
   }
 
   .share-tooltip::after {
@@ -213,26 +232,28 @@
     border-top-color: var(--color-primary);
   }
 
-  @keyframes share-tooltip-fade {
-    from {
-      opacity: 0;
-      transform: translate(-50%, 4px);
-    }
-    to {
-      opacity: 1;
-      transform: translate(-50%, 0);
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .t-icon-swap .t-icon {
-      transition: none;
+      transition: opacity 140ms ease;
+    }
+    .t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
+    .t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
+      filter: none;
+      transform: none;
     }
     .share-button {
-      transition: none;
+      transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+    }
+    .share-button:active,
+    .share-button.is-pressed {
+      transform: none;
     }
     .share-tooltip {
-      animation: none;
+      transition: opacity 140ms ease;
+      @starting-style {
+        opacity: 0;
+        transform: translate(-50%, 0);
+      }
     }
   }
 </style>

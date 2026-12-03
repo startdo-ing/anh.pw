@@ -48,9 +48,19 @@
   --shadow-card-pressed: 0 1px 2px color-mix(in srgb, #191918 12%, transparent);
   --shadow-modal: 0 20px 60px color-mix(in srgb, #191918 18%, transparent);
 
+  /* ── Motion Tokens ── */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 140ms;
+  --duration-ui: 180ms;
+  --duration-popover: 160ms;
+  --duration-modal: 220ms;
+  --duration-drawer: 280ms;
+
   /* ── App-like press feedback ── */
-  --press-dur: 90ms;
-  --press-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --press-dur: var(--duration-press);
+  --press-ease: var(--ease-out);
   --press-link-opacity: 0.64;
   --press-brightness: 0.92;
   --color-border-pressed: color-mix(in srgb, #706a60 40%, transparent);
@@ -136,6 +146,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
@@ -210,11 +223,17 @@ a {
   border-bottom: 1px solid currentColor;
   transform: scaleX(0);
   transform-origin: right;
-  transition: transform 0.25s ease;
+  transition: transform 200ms var(--ease-out);
   pointer-events: none;
 }
 
-.hover-underline:hover::after,
+@media (hover: hover) and (pointer: fine) {
+  .hover-underline:hover::after {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+}
+
 .hover-underline:focus-visible::after {
   transform: scaleX(1);
   transform-origin: left;
@@ -243,11 +262,17 @@ a {
   border-bottom: 1px solid currentColor;
   transform: scaleX(0);
   transform-origin: right;
-  transition: transform 0.25s ease;
+  transition: transform 200ms var(--ease-out);
   pointer-events: none;
 }
 
-.hit-area-card:hover .card-hover-underline::after,
+@media (hover: hover) and (pointer: fine) {
+  .hit-area-card:hover .card-hover-underline::after {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+}
+
 .hit-area-card:focus-within .card-hover-underline::after {
   transform: scaleX(1);
   transform-origin: left;
@@ -410,8 +435,10 @@ h3 {
     font-weight 0.15s ease;
 }
 
-.site-header__dash:hover {
-  color: var(--color-primary);
+@media (hover: hover) and (pointer: fine) {
+  .site-header__dash:hover {
+    color: var(--color-primary);
+  }
 }
 
 .site-header__dash[data-active="true"] {
@@ -448,8 +475,8 @@ h3 {
   box-shadow: var(--shadow-card);
   border: 1px solid var(--color-border);
   transition:
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .card:hover {
@@ -474,15 +501,14 @@ button,
   cursor: pointer;
   text-decoration: none;
   transition:
-    opacity 0.15s ease,
-    transform 0.1s ease;
+    opacity 150ms ease,
+    transform var(--duration-press) var(--ease-out);
   white-space: nowrap;
 }
 @media (hover: hover) and (pointer: fine) {
   button:hover,
   .btn:hover {
-    opacity: 0.88;
-    transform: translateY(-1px);
+    opacity: 0.9;
     text-decoration: none;
   }
 }
@@ -542,6 +568,7 @@ button:active,
 .btn:active,
 button.is-pressed,
 .btn.is-pressed {
+  transform: scale(0.97);
   filter: brightness(var(--press-brightness));
   opacity: 1;
 }
@@ -592,12 +619,7 @@ select {
     box-shadow 0.15s ease;
 }
 @media (pointer: coarse) {
-  input[type="text"],
-  input[type="email"],
-  input[type="url"],
-  input[type="search"],
-  input[type="password"],
-  input[type="number"],
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,
   select {
     font-size: 16px;
@@ -709,8 +731,10 @@ label {
   letter-spacing: var(--letter-spacing-label);
   font-weight: 500;
 }
-.table tbody tr:hover {
-  background: color-mix(in srgb, var(--color-secondary) 4%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .table tbody tr:hover {
+    background: color-mix(in srgb, var(--color-secondary) 4%, transparent);
+  }
 }
 
 /* Whole-row click via existing .hit-area-stretch; actions sit above it */
@@ -1298,19 +1322,29 @@ button,
 .btn {
   touch-action: manipulation;
   transition:
-    opacity 0.15s ease,
-    transform 0.1s ease,
+    opacity 150ms ease,
+    transform var(--duration-press) var(--ease-out),
     filter var(--press-dur) var(--press-ease),
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
   button,
   .btn,
   .hit-area-card {
-    transition: none;
+    transition:
+      opacity 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+  button:active,
+  .btn:active,
+  button.is-pressed,
+  .btn.is-pressed {
+    transform: none;
   }
 }
 
@@ -1353,15 +1387,21 @@ button,
   border-bottom: 1px solid currentColor;
   transform: scaleX(0);
   transform-origin: right;
-  transition: transform 0.25s ease;
+  transition: transform 200ms var(--ease-out);
   pointer-events: none;
 }
 
-.plain-list__item:hover .plain-list__title {
-  color: var(--color-primary);
+@media (hover: hover) and (pointer: fine) {
+  .plain-list__item:hover .plain-list__title {
+    color: var(--color-primary);
+  }
+
+  .plain-list__item:hover .plain-list__title::after {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
 }
 
-.plain-list__item:hover .plain-list__title::after,
 .plain-list__item:focus-within .plain-list__title::after {
   transform: scaleX(1);
   transform-origin: left;
@@ -1557,10 +1597,29 @@ button.tag.is-pressed {
 }
 
 .animate-fade-in {
-  animation: fade-in 0.3s ease both;
+  animation: fade-in var(--duration-ui) var(--ease-out) both;
 }
 .animate-scale-in {
-  animation: fade-in-scale 0.25s ease both;
+  animation: fade-in-scale var(--duration-ui) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  .animate-fade-in,
+  .animate-scale-in {
+    animation: fade-in-opacity 150ms ease both;
+  }
+}
+
+@keyframes fade-in-opacity {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @layer base {

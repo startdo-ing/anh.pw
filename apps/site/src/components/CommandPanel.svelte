@@ -917,7 +917,6 @@
     inset: 0;
     z-index: 200;
     background: color-mix(in srgb, var(--color-primary) 28%, transparent);
-    animation: command-fade-in 0.15s ease both;
   }
 
   :global(.command-content) {
@@ -929,7 +928,6 @@
     width: min(560px, calc(100vw - 24px));
     margin-inline: auto;
     outline: none;
-    animation: command-pop-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   :global(.command-root) {
@@ -1061,30 +1059,4 @@
     font-size: 0.9rem;
   }
 
-  @keyframes command-fade-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
-  @keyframes command-pop-in {
-    from {
-      opacity: 0;
-      transform: translateY(-8px) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    :global(.command-overlay),
-    :global(.command-content) {
-      animation: none;
-    }
-  }
 </style>

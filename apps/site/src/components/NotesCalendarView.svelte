@@ -556,7 +556,11 @@
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      transform var(--duration-press) var(--ease-out);
   }
 
   /* Seamless hit area: extends half the 0.35rem gap beyond the 1px border box */

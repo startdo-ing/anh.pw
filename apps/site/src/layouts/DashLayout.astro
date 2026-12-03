@@ -29,7 +29,7 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -123,7 +123,11 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         background: transparent;
         transition: background-color 0.15s ease;
       }
-      .dash-sidebar-resizer:hover::after,
+      @media (hover: hover) and (pointer: fine) {
+        .dash-sidebar-resizer:hover::after {
+          background: var(--color-tertiary);
+        }
+      }
       .dash-sidebar-resizer:focus-visible::after,
       .dash-sidebar-resizer[data-resizing="true"]::after {
         background: var(--color-tertiary);
@@ -174,10 +178,12 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         text-overflow: ellipsis;
         transition: background 0.1s ease, color 0.1s ease;
       }
-      .dash-nav a:hover {
-        background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
-        color: var(--color-primary);
-        text-decoration: none;
+      @media (hover: hover) and (pointer: fine) {
+        .dash-nav a:hover {
+          background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
+          color: var(--color-primary);
+          text-decoration: none;
+        }
       }
       .dash-nav a[data-active="true"] {
         background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);

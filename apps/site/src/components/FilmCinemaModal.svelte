@@ -173,8 +173,8 @@
 
     opacity: 0;
     transition-property: opacity, transform, display, overlay;
-    transition-duration: 0.22s;
-    transition-timing-function: ease-out;
+    transition-duration: 220ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -200,8 +200,8 @@
     background-color: rgba(25, 25, 24, 0);
     backdrop-filter: blur(0px);
     transition-property: background-color, backdrop-filter, display, overlay;
-    transition-duration: 0.22s;
-    transition-timing-function: ease-out;
+    transition-duration: 220ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -212,6 +212,14 @@
     @starting-style {
       background-color: rgba(25, 25, 24, 0);
       backdrop-filter: blur(0px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cinema-modal,
+    .cinema-modal::backdrop {
+      transition-duration: 120ms;
+      transform: none;
     }
   }
 

@@ -113,8 +113,8 @@
     overflow: hidden;
     opacity: 0;
     transition-property: opacity, transform, display, overlay;
-    transition-duration: 0.2s;
-    transition-timing-function: ease-out;
+    transition-duration: 220ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -138,7 +138,8 @@
   .colophon-modal::backdrop {
     background-color: rgba(25, 25, 24, 0);
     transition-property: background-color, display, overlay;
-    transition-duration: 0.2s;
+    transition-duration: 220ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -146,6 +147,14 @@
     background-color: rgba(25, 25, 24, 0.45);
     @starting-style {
       background-color: rgba(25, 25, 24, 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .colophon-modal,
+    .colophon-modal::backdrop {
+      transition-duration: 120ms;
+      transform: none;
     }
   }
 

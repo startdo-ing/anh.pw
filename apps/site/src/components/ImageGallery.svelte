@@ -112,8 +112,19 @@
     transition: transform 0.25s ease;
   }
 
-  .image-gallery__cell:hover img {
-    transform: scale(1.02);
+  @media (hover: hover) and (pointer: fine) {
+    .image-gallery__cell:hover img {
+      transform: scale(1.02);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .image-gallery__cell img {
+      transition: none;
+    }
+    .image-gallery__cell:hover img {
+      transform: none;
+    }
   }
 
   .image-gallery__more {

@@ -305,8 +305,8 @@
 
     opacity: 0;
     transition-property: opacity, transform, display, overlay;
-    transition-duration: 0.22s;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 300ms;
+    transition-timing-function: var(--ease-drawer);
     transition-behavior: allow-discrete;
   }
 
@@ -316,7 +316,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .pinned-sheet-dialog {
-      transform: translateY(24px);
+      transform: translateY(100%);
     }
   }
 
@@ -327,7 +327,7 @@
     @starting-style {
       opacity: 0;
       @media (prefers-reduced-motion: no-preference) {
-        transform: translateY(24px);
+        transform: translateY(100%);
       }
     }
   }
@@ -339,8 +339,8 @@
     overscroll-behavior: contain;
     opacity: 0;
     transition-property: opacity, display, overlay;
-    transition-duration: 0.22s;
-    transition-timing-function: ease;
+    transition-duration: 240ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -354,7 +354,7 @@
   @media (prefers-reduced-motion: reduce) {
     .pinned-sheet-dialog,
     .pinned-sheet-dialog::backdrop {
-      transition-duration: 0.05s;
+      transition-duration: 120ms;
       transform: none;
     }
   }

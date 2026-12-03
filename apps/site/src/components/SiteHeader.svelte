@@ -601,7 +601,6 @@
                 class="site-nav-panel__link"
                 class:site-nav-panel__link--featured={link.featured}
                 class:site-nav-panel__link--tile={!link.featured}
-                style:--stagger={index}
                 data-active={link.isActive ? "true" : undefined}
                 aria-current={link.isActive ? "page" : undefined}
                 onclick={() => {
@@ -674,7 +673,6 @@
             <a
               href={link.href}
               class="site-nav-panel__link site-nav-panel__link--utility"
-              style:--stagger={links.length + index}
               data-active={link.isActive ? "true" : undefined}
               aria-current={link.isActive ? "page" : undefined}
               onclick={closeMenu}
@@ -781,7 +779,7 @@
     height: 1.5px;
     border-radius: 1px;
     background: var(--color-on-primary);
-    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 180ms var(--ease-out);
   }
 
   .brand__menu-badge[data-open="true"] .brand__menu-bar:first-child {
@@ -857,9 +855,9 @@
     background: var(--color-tertiary);
     pointer-events: none;
     transition:
-      transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-      width 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.15s ease;
+      transform 220ms var(--ease-out),
+      width 220ms var(--ease-out),
+      opacity 150ms ease;
   }
 
   .site-nav__indicator--hidden {
@@ -934,10 +932,10 @@
     opacity: 0;
     translate: 0 -8px;
     transition:
-      display 0.22s,
-      overlay 0.22s,
-      opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-      translate 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      display 220ms,
+      overlay 220ms,
+      opacity 220ms var(--ease-out),
+      translate 220ms var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -1129,14 +1127,9 @@
     color: var(--color-primary);
     text-decoration: none;
     transition:
-      border-color 0.15s ease,
-      background-color 0.15s ease,
-      box-shadow 0.15s ease;
-  }
-
-  .site-nav-panel:is(:popover-open, [data-open="true"]) .site-nav-panel__link {
-    animation: site-nav-card-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: calc(var(--stagger, 0) * 26ms);
+      border-color 150ms ease,
+      background-color 150ms ease,
+      box-shadow 150ms ease;
   }
 
   .site-nav-panel__link--featured {
@@ -1366,17 +1359,6 @@
     }
   }
 
-  @keyframes site-nav-card-in {
-    from {
-      opacity: 0;
-      translate: 0 8px;
-    }
-    to {
-      opacity: 1;
-      translate: 0 0;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .site-nav__indicator,
     .brand__menu-badge,
@@ -1388,17 +1370,13 @@
 
     .site-nav-panel {
       translate: none;
-      transition-duration: 0.1s;
+      transition-duration: 120ms;
     }
 
     @starting-style {
       .site-nav-panel:is(:popover-open, [data-open="true"]) {
         translate: none;
       }
-    }
-
-    .site-nav-panel:is(:popover-open, [data-open="true"]) .site-nav-panel__link {
-      animation: none;
     }
   }
 </style>

@@ -376,8 +376,8 @@
 
     opacity: 0;
     transition-property: opacity, transform, display, overlay;
-    transition-duration: 0.22s;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 280ms;
+    transition-timing-function: var(--ease-drawer);
     transition-behavior: allow-discrete;
   }
 
@@ -387,7 +387,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .note-right-drawer {
-      transform: translateX(24px);
+      transform: translateX(100%);
     }
   }
 
@@ -398,7 +398,7 @@
     @starting-style {
       opacity: 0;
       @media (prefers-reduced-motion: no-preference) {
-        transform: translateX(24px);
+        transform: translateX(100%);
       }
     }
   }
@@ -410,8 +410,8 @@
     overscroll-behavior: contain;
     opacity: 0;
     transition-property: opacity, display, overlay;
-    transition-duration: 0.22s;
-    transition-timing-function: ease;
+    transition-duration: 240ms;
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -425,7 +425,7 @@
   @media (prefers-reduced-motion: reduce) {
     .note-right-drawer,
     .note-right-drawer::backdrop {
-      transition-duration: 0.05s;
+      transition-duration: 120ms;
       transform: none;
     }
   }
@@ -518,10 +518,20 @@
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
+    transition:
+      background-color 150ms ease,
+      transform var(--duration-press) var(--ease-out);
   }
 
-  .note-drawer-btn:hover {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+  @media (hover: hover) and (pointer: fine) {
+    .note-drawer-btn:hover {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+    }
+  }
+
+  .note-drawer-btn:active,
+  .note-drawer-btn.is-pressed {
+    transform: scale(0.97);
   }
 
   :global(html[data-theme="dark"]) .note-drawer-btn,

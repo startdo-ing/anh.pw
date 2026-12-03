@@ -566,12 +566,15 @@
     overflow: hidden;
     background: var(--color-surface, #ffffff);
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
   }
 
-  .att-card:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+  @media (hover: hover) and (pointer: fine) {
+    .att-card:hover {
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+    }
   }
 
   :global(html[data-theme="dark"]) .att-card,
@@ -760,7 +763,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: all 0.15s ease;
+    transition:
+      border-color 150ms ease,
+      color 150ms ease,
+      background-color 150ms ease;
   }
 
   .att-source-link:hover {
@@ -813,7 +819,11 @@
     font-size: 0.85rem;
     text-decoration: none;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      transform var(--duration-press) var(--ease-out);
   }
 
   .att-icon-action:hover {

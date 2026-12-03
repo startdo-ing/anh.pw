@@ -286,10 +286,12 @@
     right: -2px;
   }
 
-  .seg-btn:hover {
-    color: var(--color-primary);
-    transform: none;
-    opacity: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .seg-btn:hover {
+      color: var(--color-primary);
+      transform: none;
+      opacity: 1;
+    }
   }
 
   .seg-btn[data-active="true"] {
@@ -334,6 +336,27 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    transform-origin: top right;
+    opacity: 1;
+    transform: scale(1);
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .seg-menu {
+      transition: opacity 140ms ease;
+      @starting-style {
+        opacity: 0;
+        transform: none;
+      }
+    }
   }
 
   .seg-menu__item {
@@ -358,11 +381,13 @@
     }
   }
 
-  .seg-menu__item:hover {
-    background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
-    color: var(--color-primary);
-    transform: none;
-    opacity: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .seg-menu__item:hover {
+      background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
+      color: var(--color-primary);
+      transform: none;
+      opacity: 1;
+    }
   }
 
   .seg-menu__item[data-active="true"] {

@@ -236,17 +236,18 @@
       0 1px 2px color-mix(in srgb, #191918 8%, transparent),
       0 2px 8px color-mix(in srgb, #191918 4%, transparent);
     transition:
-      box-shadow 0.15s ease,
-      border-color 0.15s ease;
-    animation: fade-in 0.3s ease both;
+      box-shadow 150ms ease,
+      border-color 150ms ease;
     cursor: pointer;
   }
 
-  .feed-item:hover {
-    border-color: color-mix(in srgb, var(--color-secondary) 42%, transparent);
-    box-shadow:
-      0 2px 4px color-mix(in srgb, #191918 10%, transparent),
-      0 6px 20px color-mix(in srgb, #191918 8%, transparent);
+  @media (hover: hover) and (pointer: fine) {
+    .feed-item:hover {
+      border-color: color-mix(in srgb, var(--color-secondary) 42%, transparent);
+      box-shadow:
+        0 2px 4px color-mix(in srgb, #191918 10%, transparent),
+        0 6px 20px color-mix(in srgb, #191918 8%, transparent);
+    }
   }
 
   .feed-item__title-row {

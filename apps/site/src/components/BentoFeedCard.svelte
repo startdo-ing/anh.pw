@@ -499,14 +499,12 @@
     padding: 13px 15px;
     box-shadow: var(--shadow-card);
     transition:
-      box-shadow 0.18s ease,
-      border-color 0.18s ease,
-      transform 0.18s ease;
+      box-shadow 180ms ease,
+      border-color 180ms ease;
     cursor: pointer;
     min-width: 0;
     width: 100%;
     overflow: hidden;
-    animation: fade-in 0.25s ease both;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -614,11 +612,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.25s ease;
-  }
-
-  .bento-card:hover .bento-card__bleed-media img {
-    transform: scale(1.03);
+    transition: transform 240ms var(--ease-out);
   }
 
   /* ── Header / Date / Copy Link Alignment ── */
@@ -684,17 +678,22 @@
       border-color 0.15s ease;
   }
 
-  .bento-card:hover .cell-icon-btn,
+  @media (hover: hover) and (pointer: fine) {
+    .bento-card:hover .cell-icon-btn {
+      opacity: 1;
+    }
+
+    .cell-icon-btn:hover {
+      color: var(--color-tertiary);
+      background: color-mix(in srgb, var(--color-tertiary) 10%, var(--color-surface));
+      border-color: color-mix(in srgb, var(--color-tertiary) 28%, transparent);
+      transform: none;
+    }
+  }
+
   .cell-icon-btn:focus-visible,
   .cell-icon-btn[data-copied="true"] {
     opacity: 1;
-  }
-
-  .cell-icon-btn:hover {
-    color: var(--color-tertiary);
-    background: color-mix(in srgb, var(--color-tertiary) 10%, var(--color-surface));
-    border-color: color-mix(in srgb, var(--color-tertiary) 28%, transparent);
-    transform: none;
   }
 
   .cell-icon-btn[data-copied="true"] {
@@ -787,11 +786,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.32s ease;
-  }
-
-  .bento-card--video:hover .video-cell__bg {
-    transform: scale(1.04);
+    transition: transform 240ms var(--ease-out);
   }
 
   .video-cell__scrim {
@@ -844,14 +839,23 @@
     font-size: 0.95rem;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
     transition:
-      transform 0.18s ease,
-      background-color 0.18s ease;
+      transform 180ms var(--ease-out),
+      background-color 180ms ease,
+      border-color 180ms ease;
   }
 
-  .bento-card--video:hover .video-cell__play {
-    background: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    transform: scale(1.08);
+  @media (prefers-reduced-motion: reduce) {
+    .bento-card__bleed-media img,
+    .video-cell__bg,
+    .video-cell__play {
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .bento-card:hover .bento-card__bleed-media img,
+    .bento-card:hover .video-cell__bg,
+    .bento-card--video:hover .video-cell__play {
+      transform: none;
+    }
   }
 
   .video-cell__bottom {

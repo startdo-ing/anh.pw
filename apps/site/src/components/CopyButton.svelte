@@ -106,11 +106,23 @@
     color: var(--color-secondary);
     cursor: pointer;
     line-height: 1;
-    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      transform var(--duration-press) var(--ease-out);
   }
 
-  .copy-button:hover {
-    color: var(--color-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .copy-button:hover {
+      color: var(--color-tertiary);
+    }
+  }
+
+  .copy-button:active,
+  .copy-button.is-pressed {
+    transform: scale(0.95);
   }
 
   .copy-button[data-variant="circle"] {
@@ -121,12 +133,13 @@
     box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.04));
   }
 
-  .copy-button[data-variant="circle"]:hover {
-    color: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    background: color-mix(in srgb, var(--color-tertiary) 10%, var(--color-surface));
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-md, 0 2px 4px rgba(0, 0, 0, 0.08));
+  @media (hover: hover) and (pointer: fine) {
+    .copy-button[data-variant="circle"]:hover {
+      color: var(--color-tertiary);
+      border-color: var(--color-tertiary);
+      background: color-mix(in srgb, var(--color-tertiary) 10%, var(--color-surface));
+      box-shadow: var(--shadow-md, 0 2px 4px rgba(0, 0, 0, 0.08));
+    }
   }
 
   .copy-button[data-variant="circle"]:focus-visible {
@@ -171,7 +184,10 @@
     box-shadow: var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.15));
     z-index: 10;
     opacity: 0;
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transform-origin: bottom center;
+    transition:
+      opacity 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
   }
 
   .copy-tooltip[data-visible="true"] {
@@ -199,10 +215,9 @@
     align-items: center;
     justify-content: center;
     transition:
-      opacity 200ms ease-in-out,
-      filter 200ms ease-in-out,
-      transform 200ms ease-in-out;
-    will-change: opacity, filter, transform;
+      opacity 180ms var(--ease-out),
+      filter 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
   }
 
   .t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
@@ -216,14 +231,27 @@
   .t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
     opacity: 0;
     filter: blur(2px);
-    transform: scale(0.25);
+    transform: scale(0.85);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .t-icon-swap .t-icon,
-    .copy-button,
+    .t-icon-swap .t-icon {
+      transition: opacity 140ms ease;
+    }
+    .t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
+    .t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
+      filter: none;
+      transform: none;
+    }
+    .copy-button {
+      transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+    }
+    .copy-button:active,
+    .copy-button.is-pressed {
+      transform: none;
+    }
     .copy-tooltip {
-      transition: none;
+      transition: opacity 140ms ease;
     }
   }
 </style>
