@@ -3476,8 +3476,13 @@
   }
 
   @media (max-width: 679px) {
-    .tasks-toolbar {
-      padding: 0.5rem 0.65rem;
+    .tasks-toolbar,
+    :global(html[data-theme="dark"]) .tasks-toolbar,
+    :global(html.dark) .tasks-toolbar {
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: transparent;
     }
 
     .tasks-mobile-toolbar {
