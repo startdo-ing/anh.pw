@@ -775,15 +775,17 @@
     >
       {isCopied ? "✓" : "📋"}
     </button>
-    <button
-      type="button"
-      class="task-icon-btn"
-      title="Open in drawer"
-      aria-label="Open note in drawer"
-      onclick={() => onViewMemo(memo)}
-    >
-      ↗
-    </button>
+    {#if !showFullTaskBtn}
+      <button
+        type="button"
+        class="task-icon-btn"
+        title="Open in drawer"
+        aria-label="Open note in drawer"
+        onclick={() => onViewMemo(memo)}
+      >
+        ↗
+      </button>
+    {/if}
     <button
       type="button"
       class="task-icon-btn"
