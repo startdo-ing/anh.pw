@@ -1625,9 +1625,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
-    flex: 1;
+    flex: 1 0 auto;
     min-width: 0;
-    min-height: 0;
   }
 
   .tasks-toolbar {
