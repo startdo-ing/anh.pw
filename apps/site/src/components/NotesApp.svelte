@@ -7830,6 +7830,10 @@
   :global(.memo-html-content :is(ul, ol):has(> li > input.task-checkbox, > li > p > input.task-checkbox)) {
     padding-left: 0;
   }
+  /* Keep outside markers of non-task items inside mixed task/bullet lists */
+  :global(.memo-html-content :is(ul, ol):has(> li > input.task-checkbox, > li > p > input.task-checkbox) > li:not(:has(> input.task-checkbox, > p > input.task-checkbox))) {
+    margin-left: 1.35rem;
+  }
   :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) > :is(ul, ol):has(> li > input.task-checkbox, > li > p > input.task-checkbox)) {
     margin-top: 0.45rem;
     padding-left: 0.35rem;
