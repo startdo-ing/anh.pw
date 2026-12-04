@@ -245,45 +245,6 @@ a {
   }
 }
 
-/* Underline draws when the parent card is hovered, not the link alone */
-.card-hover-underline {
-  position: relative;
-  display: inline-block;
-  max-width: 100%;
-  text-decoration: none;
-}
-
-.card-hover-underline::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  border-bottom: 1px solid currentColor;
-  transform: scaleX(0);
-  transform-origin: right;
-  transition: transform 200ms var(--ease-out);
-  pointer-events: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .hit-area-card:hover .card-hover-underline::after {
-    transform: scaleX(1);
-    transform-origin: left;
-  }
-}
-
-.hit-area-card:focus-within .card-hover-underline::after {
-  transform: scaleX(1);
-  transform-origin: left;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card-hover-underline::after {
-    transition: none;
-  }
-}
-
 /* ── Headings ── */
 h1 {
   font-size: var(--font-size-h1);

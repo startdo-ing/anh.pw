@@ -92,7 +92,7 @@
             >{TYPE_ICONS.quote}</span
           >
           <a class="hit-area-stretch" href={href}>
-            <span class="card-hover-underline">— {item.title}</span>
+            <span>— {item.title}</span>
           </a>
         </p>
       </div>
@@ -107,7 +107,7 @@
         <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
         <h2 class="feed-item__title">
           <a href={href}>
-            <span class="card-hover-underline">{item.title}</span>
+            <span>{item.title}</span>
           </a>
         </h2>
       </div>
@@ -136,7 +136,7 @@
             <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
             <h2 class="feed-item__title">
               <a class="hit-area-stretch" href={href}>
-                <span class="card-hover-underline">{item.title}</span>
+                <span>{item.title}</span>
               </a>
             </h2>
           </div>
@@ -178,7 +178,7 @@
         <span class="feed-item__type-icon" aria-hidden="true">{TYPE_ICONS[item.type]}</span>
         <h2 class="feed-item__title">
           <a class="hit-area-stretch" href={href}>
-            <span class="card-hover-underline">{item.title}</span>
+            <span>{item.title}</span>
           </a>
         </h2>
       </div>
@@ -477,7 +477,7 @@
     gap: 0.15em;
   }
 
-  .feed-item[data-type="quote"]:hover .feed-item__quote-attr .card-hover-underline {
+  .feed-item[data-type="quote"]:hover .feed-item__quote-attr a {
     color: var(--color-tertiary);
   }
 

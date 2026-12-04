@@ -296,7 +296,7 @@
       {/if}
       <h2 class="quote-cell__attr">
         <a class="hit-area-stretch" href={href} onclick={handleCardClick}>
-          <span class="card-hover-underline">— {item.title}</span>
+          <span>— {item.title}</span>
         </a>
       </h2>
     </div>
@@ -320,7 +320,7 @@
     <div class="code-cell__body">
       <h2 class="code-cell__title">
         <a class="hit-area-stretch" href={href} onclick={handleCardClick}>
-          <span class="card-hover-underline">{item.title}</span>
+          <span>{item.title}</span>
         </a>
       </h2>
       {#if bodyText || item.summary}
@@ -420,7 +420,7 @@
 
             <h2 class="bento-card__title">
               <a class="hit-area-stretch" href={href} onclick={handleCardClick}>
-                <span class="card-hover-underline">{item.title}</span>
+                <span>{item.title}</span>
               </a>
             </h2>
           {:else if item.type === "note"}
@@ -439,14 +439,14 @@
               </div>
               <h2 class="bento-card__title">
                 <a class="hit-area-stretch" href={href} onclick={handleCardClick}>
-                  <span class="card-hover-underline">{item.title}</span>
+                  <span>{item.title}</span>
                 </a>
               </h2>
             {:else}
               <div class="cell-title-row">
                 <h2 class="bento-card__title">
                   <a class="hit-area-stretch" href={href} onclick={handleCardClick}>
-                    <span class="card-hover-underline">{item.title}</span>
+                    <span>{item.title}</span>
                   </a>
                 </h2>
                 {@render dateWithCopy(false)}
@@ -462,7 +462,7 @@
             </div>
             <h2 class="bento-card__title">
               <a class="hit-area-stretch" href={href} onclick={handleCardClick}>
-                <span class="card-hover-underline">{item.title}</span>
+                <span>{item.title}</span>
               </a>
             </h2>
           {:else}
@@ -470,7 +470,7 @@
             <div class="cell-title-row">
               <h2 class="bento-card__title">
                 <a class="hit-area-stretch" href={href} onclick={handleCardClick}>
-                  <span class="card-hover-underline">{item.title}</span>
+                  <span>{item.title}</span>
                 </a>
               </h2>
               {@render dateWithCopy(false)}
