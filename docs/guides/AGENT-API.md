@@ -48,7 +48,7 @@ Auth header: `Authorization: Bearer <token>`
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/notes` | Filter by `tag`, `space`, `search`/`q`, `date`, `month`, `visibility`, `onlyPinned`, `onlyTasks`, `includeArchived`, `includeLockedSpaces`, `limit`, `offset` |
+| GET | `/notes` | Filter by `tag`, `space`, `search`/`q`, `date`, `month`, `visibility`, `filter` (`pinned,tasks,geo`), `includeArchived`, `includeLockedSpaces`, `limit`, `offset` |
 | POST | `/notes` | `{ content, visibility?, password?, isPinned?, space?, metadata? }` |
 | GET | `/notes/:id` | Single note with parsed `tasks[]` checklist indices |
 | PATCH | `/notes/:id` | Edit `content`, `appendContent`, `visibility`, `password`, `isPinned`, `isArchived`, `space`, or toggle `taskIndex` + `taskCompleted` |

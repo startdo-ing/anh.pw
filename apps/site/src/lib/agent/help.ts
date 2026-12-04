@@ -65,13 +65,11 @@ export function buildAgentHelp(baseUrl?: string) {
         date: "optional YYYY-MM-DD (Asia/Ho_Chi_Minh)",
         month: "optional YYYY-MM (Asia/Ho_Chi_Minh)",
         visibility: "optional all|private|protected|public",
-        onlyPinned: "optional true|1",
-        onlyTasks: "optional true|1 (notes with - [ ] checklists or metadata.task)",
+        filter: "optional comma-separated flags: pinned,tasks,geo (e.g. filter=pinned,tasks)",
         taskScope: "optional agenda|today|week|month|completed|all",
         priority: "optional low|medium|high|urgent",
-        hasGeo: "optional true|1 (notes with metadata.geo)",
-        includeArchived: "optional true|1 (default false)",
-        includeLockedSpaces: "optional true|1 (default false when space is omitted)",
+        includeArchived: "optional true (default false)",
+        includeLockedSpaces: "optional true (default false when space is omitted)",
         limit: "optional 1–500 (default 50)",
         offset: "optional >= 0 (default 0)",
       },
@@ -205,10 +203,9 @@ export function buildAgentHelp(baseUrl?: string) {
         tag: "optional",
         space: "optional",
         date: "optional YYYY-MM-DD",
-        onlyPinned: "optional true|1",
-        onlyTasks: "optional true|1",
+        filter: "optional comma-separated flags: pinned,tasks",
         category: "optional media|audio|documents",
-        unused: "optional true|1",
+        unused: "optional true",
       },
       response: "{ items, counts, viewStats }",
     },
@@ -881,7 +878,7 @@ export function buildAgentHelp(baseUrl?: string) {
 
 ## Notes (Memos) — AI-Friendly Workflow
 
-- List/filter notes: \`GET ${apiBase}/notes\` (alias \`/memos\`) with \`tag\`, \`space\`, \`search\`/\`q\`, \`date\`, \`month\`, \`visibility\`, \`onlyPinned\`, \`onlyTasks\`, \`includeArchived\`.
+- List/filter notes: \`GET ${apiBase}/notes\` (alias \`/memos\`) with \`tag\`, \`space\`, \`search\`/\`q\`, \`date\`, \`month\`, \`visibility\`, \`filter\` (\`pinned,tasks,geo\`), \`includeArchived\`.
 - Create note: \`POST ${apiBase}/notes\` with \`{ content, visibility?, password?, isPinned?, space?, metadata? }\`.
 - Read single note: \`GET ${apiBase}/notes/:id\`.
 - Edit, append, pin, archive, or toggle checklist item in-place: \`PATCH ${apiBase}/notes/:id\` (e.g. \`{ taskIndex: 0, taskCompleted: true }\` or \`{ appendContent: "..." }\`).

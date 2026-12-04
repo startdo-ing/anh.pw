@@ -18,7 +18,7 @@
       "name": "New Note",
       "short_name": "New Note",
       "description": "Create a new note or paste from clipboard",
-      "url": "/notes?new=1"
+      "url": "/notes?dialog=new"
     }
   ],
   "theme_color": "#191918",

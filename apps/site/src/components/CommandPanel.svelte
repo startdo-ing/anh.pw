@@ -178,12 +178,12 @@
     const payload = await readClipboardContent()
     if (payload.unsupported) {
       toast.error("Clipboard access is not supported in this browser.")
-      if (mode === "modal") window.location.href = "/notes?new=1"
+      if (mode === "modal") window.location.href = "/notes?dialog=new"
       return
     }
     if (payload.permissionDenied) {
       toast.error("Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually.")
-      if (mode === "modal") window.location.href = "/notes?new=1"
+      if (mode === "modal") window.location.href = "/notes?dialog=new"
       return
     }
     if (!payload.text && payload.images.length === 0 && payload.htmlImages.length === 0) {
@@ -250,7 +250,7 @@
           }
         }
         stashClipboardPrefill(markdown)
-        window.location.href = "/notes?new=1"
+        window.location.href = "/notes?dialog=new"
         return
       }
 
@@ -277,7 +277,7 @@
             ? {
                 label: "Edit",
                 onClick: () => {
-                  window.location.href = `/notes?edit=${encodeURIComponent(createdId)}`
+                  window.location.href = `/notes?dialog=edit&id=${encodeURIComponent(createdId)}`
                 },
               }
             : undefined,

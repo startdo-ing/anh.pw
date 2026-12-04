@@ -5,7 +5,7 @@ import { listMediaAssetsPage } from "../../../lib/media/storage"
 import { getMediaTagNamesMap, listMediaTags } from "../../../lib/models/mediaTags"
 import { getMediaUsageMap } from "../../../lib/models/mediaUsage"
 
-const pickMode = Astro.url.searchParams.get("pick") === "1"
+const pickMode = Astro.url.searchParams.get("mode") === "pick"
 const { assets: rows, nextCursor } = await listMediaAssetsPage()
 const ids = rows.map((a) => a.id)
 const [usage, tagNames, tags] = await Promise.all([

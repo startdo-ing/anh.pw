@@ -65,6 +65,7 @@
   } from "../lib/notes/attachments"
   import {
     buildNotesUrlSearchParams,
+    type NotesDialogType,
     type NotesPrimaryView,
     type NotesViewMode,
     parseNotesUrlState,
@@ -305,8 +306,10 @@
 
   // Note Dialog Modal (Create & Edit)
   let isNoteModalOpen = $state(false)
-  let pendingEditMemoId = $state<string | null>(initialUrlState.editId)
-  let pendingNewModal = $state<boolean>(initialUrlState.isNewModal)
+  let pendingEditMemoId = $state<string | null>(
+    initialUrlState.dialog === "edit" ? initialUrlState.editId : null,
+  )
+  let pendingNewModal = $state<boolean>(initialUrlState.dialog === "new")
   let lastFocusedBeforeNoteModal: HTMLElement | null = null
   let modalMode = $state<"create" | "edit">("create")
   let modalMemoId = $state<string | null>(null)
@@ -340,7 +343,7 @@
   let copiedContentTimer: ReturnType<typeof setTimeout> | null = null
 
   // Spaces Manager Modal
-  let isSpaceManagerOpen = $state(initialUrlState.spaces)
+  let isSpaceManagerOpen = $state(initialUrlState.dialog === "spaces")
   let newSpaceInput = $state("")
   let editingSpaceName = $state<string | null>(null)
   let renameSpaceInput = $state("")
@@ -400,6 +403,13 @@
         : pendingEditMemoId
     const isNewModal =
       (isNoteModalOpen && modalMode === "create") || pendingNewModal
+    const dialog: NotesDialogType | null = editId
+      ? "edit"
+      : isNewModal
+        ? "new"
+        : isSpaceManagerOpen
+          ? "spaces"
+          : null
     const params = buildNotesUrlSearchParams(
       {
         view: activeView,
@@ -418,9 +428,8 @@
         att: attachmentFilter,
         preview: attachmentPreviewId,
         noteId: drawerOpen ? (drawerMemoId ?? drawerMemo?.id ?? null) : null,
+        dialog,
         editId,
-        isNewModal,
-        spaces: isSpaceManagerOpen,
         sidebarCollapsed: isSidebarCollapsed,
       },
       calendarNow,
@@ -1199,7 +1208,7 @@
     calendarSelectedDate = next.day
     attachmentFilter = next.att
     attachmentPreviewId = next.preview
-    isSpaceManagerOpen = next.spaces
+    isSpaceManagerOpen = next.dialog === "spaces"
 
     if (next.sidebarCollapsed !== null) {
       isSidebarCollapsed = next.sidebarCollapsed
@@ -1213,11 +1222,11 @@
       closeNoteRightDrawer({ skipUrlSync: true })
     }
 
-    if (next.editId) {
+    if (next.dialog === "edit" && next.editId) {
       if (!isNoteModalOpen || modalMode !== "edit" || modalMemoId !== next.editId) {
         void openEditModalById(next.editId)
       }
-    } else if (next.isNewModal) {
+    } else if (next.dialog === "new") {
       if (!isNoteModalOpen || modalMode !== "create") {
         openNewNoteModal({ skipUrlSync: true })
       }
@@ -1304,7 +1313,7 @@
       }
     }
 
-    // Draft recovery (before restoring ?new=1 so drafts & clipboard prefill merge cleanly)
+    // Draft recovery (before restoring ?dialog=new so drafts & clipboard prefill merge cleanly)
     const savedDraft = localStorage.getItem("notes_draft_content")
     if (savedDraft) {
       newContent = savedDraft
@@ -1316,9 +1325,9 @@
     if (initialUrlState.noteId) {
       void openNoteRightDrawer(initialUrlState.noteId, { skipUrlSync: true })
     }
-    if (initialUrlState.editId) {
+    if (initialUrlState.dialog === "edit" && initialUrlState.editId) {
       void openEditModalById(initialUrlState.editId)
-    } else if (initialUrlState.isNewModal) {
+    } else if (initialUrlState.dialog === "new") {
       pendingNewModal = false
       openNewNoteModal({
         skipUrlSync: true,

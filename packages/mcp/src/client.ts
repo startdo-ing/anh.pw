@@ -96,11 +96,9 @@ export function createAgentClient() {
       date?: string
       month?: string
       visibility?: string
-      onlyPinned?: string
-      onlyTasks?: string
+      filter?: string
       taskScope?: string
       priority?: string
-      hasGeo?: string
       includeArchived?: string
       includeLockedSpaces?: string
       limit?: string
@@ -121,8 +119,7 @@ export function createAgentClient() {
       tag?: string
       space?: string
       date?: string
-      onlyPinned?: string
-      onlyTasks?: string
+      filter?: string
       category?: string
       unused?: string
     }) => request("GET", "/api/agent/notes/attachments", { query }),

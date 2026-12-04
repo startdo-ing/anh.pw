@@ -3,6 +3,8 @@ import type { TaskPriority, TaskScope } from "./metadata"
 
 export type NotesPrimaryView = "timeline" | "tasks" | "calendar" | "attachments"
 export type NotesViewMode = "single" | "2-col" | "3-col" | "auto"
+export type NotesDialogType = "new" | "edit" | "spaces"
+export type NotesFilterFlag = "pinned" | "tasks"
 
 export interface NotesUrlState {
   view: NotesPrimaryView
@@ -21,9 +23,8 @@ export interface NotesUrlState {
   att: AttachmentFilter
   preview: string | null
   noteId: string | null
+  dialog: NotesDialogType | null
   editId: string | null
-  isNewModal: boolean
-  spaces: boolean
   sidebarCollapsed: boolean | null
 }
 
@@ -44,9 +45,8 @@ export interface NotesUrlSerializableState {
   att: AttachmentFilter
   preview: string | null
   noteId: string | null
+  dialog: NotesDialogType | null
   editId: string | null
-  isNewModal: boolean
-  spaces: boolean
   sidebarCollapsed: boolean
 }
 
@@ -72,8 +72,14 @@ const VALID_ATT_FILTERS = new Set<AttachmentFilter>([
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MONTH_RE = /^(\d{4})-(\d{2})$/
 
-function isTruthyParam(value: string | null): boolean {
-  return value === "1" || value === "true"
+function parseFilterTokens(raw: string | null): Set<string> {
+  const tokens = new Set<string>()
+  if (!raw) return tokens
+  for (const part of raw.split(",")) {
+    const token = part.trim().toLowerCase()
+    if (token) tokens.add(token)
+  }
+  return tokens
 }
 
 /** Parse `/notes` view-state parameters from a query string or URLSearchParams. */
@@ -89,8 +95,9 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
   const rawLayout = params.get("layout") as NotesViewMode | null
   const layout: NotesViewMode | null = rawLayout && VALID_LAYOUTS.has(rawLayout) ? rawLayout : null
 
-  const onlyPinned = isTruthyParam(params.get("onlyPinned"))
-  const onlyTasks = !onlyPinned && isTruthyParam(params.get("onlyTasks"))
+  const filterTokens = parseFilterTokens(params.get("filter"))
+  const onlyPinned = filterTokens.has("pinned")
+  const onlyTasks = filterTokens.has("tasks")
 
   const rawTaskScope = params.get("taskScope") as TaskScope | null
   const taskScope: TaskScope =
@@ -106,7 +113,7 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
   const rawDate = params.get("date")?.trim() || null
   const date = rawDate && DATE_RE.test(rawDate) ? rawDate : null
 
-  const q = (params.get("q") ?? params.get("search") ?? "").trim()
+  const q = (params.get("q") ?? "").trim()
 
   const rawMonth = params.get("month")?.trim() || null
   let monthYear: number | null = null
@@ -133,15 +140,22 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
   const preview = view === "attachments" ? rawPreview : null
 
   const noteId = params.get("note")?.trim() || null
-  const editId = params.get("edit")?.trim() || null
-  const isNewModal = !editId && isTruthyParam(params.get("new"))
-  const spaces = isTruthyParam(params.get("spaces"))
+  const rawDialog = params.get("dialog")?.trim() || null
+  const rawEditId = params.get("id")?.trim() || null
+  let dialog: NotesDialogType | null = null
+  let editId: string | null = null
+  if (rawDialog === "new" || rawDialog === "spaces") {
+    dialog = rawDialog
+  } else if (rawDialog === "edit" && rawEditId) {
+    dialog = "edit"
+    editId = rawEditId
+  }
 
   const rawSidebar = params.get("sidebar")
   let sidebarCollapsed: boolean | null = null
-  if (rawSidebar === "collapsed" || rawSidebar === "0" || rawSidebar === "false") {
+  if (rawSidebar === "collapsed") {
     sidebarCollapsed = true
-  } else if (rawSidebar === "expanded" || rawSidebar === "1" || rawSidebar === "true") {
+  } else if (rawSidebar === "expanded") {
     sidebarCollapsed = false
   }
 
@@ -162,9 +176,8 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     att,
     preview,
     noteId,
+    dialog,
     editId,
-    isNewModal,
-    spaces,
     sidebarCollapsed,
   }
 }
@@ -182,10 +195,11 @@ export function buildNotesUrlSearchParams(
   if (state.layout !== "auto") {
     params.set("layout", state.layout)
   }
-  if (state.onlyPinned) {
-    params.set("onlyPinned", "1")
-  } else if (state.onlyTasks && state.view !== "tasks") {
-    params.set("onlyTasks", "1")
+  const filterTokens: NotesFilterFlag[] = []
+  if (state.onlyPinned) filterTokens.push("pinned")
+  if (state.onlyTasks && state.view !== "tasks") filterTokens.push("tasks")
+  if (filterTokens.length > 0) {
+    params.set("filter", filterTokens.join(","))
   }
   if (state.view === "tasks" && state.taskScope !== "agenda") {
     params.set("taskScope", state.taskScope)
@@ -224,13 +238,11 @@ export function buildNotesUrlSearchParams(
   if (state.noteId) {
     params.set("note", state.noteId)
   }
-  if (state.editId) {
-    params.set("edit", state.editId)
-  } else if (state.isNewModal) {
-    params.set("new", "1")
-  }
-  if (state.spaces) {
-    params.set("spaces", "1")
+  if (state.dialog === "edit" && state.editId) {
+    params.set("dialog", "edit")
+    params.set("id", state.editId)
+  } else if (state.dialog === "new" || state.dialog === "spaces") {
+    params.set("dialog", state.dialog)
   }
   if (state.sidebarCollapsed) {
     params.set("sidebar", "collapsed")

@@ -21,22 +21,21 @@ describe("notes URL view-state helpers", () => {
       att: "all",
       preview: null,
       noteId: null,
+      dialog: null,
       editId: null,
-      isNewModal: false,
-      spaces: false,
       sidebarCollapsed: null,
     })
   })
 
-  test("parses calendar, day modal, nested edit modal, and filters", () => {
+  test("parses calendar, day modal, nested edit dialog, and comma-separated filters", () => {
     const parsed = parseNotesUrlState(
-      "?view=calendar&layout=2-col&onlyPinned=1&space=Work&tag=roadmap&month=2026-11&day=2026-11-11&edit=memo-42&sidebar=collapsed",
+      "?view=calendar&layout=2-col&filter=pinned,tasks&space=Work&tag=roadmap&month=2026-11&day=2026-11-11&dialog=edit&id=memo-42&sidebar=collapsed",
     )
     expect(parsed).toEqual({
       view: "calendar",
       layout: "2-col",
       onlyPinned: true,
-      onlyTasks: false,
+      onlyTasks: true,
       taskScope: "agenda",
       taskPriority: null,
       space: "Work",
@@ -49,16 +48,15 @@ describe("notes URL view-state helpers", () => {
       att: "all",
       preview: null,
       noteId: null,
+      dialog: "edit",
       editId: "memo-42",
-      isNewModal: false,
-      spaces: false,
       sidebarCollapsed: true,
     })
   })
 
-  test("ignores invalid view/layout/month/day/att and view-scoped params", () => {
+  test("ignores invalid view/layout/month/day/att/dialog and legacy params", () => {
     const parsed = parseNotesUrlState(
-      "?view=bogus&layout=9-col&month=2026-13&day=2026-11-11&att=unknown&preview=att-1&search=hello",
+      "?view=bogus&layout=9-col&month=2026-13&day=2026-11-11&att=unknown&preview=att-1&dialog=edit&new=1&onlyPinned=1&q=hello",
     )
     expect(parsed.view).toBe("timeline")
     expect(parsed.layout).toBeNull()
@@ -67,6 +65,9 @@ describe("notes URL view-state helpers", () => {
     expect(parsed.day).toBeNull()
     expect(parsed.att).toBe("all")
     expect(parsed.preview).toBeNull()
+    expect(parsed.dialog).toBeNull()
+    expect(parsed.editId).toBeNull()
+    expect(parsed.onlyPinned).toBe(false)
     expect(parsed.q).toBe("hello")
   })
 
@@ -90,9 +91,8 @@ describe("notes URL view-state helpers", () => {
         att: "all",
         preview: null,
         noteId: null,
+        dialog: null,
         editId: null,
-        isNewModal: false,
-        spaces: false,
         sidebarCollapsed: false,
       },
       refDate,
@@ -103,7 +103,7 @@ describe("notes URL view-state helpers", () => {
       {
         view: "attachments",
         layout: "single",
-        onlyPinned: false,
+        onlyPinned: true,
         onlyTasks: true,
         taskScope: "agenda",
         taskPriority: null,
@@ -117,20 +117,20 @@ describe("notes URL view-state helpers", () => {
         att: "media",
         preview: "att-99",
         noteId: "memo-7",
+        dialog: "new",
         editId: null,
-        isNewModal: true,
-        spaces: true,
         sidebarCollapsed: true,
       },
       refDate,
     )
     expect(activeParams.toString()).toBe(
-      "view=attachments&layout=single&onlyTasks=1&space=__UNSPACED__&tag=ai&date=2026-11-15&q=diagram&month=2026-10&att=media&preview=att-99&note=memo-7&new=1&spaces=1&sidebar=collapsed",
+      "view=attachments&layout=single&filter=pinned%2Ctasks&space=__UNSPACED__&tag=ai&date=2026-11-15&q=diagram&month=2026-10&att=media&preview=att-99&note=memo-7&dialog=new&sidebar=collapsed",
     )
 
     const reparsed = parseNotesUrlState(activeParams)
     expect(reparsed.view).toBe("attachments")
     expect(reparsed.layout).toBe("single")
+    expect(reparsed.onlyPinned).toBe(true)
     expect(reparsed.onlyTasks).toBe(true)
     expect(reparsed.space).toBe("__UNSPACED__")
     expect(reparsed.tag).toBe("ai")
@@ -142,9 +142,41 @@ describe("notes URL view-state helpers", () => {
     expect(reparsed.att).toBe("media")
     expect(reparsed.preview).toBe("att-99")
     expect(reparsed.noteId).toBe("memo-7")
-    expect(reparsed.isNewModal).toBe(true)
-    expect(reparsed.spaces).toBe(true)
+    expect(reparsed.dialog).toBe("new")
+    expect(reparsed.editId).toBeNull()
     expect(reparsed.sidebarCollapsed).toBe(true)
+  })
+
+  test("parses and serializes dialog=spaces", () => {
+    const parsed = parseNotesUrlState("?dialog=spaces")
+    expect(parsed.dialog).toBe("spaces")
+    expect(parsed.editId).toBeNull()
+
+    const serialized = buildNotesUrlSearchParams(
+      {
+        view: "timeline",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
+        space: null,
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        dialog: "spaces",
+        editId: null,
+        sidebarCollapsed: false,
+      },
+      new Date("2026-11-30T00:00:00+07:00"),
+    )
+    expect(serialized.toString()).toBe("dialog=spaces")
   })
 
   test("parses link-previews attachment filter cleanly", () => {
@@ -179,9 +211,8 @@ describe("notes URL view-state helpers", () => {
         att: "all",
         preview: null,
         noteId: null,
+        dialog: null,
         editId: null,
-        isNewModal: false,
-        spaces: false,
         sidebarCollapsed: false,
       },
       refDate,

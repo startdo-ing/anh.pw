@@ -50,7 +50,7 @@ function resolveOrigin(url: URL): string {
 }
 
 function parseBoolParam(value: string | null): boolean {
-  return value === "true" || value === "1"
+  return value === "true"
 }
 
 export async function handleListNotes(request: Request, url: URL): Promise<Response> {

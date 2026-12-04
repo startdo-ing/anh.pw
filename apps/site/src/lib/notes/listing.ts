@@ -128,6 +128,18 @@ export interface NotesQueryOptions {
 
 const VALID_PRIORITIES = new Set<TaskPriority>(["low", "medium", "high", "urgent"])
 
+export type NotesApiFilterFlag = "pinned" | "tasks" | "geo"
+
+function parseNotesApiFilterTokens(raw: string | null): Set<string> {
+  const tokens = new Set<string>()
+  if (!raw) return tokens
+  for (const part of raw.split(",")) {
+    const token = part.trim().toLowerCase()
+    if (token) tokens.add(token)
+  }
+  return tokens
+}
+
 /** Serialize active filter and pagination options into URLSearchParams for `/api/notes`. */
 export function buildNotesQueryParams(
   filters: MemoFilterOptions,
@@ -139,11 +151,13 @@ export function buildNotesQueryParams(
   if (pagination.offset && pagination.offset > 0) {
     params.set("offset", String(pagination.offset))
   }
-  if (filters.onlyPinned) params.set("onlyPinned", "true")
-  if (filters.onlyTasks) params.set("onlyTasks", "true")
+  const filterTokens: NotesApiFilterFlag[] = []
+  if (filters.onlyPinned) filterTokens.push("pinned")
+  if (filters.onlyTasks) filterTokens.push("tasks")
+  if (filters.hasGeo) filterTokens.push("geo")
+  if (filterTokens.length > 0) params.set("filter", filterTokens.join(","))
   if (filters.taskScope) params.set("taskScope", filters.taskScope)
   if (filters.priority) params.set("priority", filters.priority)
-  if (filters.hasGeo) params.set("hasGeo", "true")
   if (filters.tag) params.set("tag", filters.tag)
   if (filters.space) params.set("space", filters.space)
   if (filters.date) params.set("date", filters.date)
@@ -160,19 +174,17 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
   const date = searchParams.get("date") || undefined
   const rawMonth = searchParams.get("month") || undefined
   const month = rawMonth && /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : undefined
-  const onlyPinnedParam = searchParams.get("onlyPinned")
-  const onlyTasksParam = searchParams.get("onlyTasks")
-  const onlyPinned = onlyPinnedParam === "true" || onlyPinnedParam === "1"
-  const onlyTasks = onlyTasksParam === "true" || onlyTasksParam === "1"
+
+  const filterTokens = parseNotesApiFilterTokens(searchParams.get("filter"))
+  const onlyPinned = filterTokens.has("pinned")
+  const onlyTasks = filterTokens.has("tasks")
+  const hasGeo = filterTokens.has("geo")
 
   const rawTaskScope = searchParams.get("taskScope") as TaskScope | null
   const taskScope = rawTaskScope && VALID_TASK_SCOPES.has(rawTaskScope) ? rawTaskScope : undefined
 
   const rawPriority = searchParams.get("priority") as TaskPriority | null
   const priority = rawPriority && VALID_PRIORITIES.has(rawPriority) ? rawPriority : undefined
-
-  const hasGeoParam = searchParams.get("hasGeo")
-  const hasGeo = hasGeoParam === "true" || hasGeoParam === "1"
 
   const maxLimit = month || taskScope ? 500 : 200
   const rawLimit = Number(searchParams.get("limit") || 50)

@@ -67,6 +67,24 @@ function boolStr(args: Record<string, unknown>, key: string): string | undefined
   return str(args, key)
 }
 
+function buildNoteFilterParam(
+  args: Record<string, unknown>,
+  allowGeo: boolean,
+): string | undefined {
+  const tokens = new Set<string>()
+  const rawFilter = strArray(args, "filter")
+  if (rawFilter) {
+    for (const item of rawFilter) {
+      const normalized = item.trim().toLowerCase()
+      if (normalized) tokens.add(normalized)
+    }
+  }
+  if (bool(args, "onlyPinned")) tokens.add("pinned")
+  if (bool(args, "onlyTasks")) tokens.add("tasks")
+  if (allowGeo && bool(args, "hasGeo")) tokens.add("geo")
+  return tokens.size > 0 ? [...tokens].join(",") : undefined
+}
+
 function strArray(args: Record<string, unknown>, key: string): string[] | undefined {
   const value = args[key]
   if (!Array.isArray(value)) return undefined
@@ -149,6 +167,10 @@ function registerTools(server: McpServer, api: AgentClient): void {
       date: z.string().optional().describe("YYYY-MM-DD (Asia/Ho_Chi_Minh)"),
       month: z.string().optional().describe("YYYY-MM (Asia/Ho_Chi_Minh)"),
       visibility: z.enum(["all", "private", "protected", "public"]).optional(),
+      filter: z
+        .array(z.enum(["pinned", "tasks", "geo"]))
+        .optional()
+        .describe("Filter flags (e.g. ['pinned', 'tasks', 'geo'])"),
       onlyPinned: z.boolean().optional(),
       onlyTasks: z.boolean().optional(),
       taskScope: z
@@ -172,11 +194,9 @@ function registerTools(server: McpServer, api: AgentClient): void {
             date: str(args, "date"),
             month: str(args, "month"),
             visibility: str(args, "visibility"),
-            onlyPinned: boolStr(args, "onlyPinned"),
-            onlyTasks: boolStr(args, "onlyTasks"),
+            filter: buildNoteFilterParam(args, true),
             taskScope: str(args, "taskScope"),
             priority: str(args, "priority"),
-            hasGeo: boolStr(args, "hasGeo"),
             includeArchived: boolStr(args, "includeArchived"),
             includeLockedSpaces: boolStr(args, "includeLockedSpaces"),
             limit: numStr(args, "limit"),
@@ -404,6 +424,10 @@ function registerTools(server: McpServer, api: AgentClient): void {
       tag: z.string().optional(),
       space: z.string().optional(),
       date: z.string().optional(),
+      filter: z
+        .array(z.enum(["pinned", "tasks"]))
+        .optional()
+        .describe("Filter flags (e.g. ['pinned', 'tasks'])"),
       onlyPinned: z.boolean().optional(),
       onlyTasks: z.boolean().optional(),
       category: z.enum(["media", "audio", "documents"]).optional(),
@@ -416,8 +440,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
             tag: str(args, "tag"),
             space: str(args, "space"),
             date: str(args, "date"),
-            onlyPinned: boolStr(args, "onlyPinned"),
-            onlyTasks: boolStr(args, "onlyTasks"),
+            filter: buildNoteFilterParam(args, false),
             category: str(args, "category"),
             unused: boolStr(args, "unused"),
           }),

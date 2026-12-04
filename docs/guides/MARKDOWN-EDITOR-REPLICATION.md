@@ -198,7 +198,7 @@ If you have a media library UI, support picking assets into the editor via `post
   - Other: `[filename](url)`
 - Use an "arming" pattern so cover/gallery pickers don't also insert into body editor
 
-Picker popup: `window.open("/dash/media?pick=1", ...)` before opening library.
+Picker popup: `window.open("/dash/media?mode=pick", ...)` before opening library.
 
 On pick: post message to `window.opener` and close popup.
 
@@ -328,7 +328,7 @@ Match anh.pw behavior: markdown-only (no rich-text/ProseMirror), Write/Preview t
 | `apps/site/src/components/CoverImageField.svelte` | Cover image picker/upload |
 | `apps/site/src/components/ImageGalleryField.svelte` | Gallery for `image` content type |
 | `apps/site/src/components/MediaLibrary.svelte` | Full media library + pick mode popup |
-| `apps/site/src/pages/dash/media/index.astro` | Media library page (`?pick=1` for popup picker) |
+| `apps/site/src/pages/dash/media/index.astro` | Media library page (`?mode=pick` for popup picker) |
 
 ---
 

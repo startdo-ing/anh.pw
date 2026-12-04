@@ -7,8 +7,8 @@ import { saveUpload } from "../../../../lib/media/storage"
 export const POST: APIRoute = async ({ locals, request }) => {
   const session = locals.session
   const form = await request.formData()
-  const pick = form.get("pick") === "1"
-  const redirectPath = pick ? "/dash/media?pick=1" : "/dash/media"
+  const pick = form.get("mode") === "pick"
+  const redirectPath = pick ? "/dash/media?mode=pick" : "/dash/media"
 
   const files = form
     .getAll("file")

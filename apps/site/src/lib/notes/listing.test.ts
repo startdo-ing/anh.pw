@@ -148,6 +148,7 @@ describe("notes listing helpers", () => {
       {
         onlyPinned: true,
         onlyTasks: true,
+        hasGeo: true,
         tag: "work",
         space: "life",
         date: "2026-11-29",
@@ -158,8 +159,7 @@ describe("notes listing helpers", () => {
 
     expect(params.get("limit")).toBe("50")
     expect(params.get("offset")).toBe("100")
-    expect(params.get("onlyPinned")).toBe("true")
-    expect(params.get("onlyTasks")).toBe("true")
+    expect(params.get("filter")).toBe("pinned,tasks,geo")
     expect(params.get("tag")).toBe("work")
     expect(params.get("space")).toBe("life")
     expect(params.get("date")).toBe("2026-11-29")
@@ -169,10 +169,10 @@ describe("notes listing helpers", () => {
     expect(minimal.toString()).toBe("limit=50")
   })
 
-  test("parseNotesQueryParams parses booleans and clamps pagination bounds", () => {
+  test("parseNotesQueryParams parses filter list and clamps pagination bounds", () => {
     const parsed = parseNotesQueryParams(
       new URLSearchParams(
-        "onlyPinned=true&onlyTasks=1&tag=dev&space=notes&date=2026-11-29&search=%20task%20&limit=999&offset=-10",
+        "filter=pinned,tasks&tag=dev&space=notes&date=2026-11-29&search=%20task%20&limit=999&offset=-10",
       ),
     )
 
@@ -196,12 +196,19 @@ describe("notes listing helpers", () => {
     expect(monthQuery.limit).toBe(500)
 
     const tasksQuery = parseNotesQueryParams(
-      new URLSearchParams("taskScope=today&priority=high&hasGeo=1&limit=500"),
+      new URLSearchParams("taskScope=today&priority=high&filter=geo&limit=500"),
     )
     expect(tasksQuery.taskScope).toBe("today")
     expect(tasksQuery.priority).toBe("high")
     expect(tasksQuery.hasGeo).toBe(true)
     expect(tasksQuery.limit).toBe(500)
+
+    const legacyIgnored = parseNotesQueryParams(
+      new URLSearchParams("onlyPinned=1&onlyTasks=true&hasGeo=1"),
+    )
+    expect(legacyIgnored.onlyPinned).toBe(false)
+    expect(legacyIgnored.onlyTasks).toBe(false)
+    expect(legacyIgnored.hasGeo).toBe(false)
   })
 
   test("getSaigonDayBounds and getSaigonMonthBounds compute exact +07:00 UTC ranges", () => {

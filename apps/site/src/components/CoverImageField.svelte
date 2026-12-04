@@ -39,7 +39,7 @@
     const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2))
     const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2))
     window.open(
-      "/dash/media?pick=1",
+      "/dash/media?mode=pick",
       "anh-pw-media-picker",
       `popup=yes,width=${w},height=${h},left=${left},top=${top}`,
     )
