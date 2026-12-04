@@ -780,46 +780,6 @@
   {@const pendingDone = pendingDoneTasks.get(memo.id)}
   {@const isPendingDone = Boolean(pendingDone)}
   {@const isVisuallyDone = summary.isCompleted || isPendingDone}
-  {#snippet cardActions()}
-    <button
-      type="button"
-      class="task-icon-btn"
-      title="Schedule / Due date"
-      aria-label="Schedule due date"
-      onclick={(e) => void openReschedulePopover(e, memo, summary)}
-    >
-      📅
-    </button>
-    <button
-      type="button"
-      class={["task-icon-btn", { copied: isCopied }]}
-      title={isCopied ? "Copied!" : "Copy note"}
-      aria-label={isCopied ? "Copied" : "Copy note"}
-      onclick={() => void handleCopy(memo)}
-    >
-      {isCopied ? "✓" : "📋"}
-    </button>
-    {#if !showFullTaskBtn}
-      <button
-        type="button"
-        class="task-icon-btn"
-        title="Open in drawer"
-        aria-label="Open note in drawer"
-        onclick={() => onViewMemo(memo)}
-      >
-        ↗
-      </button>
-    {/if}
-    <button
-      type="button"
-      class="task-icon-btn"
-      title="Edit note & metadata"
-      aria-label="Edit note and metadata"
-      onclick={() => onEditMemo(memo)}
-    >
-      ✏️
-    </button>
-  {/snippet}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <article
@@ -1009,13 +969,51 @@
         {/if}
       </div>
 
-      <div class="task-card-actions task-card-actions--inline">
-        {@render cardActions()}
-      </div>
     </div>
-    <div class={["task-full-row", { "has-full-btn": showFullTaskBtn }]}>
+    <div class="task-full-row">
       <div class="task-card-actions task-card-actions--footer">
-        {@render cardActions()}
+        <button
+          type="button"
+          class="task-icon-btn"
+          title="Schedule / Due date"
+          aria-label="Schedule due date"
+          onclick={(e) => void openReschedulePopover(e, memo, summary)}
+        >
+          <span class="task-icon-btn-glyph" aria-hidden="true">📅</span>
+          <span class="task-icon-btn-label">Schedule</span>
+        </button>
+        <button
+          type="button"
+          class={["task-icon-btn", { copied: isCopied }]}
+          title={isCopied ? "Copied!" : "Copy note"}
+          aria-label={isCopied ? "Copied" : "Copy note"}
+          onclick={() => void handleCopy(memo)}
+        >
+          <span class="task-icon-btn-glyph" aria-hidden="true">{isCopied ? "✓" : "📋"}</span>
+          <span class="task-icon-btn-label">{isCopied ? "Copied!" : "Copy"}</span>
+        </button>
+        {#if !showFullTaskBtn}
+          <button
+            type="button"
+            class="task-icon-btn"
+            title="Open in drawer"
+            aria-label="Open note in drawer"
+            onclick={() => onViewMemo(memo)}
+          >
+            <span class="task-icon-btn-glyph" aria-hidden="true">↗</span>
+            <span class="task-icon-btn-label">Open</span>
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="task-icon-btn"
+          title="Edit note & metadata"
+          aria-label="Edit note and metadata"
+          onclick={() => onEditMemo(memo)}
+        >
+          <span class="task-icon-btn-glyph" aria-hidden="true">✏️</span>
+          <span class="task-icon-btn-label">Edit</span>
+        </button>
       </div>
       {#if showFullTaskBtn}
         <button
@@ -2805,8 +2803,10 @@
   }
 
   .task-full-row {
-    display: none;
+    display: flex;
     align-items: stretch;
+    gap: 0;
+    padding: 0;
     margin: 0.65rem calc(-1 * var(--task-card-px)) calc(-1 * var(--task-card-pb));
     border-top: 1px solid var(--color-border, #e2e8f0);
     border-radius: 0 0 11px 11px;
@@ -2814,19 +2814,18 @@
     overflow: hidden;
   }
 
-  .task-full-row.has-full-btn {
-    display: flex;
-  }
-
   .task-full-btn {
-    width: 100%;
-    min-height: 36px;
+    width: auto;
+    flex: 1.5 1 0;
+    min-width: max-content;
+    min-height: 38px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
-    padding: 0.45rem 0.85rem;
+    padding: 0.45rem 0.9rem;
     border: none;
+    border-inline-start: 1px solid var(--color-border, #e2e8f0);
     border-radius: 0;
     background: transparent;
     color: var(--color-secondary, #475569);
@@ -2904,44 +2903,13 @@
     color: var(--color-secondary, #64748b);
   }
 
-  .task-card-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    flex-shrink: 0;
-  }
-
-  .task-icon-btn {
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    flex-shrink: 0;
-    border-radius: 7px;
-    border: 1px solid var(--color-border, #e2e8f0);
-    background: transparent;
-    color: var(--color-secondary, #475569);
-    font-size: 0.82rem;
-    line-height: 1;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transform: none;
-  }
-
-  .task-icon-btn:hover {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
-    color: var(--color-primary, #0f172a);
-    opacity: 1;
-    transform: none;
-  }
-
   .task-card-actions--footer {
-    display: none;
-    flex: 5 1 0;
+    display: flex;
+    flex: 3 1 0;
     min-width: 0;
     align-items: stretch;
     gap: 0;
+    flex-shrink: 0;
     border: none;
     border-radius: 0;
     background: transparent;
@@ -2953,12 +2921,36 @@
     min-width: 0;
     height: auto;
     min-height: 38px;
+    padding: 0.45rem 0.7rem;
     border: none;
     border-radius: 0;
     background: transparent;
-    font-size: 1rem;
+    color: var(--color-secondary, #475569);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.38rem;
     touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transform: none;
     transition: background-color 0.14s ease, color 0.14s ease;
+  }
+
+  .task-icon-btn-glyph {
+    font-size: 0.95rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .task-icon-btn-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .task-card-actions--footer .task-icon-btn + .task-icon-btn {
@@ -2986,69 +2978,54 @@
     background: rgba(16, 185, 129, 0.12);
   }
 
-  @container (max-width: 440px) {
-    .task-card-actions--inline {
+  @container (max-width: 460px) {
+    .task-card-actions--footer {
+      flex: 5 1 0;
+    }
+
+    .task-card-actions--footer .task-icon-btn {
+      padding: 0;
+      gap: 0;
+    }
+
+    .task-icon-btn-glyph {
+      font-size: 1rem;
+    }
+
+    .task-icon-btn-label {
       display: none;
     }
 
-    .task-full-row {
-      display: flex;
-      align-items: stretch;
-      gap: 0;
-      padding: 0;
-    }
-
-    .task-card-actions--footer {
-      display: flex;
-    }
-
     .task-full-btn {
-      width: auto;
       flex: 4 1 0;
-      min-width: max-content;
-      min-height: 38px;
-      margin-inline-start: 0;
       padding: 0.4rem 0.85rem;
-      border-inline-start: 1px solid var(--color-border, #e2e8f0);
     }
   }
 
   @media (max-width: 679px) {
-    .task-card-actions--inline {
-      display: none;
-    }
-
-    .task-full-row {
-      display: flex;
-      align-items: stretch;
-      gap: 0;
-      padding: 0;
-    }
-
     .task-card-actions--footer {
-      display: flex;
+      flex: 5 1 0;
     }
 
     .task-card-actions--footer .task-icon-btn {
       min-height: 40px;
+      padding: 0;
+      gap: 0;
+    }
+
+    .task-icon-btn-glyph {
       font-size: 1.02rem;
     }
 
-    .task-full-btn {
-      width: auto;
-      flex: 4 1 0;
-      min-width: max-content;
-      min-height: 40px;
-      margin-inline-start: 0;
-      padding: 0.42rem 0.9rem;
-      border-inline-start: 1px solid var(--color-border, #e2e8f0);
+    .task-icon-btn-label {
+      display: none;
     }
-  }
 
-  :global(html[data-theme="dark"]) .task-icon-btn,
-  :global(html.dark) .task-icon-btn {
-    border-color: rgba(255, 255, 255, 0.12);
-    color: #cbd5e1;
+    .task-full-btn {
+      flex: 4 1 0;
+      min-height: 40px;
+      padding: 0.42rem 0.9rem;
+    }
   }
 
   :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn,
