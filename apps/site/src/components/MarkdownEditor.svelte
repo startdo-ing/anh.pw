@@ -2396,7 +2396,7 @@
    * buttons. With padding 10px 18px on a 2rem icon, the SVG collapses to
    * nothing — toolbar looks empty. Reset them inside the editor chrome.
    */
-  .markdown-editor :global(.carta-theme__github .carta-toolbar button),
+  .markdown-editor :global(.carta-theme__github .carta-toolbar button:not(.markdown-editor__overflow-item)),
   .markdown-editor :global(.carta-theme__github .carta-icons-menu button) {
     display: inline-flex;
     align-items: center;
@@ -2959,14 +2959,17 @@
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   }
 
-  .markdown-editor .markdown-editor__overflow-menu .markdown-editor__overflow-item {
+  .markdown-editor
+    .carta-theme__github
+    .markdown-editor__overflow-menu
+    button.markdown-editor__overflow-item {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 0.6rem;
+    gap: 0.65rem;
     width: 100%;
     min-height: 36px;
-    padding: 0.45rem 0.65rem;
+    padding: 0.45rem 0.7rem;
     margin: 0;
     border: none;
     border-radius: 7px;
@@ -2981,33 +2984,51 @@
     touch-action: manipulation;
     user-select: none;
     transform: none;
+    opacity: 1;
+    filter: none;
+    box-shadow: none;
     transition: background-color 120ms ease, color 120ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .markdown-editor .markdown-editor__overflow-menu .markdown-editor__overflow-item:hover {
+    .markdown-editor
+      .carta-theme__github
+      .markdown-editor__overflow-menu
+      button.markdown-editor__overflow-item:hover {
       background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
       color: var(--color-primary, #0f172a);
+      opacity: 1;
     }
 
     :global(html[data-theme="dark"])
       .markdown-editor
+      .carta-theme__github
       .markdown-editor__overflow-menu
-      .markdown-editor__overflow-item:hover,
+      button.markdown-editor__overflow-item:hover,
     :global(html.dark)
       .markdown-editor
+      .carta-theme__github
       .markdown-editor__overflow-menu
-      .markdown-editor__overflow-item:hover {
+      button.markdown-editor__overflow-item:hover {
       background: rgba(255, 255, 255, 0.08);
       color: #ffffff;
+      opacity: 1;
     }
   }
 
-  .markdown-editor .markdown-editor__overflow-menu .markdown-editor__overflow-item:active {
+  .markdown-editor
+    .carta-theme__github
+    .markdown-editor__overflow-menu
+    button.markdown-editor__overflow-item:active {
     background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent);
+    transform: none;
+    opacity: 1;
   }
 
-  .markdown-editor .markdown-editor__overflow-menu .markdown-editor__overflow-item:focus-visible {
+  .markdown-editor
+    .carta-theme__github
+    .markdown-editor__overflow-menu
+    button.markdown-editor__overflow-item:focus-visible {
     outline: 2px solid #0284c7;
     outline-offset: -2px;
     background: color-mix(in srgb, #0284c7 10%, transparent);
