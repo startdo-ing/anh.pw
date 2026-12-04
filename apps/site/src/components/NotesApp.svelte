@@ -38,6 +38,7 @@
     buildGeoMapUrl,
     createEmptyNoteDialogMetadata,
     extractNoteDialogMetadata,
+    formatDateKey,
     formatDueBadgeLabel,
     formatGeoDisplay,
     getCustomMetadataEntries,
@@ -704,7 +705,7 @@
         if (e.shiftKey) {
           void createNoteFromClipboard("modal")
         } else {
-          openNewNoteModal()
+          openHeaderNewNoteModal()
         }
         return
       }
@@ -2735,6 +2736,25 @@
     }
   }
 
+  const isMobileTasksNew = $derived(windowWidth <= 679 && activeView === "tasks")
+
+  function openHeaderNewNoteModal() {
+    if (isMobileTasksNew) {
+      openNewNoteModal({
+        taskDefaults: {
+          taskEnabled: true,
+          dueDate:
+            taskScope === "today" || taskScope === "agenda"
+              ? formatDateKey(new Date())
+              : undefined,
+          openMetaSection: "task",
+        },
+      })
+      return
+    }
+    openNewNoteModal()
+  }
+
   function openNewNoteModal(
     options: {
       skipUrlSync?: boolean
@@ -2759,14 +2779,14 @@
     modalSpace = activeSpace && activeSpace !== DEFAULT_UNSPACED_SPACE_ID ? activeSpace : ""
     modalIsPinned = false
     modalExistingMetadata = null
+    const defaultTaskForFilter = activeView !== "tasks" && filterOnlyTasks
     modalMetaState = createEmptyNoteDialogMetadata(
-      options.taskDefaults ??
-        (activeView === "tasks" || filterOnlyTasks ? { taskEnabled: true } : {}),
+      options.taskDefaults ?? (defaultTaskForFilter ? { taskEnabled: true } : {}),
     )
     modalMetaInitialSnapshot = serializeDialogMetadataState(modalMetaState)
     modalMetaInitialSection =
       options.taskDefaults?.openMetaSection ??
-      (options.taskDefaults || activeView === "tasks" || filterOnlyTasks ? "task" : null)
+      (options.taskDefaults || defaultTaskForFilter ? "task" : null)
     isNoteModalOpen = true
     if (!options.skipUrlSync) {
       syncUrl()
@@ -3870,9 +3890,9 @@
       <button
         type="button"
         class="new-note-btn"
-        aria-label="Create new note"
-        title="Create new note (N)"
-        onclick={() => openNewNoteModal()}
+        aria-label={isMobileTasksNew ? "Create new task" : "Create new note"}
+        title={isMobileTasksNew ? "Create new task (N)" : "Create new note (N)"}
+        onclick={openHeaderNewNoteModal}
       >
         <span class="plus-icon">+</span> New
       </button>

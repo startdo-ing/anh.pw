@@ -1,4 +1,20 @@
 <script lang="ts">
+  import {
+    Popover,
+    PopoverClose,
+    PopoverContent,
+    PopoverTitle,
+    PopoverTrigger,
+  } from "@ui-sdk/svelte/popover"
+  import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectItemIndicator,
+    SelectLabel,
+    SelectTrigger,
+    SelectValue,
+  } from "@ui-sdk/svelte/select"
   import { onDestroy, tick, untrack } from "svelte"
   import type { Attachment } from "svelte/attachments"
   import { SvelteSet } from "svelte/reactivity"
@@ -557,6 +573,29 @@
     { id: "completed", label: "Completed", icon: "✅" },
     { id: "all", label: "All", icon: "📋" },
   ]
+
+  const SCOPE_SELECT_ITEMS = SCOPE_TABS.map((tab) => ({
+    value: tab.id,
+    label: tab.label,
+  }))
+
+  const activeScopeTab = $derived(
+    SCOPE_TABS.find((tab) => tab.id === scope) ?? SCOPE_TABS[0],
+  )
+
+  const activeConfigCount = $derived(
+    (priorityFilter ? 1 : 0) +
+      (onlyWithGeo ? 1 : 0) +
+      (!smartView ? 1 : 0) +
+      (scope !== "completed" && sortMode !== "agenda" ? 1 : 0),
+  )
+
+  function resetMobileTaskControls() {
+    onPriorityFilterChange(null)
+    onlyWithGeo = false
+    smartView = true
+    sortMode = "agenda"
+  }
 </script>
 
 {#snippet taskCard(item: EnrichedTask)}
@@ -782,6 +821,236 @@
 
 <section class="tasks-view-shell" aria-label="Tasks and Agenda workspace">
   <header class="tasks-toolbar">
+    <!-- Mobile single-row toolbar: Scope dropdown + Config popover -->
+    <div class="tasks-mobile-toolbar">
+      <div class="tasks-mobile-scope-wrap">
+        <Select
+          items={SCOPE_SELECT_ITEMS}
+          value={scope}
+          onValueChange={(next) => {
+            if (next) onScopeChange(next as TaskScope)
+          }}
+        >
+          <SelectLabel class="sr-only">Task agenda view</SelectLabel>
+          <SelectTrigger class="tasks-scope-dropdown-trigger">
+            <SelectValue>
+              {#snippet children()}
+                <span class="scope-dropdown-value">
+                  <span class="tab-icon" aria-hidden="true">{activeScopeTab.icon}</span>
+                  <span class="tab-label">{activeScopeTab.label}</span>
+                  <span class="tab-count">{scopeCounts[activeScopeTab.id]}</span>
+                </span>
+              {/snippet}
+            </SelectValue>
+            <svg
+              class="scope-dropdown-chevron"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </SelectTrigger>
+          <SelectContent
+            class="tasks-scope-dropdown-content"
+            side="bottom"
+            align="start"
+            sideOffset={6}
+            collisionPadding={12}
+          >
+            {#each SCOPE_TABS as tab (tab.id)}
+              <SelectItem value={tab.id} label={tab.label} class="tasks-scope-dropdown-item">
+                <span class="scope-dropdown-item-main">
+                  <span class="tab-icon" aria-hidden="true">{tab.icon}</span>
+                  <span class="tab-label">{tab.label}</span>
+                </span>
+                <span class="scope-dropdown-item-meta">
+                  <span class="tab-count">{scopeCounts[tab.id]}</span>
+                  <span class="scope-dropdown-check-slot" aria-hidden="true">
+                    <SelectItemIndicator class="scope-dropdown-check">
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    </SelectItemIndicator>
+                  </span>
+                </span>
+              </SelectItem>
+            {/each}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <Popover>
+        <PopoverTrigger
+          class="tasks-config-trigger"
+          data-has-active={activeConfigCount > 0 ? "true" : undefined}
+          aria-label={activeConfigCount > 0
+            ? `Task filters and sort (${activeConfigCount} active)`
+            : "Task filters and sort"}
+          title="Task filters and sort"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="21" y1="4" x2="14" y2="4" />
+            <line x1="10" y1="4" x2="3" y2="4" />
+            <line x1="21" y1="12" x2="12" y2="12" />
+            <line x1="8" y1="12" x2="3" y2="12" />
+            <line x1="21" y1="20" x2="16" y2="20" />
+            <line x1="12" y1="20" x2="3" y2="20" />
+            <line x1="14" y1="2" x2="14" y2="6" />
+            <line x1="8" y1="10" x2="8" y2="14" />
+            <line x1="16" y1="18" x2="16" y2="22" />
+          </svg>
+          {#if activeConfigCount > 0}
+            <span class="tasks-config-badge" aria-hidden="true">{activeConfigCount}</span>
+          {/if}
+        </PopoverTrigger>
+        <PopoverContent
+          class="tasks-config-popover"
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+        >
+          <div class="tasks-config-header">
+            <PopoverTitle class="tasks-config-title">Filters &amp; Sort</PopoverTitle>
+            <div class="tasks-config-header-actions">
+              {#if activeConfigCount > 0}
+                <button
+                  type="button"
+                  class="tasks-config-reset"
+                  onclick={resetMobileTaskControls}
+                >
+                  Reset
+                </button>
+              {/if}
+              <PopoverClose class="tasks-config-close" aria-label="Close filters and sort">
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </PopoverClose>
+            </div>
+          </div>
+
+          <div class="tasks-config-section">
+            <div class="tasks-config-label">View</div>
+            <div class="tasks-config-chips">
+              <button
+                type="button"
+                class={["tasks-config-chip", { active: smartView }]}
+                aria-pressed={smartView}
+                title="Smart view: hide non-checkbox content when checklists exist"
+                onclick={() => (smartView = !smartView)}
+              >
+                ✨ Smart
+              </button>
+              <button
+                type="button"
+                class={["tasks-config-chip", { active: onlyWithGeo }]}
+                aria-pressed={onlyWithGeo}
+                title="Show only tasks with location metadata"
+                onclick={() => (onlyWithGeo = !onlyWithGeo)}
+              >
+                📍 Geo
+              </button>
+            </div>
+          </div>
+
+          <div class="tasks-config-section">
+            <div class="tasks-config-label">Priority</div>
+            <div class="tasks-config-chips" role="group" aria-label="Filter by priority">
+              <button
+                type="button"
+                class={["tasks-config-chip", { active: priorityFilter === null }]}
+                aria-pressed={priorityFilter === null}
+                onclick={() => onPriorityFilterChange(null)}
+              >
+                🚩 All
+              </button>
+              {#each (["urgent", "high", "medium", "low"] as TaskPriority[]) as prio (prio)}
+                <button
+                  type="button"
+                  class={["tasks-config-chip", { active: priorityFilter === prio }]}
+                  aria-pressed={priorityFilter === prio}
+                  onclick={() => onPriorityFilterChange(priorityFilter === prio ? null : prio)}
+                >
+                  {TASK_PRIORITY_ICONS[prio]} {TASK_PRIORITY_LABELS[prio]}
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          {#if scope !== "completed"}
+            <div class="tasks-config-section">
+              <div class="tasks-config-label">Sort</div>
+              <div class="tasks-config-chips" role="group" aria-label="Sort tasks">
+                <button
+                  type="button"
+                  class={["tasks-config-chip", { active: sortMode === "agenda" }]}
+                  aria-pressed={sortMode === "agenda"}
+                  onclick={() => (sortMode = "agenda")}
+                >
+                  📅 Due Date
+                </button>
+                <button
+                  type="button"
+                  class={["tasks-config-chip", { active: sortMode === "priority" }]}
+                  aria-pressed={sortMode === "priority"}
+                  onclick={() => (sortMode = "priority")}
+                >
+                  ⚡ Priority
+                </button>
+                <button
+                  type="button"
+                  class={["tasks-config-chip", { active: sortMode === "newest" }]}
+                  aria-pressed={sortMode === "newest"}
+                  onclick={() => (sortMode = "newest")}
+                >
+                  🕒 Newest
+                </button>
+              </div>
+            </div>
+          {/if}
+        </PopoverContent>
+      </Popover>
+    </div>
+
     <div class="tasks-scope-tablist" role="tablist" aria-label="Task agenda views">
       {#each SCOPE_TABS as tab (tab.id)}
         <button
@@ -1150,6 +1419,426 @@
   :global(html.dark) .tasks-toolbar {
     background: #18181b;
     border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .tasks-mobile-toolbar {
+    display: none;
+  }
+
+  .tasks-mobile-scope-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  :global(.tasks-scope-dropdown-trigger) {
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    padding: 0 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    cursor: pointer;
+    transform: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  :global(.tasks-scope-dropdown-trigger:hover),
+  :global(.tasks-scope-dropdown-trigger[data-open]) {
+    opacity: 1;
+    transform: none;
+    border-color: #0284c7;
+  }
+
+  .scope-dropdown-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .scope-dropdown-value .tab-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .scope-dropdown-chevron {
+    flex-shrink: 0;
+    color: var(--color-secondary, #64748b);
+    transition: transform 0.16s ease;
+  }
+
+  :global(.tasks-scope-dropdown-trigger[data-open]) .scope-dropdown-chevron {
+    transform: rotate(180deg);
+  }
+
+  :global(.tasks-scope-dropdown-content) {
+    min-width: max(var(--anchor-width, 200px), 220px);
+    max-height: min(340px, var(--available-height, 340px));
+    overflow-y: auto;
+    padding: 0.35rem;
+    border-radius: 12px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.2);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transform-origin: var(--transform-origin);
+    transition:
+      opacity 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+      transform 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  }
+
+  :global(.tasks-scope-dropdown-content[data-starting-style]),
+  :global(.tasks-scope-dropdown-content[data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  :global(.tasks-scope-dropdown-item) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--color-primary, #0f172a);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  :global(.tasks-scope-dropdown-item[data-highlighted]) {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    outline: none;
+  }
+
+  :global(.tasks-scope-dropdown-item[data-selected]) {
+    color: #0284c7;
+    background: color-mix(in srgb, #0284c7 12%, transparent);
+  }
+
+  .scope-dropdown-item-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .scope-dropdown-item-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-inline-start: auto;
+    flex-shrink: 0;
+  }
+
+  .scope-dropdown-check-slot {
+    width: 14px;
+    height: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  :global(.scope-dropdown-check) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #0284c7;
+  }
+
+  :global(.tasks-config-trigger) {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    flex-shrink: 0;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transform: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+
+  :global(.tasks-config-trigger:hover),
+  :global(.tasks-config-trigger[data-open]) {
+    opacity: 1;
+    transform: none;
+    border-color: #0284c7;
+    color: #0284c7;
+  }
+
+  :global(.tasks-config-trigger[data-has-active="true"]) {
+    background: color-mix(in srgb, #0284c7 10%, var(--color-surface, #ffffff));
+    border-color: #0284c7;
+    color: #0284c7;
+  }
+
+  .tasks-config-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    border: 2px solid var(--color-surface, #ffffff);
+    background: #0284c7;
+    color: #ffffff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  :global(.tasks-config-popover) {
+    width: min(312px, calc(100vw - 24px));
+    max-height: var(--available-height, 80vh);
+    overflow-y: auto;
+    padding: 0.8rem;
+    border-radius: 12px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    transform-origin: var(--transform-origin);
+    transition:
+      opacity 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+      transform 150ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  }
+
+  :global(.tasks-config-popover[data-starting-style]),
+  :global(.tasks-config-popover[data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  .tasks-config-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  :global(.tasks-config-title) {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--color-primary, #0f172a);
+  }
+
+  .tasks-config-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .tasks-config-reset {
+    height: 26px;
+    padding: 0 0.5rem;
+    border-radius: 6px;
+    border: none;
+    background: color-mix(in srgb, #0284c7 10%, transparent);
+    color: #0284c7;
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transform: none;
+  }
+
+  :global(.tasks-config-close) {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: transparent;
+    color: var(--color-secondary, #64748b);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transform: none;
+  }
+
+  :global(.tasks-config-close:hover) {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+    color: var(--color-primary, #0f172a);
+    opacity: 1;
+    transform: none;
+  }
+
+  .tasks-config-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .tasks-config-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary, #64748b);
+  }
+
+  .tasks-config-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .tasks-config-chip {
+    min-height: 32px;
+    padding: 0.3rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    cursor: pointer;
+    transform: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+
+  .tasks-config-chip:hover {
+    opacity: 1;
+    transform: none;
+    border-color: color-mix(in srgb, #0284c7 45%, var(--color-border, #cbd5e1));
+  }
+
+  .tasks-config-chip.active {
+    background: #e0f2fe;
+    border-color: #0284c7;
+    color: #0369a1;
+  }
+
+  :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-trigger),
+  :global(html.dark) :global(.tasks-scope-dropdown-trigger),
+  :global(html[data-theme="dark"]) :global(.tasks-config-trigger),
+  :global(html.dark) :global(.tasks-config-trigger) {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f1f5f9;
+  }
+
+  :global(html[data-theme="dark"]) :global(.tasks-config-trigger[data-has-active="true"]),
+  :global(html.dark) :global(.tasks-config-trigger[data-has-active="true"]) {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-config-badge,
+  :global(html.dark) .tasks-config-badge {
+    border-color: #18181b;
+    background: #38bdf8;
+    color: #09090b;
+  }
+
+  :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-content),
+  :global(html.dark) :global(.tasks-scope-dropdown-content),
+  :global(html[data-theme="dark"]) :global(.tasks-config-popover),
+  :global(html.dark) :global(.tasks-config-popover) {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f8fafc;
+  }
+
+  :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-item),
+  :global(html.dark) :global(.tasks-scope-dropdown-item),
+  :global(html[data-theme="dark"]) :global(.tasks-config-title),
+  :global(html.dark) :global(.tasks-config-title) {
+    color: #f8fafc;
+  }
+
+  :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-item[data-highlighted]),
+  :global(html.dark) :global(.tasks-scope-dropdown-item[data-highlighted]) {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-item[data-selected]),
+  :global(html.dark) :global(.tasks-scope-dropdown-item[data-selected]) {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.15);
+  }
+
+  :global(html[data-theme="dark"]) :global(.scope-dropdown-check),
+  :global(html.dark) :global(.scope-dropdown-check) {
+    color: #38bdf8;
+  }
+
+  :global(html[data-theme="dark"]) :global(.tasks-config-close),
+  :global(html.dark) :global(.tasks-config-close) {
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #94a3b8;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-config-reset,
+  :global(html.dark) .tasks-config-reset {
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-config-chip,
+  :global(html.dark) .tasks-config-chip {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f1f5f9;
+  }
+
+  :global(html[data-theme="dark"]) .tasks-config-chip.active,
+  :global(html.dark) .tasks-config-chip.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.tasks-scope-dropdown-content),
+    :global(.tasks-config-popover) {
+      transition: opacity 120ms ease;
+    }
+
+    :global(.tasks-scope-dropdown-content[data-starting-style]),
+    :global(.tasks-scope-dropdown-content[data-ending-style]),
+    :global(.tasks-config-popover[data-starting-style]),
+    :global(.tasks-config-popover[data-ending-style]) {
+      transform: none;
+    }
   }
 
   .tasks-scope-tablist {
@@ -2306,7 +2995,20 @@
 
   @media (max-width: 679px) {
     .tasks-toolbar {
-      padding: 0.55rem 0.65rem;
+      padding: 0.5rem 0.65rem;
+    }
+
+    .tasks-mobile-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .tasks-scope-tablist,
+    .tasks-toolbar-controls {
+      display: none;
     }
 
     .task-card {
