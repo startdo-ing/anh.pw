@@ -27,7 +27,12 @@
     TASK_COMPLETE_GRACE_MS,
     TASK_COMPLETE_GRACE_SECONDS,
   } from "../lib/notes/taskCompletion"
-  import { analyzeTaskContent, type TaskContentAnalysis } from "../lib/notes/taskList"
+  import {
+    analyzeTaskContent,
+    type TaskContentAnalysis,
+    type TaskDropPosition,
+  } from "../lib/notes/taskList"
+  import { attachTaskReorder } from "../lib/notes/taskReorder"
   import type { NotesViewMode } from "../lib/notes/urlState"
   import {
     addDaysToDateKey,
@@ -72,6 +77,12 @@
     onEditMemo: (memo: MemoItem) => void
     onCopyMemo?: (memo: MemoItem) => void | Promise<unknown>
     onContentClick?: (e: MouseEvent, memo: MemoItem) => void
+    onReorderTask?: (
+      memo: MemoItem,
+      fromIndex: number,
+      targetIndex: number,
+      position: TaskDropPosition,
+    ) => Promise<void> | void
   }
 
   const {
@@ -92,6 +103,7 @@
     onEditMemo,
     onCopyMemo,
     onContentClick,
+    onReorderTask,
   }: Props = $props()
 
   interface EnrichedTask {
@@ -108,6 +120,18 @@
   let onlyWithGeo = $state(false)
   let smartView = $state(true)
   const overflowingTaskIds = new SvelteSet<string>()
+
+  const taskReorderAttachment = attachTaskReorder({
+    enabled: () => Boolean(onReorderTask),
+    onReorder: (fromIndex, targetIndex, position, container) => {
+      const memoId = container.dataset.memoId
+      if (!memoId || !onReorderTask) return
+      const targetMemo = memos.find((m) => m.id === memoId)
+      if (targetMemo) {
+        return onReorderTask(targetMemo, fromIndex, targetIndex, position)
+      }
+    },
+  })
 
   function setTaskOverflowing(memoId: string, overflowing: boolean) {
     const currentlyOverflowing = untrack(() => overflowingTaskIds.has(memoId))
@@ -965,6 +989,8 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class={["task-card-content memo-html-content", { "smart-tasks-only": isSmartCollapsed }]}
+            data-memo-id={memo.id}
+            {@attach taskReorderAttachment}
             onclick={(e) => onContentClick?.(e, memo)}
           >
             {@html renderMemoHtml(memo.content)}
@@ -2739,6 +2765,10 @@
     mask-image: linear-gradient(to top, transparent, black 2.5lh);
   }
 
+  .task-card-content-clip:not([data-overflowing="true"]):has(li[data-dragging="true"]) {
+    overflow: visible;
+  }
+
   .task-card-content {
     min-width: 0;
     font-size: 0.92rem;
@@ -2758,7 +2788,7 @@
 
   .task-card-content.smart-tasks-only
     :global(li:has(> input.task-checkbox, > p > input.task-checkbox)
-      > :not(input.task-checkbox):not(p:has(> input.task-checkbox)):not(ul:has(input.task-checkbox)):not(ol:has(input.task-checkbox))) {
+      > :not(input.task-checkbox):not(.task-drag-handle):not(p:has(> input.task-checkbox)):not(ul:has(input.task-checkbox)):not(ol:has(input.task-checkbox))) {
     display: none;
   }
 
@@ -2918,26 +2948,55 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.42rem var(--task-card-px);
+      gap: 1.25rem;
+      padding: 0.48rem var(--task-card-px);
     }
 
     .task-card-actions--footer {
       display: flex;
-      gap: 0.3rem;
+      flex: 1 1 auto;
+      min-width: 0;
+      align-items: stretch;
+      gap: 0;
+      border-radius: 9px;
+      border: 1px solid var(--color-border, #e2e8f0);
+      background: var(--color-surface, #ffffff);
+      overflow: hidden;
     }
 
     .task-card-actions--footer .task-icon-btn {
-      background: var(--color-surface, #ffffff);
+      flex: 1 1 0;
+      width: auto;
+      min-width: 0;
+      height: 38px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      font-size: 1rem;
       touch-action: manipulation;
+    }
+
+    .task-card-actions--footer .task-icon-btn + .task-icon-btn {
+      border-inline-start: 1px solid var(--color-border, #e2e8f0);
+    }
+
+    .task-card-actions--footer .task-icon-btn:focus-visible {
+      outline: 2px solid #0284c7;
+      outline-offset: -2px;
+    }
+
+    .task-card-actions--footer .task-icon-btn.copied {
+      color: #059669;
+      background: rgba(16, 185, 129, 0.12);
     }
 
     .task-full-btn {
       width: auto;
-      min-height: 30px;
-      margin-inline-start: auto;
-      padding: 0.32rem 0.6rem;
-      border-radius: 7px;
+      flex-shrink: 0;
+      min-height: 38px;
+      margin-inline-start: 0;
+      padding: 0.4rem 0.72rem;
+      border-radius: 9px;
     }
   }
 
@@ -2950,36 +3009,80 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.42rem var(--task-card-px);
+      gap: 1.25rem;
+      padding: 0.48rem var(--task-card-px);
     }
 
     .task-card-actions--footer {
       display: flex;
-      gap: 0.3rem;
+      flex: 1 1 auto;
+      min-width: 0;
+      align-items: stretch;
+      gap: 0;
+      border-radius: 9px;
+      border: 1px solid var(--color-border, #e2e8f0);
+      background: var(--color-surface, #ffffff);
+      overflow: hidden;
     }
 
     .task-card-actions--footer .task-icon-btn {
-      width: 32px;
-      height: 32px;
-      background: var(--color-surface, #ffffff);
+      flex: 1 1 0;
+      width: auto;
+      min-width: 0;
+      height: 40px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      font-size: 1.02rem;
       touch-action: manipulation;
+    }
+
+    .task-card-actions--footer .task-icon-btn + .task-icon-btn {
+      border-inline-start: 1px solid var(--color-border, #e2e8f0);
+    }
+
+    .task-card-actions--footer .task-icon-btn:focus-visible {
+      outline: 2px solid #0284c7;
+      outline-offset: -2px;
+    }
+
+    .task-card-actions--footer .task-icon-btn.copied {
+      color: #059669;
+      background: rgba(16, 185, 129, 0.12);
     }
 
     .task-full-btn {
       width: auto;
-      min-height: 32px;
-      margin-inline-start: auto;
-      padding: 0.35rem 0.6rem;
-      border-radius: 7px;
+      flex-shrink: 0;
+      min-height: 40px;
+      margin-inline-start: 0;
+      padding: 0.42rem 0.75rem;
+      border-radius: 9px;
     }
+  }
+
+  :global(html[data-theme="dark"]) .task-card-actions--footer,
+  :global(html.dark) .task-card-actions--footer {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.14);
   }
 
   :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn,
   :global(html.dark) .task-card-actions--footer .task-icon-btn {
-    background: #27272a;
-    border-color: rgba(255, 255, 255, 0.14);
+    background: transparent;
+    border-color: transparent;
     color: #cbd5e1;
+  }
+
+  :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn + .task-icon-btn,
+  :global(html.dark) .task-card-actions--footer .task-icon-btn + .task-icon-btn {
+    border-inline-start-color: rgba(255, 255, 255, 0.12);
+  }
+
+  :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn.copied,
+  :global(html.dark) .task-card-actions--footer .task-icon-btn.copied {
+    color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.2);
   }
 
   :global(html[data-theme="dark"]) .task-icon-btn,

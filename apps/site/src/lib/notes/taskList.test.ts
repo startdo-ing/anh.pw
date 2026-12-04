@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { analyzeTaskContent, extractTaskAriaLabel, resolveTaskCheckboxTarget } from "./taskList"
+import {
+  analyzeTaskContent,
+  extractTaskAriaLabel,
+  reorderMemoTaskContent,
+  resolveTaskCheckboxTarget,
+} from "./taskList"
 
 class MockElement {
   tagName: string
@@ -248,5 +253,47 @@ describe("analyzeTaskContent", () => {
       hasCheckboxes: false,
       hasNonCheckboxContent: true,
     })
+  })
+})
+
+describe("reorderMemoTaskContent", () => {
+  test("reorders tight checklist items forward and backward", () => {
+    const md = "- [ ] First\n- [ ] Second\n- [x] Third"
+    expect(reorderMemoTaskContent(md, 0, 2, "after")).toBe("- [ ] Second\n- [x] Third\n- [ ] First")
+    expect(reorderMemoTaskContent(md, 2, 0, "before")).toBe(
+      "- [x] Third\n- [ ] First\n- [ ] Second",
+    )
+    expect(reorderMemoTaskContent(md, 0, 1, "before")).toBeNull()
+    expect(reorderMemoTaskContent(md, 1, 0, "after")).toBeNull()
+  })
+
+  test("preserves surrounding prose, headings, and loose-list spacing", () => {
+    const md = "# Tasks\n\n- [ ] Alpha\n\n- [ ] Beta\n\n- [ ] Gamma\n\nNotes below"
+    expect(reorderMemoTaskContent(md, 0, 2, "after")).toBe(
+      "# Tasks\n\n- [ ] Beta\n\n- [ ] Gamma\n\n- [ ] Alpha\n\nNotes below",
+    )
+    expect(reorderMemoTaskContent(md, 2, 0, "before")).toBe(
+      "# Tasks\n\n- [ ] Gamma\n\n- [ ] Alpha\n\n- [ ] Beta\n\nNotes below",
+    )
+  })
+
+  test("moves parent task block together with nested child items", () => {
+    const md = "- [ ] Parent A\n  - [ ] Child A1\n  - [ ] Child A2\n- [ ] Parent B"
+    expect(reorderMemoTaskContent(md, 0, 3, "after")).toBe(
+      "- [ ] Parent B\n- [ ] Parent A\n  - [ ] Child A1\n  - [ ] Child A2",
+    )
+    // Rejects dropping parent into its own child
+    expect(reorderMemoTaskContent(md, 0, 1, "after")).toBeNull()
+    // Reorders nested children inside the same parent
+    expect(reorderMemoTaskContent(md, 2, 1, "before")).toBe(
+      "- [ ] Parent A\n  - [ ] Child A2\n  - [ ] Child A1\n- [ ] Parent B",
+    )
+  })
+
+  test("skips checkboxes inside fenced code blocks when indexing", () => {
+    const md = "```md\n- [ ] Fake\n```\n- [ ] Real A\n- [ ] Real B"
+    expect(reorderMemoTaskContent(md, 1, 0, "before")).toBe(
+      "```md\n- [ ] Fake\n```\n- [ ] Real B\n- [ ] Real A",
+    )
   })
 })

@@ -1,6 +1,12 @@
 import type { APIRoute } from "astro"
 import { jsonError } from "../../../lib/api/jsonResponse"
-import { deleteMemo, getMemoById, toggleMemoTask, updateMemo } from "../../../lib/models/memos"
+import {
+  deleteMemo,
+  getMemoById,
+  reorderMemoTask,
+  toggleMemoTask,
+  updateMemo,
+} from "../../../lib/models/memos"
 
 export const GET: APIRoute = async ({ params, locals }) => {
   if (!locals.isAdmin) {
@@ -33,12 +39,35 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       space?: unknown
       taskIndex?: unknown
       taskCompleted?: unknown
+      reorderTask?: {
+        fromIndex?: unknown
+        targetIndex?: unknown
+        position?: unknown
+      }
       metadata?: unknown
     }
 
     // Direct in-place task toggle support
     if (typeof body.taskIndex === "number" && typeof body.taskCompleted === "boolean") {
       const updated = await toggleMemoTask(id, body.taskIndex, body.taskCompleted)
+      if (!updated) return jsonError("Memo not found.", { status: 404 })
+      return Response.json({ ok: true, memo: updated })
+    }
+
+    // Direct in-place task checklist item reorder support
+    if (
+      body.reorderTask &&
+      typeof body.reorderTask === "object" &&
+      typeof body.reorderTask.fromIndex === "number" &&
+      typeof body.reorderTask.targetIndex === "number" &&
+      (body.reorderTask.position === "before" || body.reorderTask.position === "after")
+    ) {
+      const updated = await reorderMemoTask(
+        id,
+        body.reorderTask.fromIndex,
+        body.reorderTask.targetIndex,
+        body.reorderTask.position,
+      )
       if (!updated) return jsonError("Memo not found.", { status: 404 })
       return Response.json({ ok: true, memo: updated })
     }

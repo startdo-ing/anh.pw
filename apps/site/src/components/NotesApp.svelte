@@ -101,7 +101,13 @@
     scheduleCodeHighlight,
     shouldHighlightLang,
   } from "../lib/notes/codeHighlight"
-  import { extractTaskAriaLabel, resolveTaskCheckboxTarget } from "../lib/notes/taskList"
+  import {
+    extractTaskAriaLabel,
+    reorderMemoTaskContent,
+    resolveTaskCheckboxTarget,
+    type TaskDropPosition,
+  } from "../lib/notes/taskList"
+  import { attachTaskReorder } from "../lib/notes/taskReorder"
   import { resolveClickedLightboxImages } from "../lib/ui/imageViewer"
   import { copyToClipboard } from "../lib/ui/overlay"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
@@ -805,7 +811,19 @@
       listitem(this: Renderer, item: Tokens.ListItem) {
         pendingTaskAriaLabel = item.task ? extractTaskAriaLabel(item.text) : "Task item"
         try {
-          return Renderer.prototype.listitem.call(this, item)
+          const html = Renderer.prototype.listitem.call(this, item)
+          if (!item.task) return html
+          const handleLabel = escapeHtml(`Reorder ${pendingTaskAriaLabel}`)
+          const handleHtml = `<button type="button" class="task-drag-handle" aria-label="${handleLabel}" aria-pressed="false" title="Drag to reorder"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></button>`
+          const nestedListIdx = html.search(/<(?:ul|ol)\b/i)
+          if (nestedListIdx !== -1) {
+            return `${html.slice(0, nestedListIdx)}${handleHtml}${html.slice(nestedListIdx)}`
+          }
+          const closingLiIdx = html.lastIndexOf("</li>")
+          if (closingLiIdx !== -1) {
+            return `${html.slice(0, closingLiIdx)}${handleHtml}${html.slice(closingLiIdx)}`
+          }
+          return html
         } finally {
           pendingTaskAriaLabel = "Task item"
         }
@@ -2547,6 +2565,66 @@
       toast.error("Failed to update task")
     }
   }
+
+  async function handleReorderTask(
+    memoId: string,
+    fromIndex: number,
+    targetIndex: number,
+    position: TaskDropPosition,
+  ) {
+    const previousMemos = memos
+    const previousTasksMemos = tasksMemos
+    const previousCalendarMemos = calendarMemos
+    const previousDrawerMemo = drawerMemo
+
+    let didChange = false
+    const applyReorder = (m: MemoItem): MemoItem => {
+      if (m.id !== memoId) return m
+      const nextContent = reorderMemoTaskContent(m.content, fromIndex, targetIndex, position)
+      if (nextContent === null) return m
+      didChange = true
+      return { ...m, content: nextContent }
+    }
+
+    memos = memos.map(applyReorder)
+    if (tasksMemos.length > 0) {
+      tasksMemos = tasksMemos.map(applyReorder)
+    }
+    if (calendarMemos.length > 0) {
+      calendarMemos = calendarMemos.map(applyReorder)
+    }
+    if (drawerMemo?.id === memoId) {
+      drawerMemo = applyReorder(drawerMemo)
+    }
+
+    if (!didChange) return
+
+    try {
+      const res = await fetch(`/api/notes/${memoId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reorderTask: { fromIndex, targetIndex, position },
+        }),
+      })
+      if (!res.ok) throw new Error("Failed to reorder task")
+    } catch {
+      memos = previousMemos
+      tasksMemos = previousTasksMemos
+      calendarMemos = previousCalendarMemos
+      drawerMemo = previousDrawerMemo
+      toast.error("Failed to reorder task")
+    }
+  }
+
+  const timelineTaskReorderAttachment = attachTaskReorder({
+    onReorder: (fromIndex, targetIndex, position, container) => {
+      const memoId = container.dataset.memoId
+      if (memoId) {
+        void handleReorderTask(memoId, fromIndex, targetIndex, position)
+      }
+    },
+  })
 
   async function handleTogglePin(memo: MemoItem) {
     const updated = !memo.isPinned
@@ -4365,6 +4443,7 @@
             })}
           onToggleTaskComplete={handleToggleTaskComplete}
           onUpdateTaskMeta={handleUpdateTaskMeta}
+          onReorderTask={(m, from, target, pos) => handleReorderTask(m.id, from, target, pos)}
           onViewMemo={(m) => void openNoteRightDrawer(m.id)}
           onEditMemo={(m) => startEdit(m)}
           onCopyMemo={(m) => copyNoteContent(m.id, m.content)}
@@ -4734,6 +4813,8 @@
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div
                       class="memo-html-content"
+                      data-memo-id={memo.id}
+                      {@attach timelineTaskReorderAttachment}
                       onclick={(e) => handleContentClick(e, memo)}
                     >
                       {@html renderMemoHtml(memo.content)}
@@ -5500,6 +5581,7 @@
     onCopyNote={(m) => copyNoteContent(m.id, m.content)}
     onDelete={(m) => handleDelete(m.id)}
     onContentClick={handleContentClick}
+    onReorderTask={(m, from, target, pos) => handleReorderTask(m.id, from, target, pos)}
     onSelectDate={openDateInTimeline}
   />
 
@@ -7744,37 +7826,192 @@
     background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
   }
 
-  /* Interactive Task Checkboxes & Lists */
+  /* Interactive Task Checkboxes & Lists (TodoRow full-row background + reorder handle) */
+  :global(.memo-html-content :is(ul, ol):has(> li > input.task-checkbox, > li > p > input.task-checkbox)) {
+    padding-left: 0;
+  }
+  :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) > :is(ul, ol):has(> li > input.task-checkbox, > li > p > input.task-checkbox)) {
+    margin-top: 0.45rem;
+    padding-left: 0.35rem;
+  }
+  :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) > :is(ul, ol):not(:has(> li > input.task-checkbox, > li > p > input.task-checkbox))) {
+    margin-top: 0.35rem;
+    padding-left: 1.25rem;
+  }
+  :global(.memo-html-content :is(ul, ol)[data-drop-container="true"]) {
+    position: relative;
+  }
+  :global(.memo-html-content :is(ul, ol)[data-drop="true"]::before) {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: calc(var(--drop-top, 0px) - 3px);
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: #0284c7;
+    pointer-events: none;
+    z-index: 4;
+  }
+  :global(.memo-html-content :is(ul, ol)[data-drop="true"]::after) {
+    content: "";
+    position: absolute;
+    left: 5px;
+    right: 0;
+    top: var(--drop-top, 0px);
+    height: 2px;
+    border-radius: 9999px;
+    background: #0284c7;
+    pointer-events: none;
+    z-index: 4;
+  }
   :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
     list-style: none !important;
+    position: relative;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0.28rem 0;
+    padding: 0.44rem 0.7rem 0.44rem 1.9rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 75%, transparent);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, var(--color-surface, #ffffff));
     cursor: pointer;
+    transition:
+      background-color 0.14s ease,
+      border-color 0.14s ease,
+      box-shadow 0.16s ease,
+      opacity 0.14s ease;
+  }
+  :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol):has(> li:has(> input.task-checkbox, > p > input.task-checkbox) ~ li:has(> input.task-checkbox, > p > input.task-checkbox)) > li:has(> input.task-checkbox, > p > input.task-checkbox)) {
+    padding-right: 2.35rem;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox):hover) {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, var(--color-surface, #ffffff));
+      border-color: color-mix(in srgb, #0284c7 28%, var(--color-border, #cbd5e1));
+    }
+  }
+  :global(html[data-theme="dark"]) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)),
+  :global(html.dark) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
+    background: rgba(255, 255, 255, 0.045);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(html[data-theme="dark"]) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox):hover),
+    :global(html.dark) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox):hover) {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(56, 189, 248, 0.28);
+    }
   }
   :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) :is(li:not(:has(> input.task-checkbox, > p > input.task-checkbox)), pre, ul, ol)) {
     cursor: auto;
   }
   :global(.memo-html-content li:not(:has(> input.task-checkbox, > p > input.task-checkbox)) + li:has(> input.task-checkbox, > p > input.task-checkbox)),
   :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) + li:not(:has(> input.task-checkbox, > p > input.task-checkbox))) {
-    margin-top: 0.85rem;
+    margin-top: 0.75rem;
   }
   :global(.memo-html-content li:has(> input.task-checkbox:checked, > p > input.task-checkbox:checked)) {
     text-decoration: line-through;
     opacity: 0.65;
+  }
+  :global(.memo-html-content li[data-dragging="true"]) {
+    position: relative;
+    z-index: 6;
+    scale: 1.015;
+    opacity: 0.96;
+    pointer-events: none;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+    border-color: rgba(2, 132, 199, 0.48);
+    background: var(--color-surface, #ffffff);
+  }
+  :global(html[data-theme="dark"]) :global(.memo-html-content li[data-dragging="true"]),
+  :global(html.dark) :global(.memo-html-content li[data-dragging="true"]) {
+    background: #27272a;
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  }
+  :global(.memo-html-content li[data-grabbed="true"]) {
+    border-color: #0284c7;
+    box-shadow: 0 0 0 2px color-mix(in srgb, #0284c7 28%, transparent);
   }
   :global(.memo-html-content input.task-checkbox) {
     width: 15px;
     height: 15px;
     cursor: pointer;
     vertical-align: -0.18em;
-    margin: 0 0.25rem 0 -1.25rem;
+    margin: 0 0.42rem 0 -1.25rem;
     accent-color: #0284c7;
   }
   :global(.memo-html-content input.task-checkbox:focus-visible) {
     outline: 2px solid #0284c7;
     outline-offset: 2px;
   }
+  :global(.memo-html-content .task-drag-handle) {
+    display: none;
+    position: absolute;
+    top: 0.32rem;
+    right: 0.3rem;
+    width: 28px;
+    height: 28px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--color-secondary, #64748b);
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    opacity: 0.55;
+    transform: none;
+    transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+  }
+  :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol):has(> li:has(> input.task-checkbox, > p > input.task-checkbox) ~ li:has(> input.task-checkbox, > p > input.task-checkbox)) > li:has(> input.task-checkbox, > p > input.task-checkbox) > .task-drag-handle) {
+    display: inline-flex;
+  }
+  :global(.memo-html-content .task-drag-handle:hover),
+  :global(.memo-html-content .task-drag-handle:focus-visible),
+  :global(.memo-html-content .task-drag-handle[aria-pressed="true"]) {
+    opacity: 1;
+    color: var(--color-primary, #0f172a);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent);
+    transform: none;
+  }
+  :global(.memo-html-content .task-drag-handle[aria-pressed="true"]) {
+    cursor: grabbing;
+    color: #0284c7;
+    background: rgba(2, 132, 199, 0.14);
+  }
+  :global(html[data-theme="dark"]) :global(.memo-html-content .task-drag-handle),
+  :global(html.dark) :global(.memo-html-content .task-drag-handle) {
+    color: #94a3b8;
+  }
+  :global(html[data-theme="dark"]) :global(.memo-html-content .task-drag-handle:hover),
+  :global(html[data-theme="dark"]) :global(.memo-html-content .task-drag-handle:focus-visible),
+  :global(html.dark) :global(.memo-html-content .task-drag-handle:hover),
+  :global(html.dark) :global(.memo-html-content .task-drag-handle:focus-visible) {
+    color: #f8fafc;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  :global(html.task-reordering-active),
+  :global(html.task-reordering-active *) {
+    cursor: grabbing !important;
+  }
   @media (pointer: coarse) {
     :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
-      padding-block: 0.15rem;
+      padding-block: 0.5rem;
+    }
+    :global(.memo-html-content .task-drag-handle) {
+      opacity: 0.72;
+    }
+    :global(.memo-html-content .task-drag-handle::before) {
+      content: "";
+      position: absolute;
+      inset: -6px;
     }
   }
 

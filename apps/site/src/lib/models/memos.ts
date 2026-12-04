@@ -39,7 +39,13 @@ import {
   type TaskPriority,
   type TaskScope,
 } from "../notes/metadata"
-import { extractMemoTasks, MEMO_TASK_LINE_RE, type MemoTaskItem } from "../notes/taskList"
+import {
+  extractMemoTasks,
+  MEMO_TASK_LINE_RE,
+  type MemoTaskItem,
+  reorderMemoTaskContent,
+  type TaskDropPosition,
+} from "../notes/taskList"
 import { getSetting, setSetting } from "./siteSettings"
 
 export { extractMemoTasks, type MemoTaskItem }
@@ -439,6 +445,22 @@ export async function toggleMemoTask(
   if (!modified) return memo
 
   return updateMemo(id, { content: newLines.join("\n") })
+}
+
+/** Reorders an inline checklist item directly within memo content without full edit mode */
+export async function reorderMemoTask(
+  id: string,
+  fromIndex: number,
+  targetIndex: number,
+  position: TaskDropPosition,
+): Promise<MemoItem | null> {
+  const memo = await getMemoById(id)
+  if (!memo) return null
+
+  const nextContent = reorderMemoTaskContent(memo.content, fromIndex, targetIndex, position)
+  if (nextContent === null) return memo
+
+  return updateMemo(id, { content: nextContent })
 }
 
 export interface MemosStats extends SidebarStats {

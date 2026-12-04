@@ -2,6 +2,8 @@
   import { onDestroy, onMount } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
+  import type { TaskDropPosition } from "../lib/notes/taskList"
+  import { attachTaskReorder } from "../lib/notes/taskReorder"
   import {
     buildGeoMapUrl,
     formatDueBadgeLabel,
@@ -30,6 +32,12 @@
     onCopyNote?: (memo: MemoItem) => void | Promise<unknown>
     onDelete?: (memo: MemoItem) => void | Promise<unknown>
     onContentClick?: (e: MouseEvent, memo: MemoItem) => void
+    onReorderTask?: (
+      memo: MemoItem,
+      fromIndex: number,
+      targetIndex: number,
+      position: TaskDropPosition,
+    ) => Promise<void> | void
     onSelectDate?: (dateStr: string) => void
   }
 
@@ -46,6 +54,7 @@
     onCopyNote,
     onDelete,
     onContentClick,
+    onReorderTask,
     onSelectDate,
   }: Props = $props()
 
@@ -59,6 +68,15 @@
     isDisabled: () => !open,
     onChange: (target) => {
       linkHoverTarget = target
+    },
+  })
+
+  const drawerTaskReorderAttachment = attachTaskReorder({
+    enabled: () => Boolean(onReorderTask && memo),
+    onReorder: (fromIndex, targetIndex, position) => {
+      if (memo && onReorderTask) {
+        return onReorderTask(memo, fromIndex, targetIndex, position)
+      }
     },
   })
 
@@ -216,6 +234,7 @@
         <div
           class="memo-html-content note-drawer-content"
           {@attach linkHoverController.attachContainer}
+          {@attach drawerTaskReorderAttachment}
           onclick={(e) => onContentClick?.(e, memo)}
         >
           {@html renderMemoHtml(memo.content)}
