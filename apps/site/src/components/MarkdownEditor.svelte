@@ -2278,15 +2278,6 @@
     .markdown-editor__toolbar .carta-filler {
       min-width: 0.25rem;
     }
-
-    .markdown-editor :global(.carta-theme__github .carta-toolbar-left button) {
-      padding: 0 0.72rem;
-      font-size: 0.875rem;
-    }
-
-    .markdown-editor :global(.carta-theme__github .carta-toolbar-right) {
-      padding-right: 6px;
-    }
   }
 
   .markdown-editor__tab {
@@ -2396,7 +2387,8 @@
    * buttons. With padding 10px 18px on a 2rem icon, the SVG collapses to
    * nothing — toolbar looks empty. Reset them inside the editor chrome.
    */
-  .markdown-editor :global(.carta-theme__github .carta-toolbar button:not(.markdown-editor__overflow-item)),
+  .markdown-editor
+    :global(.carta-theme__github .carta-toolbar button:where(:not(.markdown-editor__overflow-item))),
   .markdown-editor :global(.carta-theme__github .carta-icons-menu button) {
     display: inline-flex;
     align-items: center;
@@ -2516,6 +2508,17 @@
     display: flex;
     align-items: center;
     padding-right: 12px;
+  }
+
+  @media (max-width: 679px) {
+    .markdown-editor :global(.carta-theme__github .carta-toolbar-left button) {
+      padding: 0 0.72rem;
+      font-size: 0.875rem;
+    }
+
+    .markdown-editor :global(.carta-theme__github .carta-toolbar-right) {
+      padding-right: 6px;
+    }
   }
 
   .markdown-editor :global(.carta-theme__github button.carta-icon) {
