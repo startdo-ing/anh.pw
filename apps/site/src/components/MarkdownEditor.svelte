@@ -49,14 +49,22 @@
     parseAndStripLinkDetails,
     upsertLinkDetailsBlock,
   } from "../lib/notes/linkDetails"
+  import {
+    clearEditorHoveredLinkHighlight,
+    findTextRangeInElement,
+    setEditorHoveredLinkHighlight,
+    supportsCssHighlights,
+  } from "../lib/notes/editorLinkHighlight"
   import { computeEditorLinkActionPosition, type LinkMenuRect } from "../lib/notes/linkMenu"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
+  import { sortSelectedRows } from "../lib/notes/sortRows"
   import { toast } from "../lib/toast"
   import LinkHoverCard from "./LinkHoverCard.svelte"
   import MarkdownAttachmentsPanel, {
     type EditorAttachmentItem,
   } from "./MarkdownAttachmentsPanel.svelte"
   import EmbedIcon from "./icons/EmbedIcon.svelte"
+  import SortRowsIcon from "./icons/SortRowsIcon.svelte"
 
   import "carta-md/default.css"
   import "@cartamd/plugin-attachment/default.css"
@@ -187,6 +195,96 @@
       try {
         if (el.matches(":popover-open")) el.hidePopover()
       } catch {}
+    }
+  })
+
+  function clearFallbackHighlightLayer() {
+    rootEl?.querySelectorAll(".markdown-editor__link-highlight-layer").forEach((layer) => {
+      layer.replaceChildren()
+    })
+  }
+
+  function clearHoveredLinkHighlight() {
+    clearEditorHoveredLinkHighlight(fieldId)
+    clearFallbackHighlightLayer()
+  }
+
+  function syncHoveredLinkHighlight() {
+    if (!enableLinkDetails || activeTab !== "write" || !editorLinkAction || !rootEl) {
+      clearHoveredLinkHighlight()
+      return
+    }
+
+    const inputPane = rootEl.querySelector<HTMLElement>(".carta-input")
+    const highlightEl = inputPane?.querySelector<HTMLElement>(".carta-highlight")
+    if (!inputPane || !highlightEl || getComputedStyle(inputPane).display === "none") {
+      clearHoveredLinkHighlight()
+      return
+    }
+
+    const normalizedVal = value.replace(/\r\n/g, "\n")
+    const range = findTextRangeInElement(
+      highlightEl,
+      normalizedVal,
+      editorLinkAction.link.start,
+      editorLinkAction.link.end,
+    )
+    if (!range) {
+      clearHoveredLinkHighlight()
+      return
+    }
+
+    if (supportsCssHighlights()) {
+      clearFallbackHighlightLayer()
+      setEditorHoveredLinkHighlight(fieldId, range, editorLinkAction.hasExisting)
+      return
+    }
+
+    const wrapperEl = inputPane.querySelector<HTMLElement>(".carta-input-wrapper")
+    if (!wrapperEl) {
+      clearFallbackHighlightLayer()
+      return
+    }
+
+    const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0)
+    if (rects.length === 0) {
+      clearFallbackHighlightLayer()
+      return
+    }
+
+    let layerEl = wrapperEl.querySelector<HTMLDivElement>(":scope > .markdown-editor__link-highlight-layer")
+    if (!layerEl) {
+      layerEl = document.createElement("div")
+      layerEl.className = "markdown-editor__link-highlight-layer"
+      layerEl.setAttribute("aria-hidden", "true")
+      wrapperEl.prepend(layerEl)
+    }
+
+    const wrapperRect = wrapperEl.getBoundingClientRect()
+    const fragment = document.createDocumentFragment()
+    for (const rect of rects) {
+      const box = document.createElement("span")
+      box.className = "markdown-editor__link-highlight-box"
+      if (editorLinkAction.hasExisting) {
+        box.dataset.hasDetails = "true"
+      }
+      box.style.left = `${rect.left - wrapperRect.left}px`
+      box.style.top = `${rect.top - wrapperRect.top}px`
+      box.style.width = `${rect.width}px`
+      box.style.height = `${rect.height}px`
+      fragment.append(box)
+    }
+    layerEl.replaceChildren(fragment)
+  }
+
+  $effect(() => {
+    editorLinkAction
+    activeTab
+    value
+    enableLinkDetails
+    syncHoveredLinkHighlight()
+    return () => {
+      clearHoveredLinkHighlight()
     }
   })
 
@@ -926,40 +1024,9 @@
     start: number,
     end: number,
   ): DOMRect[] | null {
-    const renderedText = highlightEl.textContent ?? ""
-    if (renderedText.slice(start, end) !== text.slice(start, end)) {
-      return null
-    }
-
-    const walker = document.createTreeWalker(highlightEl, NodeFilter.SHOW_TEXT)
-    let currentOffset = 0
-    let startNode: Text | null = null
-    let startNodeOffset = 0
-    let endNode: Text | null = null
-    let endNodeOffset = 0
-
-    let node = walker.nextNode() as Text | null
-    while (node) {
-      const len = node.data.length
-      const nextOffset = currentOffset + len
-      if (!startNode && start >= currentOffset && start <= nextOffset) {
-        startNode = node
-        startNodeOffset = start - currentOffset
-      }
-      if (end >= currentOffset && end <= nextOffset) {
-        endNode = node
-        endNodeOffset = end - currentOffset
-        break
-      }
-      currentOffset = nextOffset
-      node = walker.nextNode() as Text | null
-    }
-
-    if (!startNode || !endNode) return null
+    const range = findTextRangeInElement(highlightEl, text, start, end)
+    if (!range) return null
     try {
-      const range = document.createRange()
-      range.setStart(startNode, startNodeOffset)
-      range.setEnd(endNode, endNodeOffset)
       const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0)
       return rects.length > 0 ? rects : null
     } catch {
@@ -1246,8 +1313,15 @@
       }
     }
 
-    const mutationObserver = new MutationObserver(() => {
+    const mutationObserver = new MutationObserver((records) => {
+      const hasRelevantMutation = records.some(
+        (r) => !(r.target instanceof Element && r.target.closest(".markdown-editor__link-highlight-layer")),
+      )
+      if (!hasRelevantMutation) return
       bindTextarea()
+      if (editorLinkAction) {
+        syncHoveredLinkHighlight()
+      }
     })
 
     bindTextarea()
@@ -1480,6 +1554,32 @@
     input.update()
   }
 
+  function handleSortSelectedRows(input: InputEnhancer) {
+    const textarea = input.textarea
+    const result = sortSelectedRows(
+      textarea.value,
+      textarea.selectionStart,
+      textarea.selectionEnd,
+    )
+
+    if (!result.changed) {
+      if (result.reason === "single-line") {
+        toast.info("Select 2 or more rows to sort.")
+      } else if (result.reason === "identical") {
+        toast.info("Selected rows are identical.")
+      }
+      return
+    }
+
+    input.history?.saveState(textarea.value, textarea.selectionStart)
+    textarea.value = result.text
+    value = result.text
+    textarea.setSelectionRange(result.selectionStart, result.selectionEnd)
+    input.history?.saveState(result.text, result.selectionStart)
+    input.update()
+    toast.success(`Sorted ${result.rowCount} rows (${result.direction === "asc" ? "ASC" : "DESC"})`)
+  }
+
   let cachedDomPurify: typeof import("isomorphic-dompurify").default | null = null
   const domPurifyReady =
     typeof window !== "undefined"
@@ -1498,6 +1598,19 @@
           component: EmbedIcon,
           action: (input) => {
             insertEmbedSnippet(input, "https://...")
+          },
+        },
+      ],
+    }
+
+    const sortRowsPlugin: Plugin = {
+      icons: [
+        {
+          id: "sortRows",
+          label: "Sort selected rows (ASC / DESC)",
+          component: SortRowsIcon,
+          action: (input) => {
+            handleSortSelectedRows(input)
           },
         },
       ],
@@ -1576,6 +1689,7 @@
         ],
       }),
       embedPlugin,
+      sortRowsPlugin,
       code(),
     ]
 
@@ -1713,6 +1827,9 @@
     event.stopPropagation()
     event.preventDefault()
     closeOverflowMenu()
+    clearHideLinkActionTimer()
+    clearSwitchLinkActionTimer()
+    editorLinkAction = null
     if (carta?.input) {
       icon.action(carta.input)
       carta.input.update()
@@ -2879,6 +2996,75 @@
   .markdown-editor :global(.carta-renderer a[data-link-details="true"]) {
     text-decoration-style: dotted;
     text-underline-offset: 3px;
+  }
+
+  /* ── Write-mode hovered link highlight (mirrors View note link hover palette) ── */
+  :global(::highlight(editor-hovered-link)) {
+    background-color: rgba(2, 132, 199, 0.14);
+    color: #0369a1;
+    text-decoration-line: underline;
+    text-decoration-color: #0284c7;
+    text-underline-offset: 2px;
+  }
+
+  :global(::highlight(editor-hovered-link-details)) {
+    background-color: rgba(2, 132, 199, 0.14);
+    color: #0369a1;
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-color: #0284c7;
+    text-underline-offset: 3px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"]) ::highlight(editor-hovered-link)),
+    :global(:root:not([data-theme="light"]) ::highlight(editor-hovered-link-details)) {
+      background-color: rgba(56, 189, 248, 0.22);
+      color: #7dd3fc;
+      text-decoration-color: #38bdf8;
+    }
+  }
+
+  :global(html[data-theme="dark"] ::highlight(editor-hovered-link)),
+  :global(html.dark ::highlight(editor-hovered-link)),
+  :global(html[data-theme="dark"] ::highlight(editor-hovered-link-details)),
+  :global(html.dark ::highlight(editor-hovered-link-details)) {
+    background-color: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    text-decoration-color: #38bdf8;
+  }
+
+  .markdown-editor :global(.markdown-editor__link-highlight-layer) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .markdown-editor :global(.markdown-editor__link-highlight-box) {
+    position: absolute;
+    border-radius: 3px;
+    background: rgba(2, 132, 199, 0.14);
+    border-bottom: 1.5px solid #0284c7;
+    box-sizing: border-box;
+    pointer-events: none;
+  }
+
+  .markdown-editor :global(.markdown-editor__link-highlight-box[data-has-details="true"]) {
+    border-bottom-style: dotted;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .markdown-editor :global(.markdown-editor__link-highlight-box) {
+      background: rgba(56, 189, 248, 0.22);
+      border-bottom-color: #38bdf8;
+    }
+  }
+
+  :global(html[data-theme="dark"]) .markdown-editor :global(.markdown-editor__link-highlight-box),
+  :global(html.dark) .markdown-editor :global(.markdown-editor__link-highlight-box) {
+    background: rgba(56, 189, 248, 0.22);
+    border-bottom-color: #38bdf8;
   }
 
   /* ── Toolbar Overflow ("...") Button & Top-Layer Popover Menu ── */
