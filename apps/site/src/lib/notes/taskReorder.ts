@@ -13,8 +13,15 @@ export interface TaskReorderOptions {
 
 const TASK_CHECKBOX_SCOPE_SELECTOR =
   ":scope > input.task-checkbox, :scope > p > input.task-checkbox"
+const LONG_PRESS_EXCLUDED_SELECTOR =
+  "a[href], button, input:not(.task-checkbox), textarea, select, summary, pre, .code-block-wrapper, .copy-code-btn, .inline-tag-pill"
+
 const DRAG_THRESHOLD_PX = 4
 const AUTOSCROLL_MAX_STEP = 14
+export const HOVER_REVEAL_DELAY_MS = 180
+export const HOVER_HIDE_DELAY_MS = 120
+export const LONG_PRESS_MS = 420
+const TOUCH_MOVE_SLOP_PX = 8
 
 interface DropTarget {
   insertIdx: number
@@ -24,6 +31,7 @@ interface DropTarget {
 
 interface ActivePointerDrag {
   pointerId: number
+  pointerType: string
   handle: HTMLButtonElement
   li: HTMLElement
   listEl: HTMLElement
@@ -39,6 +47,16 @@ interface ActivePointerDrag {
   dropTarget: DropTarget | null
 }
 
+interface PendingLongPress {
+  pointerId: number
+  li: HTMLElement
+  listIndex: number
+  startX: number
+  startY: number
+  triggered: boolean
+  timer: ReturnType<typeof setTimeout> | undefined
+}
+
 interface KeyboardGrabState {
   listIndex: number
   siblingIndex: number
@@ -49,7 +67,9 @@ interface KeyboardGrabState {
 
 function prefersReducedMotion(): boolean {
   return (
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
   )
 }
 
@@ -69,6 +89,52 @@ function findTaskIndexFromLi(container: HTMLElement, li: HTMLElement): number {
   if (!checkbox) return -1
   const allCheckboxes = Array.from(container.querySelectorAll("input.task-checkbox"))
   return allCheckboxes.indexOf(checkbox)
+}
+
+function findReorderableListFromTarget(
+  container: HTMLElement,
+  target: EventTarget | null,
+): { listEl: HTMLElement; listIndex: number } | null {
+  if (!(target instanceof Element) || !container.contains(target)) return null
+  const lists = Array.from(container.querySelectorAll<HTMLElement>("ul, ol"))
+  let listEl = target.closest<HTMLElement>("ul, ol")
+  while (listEl && container.contains(listEl)) {
+    if (getVisibleTaskSiblings(listEl).length >= 2) {
+      const listIndex = lists.indexOf(listEl)
+      if (listIndex !== -1) {
+        return { listEl, listIndex }
+      }
+    }
+    listEl = listEl.parentElement?.closest<HTMLElement>("ul, ol") ?? null
+  }
+  return null
+}
+
+function findReorderableTaskForLongPress(
+  container: HTMLElement,
+  target: EventTarget | null,
+): { li: HTMLElement; listEl: HTMLElement; listIndex: number } | null {
+  if (!(target instanceof Element) || !container.contains(target)) return null
+  if (target.closest(LONG_PRESS_EXCLUDED_SELECTOR)) return null
+
+  const li = target.closest<HTMLElement>("li")
+  if (!li || !container.contains(li)) return null
+
+  // Do not trigger parent task reorder when touching inside a plain nested sub-list
+  if (target.closest("ul, ol") !== li.closest("ul, ol")) return null
+
+  const listEl = li.parentElement
+  if (!(listEl instanceof HTMLElement)) return null
+  if (listEl.tagName !== "UL" && listEl.tagName !== "OL") return null
+
+  const siblings = getVisibleTaskSiblings(listEl)
+  if (siblings.length < 2 || !siblings.includes(li)) return null
+
+  const lists = Array.from(container.querySelectorAll<HTMLElement>("ul, ol"))
+  const listIndex = lists.indexOf(listEl)
+  if (listIndex === -1) return null
+
+  return { li, listEl, listIndex }
 }
 
 function findScrollableAncestor(el: HTMLElement): HTMLElement | null {
@@ -149,6 +215,12 @@ function announce(message: string, delayMs = 0) {
 /**
  * Svelte attachment adding accessible pointer + keyboard drag-and-drop reordering
  * for inline GFM checklist rows inside a `.memo-html-content` container.
+ *
+ * Handle reveal behavior:
+ * - PC (hover-capable pointers): hovering a todo list group briefly reveals
+ *   the drag handle on each item in that group; leaving hides them.
+ * - Mobile (touch): long-pressing a todo item reveals the drag handles for that
+ *   todo group (without toggling the checkbox), then dragging any handle reorders.
  */
 export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLElement> {
   return (container) => {
@@ -156,8 +228,19 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
 
     let activeDrag: ActivePointerDrag | null = null
     let keyboardGrab: KeyboardGrabState | null = null
+    let pendingLongPress: PendingLongPress | null = null
     let suppressClickUntil = 0
+    let suppressContextMenuUntil = 0
     let autoScrollRaf = 0
+
+    let revealedListIndex: number | null = null
+    let revealedSource: "hover" | "touch" | null = null
+    let hoverTargetListIndex: number | null = null
+    let hoverShowTimer: ReturnType<typeof setTimeout> | undefined
+    let hoverHideTimer: ReturnType<typeof setTimeout> | undefined
+    let lastPointerX = 0
+    let lastPointerY = 0
+    let activatedFlashTimer: ReturnType<typeof setTimeout> | undefined
 
     const syncEnabledAttr = () => {
       if (isEnabled()) {
@@ -167,6 +250,111 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       }
     }
     syncEnabledAttr()
+
+    function clearHoverTimers() {
+      if (hoverShowTimer !== undefined) {
+        clearTimeout(hoverShowTimer)
+        hoverShowTimer = undefined
+      }
+      if (hoverHideTimer !== undefined) {
+        clearTimeout(hoverHideTimer)
+        hoverHideTimer = undefined
+      }
+    }
+
+    function syncRevealedHandlesDom() {
+      const enabled = isEnabled()
+      if (!enabled) {
+        revealedListIndex = null
+        revealedSource = null
+      }
+      const lists = Array.from(container.querySelectorAll<HTMLElement>("ul, ol"))
+      lists.forEach((listEl, idx) => {
+        if (enabled && idx === revealedListIndex && getVisibleTaskSiblings(listEl).length >= 2) {
+          listEl.dataset.taskHandles = "true"
+          if (revealedSource) {
+            listEl.dataset.taskHandlesSource = revealedSource
+          } else {
+            delete listEl.dataset.taskHandlesSource
+          }
+        } else {
+          delete listEl.dataset.taskHandles
+          delete listEl.dataset.taskHandlesSource
+        }
+      })
+    }
+
+    function revealHandles(listIndex: number, source: "hover" | "touch") {
+      clearHoverTimers()
+      hoverTargetListIndex = source === "hover" ? listIndex : null
+      revealedListIndex = listIndex
+      revealedSource = source
+      syncRevealedHandlesDom()
+    }
+
+    function hideRevealedHandles() {
+      clearHoverTimers()
+      hoverTargetListIndex = null
+      revealedListIndex = null
+      revealedSource = null
+      syncRevealedHandlesDom()
+    }
+
+    function clearActivatedFlash() {
+      if (activatedFlashTimer !== undefined) {
+        clearTimeout(activatedFlashTimer)
+        activatedFlashTimer = undefined
+      }
+      for (const el of Array.from(
+        container.querySelectorAll<HTMLElement>('li[data-long-press-activated="true"]'),
+      )) {
+        delete el.dataset.longPressActivated
+      }
+    }
+
+    function cancelPendingLongPress(clearActivated = false) {
+      if (pendingLongPress) {
+        const lp = pendingLongPress
+        pendingLongPress = null
+        if (lp.timer !== undefined) {
+          clearTimeout(lp.timer)
+        }
+        delete lp.li.dataset.longPressPending
+        window.removeEventListener("pointermove", onLongPressPointerMove)
+        window.removeEventListener("pointerup", onLongPressPointerEnd)
+        window.removeEventListener("pointercancel", onLongPressPointerEnd)
+        window.removeEventListener("scroll", onLongPressScroll, true)
+      }
+      if (clearActivated) {
+        clearActivatedFlash()
+      }
+    }
+
+    function onLongPressPointerMove(e: PointerEvent) {
+      const lp = pendingLongPress
+      if (!lp || e.pointerId !== lp.pointerId || lp.triggered) return
+      const dist = Math.hypot(e.clientX - lp.startX, e.clientY - lp.startY)
+      if (dist > TOUCH_MOVE_SLOP_PX) {
+        cancelPendingLongPress(true)
+      }
+    }
+
+    function onLongPressScroll() {
+      if (!pendingLongPress || pendingLongPress.triggered) return
+      cancelPendingLongPress(true)
+    }
+
+    function onLongPressPointerEnd(e: PointerEvent) {
+      const lp = pendingLongPress
+      if (!lp || e.pointerId !== lp.pointerId) return
+      if (lp.triggered) {
+        suppressClickUntil = performance.now() + 380
+        suppressContextMenuUntil = performance.now() + 380
+        cancelPendingLongPress(false)
+      } else {
+        cancelPendingLongPress(true)
+      }
+    }
 
     function stopAutoScroll() {
       if (autoScrollRaf) {
@@ -228,7 +416,11 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       let insertIdx = siblings.length
       for (let i = 0; i < siblings.length; i++) {
         const sibling = siblings[i]
-        const midpoint = sibling.offsetTop + sibling.offsetHeight / 2
+        const siblingTop =
+          sibling.offsetParent === listEl
+            ? sibling.offsetTop
+            : sibling.getBoundingClientRect().top - listRect.top + listEl.scrollTop
+        const midpoint = siblingTop + sibling.offsetHeight / 2
         if (pointerYInList < midpoint) {
           insertIdx = i
           break
@@ -242,12 +434,18 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         return
       }
 
+      const getSiblingTop = (sib: HTMLElement) =>
+        sib.offsetParent === listEl
+          ? sib.offsetTop
+          : sib.getBoundingClientRect().top - listRect.top + listEl.scrollTop
+
       if (insertIdx < siblings.length) {
         const refLi = siblings[insertIdx]
         const prevLi = insertIdx > 0 ? siblings[insertIdx - 1] : null
+        const refTop = getSiblingTop(refLi)
         const gapY = prevLi
-          ? (prevLi.offsetTop + prevLi.offsetHeight + refLi.offsetTop) / 2
-          : Math.max(0, refLi.offsetTop - 3)
+          ? (getSiblingTop(prevLi) + prevLi.offsetHeight + refTop) / 2
+          : Math.max(0, refTop - 3)
         const targetGlobalIndex = findTaskIndexFromLi(container, refLi)
         if (targetGlobalIndex === -1) return
 
@@ -256,7 +454,7 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         activeDrag.dropTarget = { insertIdx, targetGlobalIndex, position: "before" }
       } else {
         const lastLi = siblings[siblings.length - 1]
-        const gapY = lastLi.offsetTop + lastLi.offsetHeight + 3
+        const gapY = getSiblingTop(lastLi) + lastLi.offsetHeight + 3
         const targetGlobalIndex = findTaskIndexFromLi(container, lastLi)
         if (targetGlobalIndex === -1) return
 
@@ -288,13 +486,16 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       activeDrag = null
       stopAutoScroll()
 
-      document.removeEventListener("pointermove", onDocumentPointerMove)
-      document.removeEventListener("pointerup", onDocumentPointerUp)
-      document.removeEventListener("pointercancel", onDocumentPointerCancel)
-      document.removeEventListener("keydown", onDocumentKeyDown, true)
-      drag.handle.removeEventListener("lostpointercapture", onHandleLostPointerCapture)
+      window.removeEventListener("pointermove", onWindowPointerMove)
+      window.removeEventListener("pointerup", onWindowPointerUp)
+      window.removeEventListener("pointercancel", onWindowPointerCancel)
+      window.removeEventListener("blur", onWindowBlur)
+      window.removeEventListener("keydown", onWindowKeyDown, true)
 
-      if (drag.handle.hasPointerCapture(drag.pointerId)) {
+      if (
+        typeof drag.handle.hasPointerCapture === "function" &&
+        drag.handle.hasPointerCapture(drag.pointerId)
+      ) {
         try {
           drag.handle.releasePointerCapture(drag.pointerId)
         } catch {
@@ -306,17 +507,35 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       clearDropIndicator(drag.listEl)
 
       if (drag.hasMoved) {
-        suppressClickUntil = performance.now() + 180
+        suppressClickUntil = performance.now() + 250
       }
 
       const previousTranslate = drag.li.style.translate
       delete drag.li.dataset.dragging
       drag.li.style.translate = ""
 
-      if (animateSnapBack && drag.hasMoved && previousTranslate && !prefersReducedMotion()) {
+      if (
+        animateSnapBack &&
+        drag.hasMoved &&
+        previousTranslate &&
+        !prefersReducedMotion() &&
+        typeof drag.li.animate === "function"
+      ) {
         drag.li.animate([{ translate: previousTranslate }, { translate: "0px 0px" }], {
           duration: 180,
           easing: "cubic-bezier(0.2, 0, 0, 1)",
+        })
+      }
+
+      if (drag.pointerType !== "touch" && revealedSource === "hover") {
+        requestAnimationFrame(() => {
+          if (activeDrag || revealedSource !== "hover" || revealedListIndex === null) return
+          if (typeof document.elementFromPoint !== "function") return
+          const underPointer = document.elementFromPoint(lastPointerX, lastPointerY)
+          const match = findReorderableListFromTarget(container, underPointer)
+          if (!match || match.listIndex !== revealedListIndex) {
+            hideRevealedHandles()
+          }
         })
       }
     }
@@ -363,7 +582,7 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
             if (oldRect) deltaY = oldRect.top - newRect.top
           }
 
-          if (Math.abs(deltaY) >= 1) {
+          if (Math.abs(deltaY) >= 1 && typeof el.animate === "function") {
             el.animate([{ translate: `0px ${deltaY}px` }, { translate: "0px 0px" }], {
               duration: 200,
               easing: "cubic-bezier(0.2, 0, 0, 1)",
@@ -400,6 +619,7 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         dropTarget.position,
         container,
       )
+      syncRevealedHandlesDom()
       if (listIndex !== -1) {
         runFlipAfterReorder(
           listIndex,
@@ -411,8 +631,10 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       }
     }
 
-    function onDocumentPointerMove(e: PointerEvent) {
+    function onWindowPointerMove(e: PointerEvent) {
       if (!activeDrag || e.pointerId !== activeDrag.pointerId) return
+      lastPointerX = e.clientX
+      lastPointerY = e.clientY
       activeDrag.lastClientY = e.clientY
 
       if (!activeDrag.hasMoved) {
@@ -429,28 +651,113 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       updateDragPosition()
     }
 
-    function onDocumentPointerUp(e: PointerEvent) {
+    function onWindowPointerUp(e: PointerEvent) {
       if (!activeDrag || e.pointerId !== activeDrag.pointerId) return
+      lastPointerX = e.clientX
+      lastPointerY = e.clientY
       commitPointerDrop(activeDrag)
     }
 
-    function onDocumentPointerCancel(e: PointerEvent) {
+    function onWindowPointerCancel(e: PointerEvent) {
       if (!activeDrag || e.pointerId !== activeDrag.pointerId) return
       cleanupPointerDrag(true)
     }
 
-    function onHandleLostPointerCapture(e: PointerEvent) {
-      if (!activeDrag || e.pointerId !== activeDrag.pointerId) return
-      cleanupPointerDrag(true)
+    function onWindowBlur() {
+      if (activeDrag) {
+        cleanupPointerDrag(true)
+      }
+      cancelPendingLongPress(true)
     }
 
-    function onDocumentKeyDown(e: KeyboardEvent) {
+    function onWindowKeyDown(e: KeyboardEvent) {
       if (!activeDrag) return
       if (e.key === "Escape") {
         e.preventDefault()
         e.stopPropagation()
         cleanupPointerDrag(true)
         announce("Reorder cancelled")
+      }
+    }
+
+    function handleHoverMove(e: PointerEvent) {
+      if (!isEnabled() || e.pointerType === "touch") return
+      lastPointerX = e.clientX
+      lastPointerY = e.clientY
+      if (activeDrag) return
+
+      const match = findReorderableListFromTarget(container, e.target)
+      if (match) {
+        if (hoverHideTimer !== undefined) {
+          clearTimeout(hoverHideTimer)
+          hoverHideTimer = undefined
+        }
+        if (revealedListIndex === match.listIndex) {
+          if (revealedSource !== "hover") {
+            revealHandles(match.listIndex, "hover")
+          }
+          return
+        }
+        if (hoverTargetListIndex === match.listIndex) {
+          return
+        }
+        if (hoverShowTimer !== undefined) {
+          clearTimeout(hoverShowTimer)
+          hoverShowTimer = undefined
+        }
+        if (revealedListIndex !== null && revealedListIndex !== match.listIndex) {
+          revealedListIndex = null
+          revealedSource = null
+          syncRevealedHandlesDom()
+        }
+        const targetIdx = match.listIndex
+        hoverTargetListIndex = targetIdx
+        hoverShowTimer = setTimeout(() => {
+          hoverShowTimer = undefined
+          if (hoverTargetListIndex === targetIdx && !activeDrag && isEnabled()) {
+            revealHandles(targetIdx, "hover")
+          }
+        }, HOVER_REVEAL_DELAY_MS)
+        return
+      }
+
+      if (hoverShowTimer !== undefined) {
+        clearTimeout(hoverShowTimer)
+        hoverShowTimer = undefined
+      }
+      hoverTargetListIndex = null
+      if (
+        revealedListIndex !== null &&
+        revealedSource === "hover" &&
+        hoverHideTimer === undefined
+      ) {
+        hoverHideTimer = setTimeout(() => {
+          hoverHideTimer = undefined
+          if (!activeDrag && revealedSource === "hover") {
+            hideRevealedHandles()
+          }
+        }, HOVER_HIDE_DELAY_MS)
+      }
+    }
+
+    function onContainerPointerLeave(e: PointerEvent) {
+      if (e.pointerType === "touch" || activeDrag) return
+      if (hoverShowTimer !== undefined) {
+        clearTimeout(hoverShowTimer)
+        hoverShowTimer = undefined
+      }
+      hoverTargetListIndex = null
+      if (
+        revealedListIndex !== null &&
+        revealedSource === "hover" &&
+        hoverHideTimer === undefined
+      ) {
+        hoverHideTimer = setTimeout(() => {
+          hoverHideTimer = undefined
+          if (!activeDrag && revealedSource === "hover") {
+            hideRevealedHandles()
+          }
+        }, HOVER_HIDE_DELAY_MS)
       }
     }
 
@@ -462,55 +769,129 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
 
       const target = e.target
       if (!(target instanceof Element)) return
+
       const handle = target.closest<HTMLButtonElement>("button.task-drag-handle")
-      if (!handle || !container.contains(handle)) return
+      if (handle && container.contains(handle)) {
+        const li = handle.closest<HTMLElement>("li")
+        const listEl = li?.parentElement
+        if (!li || !(listEl instanceof HTMLElement)) return
+        if (listEl.tagName !== "UL" && listEl.tagName !== "OL") return
 
-      const li = handle.closest<HTMLElement>("li")
-      const listEl = li?.parentElement
-      if (!li || !(listEl instanceof HTMLElement)) return
-      if (listEl.tagName !== "UL" && listEl.tagName !== "OL") return
+        const handleInteractive =
+          listEl.dataset.taskHandles === "true" ||
+          document.activeElement === handle ||
+          li.dataset.grabbed === "true"
+        if (!handleInteractive) return
 
-      const siblings = getVisibleTaskSiblings(listEl)
-      const fromSiblingIdx = siblings.indexOf(li)
-      if (siblings.length < 2 || fromSiblingIdx === -1) return
+        const siblings = getVisibleTaskSiblings(listEl)
+        const fromSiblingIdx = siblings.indexOf(li)
+        if (siblings.length < 2 || fromSiblingIdx === -1) return
 
-      const fromGlobalIndex = findTaskIndexFromLi(container, li)
-      if (fromGlobalIndex === -1) return
+        const fromGlobalIndex = findTaskIndexFromLi(container, li)
+        if (fromGlobalIndex === -1) return
 
-      if (keyboardGrab) clearKeyboardGrab()
+        if (keyboardGrab) clearKeyboardGrab()
+        cancelPendingLongPress(true)
 
-      e.preventDefault()
-      e.stopPropagation()
+        const lists = Array.from(container.querySelectorAll<HTMLElement>("ul, ol"))
+        const listIndex = lists.indexOf(listEl)
+        if (listIndex !== -1) {
+          revealHandles(listIndex, e.pointerType === "touch" ? "touch" : "hover")
+        }
 
-      const scrollParent = findScrollableAncestor(listEl)
-      activeDrag = {
-        pointerId: e.pointerId,
-        handle,
-        li,
-        listEl,
-        siblings,
-        fromSiblingIdx,
-        fromGlobalIndex,
-        startX: e.clientX,
-        startY: e.clientY,
-        lastClientY: e.clientY,
-        scrollParent,
-        startScrollTop: getScrollTop(scrollParent),
-        hasMoved: false,
-        dropTarget: null,
+        e.preventDefault()
+        e.stopPropagation()
+
+        lastPointerX = e.clientX
+        lastPointerY = e.clientY
+        const scrollParent = findScrollableAncestor(listEl)
+        activeDrag = {
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          handle,
+          li,
+          listEl,
+          siblings,
+          fromSiblingIdx,
+          fromGlobalIndex,
+          startX: e.clientX,
+          startY: e.clientY,
+          lastClientY: e.clientY,
+          scrollParent,
+          startScrollTop: getScrollTop(scrollParent),
+          hasMoved: false,
+          dropTarget: null,
+        }
+
+        if (typeof handle.setPointerCapture === "function") {
+          try {
+            handle.setPointerCapture(e.pointerId)
+          } catch {
+            // Ignore if pointer capture is unsupported
+          }
+        }
+
+        window.addEventListener("pointermove", onWindowPointerMove)
+        window.addEventListener("pointerup", onWindowPointerUp)
+        window.addEventListener("pointercancel", onWindowPointerCancel)
+        window.addEventListener("blur", onWindowBlur)
+        window.addEventListener("keydown", onWindowKeyDown, true)
+        return
       }
 
-      try {
-        handle.setPointerCapture(e.pointerId)
-      } catch {
-        // Ignore if pointer capture is unsupported
-      }
+      if (e.pointerType === "touch") {
+        const match = findReorderableTaskForLongPress(container, target)
+        if (!match) return
 
-      document.addEventListener("pointermove", onDocumentPointerMove)
-      document.addEventListener("pointerup", onDocumentPointerUp)
-      document.addEventListener("pointercancel", onDocumentPointerCancel)
-      document.addEventListener("keydown", onDocumentKeyDown, true)
-      handle.addEventListener("lostpointercapture", onHandleLostPointerCapture)
+        cancelPendingLongPress(true)
+        match.li.dataset.longPressPending = "true"
+
+        const pointerId = e.pointerId
+        const startX = e.clientX
+        const startY = e.clientY
+        const { li, listIndex } = match
+
+        const timer = setTimeout(() => {
+          const lp = pendingLongPress
+          if (!lp || lp.pointerId !== pointerId) return
+          lp.timer = undefined
+          lp.triggered = true
+          delete lp.li.dataset.longPressPending
+          lp.li.dataset.longPressActivated = "true"
+          window.getSelection()?.removeAllRanges()
+          revealHandles(listIndex, "touch")
+          try {
+            if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+              navigator.vibrate(12)
+            }
+          } catch {
+            // Ignore vibration failures
+          }
+          suppressClickUntil = performance.now() + 1200
+          suppressContextMenuUntil = performance.now() + 1200
+          announce("Task reorder handles shown. Drag a handle to move.")
+          if (activatedFlashTimer !== undefined) clearTimeout(activatedFlashTimer)
+          activatedFlashTimer = setTimeout(() => {
+            activatedFlashTimer = undefined
+            delete li.dataset.longPressActivated
+          }, 500)
+        }, LONG_PRESS_MS)
+
+        pendingLongPress = {
+          pointerId,
+          li,
+          listIndex,
+          startX,
+          startY,
+          triggered: false,
+          timer,
+        }
+
+        window.addEventListener("pointermove", onLongPressPointerMove)
+        window.addEventListener("pointerup", onLongPressPointerEnd)
+        window.addEventListener("pointercancel", onLongPressPointerEnd)
+        window.addEventListener("scroll", onLongPressScroll, true)
+      }
     }
 
     function clearKeyboardGrab() {
@@ -589,6 +970,7 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         direction < 0 ? "before" : "after",
         container,
       )
+      syncRevealedHandlesDom()
       runFlipAfterReorder(grab.listIndex, beforeRects, prevSiblingIdx, insertIdx, null)
 
       requestAnimationFrame(() => {
@@ -694,26 +1076,71 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       }
     }
 
-    function onContainerClickCapture(e: MouseEvent) {
+    function onContainerContextMenu(e: MouseEvent) {
+      if (pendingLongPress?.triggered || performance.now() < suppressContextMenuUntil) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+
+    function onDocumentPointerDownCapture(e: PointerEvent) {
+      if (activeDrag) return
+      if (revealedListIndex === null || revealedSource !== "touch") return
+      const lists = Array.from(container.querySelectorAll<HTMLElement>("ul, ol"))
+      const activeList = lists[revealedListIndex]
+      if (!activeList) {
+        hideRevealedHandles()
+        return
+      }
+      const target = e.target
+      if (target instanceof Node && activeList.contains(target)) {
+        return
+      }
+      hideRevealedHandles()
+    }
+
+    function onDocumentClickCapture(e: MouseEvent) {
       if (performance.now() < suppressClickUntil) {
         e.preventDefault()
         e.stopPropagation()
       }
     }
 
+    const observer =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            syncEnabledAttr()
+            syncRevealedHandlesDom()
+          })
+        : null
+    observer?.observe(container, { childList: true, subtree: true })
+
+    container.addEventListener("pointerover", handleHoverMove)
+    container.addEventListener("pointermove", handleHoverMove)
+    container.addEventListener("pointerleave", onContainerPointerLeave)
     container.addEventListener("pointerdown", onContainerPointerDown)
     container.addEventListener("keydown", onContainerKeyDown)
     container.addEventListener("focusout", onContainerFocusOut)
-    container.addEventListener("click", onContainerClickCapture, true)
+    container.addEventListener("contextmenu", onContainerContextMenu)
+    document.addEventListener("pointerdown", onDocumentPointerDownCapture, true)
+    document.addEventListener("click", onDocumentClickCapture, true)
 
     return () => {
+      observer?.disconnect()
+      cancelPendingLongPress(true)
       cleanupPointerDrag(false)
       clearKeyboardGrab()
+      hideRevealedHandles()
       delete container.dataset.taskReorder
+      container.removeEventListener("pointerover", handleHoverMove)
+      container.removeEventListener("pointermove", handleHoverMove)
+      container.removeEventListener("pointerleave", onContainerPointerLeave)
       container.removeEventListener("pointerdown", onContainerPointerDown)
       container.removeEventListener("keydown", onContainerKeyDown)
       container.removeEventListener("focusout", onContainerFocusOut)
-      container.removeEventListener("click", onContainerClickCapture, true)
+      container.removeEventListener("contextmenu", onContainerContextMenu)
+      document.removeEventListener("pointerdown", onDocumentPointerDownCapture, true)
+      document.removeEventListener("click", onDocumentClickCapture, true)
     }
   }
 }

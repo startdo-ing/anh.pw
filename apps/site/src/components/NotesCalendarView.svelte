@@ -4,6 +4,8 @@
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
   import { sortMemos, toLocalDateKey } from "../lib/notes/listing"
+  import type { TaskDropPosition } from "../lib/notes/taskList"
+  import { attachTaskReorder } from "../lib/notes/taskReorder"
   import {
     formatDueBadgeLabel,
     formatGeoDisplay,
@@ -31,6 +33,12 @@
     onOpenDateInTimeline: (dateStr: string) => void
     renderMemoHtml: (content: string) => string
     onContentClick?: (e: MouseEvent, memo: MemoItem) => void
+    onReorderTask?: (
+      memo: MemoItem,
+      fromIndex: number,
+      targetIndex: number,
+      position: TaskDropPosition,
+    ) => Promise<void> | void
     selectedDate?: string | null
     onSelectedDateChange?: (dateStr: string | null) => void
     hasUpperModalOpen?: boolean
@@ -53,6 +61,7 @@
     onOpenDateInTimeline,
     renderMemoHtml,
     onContentClick,
+    onReorderTask,
     selectedDate = undefined,
     onSelectedDateChange,
     hasUpperModalOpen = false,
@@ -66,6 +75,18 @@
     isDisabled: () => hasUpperModalOpen || !selectedDateStr,
     onChange: (target) => {
       linkHoverTarget = target
+    },
+  })
+
+  const calendarTaskReorderAttachment = attachTaskReorder({
+    enabled: () => Boolean(onReorderTask),
+    onReorder: (fromIndex, targetIndex, position, container) => {
+      const memoId = container.dataset.memoId
+      if (!memoId || !onReorderTask) return
+      const targetMemo = memos.find((m) => m.id === memoId)
+      if (targetMemo) {
+        return onReorderTask(targetMemo, fromIndex, targetIndex, position)
+      }
     },
   })
 
@@ -450,6 +471,8 @@
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
                 class="cal-day-note-content memo-html-content"
+                data-memo-id={memo.id}
+                {@attach calendarTaskReorderAttachment}
                 onclick={(e) => onContentClick?.(e, memo)}
               >
                 {@html renderMemoHtml(memo.content)}

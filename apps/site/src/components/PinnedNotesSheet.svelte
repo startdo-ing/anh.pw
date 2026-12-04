@@ -2,6 +2,8 @@
   import { onDestroy, onMount } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
+  import type { TaskDropPosition } from "../lib/notes/taskList"
+  import { attachTaskReorder } from "../lib/notes/taskReorder"
   import { toast } from "../lib/toast"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import LinkHoverCard from "./LinkHoverCard.svelte"
@@ -23,6 +25,12 @@
     onCopyLink: (id: string) => void
     onCopyNote?: (memo: MemoItem) => void | Promise<unknown>
     onContentClick: (e: MouseEvent, memo: MemoItem) => void
+    onReorderTask?: (
+      memo: MemoItem,
+      fromIndex: number,
+      targetIndex: number,
+      position: TaskDropPosition,
+    ) => Promise<void> | void
     onLoadMore?: () => void
   }
 
@@ -43,6 +51,7 @@
     onCopyLink,
     onCopyNote,
     onContentClick,
+    onReorderTask,
     onLoadMore,
   }: Props = $props()
 
@@ -55,6 +64,18 @@
     isDisabled: () => !open,
     onChange: (target) => {
       linkHoverTarget = target
+    },
+  })
+
+  const pinnedTaskReorderAttachment = attachTaskReorder({
+    enabled: () => Boolean(onReorderTask),
+    onReorder: (fromIndex, targetIndex, position, container) => {
+      const memoId = container.dataset.memoId
+      if (!memoId || !onReorderTask) return
+      const targetMemo = memos.find((m) => m.id === memoId)
+      if (targetMemo) {
+        return onReorderTask(targetMemo, fromIndex, targetIndex, position)
+      }
     },
   })
 
@@ -258,6 +279,8 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="memo-html-content pinned-card-content"
+            data-memo-id={memo.id}
+            {@attach pinnedTaskReorderAttachment}
             onclick={(e) => onContentClick(e, memo)}
           >
             {@html renderMemoHtml(memo.content)}
