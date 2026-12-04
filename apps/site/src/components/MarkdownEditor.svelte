@@ -125,6 +125,7 @@
   const writeTabId = `${fieldId}-tab-write`
   const previewTabId = `${fieldId}-tab-preview`
   const attachmentsTabId = `${fieldId}-tab-attachments`
+  const overflowMenuId = `${fieldId}-toolbar-overflow`
   let pasteUploadProgress = $state<ClipboardUploadProgress | null>(null)
   let pasteUploadController: AbortController | null = null
 
@@ -672,6 +673,9 @@
     activeTab = next
     editorLinkAction = null
     previewHoverController.dismiss()
+    if (next !== "write") {
+      closeOverflowMenu()
+    }
     if (next === "write") {
       void tick().then(() => focus())
     }
@@ -1616,6 +1620,156 @@
     untrack(() => eager) && typeof window !== "undefined" ? createCartaInstance() : null,
   )
 
+  type ToolbarIcon = Carta["icons"][number]
+  let toolbarEl = $state<HTMLDivElement | null>(null)
+  let toolbarLeftEl = $state<HTMLDivElement | null>(null)
+  let toolbarRightEl = $state<HTMLDivElement | null>(null)
+  let overflowTriggerEl = $state<HTMLButtonElement | null>(null)
+  let overflowMenuEl = $state<HTMLDivElement | null>(null)
+  let visibleIconCount = $state<number | null>(null)
+  let isOverflowMenuOpen = $state(false)
+  let overflowMenuPos = $state<{ top: number; right: number } | null>(null)
+
+  const allToolbarIcons = $derived(carta?.icons ?? [])
+  const effectiveVisibleIconCount = $derived(
+    visibleIconCount === null
+      ? allToolbarIcons.length
+      : Math.min(allToolbarIcons.length, Math.max(0, visibleIconCount)),
+  )
+  const visibleToolbarIcons = $derived(allToolbarIcons.slice(0, effectiveVisibleIconCount))
+  const overflowToolbarIcons = $derived(allToolbarIcons.slice(effectiveVisibleIconCount))
+
+  function closeOverflowMenu() {
+    const el = overflowMenuEl
+    if (!el) return
+    try {
+      if (el.matches(":popover-open")) el.hidePopover()
+    } catch {}
+    isOverflowMenuOpen = false
+  }
+
+  function updateOverflowMenuPosition() {
+    if (!overflowTriggerEl || typeof window === "undefined") return
+    if (typeof CSS !== "undefined" && CSS.supports?.("position-area", "block-end")) {
+      overflowMenuPos = null
+      return
+    }
+    const rect = overflowTriggerEl.getBoundingClientRect()
+    overflowMenuPos = {
+      top: Math.round(rect.bottom + 4),
+      right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+    }
+  }
+
+  function recomputeVisibleIcons() {
+    if (!toolbarEl || !toolbarLeftEl) return
+    const toolbarWidth = toolbarEl.clientWidth
+    if (toolbarWidth <= 0) return
+
+    const total = allToolbarIcons.length
+    if (total === 0) {
+      visibleIconCount = 0
+      closeOverflowMenu()
+      return
+    }
+
+    const sampleIcon = toolbarRightEl?.querySelector<HTMLElement>(".carta-icon")
+    let iconSlotWidth = 34
+    if (sampleIcon) {
+      const cs = getComputedStyle(sampleIcon)
+      iconSlotWidth = sampleIcon.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0)
+    } else {
+      const rootFs = parseFloat(getComputedStyle(toolbarEl).fontSize) || 16
+      iconSlotWidth = rootFs * 2 + 2
+    }
+    if (iconSlotWidth <= 0) iconSlotWidth = 34
+
+    const rightPad = toolbarRightEl ? parseFloat(getComputedStyle(toolbarRightEl).paddingRight) || 0 : 12
+    const leftWidth = toolbarLeftEl.getBoundingClientRect().width
+    const available = toolbarWidth - leftWidth - rightPad - 6
+
+    if (available >= total * iconSlotWidth) {
+      visibleIconCount = total
+      closeOverflowMenu()
+    } else {
+      const fit = Math.floor((available - iconSlotWidth) / iconSlotWidth)
+      visibleIconCount = Math.max(0, Math.min(total - 1, fit))
+    }
+  }
+
+  const attachToolbarOverflow: Attachment<HTMLDivElement> = () => {
+    recomputeVisibleIcons()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(() => {
+      recomputeVisibleIcons()
+    })
+    if (toolbarEl) observer.observe(toolbarEl)
+    if (toolbarLeftEl) observer.observe(toolbarLeftEl)
+    return () => observer.disconnect()
+  }
+
+  function runToolbarIcon(icon: ToolbarIcon, event: MouseEvent) {
+    event.stopPropagation()
+    event.preventDefault()
+    closeOverflowMenu()
+    if (carta?.input) {
+      icon.action(carta.input)
+      carta.input.update()
+      carta.input.textarea.focus()
+    }
+  }
+
+  function handleOverflowToggle(event: ToggleEvent) {
+    isOverflowMenuOpen = event.newState === "open"
+    if (isOverflowMenuOpen) {
+      updateOverflowMenuPosition()
+    }
+  }
+
+  async function handleOverflowTriggerKeydown(event: KeyboardEvent) {
+    if (event.key !== "ArrowDown") return
+    event.preventDefault()
+    const menu = overflowMenuEl
+    if (!menu) return
+    try {
+      if (!menu.matches(":popover-open")) {
+        if (overflowTriggerEl) {
+          try {
+            menu.showPopover({ source: overflowTriggerEl })
+          } catch {
+            menu.showPopover()
+          }
+        } else {
+          menu.showPopover()
+        }
+      }
+    } catch {}
+    await tick()
+    menu.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+  }
+
+  function handleOverflowMenuKeydown(event: KeyboardEvent) {
+    if (event.key === "Tab") {
+      closeOverflowMenu()
+      return
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return
+    const menu = overflowMenuEl
+    if (!menu) return
+    const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    if (items.length === 0) return
+
+    event.preventDefault()
+    const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement)
+    let nextIdx = 0
+    if (event.key === "Home") nextIdx = 0
+    else if (event.key === "End") nextIdx = items.length - 1
+    else if (event.key === "ArrowDown") nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % items.length
+    else if (event.key === "ArrowUp")
+      nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1
+    items[nextIdx]?.focus()
+  }
+
   onMount(() => {
     void (async () => {
       if (!cachedDomPurify && domPurifyReady) {
@@ -1685,8 +1839,17 @@
   {#if carta}
     {#if enableAttachmentsTab}
       <div class="markdown-editor__shell carta-theme__github">
-        <div class="carta-toolbar markdown-editor__toolbar">
-          <div class="carta-toolbar-left" role="tablist" aria-label="Editor views">
+        <div
+          bind:this={toolbarEl}
+          {@attach attachToolbarOverflow}
+          class="carta-toolbar markdown-editor__toolbar"
+        >
+          <div
+            bind:this={toolbarLeftEl}
+            class="carta-toolbar-left"
+            role="tablist"
+            aria-label="Editor views"
+          >
             <button
               type="button"
               id={writeTabId}
@@ -1730,27 +1893,68 @@
 
           <div class="carta-filler"></div>
 
-          <div class="carta-toolbar-right">
+          <div bind:this={toolbarRightEl} class="carta-toolbar-right">
             {#if activeTab === "write"}
-              {#each carta.icons as icon (icon.id)}
+              {#each visibleToolbarIcons as icon (icon.id)}
                 <button
                   type="button"
                   class="carta-icon"
                   title={icon.label}
                   aria-label={icon.label}
-                  onclick={(e) => {
-                    e.stopPropagation()
-                    e.preventDefault()
-                    if (carta?.input) {
-                      icon.action(carta.input)
-                      carta.input.update()
-                      carta.input.textarea.focus()
-                    }
-                  }}
+                  onmousedown={(e) => e.preventDefault()}
+                  onclick={(e) => runToolbarIcon(icon, e)}
                 >
                   <icon.component />
                 </button>
               {/each}
+              {#if overflowToolbarIcons.length > 0}
+                <button
+                  bind:this={overflowTriggerEl}
+                  type="button"
+                  class={["carta-icon", "markdown-editor__overflow-btn", isOverflowMenuOpen && "is-open"]}
+                  popovertarget={overflowMenuId}
+                  aria-haspopup="menu"
+                  aria-expanded={isOverflowMenuOpen}
+                  aria-label="More formatting options"
+                  title="More formatting options"
+                  onmousedown={(e) => e.preventDefault()}
+                  onkeydown={handleOverflowTriggerKeydown}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M4 8a2 2 0 1 1-3.999.001A2 2 0 0 1 4 8m6 0a2 2 0 1 1-3.999.001A2 2 0 0 1 10 8m6 0a2 2 0 1 1-3.999.001A2 2 0 0 1 16 8"
+                    />
+                  </svg>
+                </button>
+                <div
+                  bind:this={overflowMenuEl}
+                  id={overflowMenuId}
+                  popover="auto"
+                  role="menu"
+                  aria-label="More formatting options"
+                  class="markdown-editor__overflow-menu"
+                  style:top={overflowMenuPos ? `${overflowMenuPos.top}px` : undefined}
+                  style:right={overflowMenuPos ? `${overflowMenuPos.right}px` : undefined}
+                  ontoggle={(e) => handleOverflowToggle(e as ToggleEvent)}
+                  onkeydown={handleOverflowMenuKeydown}
+                >
+                  {#each overflowToolbarIcons as icon (icon.id)}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class="markdown-editor__overflow-item"
+                      onmousedown={(e) => e.preventDefault()}
+                      onclick={(e) => runToolbarIcon(icon, e)}
+                    >
+                      <span class="markdown-editor__overflow-item-icon" aria-hidden="true">
+                        <icon.component />
+                      </span>
+                      <span class="markdown-editor__overflow-item-label">{icon.label}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
             {/if}
           </div>
         </div>
@@ -2054,12 +2258,7 @@
     display: flex;
     align-items: stretch;
     flex-shrink: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .markdown-editor__toolbar::-webkit-scrollbar {
-    display: none;
+    overflow: hidden;
   }
 
   .markdown-editor__toolbar .carta-toolbar-left {
@@ -2068,11 +2267,26 @@
 
   .markdown-editor__toolbar .carta-filler {
     flex: 1;
-    min-width: 0.75rem;
+    min-width: 0.35rem;
   }
 
   .markdown-editor__toolbar .carta-toolbar-right {
     flex-shrink: 0;
+  }
+
+  @media (max-width: 679px) {
+    .markdown-editor__toolbar .carta-filler {
+      min-width: 0.25rem;
+    }
+
+    .markdown-editor :global(.carta-theme__github .carta-toolbar-left button) {
+      padding: 0 0.72rem;
+      font-size: 0.875rem;
+    }
+
+    .markdown-editor :global(.carta-theme__github .carta-toolbar-right) {
+      padding-right: 6px;
+    }
   }
 
   .markdown-editor__tab {
@@ -2661,5 +2875,163 @@
   .markdown-editor :global(.carta-renderer a[data-link-details="true"]) {
     text-decoration-style: dotted;
     text-underline-offset: 3px;
+  }
+
+  /* ── Toolbar Overflow ("...") Button & Top-Layer Popover Menu ── */
+  .markdown-editor .markdown-editor__overflow-btn.is-open {
+    color: var(--carta-text);
+    background: var(--hover-color);
+  }
+
+  .markdown-editor .markdown-editor__overflow-btn:focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: -2px;
+  }
+
+  .markdown-editor .markdown-editor__overflow-menu {
+    min-width: 196px;
+    max-width: calc(100vw - 16px);
+    max-height: min(320px, 60dvh);
+    overflow-y: auto;
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    box-shadow:
+      0 10px 28px rgba(15, 23, 42, 0.16),
+      0 2px 8px rgba(15, 23, 42, 0.08);
+    z-index: 1260;
+  }
+
+  .markdown-editor .markdown-editor__overflow-menu:is(:popover-open, :global(.\:popover-open)) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  @supports (position-area: block-end) {
+    .markdown-editor .markdown-editor__overflow-menu {
+      position: fixed;
+      inset: auto;
+      margin: 4px 0 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+
+  @supports not (position-area: block-end) {
+    .markdown-editor .markdown-editor__overflow-menu {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .markdown-editor .markdown-editor__overflow-menu {
+      opacity: 0;
+      translate: 0 -4px;
+      transition: opacity, translate, display, overlay;
+      transition-duration: 120ms;
+      transition-timing-function: ease-out;
+      transition-behavior: allow-discrete;
+    }
+
+    .markdown-editor .markdown-editor__overflow-menu:is(:popover-open, :global(.\:popover-open)) {
+      opacity: 1;
+      translate: 0 0;
+    }
+
+    @starting-style {
+      .markdown-editor .markdown-editor__overflow-menu:is(:popover-open, :global(.\:popover-open)) {
+        opacity: 0;
+        translate: 0 -4px;
+      }
+    }
+  }
+
+  :global(html[data-theme="dark"]) .markdown-editor .markdown-editor__overflow-menu,
+  :global(html.dark) .markdown-editor .markdown-editor__overflow-menu {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f1f5f9;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  }
+
+  .markdown-editor .markdown-editor__overflow-menu .markdown-editor__overflow-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.6rem;
+    width: 100%;
+    min-height: 36px;
+    padding: 0.45rem 0.65rem;
+    margin: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 500;
+    line-height: 1.25;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    transform: none;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .markdown-editor .markdown-editor__overflow-menu .markdown-editor__overflow-item:hover {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+      color: var(--color-primary, #0f172a);
+    }
+
+    :global(html[data-theme="dark"])
+      .markdown-editor
+      .markdown-editor__overflow-menu
+      .markdown-editor__overflow-item:hover,
+    :global(html.dark)
+      .markdown-editor
+      .markdown-editor__overflow-menu
+      .markdown-editor__overflow-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+  }
+
+  .markdown-editor .markdown-editor__overflow-menu .markdown-editor__overflow-item:active {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent);
+  }
+
+  .markdown-editor .markdown-editor__overflow-menu .markdown-editor__overflow-item:focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: -2px;
+    background: color-mix(in srgb, #0284c7 10%, transparent);
+  }
+
+  .markdown-editor__overflow-item-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: var(--carta-muted);
+  }
+
+  .markdown-editor__overflow-item-icon :global(svg) {
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
+
+  .markdown-editor__overflow-item-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

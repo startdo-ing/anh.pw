@@ -17,9 +17,16 @@
   } from "@ui-sdk/svelte/select"
   import { onDestroy, tick, untrack } from "svelte"
   import type { Attachment } from "svelte/attachments"
-  import { SvelteSet } from "svelte/reactivity"
+  import { SvelteMap, SvelteSet } from "svelte/reactivity"
   import type { MemoItem } from "../lib/models/memos"
   import { isMemoContentOverflowing } from "../lib/notes/listing"
+  import {
+    createPendingDoneTimings,
+    getPendingDoneRemainingSeconds,
+    type PendingDoneState,
+    TASK_COMPLETE_GRACE_MS,
+    TASK_COMPLETE_GRACE_SECONDS,
+  } from "../lib/notes/taskCompletion"
   import { analyzeTaskContent, type TaskContentAnalysis } from "../lib/notes/taskList"
   import type { NotesViewMode } from "../lib/notes/urlState"
   import {
@@ -180,8 +187,147 @@
   let localCopiedId = $state<string | null>(null)
   let localCopyTimer: ReturnType<typeof setTimeout> | undefined
 
+  // Deferred task completion with 10s undo countdown before hiding
+  const pendingDoneTasks = new SvelteMap<string, PendingDoneState>()
+  let pendingDoneTimer: ReturnType<typeof setInterval> | undefined
+
+  function stopPendingDoneTimerIfEmpty() {
+    if (pendingDoneTasks.size === 0 && pendingDoneTimer !== undefined) {
+      clearInterval(pendingDoneTimer)
+      pendingDoneTimer = undefined
+    }
+  }
+
+  function ensurePendingDoneTimer() {
+    if (pendingDoneTimer !== undefined) return
+    pendingDoneTimer = setInterval(() => {
+      tickPendingDoneTasks()
+    }, 200)
+  }
+
+  async function commitPendingDone(memoId: string) {
+    const latestMemo = memos.find((m) => m.id === memoId)
+    if (!latestMemo) {
+      pendingDoneTasks.delete(memoId)
+      stopPendingDoneTimerIfEmpty()
+      return
+    }
+    const latestSummary = resolveMemoTaskSummary(latestMemo)
+    if (latestSummary.isCompleted) {
+      pendingDoneTasks.delete(memoId)
+      stopPendingDoneTimerIfEmpty()
+      return
+    }
+    try {
+      await onToggleTaskComplete(latestMemo, true)
+    } finally {
+      pendingDoneTasks.delete(memoId)
+      stopPendingDoneTimerIfEmpty()
+    }
+  }
+
+  function tickPendingDoneTasks(now: number = Date.now()) {
+    for (const [memoId, entry] of Array.from(pendingDoneTasks.entries())) {
+      if (entry.isCommitting) continue
+      const nextRemaining = getPendingDoneRemainingSeconds(entry.expiresAt, now)
+      if (now >= entry.hideAt) {
+        pendingDoneTasks.set(memoId, {
+          ...entry,
+          remainingSeconds: 0,
+          isHiding: true,
+          isCommitting: true,
+        })
+        void commitPendingDone(memoId)
+      } else if (nextRemaining === 0 && !entry.isHiding) {
+        pendingDoneTasks.set(memoId, {
+          ...entry,
+          remainingSeconds: 0,
+          isHiding: true,
+        })
+      } else if (nextRemaining !== entry.remainingSeconds) {
+        pendingDoneTasks.set(memoId, {
+          ...entry,
+          remainingSeconds: nextRemaining,
+        })
+      }
+    }
+    stopPendingDoneTimerIfEmpty()
+  }
+
+  function startPendingDone(memo: MemoItem) {
+    const timings = createPendingDoneTimings(Date.now())
+    pendingDoneTasks.set(memo.id, {
+      memoId: memo.id,
+      ...timings,
+      remainingSeconds: TASK_COMPLETE_GRACE_SECONDS,
+      isHiding: false,
+      isCommitting: false,
+    })
+    ensurePendingDoneTimer()
+  }
+
+  function cancelPendingDone(memoId: string) {
+    const entry = pendingDoneTasks.get(memoId)
+    if (!entry || entry.isCommitting) return
+    pendingDoneTasks.delete(memoId)
+    stopPendingDoneTimerIfEmpty()
+  }
+
+  function flushAllPendingDone() {
+    for (const [memoId, entry] of Array.from(pendingDoneTasks.entries())) {
+      if (!entry.isCommitting) {
+        pendingDoneTasks.set(memoId, { ...entry, isCommitting: true })
+        void commitPendingDone(memoId)
+      }
+    }
+  }
+
+  function handleCompleteToggleClick(memo: MemoItem, summary: MemoTaskSummary) {
+    if (pendingDoneTasks.has(memo.id)) {
+      cancelPendingDone(memo.id)
+      return
+    }
+    if (summary.isCompleted) {
+      void onToggleTaskComplete(memo, false)
+      return
+    }
+    startPendingDone(memo)
+  }
+
+  function handleScopeSelect(nextScope: TaskScope) {
+    if (nextScope === "completed") {
+      flushAllPendingDone()
+    }
+    onScopeChange(nextScope)
+  }
+
+  $effect(() => {
+    const currentEnriched = enrichedAll
+    const currentScope = scope
+    untrack(() => {
+      if (pendingDoneTasks.size === 0) return
+      const byId = new Map(currentEnriched.map((item) => [item.memo.id, item]))
+      for (const [memoId, entry] of Array.from(pendingDoneTasks.entries())) {
+        if (entry.isCommitting) continue
+        const found = byId.get(memoId)
+        if (!found || found.summary.isCompleted) {
+          pendingDoneTasks.delete(memoId)
+        } else if (currentScope === "completed") {
+          pendingDoneTasks.set(memoId, { ...entry, isCommitting: true })
+          void commitPendingDone(memoId)
+        }
+      }
+      stopPendingDoneTimerIfEmpty()
+    })
+  })
+
   onDestroy(() => {
     if (localCopyTimer) clearTimeout(localCopyTimer)
+    if (pendingDoneTimer !== undefined) {
+      clearInterval(pendingDoneTimer)
+      pendingDoneTimer = undefined
+    }
+    flushAllPendingDone()
   })
 
   const todayKey = $derived(formatDateKey(new Date()))
@@ -607,30 +753,103 @@
   {@const hasHiddenNonCheckbox = isSmartCollapsed && item.contentAnalysis.hasNonCheckboxContent}
   {@const isTaskOverflowing = overflowingTaskIds.has(memo.id)}
   {@const showFullTaskBtn = hasHiddenNonCheckbox || isTaskOverflowing}
+  {@const pendingDone = pendingDoneTasks.get(memo.id)}
+  {@const isPendingDone = Boolean(pendingDone)}
+  {@const isVisuallyDone = summary.isCompleted || isPendingDone}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <article
     class={[
       "task-card",
       {
-        completed: summary.isCompleted,
-        overdue: summary.isOverdue,
+        completed: isVisuallyDone,
+        "pending-done": isPendingDone,
+        "is-hiding": Boolean(pendingDone?.isHiding),
+        overdue: !isVisuallyDone && summary.isOverdue,
         pinned: memo.isPinned,
       },
     ]}
+    data-pending-done={isPendingDone ? "true" : undefined}
+    style:--pending-done-duration={`${TASK_COMPLETE_GRACE_MS}ms`}
     onclick={(e) => handleTaskCardClick(e, memo)}
   >
+    {#if pendingDone}
+      <div class="task-pending-banner" role="status">
+        <div class="task-pending-info">
+          <span class="task-pending-icon" aria-hidden="true">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </span>
+          <span class="task-pending-label">Done</span>
+          <span class="task-pending-sep" aria-hidden="true">·</span>
+          <span class="task-pending-countdown" aria-hidden="true">
+            {scope === "all" ? "Saving" : "Hiding"} in
+            <strong>{pendingDone.remainingSeconds}s</strong>
+          </span>
+          <span class="sr-only">
+            Task marked done. {scope === "all" ? "Saving" : "Hiding"} in {TASK_COMPLETE_GRACE_SECONDS} seconds. Activate Cancel to undo.
+          </span>
+        </div>
+        <button
+          type="button"
+          class="task-pending-cancel-btn"
+          disabled={pendingDone.isCommitting}
+          aria-label="Cancel marking task as done"
+          onclick={(e) => {
+            e.stopPropagation()
+            cancelPendingDone(memo.id)
+          }}
+        >
+          Cancel
+        </button>
+        <span class="task-pending-progress" aria-hidden="true"></span>
+      </div>
+    {/if}
+
     <div class="task-card-main">
       <button
         type="button"
-        class={["task-complete-toggle", { checked: summary.isCompleted }]}
-        aria-pressed={summary.isCompleted}
-        aria-label={summary.isCompleted ? "Reopen task" : "Mark task complete"}
-        title={summary.isCompleted ? "Reopen task" : "Mark task complete"}
-        onclick={() => void onToggleTaskComplete(memo, !summary.isCompleted)}
+        class={["task-complete-toggle", { checked: isVisuallyDone }]}
+        aria-pressed={isVisuallyDone}
+        aria-label={isPendingDone
+          ? "Cancel marking task as done"
+          : summary.isCompleted
+            ? "Reopen task"
+            : "Mark task complete"}
+        title={isPendingDone
+          ? "Cancel marking done"
+          : summary.isCompleted
+            ? "Reopen task"
+            : "Mark task complete"}
+        onclick={(e) => {
+          e.stopPropagation()
+          handleCompleteToggleClick(memo, summary)
+        }}
       >
-        {#if summary.isCompleted}
-          <span aria-hidden="true">✓</span>
+        {#if isVisuallyDone}
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
         {/if}
       </button>
 
@@ -828,7 +1047,7 @@
           items={SCOPE_SELECT_ITEMS}
           value={scope}
           onValueChange={(next) => {
-            if (next) onScopeChange(next as TaskScope)
+            if (next) handleScopeSelect(next as TaskScope)
           }}
         >
           <SelectLabel class="sr-only">Task agenda view</SelectLabel>
@@ -1058,7 +1277,7 @@
           class="tasks-scope-tab"
           role="tab"
           aria-selected={scope === tab.id}
-          onclick={() => onScopeChange(tab.id)}
+          onclick={() => handleScopeSelect(tab.id)}
         >
           <span class="tab-icon" aria-hidden="true">{tab.icon}</span>
           <span class="tab-label">{tab.label}</span>
@@ -2121,6 +2340,7 @@
   }
 
   .task-card {
+    --task-card-pt: 0.85rem;
     --task-card-px: 1rem;
     --task-card-pb: 0.85rem;
     width: 100%;
@@ -2130,8 +2350,13 @@
     border-radius: 12px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
-    padding: 0.85rem var(--task-card-px) var(--task-card-pb);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    padding: var(--task-card-pt) var(--task-card-px) var(--task-card-pb);
+    transition:
+      border-color 0.18s ease,
+      background-color 0.18s ease,
+      box-shadow 0.18s ease,
+      opacity 0.2s ease,
+      transform 0.2s ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -2149,14 +2374,189 @@
     border-inline-start: 3px solid #dc2626;
   }
 
-  .task-card.completed {
-    opacity: 0.75;
+  .task-card.completed:not(.pending-done) {
+    opacity: 0.78;
+    background: color-mix(in srgb, var(--color-primary, #191918) 6%, var(--color-neutral, #f7f6f3));
+  }
+
+  .task-card.pending-done {
+    background: color-mix(in srgb, var(--color-primary, #191918) 8%, var(--color-neutral, #f7f6f3));
+    border-color: color-mix(in srgb, #10b981 36%, var(--color-border, #cbd5e1));
+  }
+
+  .task-card.pending-done:hover {
+    border-color: color-mix(in srgb, #10b981 52%, var(--color-border, #cbd5e1));
+  }
+
+  .task-card.pending-done.is-hiding {
+    opacity: 0;
+    transform: scale(0.985);
   }
 
   :global(html[data-theme="dark"]) .task-card,
   :global(html.dark) .task-card {
     background: #18181b;
     border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  :global(html[data-theme="dark"]) .task-card.completed:not(.pending-done),
+  :global(html.dark) .task-card.completed:not(.pending-done) {
+    background: #111114;
+    border-color: rgba(255, 255, 255, 0.06);
+  }
+
+  :global(html[data-theme="dark"]) .task-card.pending-done,
+  :global(html.dark) .task-card.pending-done {
+    background: #101114;
+    border-color: rgba(16, 185, 129, 0.36);
+  }
+
+  .task-pending-banner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin: calc(-1 * var(--task-card-pt)) calc(-1 * var(--task-card-px)) 0.7rem;
+    padding: 0.42rem var(--task-card-px) 0.5rem;
+    border-radius: 11px 11px 0 0;
+    background: color-mix(in srgb, #10b981 11%, color-mix(in srgb, var(--color-primary, #191918) 4%, var(--color-neutral, #f7f6f3)));
+    border-bottom: 1px solid color-mix(in srgb, #10b981 22%, var(--color-border, #cbd5e1));
+    overflow: hidden;
+  }
+
+  :global(html[data-theme="dark"]) .task-pending-banner,
+  :global(html.dark) .task-pending-banner {
+    background: rgba(16, 185, 129, 0.12);
+    border-bottom-color: rgba(16, 185, 129, 0.24);
+  }
+
+  .task-pending-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #047857;
+  }
+
+  :global(html[data-theme="dark"]) .task-pending-info,
+  :global(html.dark) .task-pending-info {
+    color: #6ee7b7;
+  }
+
+  .task-pending-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: #10b981;
+    color: #ffffff;
+    flex-shrink: 0;
+  }
+
+  .task-pending-label {
+    font-weight: 700;
+  }
+
+  .task-pending-sep {
+    opacity: 0.6;
+  }
+
+  .task-pending-countdown {
+    color: var(--color-primary, #191918);
+    font-weight: 500;
+  }
+
+  .task-pending-countdown strong {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :global(html[data-theme="dark"]) .task-pending-countdown,
+  :global(html.dark) .task-pending-countdown {
+    color: #e2e8f0;
+  }
+
+  .task-pending-cancel-btn {
+    height: 26px;
+    padding: 0 0.62rem;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--color-primary, #191918) 20%, transparent);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transform: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+
+  .task-pending-cancel-btn:hover:not(:disabled) {
+    opacity: 1;
+    transform: none;
+    border-color: #dc2626;
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+
+  .task-pending-cancel-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  :global(html[data-theme="dark"]) .task-pending-cancel-btn,
+  :global(html.dark) .task-pending-cancel-btn {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #f8fafc;
+  }
+
+  :global(html[data-theme="dark"]) .task-pending-cancel-btn:hover:not(:disabled),
+  :global(html.dark) .task-pending-cancel-btn:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(248, 113, 113, 0.55);
+    color: #fca5a5;
+  }
+
+  .task-pending-progress {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 2.5px;
+    background: #10b981;
+    transform-origin: left center;
+    animation: pending-done-shrink var(--pending-done-duration, 10000ms) linear forwards;
+    pointer-events: none;
+  }
+
+  @keyframes pending-done-shrink {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .task-card {
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .task-card.pending-done.is-hiding {
+      transform: none;
+    }
+
+    .task-pending-progress {
+      animation: none;
+      opacity: 0.45;
+    }
   }
 
   .task-card-main {
@@ -2428,6 +2828,14 @@
   .task-card.completed .task-card-content {
     text-decoration: line-through;
     text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  }
+
+  .task-card.pending-done .task-card-body {
+    opacity: 0.65;
+  }
+
+  .task-card.pending-done .task-card-actions {
+    opacity: 0.75;
   }
 
   .task-custom-strip {
@@ -3012,9 +3420,10 @@
     }
 
     .task-card {
+      --task-card-pt: 0.7rem;
       --task-card-px: 0.75rem;
       --task-card-pb: 0.7rem;
-      padding: 0.7rem var(--task-card-px) var(--task-card-pb);
+      padding: var(--task-card-pt) var(--task-card-px) var(--task-card-pb);
     }
 
     .task-card-main {

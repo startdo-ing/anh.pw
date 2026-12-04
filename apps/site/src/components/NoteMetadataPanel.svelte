@@ -191,47 +191,65 @@
 </script>
 
 <section class="meta-panel" aria-label="Note metadata">
-  <div class="meta-pill-bar">
+  <div class="meta-header-bar">
     <span class="meta-bar-label">Metadata</span>
 
-    <button
-      type="button"
-      class={["meta-toggle-pill", { "has-data": hasTaskSummary, expanded: expandedSection === "task" }]}
-      aria-expanded={expandedSection === "task"}
-      onclick={() => toggleSection("task")}
-    >
-      <span aria-hidden="true">☑️</span>
-      <span>Task</span>
-      {#if taskPillBadge}
-        <span class="meta-pill-badge">{taskPillBadge}</span>
-      {/if}
-    </button>
+    <div class="meta-section-tabs" role="group" aria-label="Metadata sections">
+      <button
+        type="button"
+        class={[
+          "meta-section-tab",
+          { "has-data": hasTaskSummary, expanded: expandedSection === "task" },
+        ]}
+        aria-expanded={expandedSection === "task"}
+        onclick={() => toggleSection("task")}
+      >
+        <span class="meta-tab-icon" aria-hidden="true">☑️</span>
+        <span class="meta-tab-label">Task</span>
+        {#if hasTaskSummary}
+          <span class="meta-tab-dot" aria-hidden="true"></span>
+          {#if taskPillBadge}
+            <span class="meta-tab-summary">{taskPillBadge}</span>
+          {/if}
+        {/if}
+      </button>
 
-    <button
-      type="button"
-      class={["meta-toggle-pill", { "has-data": hasGeoSummary, expanded: expandedSection === "geo" }]}
-      aria-expanded={expandedSection === "geo"}
-      onclick={() => toggleSection("geo")}
-    >
-      <span aria-hidden="true">📍</span>
-      <span>Location</span>
-      {#if geoPillBadge}
-        <span class="meta-pill-badge">{geoPillBadge}</span>
-      {/if}
-    </button>
+      <button
+        type="button"
+        class={[
+          "meta-section-tab",
+          { "has-data": hasGeoSummary, expanded: expandedSection === "geo" },
+        ]}
+        aria-expanded={expandedSection === "geo"}
+        onclick={() => toggleSection("geo")}
+      >
+        <span class="meta-tab-icon" aria-hidden="true">📍</span>
+        <span class="meta-tab-label">Location</span>
+        {#if hasGeoSummary}
+          <span class="meta-tab-dot" aria-hidden="true"></span>
+          {#if geoPillBadge}
+            <span class="meta-tab-summary">{geoPillBadge}</span>
+          {/if}
+        {/if}
+      </button>
 
-    <button
-      type="button"
-      class={["meta-toggle-pill", { "has-data": activeCustomCount > 0, expanded: expandedSection === "custom" }]}
-      aria-expanded={expandedSection === "custom"}
-      onclick={() => toggleSection("custom")}
-    >
-      <span aria-hidden="true">🧩</span>
-      <span>Properties</span>
-      {#if activeCustomCount > 0}
-        <span class="meta-pill-badge">+{activeCustomCount}</span>
-      {/if}
-    </button>
+      <button
+        type="button"
+        class={[
+          "meta-section-tab",
+          { "has-data": activeCustomCount > 0, expanded: expandedSection === "custom" },
+        ]}
+        aria-expanded={expandedSection === "custom"}
+        onclick={() => toggleSection("custom")}
+      >
+        <span class="meta-tab-icon" aria-hidden="true">🧩</span>
+        <span class="meta-tab-label">Properties</span>
+        {#if activeCustomCount > 0}
+          <span class="meta-tab-dot" aria-hidden="true"></span>
+          <span class="meta-tab-summary">{activeCustomCount}</span>
+        {/if}
+      </button>
+    </div>
   </div>
 
   {#if expandedSection === "task"}
@@ -596,63 +614,141 @@
     background: rgba(255, 255, 255, 0.02);
   }
 
-  .meta-pill-bar {
+  .meta-header-bar {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.5rem 1.25rem;
+    gap: 0.65rem;
+    padding: 0.45rem 1.25rem;
+  }
+
+  .meta-bar-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-secondary, #64748b);
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .meta-section-tabs {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 70%, transparent);
+    max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  .meta-bar-label {
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--color-secondary, #64748b);
-    margin-inline-end: 0.2rem;
-    flex-shrink: 0;
+  .meta-section-tabs::-webkit-scrollbar {
+    display: none;
   }
 
-  .meta-toggle-pill {
+  :global(html[data-theme="dark"]) .meta-section-tabs,
+  :global(html.dark) .meta-section-tabs {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .meta-section-tab {
+    position: relative;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.35rem;
-    padding: 0.3rem 0.65rem;
-    border-radius: 9999px;
-    border: 1px solid var(--color-border, #cbd5e1);
-    background: var(--color-surface, #ffffff);
+    min-height: 30px;
+    padding: 0.25rem 0.7rem;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
     color: var(--color-secondary, #475569);
     font-size: 0.78rem;
     font-weight: 600;
+    font-family: inherit;
     line-height: 1.2;
     cursor: pointer;
     flex-shrink: 0;
+    white-space: nowrap;
+    user-select: none;
+    touch-action: manipulation;
     transform: none;
-    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease;
   }
 
-  .meta-toggle-pill:hover {
-    border-color: #0284c7;
-    color: #0284c7;
+  /* Seamless hit area across track padding and inter-segment gap */
+  .meta-section-tab::before {
+    content: "";
+    position: absolute;
+    inset: -3px -1px;
+    pointer-events: inherit;
+  }
+
+  .meta-section-tab:first-child::before {
+    left: -3px;
+  }
+
+  .meta-section-tab:last-child::before {
+    right: -3px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .meta-section-tab:hover {
+      color: var(--color-primary, #0f172a);
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+      opacity: 1;
+      transform: none;
+    }
+
+    :global(html[data-theme="dark"]) .meta-section-tab:hover,
+    :global(html.dark) .meta-section-tab:hover {
+      color: #f8fafc;
+      background: rgba(255, 255, 255, 0.07);
+    }
+  }
+
+  .meta-section-tab:active {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 16%, transparent);
     opacity: 1;
     transform: none;
   }
 
-  .meta-toggle-pill.has-data {
-    border-color: color-mix(in srgb, #0284c7 45%, var(--color-border, #cbd5e1));
+  .meta-section-tab.has-data {
     color: #0369a1;
-    background: color-mix(in srgb, #0284c7 8%, var(--color-surface, #ffffff));
   }
 
-  .meta-toggle-pill.expanded {
-    border-color: #0284c7;
-    background: #0284c7;
-    color: #ffffff;
+  .meta-section-tab.expanded {
+    background: var(--color-surface, #ffffff);
+    color: #0284c7;
+    box-shadow:
+      0 1px 3px rgba(15, 23, 42, 0.1),
+      0 0 0 1px color-mix(in srgb, #0284c7 22%, var(--color-border, #cbd5e1));
   }
 
-  .meta-toggle-pill:focus-visible,
+  .meta-section-tab.expanded::after {
+    content: "";
+    position: absolute;
+    inset-inline: 10px;
+    inset-block-end: 0;
+    border-block-end: 2px solid #0284c7;
+    border-radius: 2px;
+    pointer-events: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .meta-section-tab.expanded:hover {
+      background: var(--color-surface, #ffffff);
+      color: #0284c7;
+    }
+  }
+
+  .meta-section-tab:focus-visible,
   .meta-chip-btn:focus-visible,
   .meta-mini-btn:focus-visible,
   .meta-gps-btn:focus-visible,
@@ -661,42 +757,65 @@
     outline-offset: 2px;
   }
 
-  :global(html[data-theme="dark"]) .meta-toggle-pill,
-  :global(html.dark) .meta-toggle-pill {
-    background: #27272a;
-    border-color: rgba(255, 255, 255, 0.14);
+  :global(html[data-theme="dark"]) .meta-section-tab,
+  :global(html.dark) .meta-section-tab {
     color: #cbd5e1;
   }
 
-  :global(html[data-theme="dark"]) .meta-toggle-pill.has-data,
-  :global(html.dark) .meta-toggle-pill.has-data {
-    background: rgba(56, 189, 248, 0.14);
-    border-color: rgba(56, 189, 248, 0.45);
+  :global(html[data-theme="dark"]) .meta-section-tab.has-data,
+  :global(html.dark) .meta-section-tab.has-data {
     color: #7dd3fc;
   }
 
-  :global(html[data-theme="dark"]) .meta-toggle-pill.expanded,
-  :global(html.dark) .meta-toggle-pill.expanded {
-    background: #0284c7;
-    border-color: #38bdf8;
-    color: #ffffff;
+  :global(html[data-theme="dark"]) .meta-section-tab.expanded,
+  :global(html.dark) .meta-section-tab.expanded {
+    background: #1e293b;
+    color: #38bdf8;
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.35),
+      0 0 0 1px rgba(56, 189, 248, 0.35);
   }
 
-  .meta-pill-badge {
-    font-size: 0.7rem;
-    font-weight: 700;
-    padding: 0.05rem 0.4rem;
+  :global(html[data-theme="dark"]) .meta-section-tab.expanded::after,
+  :global(html.dark) .meta-section-tab.expanded::after {
+    border-block-end-color: #38bdf8;
+  }
+
+  .meta-tab-icon {
+    flex-shrink: 0;
+    font-size: 0.82rem;
+    line-height: 1;
+  }
+
+  .meta-tab-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meta-tab-dot {
+    width: 4px;
+    height: 4px;
     border-radius: 9999px;
-    background: color-mix(in srgb, currentColor 14%, transparent);
-    max-width: 140px;
+    background: currentColor;
+    opacity: 0.55;
+    flex-shrink: 0;
+  }
+
+  .meta-tab-summary {
+    font-size: 0.72rem;
+    font-weight: 500;
+    opacity: 0.8;
+    max-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .meta-section-body {
-    padding: 0.7rem 1.25rem 0.9rem;
-    border-top: 1px dashed var(--color-border, #e2e8f0);
+    padding: 0.75rem 1.25rem 0.9rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 75%, transparent);
+    background: color-mix(in srgb, var(--color-surface, #ffffff) 65%, transparent);
     display: flex;
     flex-direction: column;
     gap: 0.7rem;
@@ -707,6 +826,7 @@
   :global(html[data-theme="dark"]) .meta-section-body,
   :global(html.dark) .meta-section-body {
     border-top-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.015);
   }
 
   .meta-row-between {
@@ -1041,9 +1161,42 @@
   }
 
   @media (max-width: 679px) {
-    .meta-pill-bar,
+    .meta-bar-label {
+      display: none;
+    }
+
+    .meta-header-bar,
     .meta-section-body {
       padding-inline: 0.85rem;
+    }
+
+    .meta-section-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      width: 100%;
+    }
+
+    .meta-section-tab {
+      min-height: 36px;
+      min-width: 0;
+      padding: 0.3rem 0.4rem;
+      gap: 0.3rem;
+    }
+
+    .meta-tab-summary {
+      display: none;
+    }
+
+    .meta-tab-dot {
+      width: 6px;
+      height: 6px;
+      background: #0284c7;
+      opacity: 1;
+    }
+
+    :global(html[data-theme="dark"]) .meta-tab-dot,
+    :global(html.dark) .meta-tab-dot {
+      background: #38bdf8;
     }
 
     .meta-grid-2,
