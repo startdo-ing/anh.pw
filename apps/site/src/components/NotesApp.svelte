@@ -4955,9 +4955,6 @@
       aria-modal="true"
       aria-labelledby="modal-dialog-title"
       tabindex="-1"
-      onclick={(e) => {
-        if (e.target === e.currentTarget) closeNoteModal()
-      }}
       onkeydown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault()
@@ -5218,9 +5215,6 @@
       aria-modal="true"
       aria-labelledby="space-manager-title"
       tabindex="-1"
-      onclick={(e) => {
-        if (e.target === e.currentTarget) setSpaceManagerOpen(false)
-      }}
       onkeydown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault()

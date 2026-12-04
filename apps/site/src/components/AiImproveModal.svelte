@@ -116,6 +116,7 @@
 <Dialog
   {open}
   dismissible={!loading}
+  closeOnOutsidePress={false}
   onOpenChange={(next, details) => {
     if (!next) {
       if (loading) {

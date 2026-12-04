@@ -341,16 +341,12 @@
     class="cal-day-modal-backdrop"
     role="presentation"
     inert={hasUpperModalOpen}
-    onclick={() => {
-      if (!hasUpperModalOpen) setSelectedDate(null)
-    }}
   >
     <div
       class="cal-day-modal"
       role="dialog"
       aria-modal="true"
       aria-label="Notes on {selectedDateLabel}"
-      onclick={(e) => e.stopPropagation()}
       onkeydown={(e) => {
         if (e.key === "Escape" && !hasUpperModalOpen) {
           e.preventDefault()

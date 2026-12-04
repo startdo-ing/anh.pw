@@ -105,7 +105,11 @@ export function wireDialogDismiss(dialog: HTMLDialogElement, onClosed: () => voi
   dialog.addEventListener("cancel", onCancel)
 
   let cleanupFallback: (() => void) | undefined
-  if (typeof HTMLDialogElement !== "undefined" && !("closedBy" in HTMLDialogElement.prototype)) {
+  if (
+    dialog.getAttribute("closedby") === "any" &&
+    typeof HTMLDialogElement !== "undefined" &&
+    !("closedBy" in HTMLDialogElement.prototype)
+  ) {
     let pressedOutside = false
     const outside = (e: PointerEvent) => {
       const r = dialog.getBoundingClientRect()
