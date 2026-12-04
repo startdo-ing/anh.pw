@@ -10,6 +10,7 @@ export interface CallAiOptions {
   temperature?: number
   jsonMode?: boolean
   configOverride?: Partial<AiConfig>
+  signal?: AbortSignal
 }
 
 export function normalizeChatUrl(rawEndpoint: string): string {
@@ -79,11 +80,14 @@ export async function callAiChat(options: CallAiOptions): Promise<string> {
     }
   }
 
+  const timeoutSignal = AbortSignal.timeout(90_000)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal
+
   const res = await fetch(url, {
     method: "POST",
     headers,
     body: JSON.stringify(bodyPayload),
-    signal: AbortSignal.timeout(75_000),
+    signal,
   })
 
   if (!res.ok) {
@@ -132,6 +136,7 @@ export async function generateArticleDraft(params: {
   language?: string
   tone?: string
   outline?: string
+  signal?: AbortSignal
 }): Promise<GeneratedArticleDraft> {
   const promptRecord = await getAiPrompt("article_writing")
   const systemPrompt =
@@ -159,6 +164,7 @@ Return ONLY a valid JSON object matching this exact schema:
     userPrompt,
     temperature: 0.7,
     jsonMode: true,
+    signal: params.signal,
   })
 
   return extractJsonFromResponse<GeneratedArticleDraft>(raw)
@@ -178,6 +184,7 @@ export async function translateArticle(params: {
   sourceBody: string
   sourceLocale: string
   targetLocale: string
+  signal?: AbortSignal
 }): Promise<TranslatedArticleResult> {
   const promptRecord = await getAiPrompt("article_translation")
   const systemPrompt =
@@ -209,6 +216,7 @@ Return ONLY a valid JSON object matching this exact schema:
     userPrompt,
     temperature: 0.3,
     jsonMode: true,
+    signal: params.signal,
   })
 
   return extractJsonFromResponse<TranslatedArticleResult>(raw)
@@ -223,6 +231,7 @@ export async function improveArticle(params: {
   tags?: string[]
   language?: string
   instructions?: string
+  signal?: AbortSignal
 }): Promise<ImprovedArticleResult> {
   const promptRecord = await getAiPrompt("article_improve")
   const systemPrompt =
@@ -269,6 +278,7 @@ Return ONLY a valid JSON object matching this exact schema:
     userPrompt,
     temperature: 0.4,
     jsonMode: true,
+    signal: params.signal,
   })
 
   return extractJsonFromResponse<ImprovedArticleResult>(raw)

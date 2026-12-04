@@ -223,12 +223,14 @@ export async function smartTransformArticle(
   let suggestedCover: UnfurlImageAsset | null = null
 
   if (shouldFetchLinks) {
+    input.onStage?.("researching")
     const settled = await Promise.allSettled(
       researchUrls.map((url) =>
         fetchPageContext(url, {
           tagNames: [LINK_PREVIEW_MEDIA_TAG],
           captureScreenshot: input.captureScreenshot ?? "auto",
           maxImages: 3,
+          signal: input.signal,
         }),
       ),
     )
@@ -330,8 +332,9 @@ export async function smartTransformArticle(
     }
   }
 
-  if (!suggestedCover) {
+  if (!suggestedCover && !input.signal?.aborted) {
     for (const hintUrl of hintImageUrls) {
+      if (input.signal?.aborted) break
       const matched = resolvedExisting.get(hintUrl)
       if (matched) {
         suggestedCover = matched
@@ -340,6 +343,7 @@ export async function smartTransformArticle(
       if (/^https?:\/\//i.test(hintUrl)) {
         const imported = await importRemoteImage(hintUrl, {
           tagNames: [LINK_PREVIEW_MEDIA_TAG],
+          signal: input.signal,
         }).catch(() => null)
         if (imported) {
           suggestedCover = imported
@@ -474,12 +478,16 @@ Return ONLY a valid JSON object matching this schema:
 }
 `.trim()
 
+  input.signal?.throwIfAborted?.()
+  input.onStage?.("generating")
+
   const temperature = intent === "full_polish" || intent === "seo_only" ? 0.35 : 0.6
   const rawResponse = await callAiChat({
     systemPrompt,
     userPrompt,
     temperature,
     jsonMode: true,
+    signal: input.signal,
   })
 
   const parsed = extractJsonFromResponse<{
@@ -559,6 +567,8 @@ export async function draftArticleFromMemo(
     tone?: string
     instructions?: string
     captureScreenshot?: "auto" | "always" | "never"
+    signal?: AbortSignal
+    onStage?: (stage: "researching" | "generating") => void
   },
 ): Promise<ImprovedArticleResult> {
   const meta = (memo.metadata ?? null) as MemoMetadata | null
@@ -599,5 +609,7 @@ export async function draftArticleFromMemo(
       filename: a.filename,
     })),
     linkDetailsHints: [...parsed.detailsList, ...metaLinkHints],
+    signal: options?.signal,
+    onStage: options?.onStage,
   })
 }

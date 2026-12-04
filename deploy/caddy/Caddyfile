@@ -62,12 +62,31 @@ anh.pw {
     }
   }
 
+  # AI endpoints can take >30s for link research + LLM generation and may stream NDJSON keepalives
+  @aiApi {
+    path /api/dash/ai/* /api/agent/ai/* /api/agent/notes/*/promote /api/agent/memos/*/promote
+  }
+  handle @aiApi {
+    header Cache-Control "no-store"
+    reverse_proxy 127.0.0.1:3512 {
+      flush_interval -1
+      transport http {
+        compression off
+        response_header_timeout 180s
+      }
+      @upstream_error status 502 504
+      handle_response @upstream_error {
+        respond "Service temporarily unavailable" {http.response.status_code}
+      }
+    }
+  }
+
   handle {
     header Cache-Control "no-store"
     reverse_proxy 127.0.0.1:3512 {
       transport http {
         compression off
-        response_header_timeout 30s
+        response_header_timeout 60s
       }
       @upstream_error status 502 504
       handle_response @upstream_error {

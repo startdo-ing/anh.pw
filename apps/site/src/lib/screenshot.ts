@@ -88,16 +88,17 @@ async function fetchExternalScreenshot(
   apiTemplate: string,
   targetUrl: string,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<Buffer | null> {
   const endpoint = apiTemplate.includes("{url}")
     ? apiTemplate.replace("{url}", encodeURIComponent(targetUrl))
     : `${apiTemplate}${apiTemplate.includes("?") ? "&" : "?"}url=${encodeURIComponent(targetUrl)}`
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
+  const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
   try {
     const res = await fetch(endpoint, {
-      signal: controller.signal,
+      signal: combinedSignal,
       headers: { Accept: "image/*,*/*;q=0.8" },
     })
     if (!res.ok) return null
@@ -107,8 +108,6 @@ async function fetchExternalScreenshot(
     return buf.byteLength >= MIN_SCREENSHOT_BYTES ? buf : null
   } catch {
     return null
-  } finally {
-    clearTimeout(timer)
   }
 }
 
@@ -116,7 +115,9 @@ async function captureWithLocalChromium(
   chromiumBin: string,
   targetUrl: string,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<Buffer | null> {
+  if (signal?.aborted) return null
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "anh-pw-shot-"))
   const outPath = path.join(tempDir, "screenshot.png")
   try {
@@ -138,6 +139,7 @@ async function captureWithLocalChromium(
     await execFileAsync(chromiumBin, args, {
       timeout: timeoutMs,
       maxBuffer: 2 * 1024 * 1024,
+      signal,
     })
 
     if (!existsSync(outPath)) return null
@@ -156,8 +158,9 @@ async function captureWithLocalChromium(
  */
 export async function capturePageScreenshot(
   rawUrl: string,
-  options?: { tagNames?: readonly string[]; timeoutMs?: number },
+  options?: { tagNames?: readonly string[]; timeoutMs?: number; signal?: AbortSignal },
 ): Promise<UnfurlImageAsset | null> {
+  if (options?.signal?.aborted) return null
   let safeUrl: URL
   try {
     safeUrl = await assertSafeUrl(rawUrl.trim())
@@ -170,13 +173,23 @@ export async function capturePageScreenshot(
 
   const externalApi = process.env.SCREENSHOT_API_URL?.trim()
   if (externalApi) {
-    pngBuffer = await fetchExternalScreenshot(externalApi, safeUrl.toString(), timeoutMs)
+    pngBuffer = await fetchExternalScreenshot(
+      externalApi,
+      safeUrl.toString(),
+      timeoutMs,
+      options?.signal,
+    )
   }
 
-  if (!pngBuffer) {
+  if (!pngBuffer && !options?.signal?.aborted) {
     const chromiumBin = findChromiumExecutable()
     if (chromiumBin) {
-      pngBuffer = await captureWithLocalChromium(chromiumBin, safeUrl.toString(), timeoutMs)
+      pngBuffer = await captureWithLocalChromium(
+        chromiumBin,
+        safeUrl.toString(),
+        timeoutMs,
+        options?.signal,
+      )
     }
   }
 

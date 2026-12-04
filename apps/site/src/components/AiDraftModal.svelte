@@ -6,6 +6,7 @@
     DialogContent,
     DialogTitle,
   } from "@ui-sdk/svelte/dialog"
+  import { fetchAiAction } from "../lib/ai/streamClient"
   import { toast } from "../lib/toast"
 
   interface Props {
@@ -30,21 +31,18 @@
 
     loading = true
     try {
-      const res = await fetch("/api/dash/ai/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await fetchAiAction<{
+        draft: { title: string; summary: string; body: string; tags: string[] }
+      }>(
+        "/api/dash/ai/generate",
+        {
           topic: topic.trim(),
           language,
           tone,
           outline: outline.trim() || undefined,
-        }),
-      })
-
-      const data = await res.json()
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Failed to generate draft with AI.")
-      }
+        },
+        { fallbackErrorMessage: "Failed to generate draft with AI." },
+      )
 
       toast.success("AI draft generated successfully!")
       onapply(data.draft)

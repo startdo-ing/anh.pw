@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import { draftArticleFromMemo } from "../../../../lib/ai/smartContent"
+import { runAiEndpoint } from "../../../../lib/ai/streamResponse"
 import { parseContentType } from "../../../../lib/contentTypes"
 import { getMemoById } from "../../../../lib/models/memos"
 
@@ -15,6 +16,7 @@ export const POST: APIRoute = async ({ request }) => {
       tone?: string
       instructions?: string
       captureScreenshot?: string
+      stream?: boolean
     }
 
     const memoId = typeof body.memoId === "string" ? body.memoId.trim() : ""
@@ -33,16 +35,23 @@ export const POST: APIRoute = async ({ request }) => {
         ? (body.captureScreenshot as "auto" | "always" | "never")
         : "auto"
 
-    const draft = await draftArticleFromMemo(memo, {
-      postType: parseContentType(body.postType) ?? "article",
-      language: body.language || "auto",
-      fallbackLanguage: body.fallbackLanguage || "vi",
-      tone: body.tone,
-      instructions: body.instructions,
-      captureScreenshot,
+    return await runAiEndpoint({
+      request,
+      stream: body.stream,
+      task: async ({ signal, onStage }) => {
+        const draft = await draftArticleFromMemo(memo, {
+          postType: parseContentType(body.postType) ?? "article",
+          language: body.language || "auto",
+          fallbackLanguage: body.fallbackLanguage || "vi",
+          tone: body.tone,
+          instructions: body.instructions,
+          captureScreenshot,
+          signal,
+          onStage,
+        })
+        return { draft }
+      },
     })
-
-    return Response.json({ ok: true, draft })
   } catch (err: unknown) {
     const error = err instanceof Error ? err.message : String(err)
     return Response.json({ ok: false, error }, { status: 500 })

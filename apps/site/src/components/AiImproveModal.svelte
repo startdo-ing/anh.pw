@@ -7,6 +7,7 @@
     DialogTitle,
   } from "@ui-sdk/svelte/dialog"
   import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
+  import { fetchAiAction, type AiStreamStage } from "../lib/ai/streamClient"
   import type { ImprovedArticleResult, SmartImproveFocus } from "../lib/ai/types"
   import type { ContentType } from "../lib/models/content"
   import { findMarkdownLinksInText, parseAndStripLinkDetails } from "../lib/notes/linkDetails"
@@ -51,6 +52,7 @@
   let applySuggestedCover = $state(true)
   let customInstructions = $state("")
   let loading = $state(false)
+  let loadingStage = $state<AiStreamStage>("starting")
   let result = $state<ImprovedArticleResult | null>(null)
   let activePreviewTab = $state<"metadata" | "body">("metadata")
 
@@ -142,16 +144,16 @@
     }
 
     loading = true
+    loadingStage = "starting"
     try {
       const parsedTags = currentTags
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean)
 
-      const res = await fetch("/api/dash/ai/improve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await fetchAiAction<{ improved: ImprovedArticleResult }>(
+        "/api/dash/ai/improve",
+        {
           type: postType,
           title: currentTitle,
           summary: currentSummary,
@@ -167,15 +169,16 @@
           fetchLinks,
           captureScreenshot,
           hasCover,
-        }),
-      })
+        },
+        {
+          onStage: (stage) => {
+            loadingStage = stage
+          },
+          fallbackErrorMessage: "Failed to improve article with AI.",
+        },
+      )
 
-      const data = await res.json()
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Failed to improve article with AI.")
-      }
-
-      result = data.improved as ImprovedArticleResult
+      result = data.improved
       applySuggestedCover = Boolean(result.suggestedCover) && !hasCover
       activePreviewTab = result.detectedIntent === "link_showcase" || result.detectedIntent === "sparse_expand"
         ? "body"
@@ -472,9 +475,13 @@
           disabled={loading || !hasContent}
         >
           {loading
-            ? detectedUrls.length > 0 && fetchLinks
-              ? "Researching Links & Drafting…"
-              : "Improving with AI…"
+            ? loadingStage === "researching"
+              ? "Fetching Linked Pages & Media…"
+              : loadingStage === "generating"
+                ? "Generating AI Draft…"
+                : detectedUrls.length > 0 && fetchLinks
+                  ? "Researching Links & Drafting…"
+                  : "Improving with AI…"
             : "🪄 Run Smart AI Improve"}
         </button>
       {:else}

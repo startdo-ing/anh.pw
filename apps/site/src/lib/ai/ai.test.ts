@@ -6,6 +6,8 @@ import {
   resolveTargetLanguage,
   stripUrlsAndFormatting,
 } from "./smartContent"
+import { consumeAiNdjsonStream } from "./streamClient"
+import { type AiStreamStage, runAiEndpoint, wantsAiStream } from "./streamResponse"
 
 describe("AI Client helpers", () => {
   it("normalizes chat completion endpoints correctly", () => {
@@ -122,5 +124,87 @@ describe("Smart content intent and language resolution", () => {
     expect(resolveTargetLanguage("https://example.com", "English", "vi")).toBe("English")
     expect(localeCodeToLanguageName("zh")).toBe("Chinese")
     expect(stripUrlsAndFormatting("[Example](https://example.com) #tag")).toBe("Example tag")
+  })
+})
+
+describe("AI streaming keepalive helpers", () => {
+  it("detects stream preference via Accept header or body flag", () => {
+    const jsonReq = new Request("https://anh.pw/api/dash/ai/draft-from-note", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    })
+    expect(wantsAiStream(jsonReq)).toBe(false)
+    expect(wantsAiStream(jsonReq, { stream: true })).toBe(true)
+
+    const ndjsonReq = new Request("https://anh.pw/api/dash/ai/draft-from-note", {
+      method: "POST",
+      headers: { Accept: "application/x-ndjson, application/json" },
+    })
+    expect(wantsAiStream(ndjsonReq)).toBe(true)
+  })
+
+  it("returns standard JSON when streaming is not requested", async () => {
+    const req = new Request("https://anh.pw/api/dash/ai/draft-from-note", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    })
+    const res = await runAiEndpoint({
+      request: req,
+      task: async ({ onStage }) => {
+        onStage("researching")
+        onStage("generating")
+        return { draft: { title: "Hello" } }
+      },
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("content-type")).toContain("application/json")
+    expect(await res.json()).toEqual({ ok: true, draft: { title: "Hello" } })
+  })
+
+  it("streams stages, keepalive pings, and final result over NDJSON", async () => {
+    const req = new Request("https://anh.pw/api/dash/ai/draft-from-note", {
+      method: "POST",
+      headers: { Accept: "application/x-ndjson, application/json" },
+    })
+    const res = await runAiEndpoint({
+      request: req,
+      heartbeatMs: 50,
+      task: async ({ onStage }) => {
+        onStage("researching")
+        await new Promise((r) => setTimeout(r, 80))
+        onStage("generating")
+        return { draft: { title: "Streamed" } }
+      },
+    })
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get("content-type")).toContain("application/x-ndjson")
+    expect(res.body).toBeTruthy()
+
+    const stages: AiStreamStage[] = []
+    if (!res.body) throw new Error("Expected stream body")
+    const result = await consumeAiNdjsonStream<{ draft: { title: string } }>(res.body, {
+      onStage: (stage) => stages.push(stage),
+    })
+
+    expect(stages).toEqual(["starting", "researching", "generating"])
+    expect(result).toEqual({ ok: true, draft: { title: "Streamed" } })
+  })
+
+  it("propagates task errors cleanly in NDJSON stream", async () => {
+    const req = new Request("https://anh.pw/api/dash/ai/draft-from-note", {
+      method: "POST",
+      headers: { Accept: "application/x-ndjson" },
+    })
+    const res = await runAiEndpoint({
+      request: req,
+      task: async () => {
+        throw new Error("Upstream model failed")
+      },
+    })
+
+    expect(res.status).toBe(200)
+    if (!res.body) throw new Error("Expected stream body")
+    await expect(consumeAiNdjsonStream(res.body)).rejects.toThrow("Upstream model failed")
   })
 })

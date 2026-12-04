@@ -60,4 +60,6 @@ export interface SmartArticleInput {
     description?: string | null
     image?: string | null
   }>
+  signal?: AbortSignal
+  onStage?: (stage: "researching" | "generating") => void
 }

@@ -4,6 +4,7 @@
   import { CONTENT_TYPE_META, getContentTypeMeta } from "../lib/contentTypes"
   import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
   import { toast, toastAction } from "../lib/toast"
+  import { fetchAiAction, type AiStreamStage } from "../lib/ai/streamClient"
   import type { ImprovedArticleResult } from "../lib/ai/types"
   import AiDraftModal from "./AiDraftModal.svelte"
   import AiImproveModal from "./AiImproveModal.svelte"
@@ -255,6 +256,7 @@
 
   // Lily auto-draft state when coming from Notes ("Draft Article with Lily")
   let lilyDraftState = $state<"idle" | "loading" | "ready" | "pending_apply" | "error">("idle")
+  let lilyDraftStage = $state<AiStreamStage>("starting")
   let lilyDraftError = $state<string | null>(null)
   let lilyDraftSummary = $state("")
   let lilyPendingDraft = $state<ImprovedArticleResult | null>(null)
@@ -311,22 +313,25 @@
 
     aiTranslating = true
     try {
-      const res = await fetch("/api/dash/ai/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await fetchAiAction<{
+        translation: {
+          title: string
+          summary?: string
+          body: string
+          seoTitle?: string
+          seoDescription?: string
+        }
+      }>(
+        "/api/dash/ai/translate",
+        {
           sourceTitle: title,
           sourceSummary: summary,
           sourceBody: body,
           sourceLocale: primaryLanguage,
           targetLocale,
-        }),
-      })
-
-      const data = await res.json()
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Translation request failed.")
-      }
+        },
+        { fallbackErrorMessage: "Translation request failed." },
+      )
 
       const idx = translations.findIndex((t) => t.locale === targetLocale)
       if (idx !== -1) {
@@ -511,29 +516,34 @@
     lilyAbortController = controller
 
     lilyDraftState = "loading"
+    lilyDraftStage = "starting"
     lilyDraftError = null
     lilyPendingDraft = null
     lilyDraftSummary = ""
 
     try {
-      const res = await fetch("/api/dash/ai/draft-from-note", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await fetchAiAction<{ draft: ImprovedArticleResult }>(
+        "/api/dash/ai/draft-from-note",
+        {
           memoId,
           postType: type,
           language: "auto",
           fallbackLanguage: primaryLanguage,
-        }),
-        signal: controller.signal,
-      })
+        },
+        {
+          signal: controller.signal,
+          onStage: (stage) => {
+            lilyDraftStage = stage
+          },
+          fallbackErrorMessage: "Failed to draft article from note.",
+        },
+      )
 
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || !data.ok || !data.draft) {
-        throw new Error(data.error || "Failed to draft article from note.")
+      if (!data.draft) {
+        throw new Error("Failed to draft article from note.")
       }
 
-      const draft = data.draft as ImprovedArticleResult
+      const draft = data.draft
       if (controller.signal.aborted) return
 
       const userEdited =
@@ -1162,7 +1172,15 @@
               <span class="composer__lily-spinner" aria-hidden="true"></span>
               <span>
                 <strong>🌸 Lily is drafting your article…</strong>
-                <span class="meta">Reading note, fetching linked pages & media, and generating title, summary & content.</span>
+                <span class="meta">
+                  {#if lilyDraftStage === "researching"}
+                    Fetching linked pages, extracting context &amp; media…
+                  {:else if lilyDraftStage === "generating"}
+                    Writing title, summary, SEO metadata &amp; article body with AI…
+                  {:else}
+                    Reading note, fetching linked pages &amp; media, and generating title, summary &amp; content.
+                  {/if}
+                </span>
               </span>
             {:else if lilyDraftState === "ready"}
               <span>

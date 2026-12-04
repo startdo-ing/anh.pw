@@ -13,6 +13,7 @@ import { capturePageScreenshot } from "./screenshot"
 export const LINK_PREVIEW_MEDIA_TAG = "link-preview"
 
 const FETCH_TIMEOUT_MS = 8_000
+const IMAGE_FETCH_TIMEOUT_MS = 5_000
 const MAX_HTML_BYTES = 1_000_000
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const USER_AGENT = "anh.pw-unfurl/1.0 (+https://anh.pw)"
@@ -207,26 +208,28 @@ async function readLimitedBody(response: Response, maxBytes: number): Promise<Ar
   return out.buffer
 }
 
-async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-  try {
-    return await fetch(url, {
-      ...init,
-      signal: controller.signal,
-      redirect: "follow",
-      headers: {
-        "User-Agent": USER_AGENT,
-        Accept:
-          init?.headers && "Accept" in (init.headers as Record<string, string>)
-            ? (init.headers as Record<string, string>).Accept
-            : "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-        ...(init?.headers ?? {}),
-      },
-    })
-  } finally {
-    clearTimeout(timer)
-  }
+async function fetchWithTimeout(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
+  const combinedSignal = init?.signal
+    ? AbortSignal.any([init.signal, timeoutSignal])
+    : timeoutSignal
+  return await fetch(url, {
+    ...init,
+    signal: combinedSignal,
+    redirect: "follow",
+    headers: {
+      "User-Agent": USER_AGENT,
+      Accept:
+        init?.headers && "Accept" in (init.headers as Record<string, string>)
+          ? (init.headers as Record<string, string>).Accept
+          : "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+      ...(init?.headers ?? {}),
+    },
+  })
 }
 
 function filenameFromUrl(url: URL, mime: string): string {
@@ -247,8 +250,9 @@ function filenameFromUrl(url: URL, mime: string): string {
 /** Fetch and persist a remote http(s) image into the media library with SSRF checks. */
 export async function importRemoteImage(
   imageUrl: string,
-  options?: { tagNames?: readonly string[] },
+  options?: { tagNames?: readonly string[]; signal?: AbortSignal },
 ): Promise<UnfurlImageAsset | null> {
+  if (options?.signal?.aborted) return null
   let safe: URL
   try {
     safe = await assertSafeUrl(imageUrl)
@@ -257,9 +261,14 @@ export async function importRemoteImage(
   }
 
   try {
-    const response = await fetchWithTimeout(safe.toString(), {
-      headers: { Accept: "image/*,*/*;q=0.8" },
-    })
+    const response = await fetchWithTimeout(
+      safe.toString(),
+      {
+        headers: { Accept: "image/*,*/*;q=0.8" },
+        signal: options?.signal,
+      },
+      IMAGE_FETCH_TIMEOUT_MS,
+    )
     if (!response.ok) return null
     const finalUrl = response.url || safe.toString()
     const finalSafe = await assertSafeUrl(finalUrl)
@@ -569,10 +578,12 @@ export async function fetchPageContext(
     tagNames?: readonly string[]
     captureScreenshot?: "auto" | "always" | "never"
     maxImages?: number
+    signal?: AbortSignal
   },
 ): Promise<RichPageContext> {
   const url = await assertSafeUrl(rawUrl.trim())
   const response = await fetchWithTimeout(url.toString(), {
+    signal: options?.signal,
     headers: {
       Accept:
         "text/html,application/xhtml+xml,text/plain,text/markdown,application/json;q=0.9,*/*;q=0.8",
@@ -590,7 +601,7 @@ export async function fetchPageContext(
   const warnings: string[] = []
 
   if (contentType.startsWith("image/")) {
-    const imported = await importRemoteImage(finalUrl, { tagNames })
+    const imported = await importRemoteImage(finalUrl, { tagNames, signal: options?.signal })
     return {
       finalUrl,
       siteName: siteNameFallback,
@@ -659,39 +670,74 @@ export async function fetchPageContext(
   const importedUrls = new Set<string>()
   let coverAsset: UnfurlImageAsset | null = null
 
-  if (ogImageUrl && !SKIP_IMAGE_URL_RE.test(ogImageUrl)) {
-    importedUrls.add(ogImageUrl)
-    const ogAsset = await importRemoteImage(ogImageUrl, { tagNames })
-    if (ogAsset && isUsableContentImage(ogAsset)) {
-      coverAsset = ogAsset
-      importedMedia.push({ ...ogAsset, alt: title || siteName })
-    }
+  const maxImages = Math.max(0, options?.maxImages ?? 3)
+  const candidates =
+    maxImages > 0
+      ? extractCandidatePageImages(rawText, finalSafeUrl, maxImages * 2).filter(
+          (cand) => cand.url !== ogImageUrl,
+        )
+      : []
+
+  const ogPromise =
+    ogImageUrl && !SKIP_IMAGE_URL_RE.test(ogImageUrl)
+      ? (() => {
+          importedUrls.add(ogImageUrl)
+          return importRemoteImage(ogImageUrl, { tagNames, signal: options?.signal })
+        })()
+      : Promise.resolve(null)
+
+  const primaryBatch = candidates.slice(0, maxImages)
+  for (const cand of primaryBatch) importedUrls.add(cand.url)
+
+  const [ogAsset, ...primaryResults] = await Promise.all([
+    ogPromise,
+    ...primaryBatch.map((cand) =>
+      importRemoteImage(cand.url, { tagNames, signal: options?.signal }),
+    ),
+  ])
+
+  if (ogAsset && isUsableContentImage(ogAsset)) {
+    coverAsset = ogAsset
+    importedMedia.push({ ...ogAsset, alt: title || siteName })
   }
 
-  const maxImages = Math.max(0, options?.maxImages ?? 3)
-  if (maxImages > 0) {
-    const candidates = extractCandidatePageImages(rawText, finalSafeUrl, maxImages * 2)
-    for (const cand of candidates) {
-      if (importedMedia.length >= maxImages + (coverAsset ? 1 : 0)) break
-      if (importedUrls.has(cand.url)) continue
-      importedUrls.add(cand.url)
-      const asset = await importRemoteImage(cand.url, { tagNames })
-      if (!asset || !isUsableContentImage(asset)) continue
-      if (!coverAsset) {
-        coverAsset = asset
-      }
-      importedMedia.push({ ...asset, alt: cand.alt })
+  const targetMediaCount = maxImages + (ogAsset && isUsableContentImage(ogAsset) ? 1 : 0)
+  const pushCandidateAsset = (asset: UnfurlImageAsset | null, alt: string | null) => {
+    if (!asset || !isUsableContentImage(asset)) return
+    if (importedMedia.length >= targetMediaCount) return
+    if (!coverAsset) {
+      coverAsset = asset
+    }
+    importedMedia.push({ ...asset, alt })
+  }
+
+  for (let i = 0; i < primaryBatch.length; i++) {
+    pushCandidateAsset(primaryResults[i] ?? null, primaryBatch[i]?.alt ?? null)
+  }
+
+  const remainingSlots = targetMediaCount - importedMedia.length
+  if (remainingSlots > 0 && candidates.length > maxImages && !options?.signal?.aborted) {
+    const fallbackBatch = candidates.slice(maxImages)
+    for (const cand of fallbackBatch) importedUrls.add(cand.url)
+    const fallbackResults = await Promise.all(
+      fallbackBatch.map((cand) =>
+        importRemoteImage(cand.url, { tagNames, signal: options?.signal }),
+      ),
+    )
+    for (let i = 0; i < fallbackBatch.length; i++) {
+      pushCandidateAsset(fallbackResults[i] ?? null, fallbackBatch[i]?.alt ?? null)
     }
   }
 
   const screenshotMode = options?.captureScreenshot ?? "auto"
   let screenshotUsed = false
   const shouldTakeScreenshot =
-    screenshotMode === "always" ||
-    (screenshotMode === "auto" && !coverAsset && importedMedia.length === 0)
+    !options?.signal?.aborted &&
+    (screenshotMode === "always" ||
+      (screenshotMode === "auto" && !coverAsset && importedMedia.length === 0))
 
   if (shouldTakeScreenshot) {
-    const shot = await capturePageScreenshot(finalUrl, { tagNames })
+    const shot = await capturePageScreenshot(finalUrl, { tagNames, signal: options?.signal })
     if (shot) {
       screenshotUsed = true
       if (!coverAsset) {
