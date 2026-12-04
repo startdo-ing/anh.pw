@@ -756,6 +756,44 @@
   {@const pendingDone = pendingDoneTasks.get(memo.id)}
   {@const isPendingDone = Boolean(pendingDone)}
   {@const isVisuallyDone = summary.isCompleted || isPendingDone}
+  {#snippet cardActions()}
+    <button
+      type="button"
+      class="task-icon-btn"
+      title="Schedule / Due date"
+      aria-label="Schedule due date"
+      onclick={(e) => void openReschedulePopover(e, memo, summary)}
+    >
+      📅
+    </button>
+    <button
+      type="button"
+      class={["task-icon-btn", { copied: isCopied }]}
+      title={isCopied ? "Copied!" : "Copy note"}
+      aria-label={isCopied ? "Copied" : "Copy note"}
+      onclick={() => void handleCopy(memo)}
+    >
+      {isCopied ? "✓" : "📋"}
+    </button>
+    <button
+      type="button"
+      class="task-icon-btn"
+      title="Open in drawer"
+      aria-label="Open note in drawer"
+      onclick={() => onViewMemo(memo)}
+    >
+      ↗
+    </button>
+    <button
+      type="button"
+      class="task-icon-btn"
+      title="Edit note & metadata"
+      aria-label="Edit note and metadata"
+      onclick={() => onEditMemo(memo)}
+    >
+      ✏️
+    </button>
+  {/snippet}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <article
@@ -943,47 +981,15 @@
         {/if}
       </div>
 
-      <div class="task-card-actions">
-        <button
-          type="button"
-          class="task-icon-btn"
-          title="Schedule / Due date"
-          aria-label="Schedule due date"
-          onclick={(e) => void openReschedulePopover(e, memo, summary)}
-        >
-          📅
-        </button>
-        <button
-          type="button"
-          class={["task-icon-btn", { copied: isCopied }]}
-          title={isCopied ? "Copied!" : "Copy note"}
-          aria-label={isCopied ? "Copied" : "Copy note"}
-          onclick={() => void handleCopy(memo)}
-        >
-          {isCopied ? "✓" : "📋"}
-        </button>
-        <button
-          type="button"
-          class="task-icon-btn"
-          title="Open in drawer"
-          aria-label="Open note in drawer"
-          onclick={() => onViewMemo(memo)}
-        >
-          ↗
-        </button>
-        <button
-          type="button"
-          class="task-icon-btn"
-          title="Edit note & metadata"
-          aria-label="Edit note and metadata"
-          onclick={() => onEditMemo(memo)}
-        >
-          ✏️
-        </button>
+      <div class="task-card-actions task-card-actions--inline">
+        {@render cardActions()}
       </div>
     </div>
-    {#if showFullTaskBtn}
-      <div class="task-full-row">
+    <div class={["task-full-row", { "has-full-btn": showFullTaskBtn }]}>
+      <div class="task-card-actions task-card-actions--footer">
+        {@render cardActions()}
+      </div>
+      {#if showFullTaskBtn}
         <button
           type="button"
           class="task-full-btn"
@@ -1012,8 +1018,8 @@
             <line x1="3" y1="21" x2="10" y2="14"></line>
           </svg>
         </button>
-      </div>
-    {/if}
+      {/if}
+    </div>
   </article>
 {/snippet}
 
@@ -2768,12 +2774,21 @@
   }
 
   .task-full-row {
-    display: flex;
+    display: none;
     align-items: stretch;
     margin: 0.65rem calc(-1 * var(--task-card-px)) calc(-1 * var(--task-card-pb));
     border-top: 1px solid var(--color-border, #e2e8f0);
     border-radius: 0 0 11px 11px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
     overflow: hidden;
+  }
+
+  .task-full-row.has-full-btn {
+    display: flex;
+  }
+
+  .task-card-actions--footer {
+    display: none;
   }
 
   .task-full-btn {
@@ -2786,11 +2801,12 @@
     padding: 0.45rem 0.85rem;
     border: none;
     border-radius: 0;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
+    background: transparent;
     color: var(--color-secondary, #475569);
     font-size: 0.8rem;
     font-weight: 600;
     line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
@@ -2809,11 +2825,12 @@
   :global(html[data-theme="dark"]) .task-full-row,
   :global(html.dark) .task-full-row {
     border-top-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
   }
 
   :global(html[data-theme="dark"]) .task-full-btn,
   :global(html.dark) .task-full-btn {
-    background: rgba(255, 255, 255, 0.03);
+    background: transparent;
     color: #cbd5e1;
   }
 
@@ -2892,19 +2909,76 @@
   }
 
   @container (max-width: 440px) {
-    .task-card-main {
-      flex-wrap: wrap;
+    .task-card-actions--inline {
+      display: none;
     }
 
-    .task-card-body {
-      flex: 1 1 calc(100% - 36px);
+    .task-full-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.42rem var(--task-card-px);
     }
 
-    .task-card-actions {
-      width: 100%;
-      justify-content: flex-end;
-      padding-top: 0.15rem;
+    .task-card-actions--footer {
+      display: flex;
+      gap: 0.3rem;
     }
+
+    .task-card-actions--footer .task-icon-btn {
+      background: var(--color-surface, #ffffff);
+      touch-action: manipulation;
+    }
+
+    .task-full-btn {
+      width: auto;
+      min-height: 30px;
+      margin-inline-start: auto;
+      padding: 0.32rem 0.6rem;
+      border-radius: 7px;
+    }
+  }
+
+  @media (max-width: 679px) {
+    .task-card-actions--inline {
+      display: none;
+    }
+
+    .task-full-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.42rem var(--task-card-px);
+    }
+
+    .task-card-actions--footer {
+      display: flex;
+      gap: 0.3rem;
+    }
+
+    .task-card-actions--footer .task-icon-btn {
+      width: 32px;
+      height: 32px;
+      background: var(--color-surface, #ffffff);
+      touch-action: manipulation;
+    }
+
+    .task-full-btn {
+      width: auto;
+      min-height: 32px;
+      margin-inline-start: auto;
+      padding: 0.35rem 0.6rem;
+      border-radius: 7px;
+    }
+  }
+
+  :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn,
+  :global(html.dark) .task-card-actions--footer .task-icon-btn {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
   }
 
   :global(html[data-theme="dark"]) .task-icon-btn,
