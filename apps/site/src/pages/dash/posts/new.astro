@@ -5,6 +5,7 @@ import { popSlugConflict } from "../../../lib/auth/session"
 import { parseContentType } from "../../../lib/contentTypes"
 import { getTagsWithCounts } from "../../../lib/models/tags"
 import { getMemoById } from "../../../lib/models/memos"
+import { parseAndStripLinkDetails } from "../../../lib/notes/linkDetails"
 
 const session = Astro.locals.session
 const slugConflict = popSlugConflict(session)
@@ -18,19 +19,26 @@ const memoSourceId = Astro.url.searchParams.get("memo_source")
 let initialBody: string | undefined
 let initialTitle: string | undefined
 let initialTags: string | undefined
+let memoSource: { id: string } | null = null
 
 if (memoSourceId) {
   const memo = await getMemoById(memoSourceId)
   if (memo) {
-    initialBody = memo.content
-    // Extract first line as tentative title
-    const lines = memo.content
+    memoSource = { id: memo.id }
+    const parsed = parseAndStripLinkDetails(memo.content)
+    initialBody = parsed.cleanedMarkdown || memo.content
+
+    const lines = initialBody
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean)
-    if (lines.length > 0) {
-      initialTitle = lines[0].replace(/^[#\s*->]+/, "").slice(0, 100)
+    const firstLine = lines[0]?.replace(/^[#\s*->]+/, "") ?? ""
+    if (firstLine && !/^https?:\/\/\S+$/i.test(firstLine)) {
+      initialTitle = firstLine.slice(0, 100)
+    } else if (parsed.detailsList[0]?.title) {
+      initialTitle = parsed.detailsList[0].title.slice(0, 100)
     }
+
     const meta = memo.metadata as { tags?: string[] } | null
     if (meta?.tags && meta.tags.length > 0) {
       initialTags = meta.tags.join(", ")
@@ -50,5 +58,6 @@ if (memoSourceId) {
     initialTags={initialTags}
     tagSuggestions={tagNames}
     slugConflict={slugConflict}
+    memoSource={memoSource}
   />
 </DashLayout>

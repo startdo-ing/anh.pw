@@ -4,7 +4,7 @@
   import { CONTENT_TYPE_META, getContentTypeMeta } from "../lib/contentTypes"
   import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
   import { toast, toastAction } from "../lib/toast"
-  import type { ImprovedArticleResult } from "../lib/ai"
+  import type { ImprovedArticleResult } from "../lib/ai/types"
   import AiDraftModal from "./AiDraftModal.svelte"
   import AiImproveModal from "./AiImproveModal.svelte"
   import CoverImageField from "./CoverImageField.svelte"
@@ -84,6 +84,7 @@
     isPublic?: boolean
     previewUrl?: string | null
     deleteAction?: string
+    memoSource?: { id: string } | null
   }
 
   export interface TranslationItem {
@@ -131,6 +132,7 @@
     isPublic = false,
     previewUrl = null,
     deleteAction,
+    memoSource = null,
   }: Props = $props()
 
   const deleteFormId = "post-composer-delete-form"
@@ -250,6 +252,15 @@
   let showAiDraftModal = $state(false)
   let showAiImproveModal = $state(false)
   let aiTranslating = $state(false)
+
+  // Lily auto-draft state when coming from Notes ("Draft Article with Lily")
+  let lilyDraftState = $state<"idle" | "loading" | "ready" | "pending_apply" | "error">("idle")
+  let lilyDraftError = $state<string | null>(null)
+  let lilyDraftSummary = $state("")
+  let lilyPendingDraft = $state<ImprovedArticleResult | null>(null)
+  let lilyAbortController: AbortController | null = null
+  const initialSnapshotTitle = untrack(() => initialTitle)
+  const initialSnapshotBody = untrack(() => initialBody)
 
   function selectTab(tab: string) {
     activeTab = tab
@@ -412,7 +423,10 @@
     onTitleInput()
   }
 
-  function onApplyAiImprove(improved: ImprovedArticleResult) {
+  function applySmartResult(
+    improved: ImprovedArticleResult,
+    options?: { applyCover?: boolean; syncLanguage?: boolean },
+  ) {
     if (improved.title?.trim()) {
       title = improved.title.trim()
       onTitleInput()
@@ -437,7 +451,124 @@
       const merged = [...new Set([...existingTags, ...improved.tags])]
       tags = merged.join(", ")
     }
+    if (options?.applyCover && improved.suggestedCover?.id && improved.suggestedCover.url) {
+      const cov = improved.suggestedCover
+      cover = {
+        id: cov.id,
+        filename: cov.filename || "cover",
+        cdnUrl: cov.url,
+        thumbnailUrl: cov.thumbnailUrl ?? null,
+        previewUrl: cov.previewUrl || cov.thumbnailUrl || cov.url,
+        width: cov.width ?? null,
+        height: cov.height ?? null,
+      }
+    }
+    if (options?.syncLanguage && improved.resolvedLanguage) {
+      const langLower = improved.resolvedLanguage.toLowerCase()
+      const nextCode =
+        langLower === "vietnamese"
+          ? "vi"
+          : langLower === "english"
+            ? "en"
+            : langLower === "chinese"
+              ? "zh"
+              : null
+      if (nextCode && nextCode !== primaryLanguage) {
+        primaryLanguage = nextCode
+      }
+    }
+  }
+
+  function onApplyAiImprove(
+    improved: ImprovedArticleResult,
+    options?: { applyCover: boolean },
+  ) {
+    applySmartResult(improved, { applyCover: options?.applyCover ?? !cover })
     toast.success("Applied AI improvements & metadata to post!")
+  }
+
+  function summarizeLilyDraft(draft: ImprovedArticleResult): string {
+    const parts: string[] = []
+    const fetchedCount = draft.sources?.filter((s) => s.fetched).length ?? 0
+    if (fetchedCount > 0) {
+      parts.push(`Researched ${fetchedCount} ${fetchedCount === 1 ? "link" : "links"}`)
+    }
+    if (draft.suggestedCover) {
+      parts.push(
+        draft.sources?.some((s) => s.screenshotUsed)
+          ? "Captured webpage screenshot as cover"
+          : "Added cover image",
+      )
+    }
+    const words = draft.body.trim().split(/\s+/).filter(Boolean).length
+    if (words > 0) parts.push(`${words} words`)
+    return parts.join(" · ")
+  }
+
+  async function runLilyDraftFromNote(memoId: string, forceOverwrite = false) {
+    lilyAbortController?.abort()
+    const controller = new AbortController()
+    lilyAbortController = controller
+
+    lilyDraftState = "loading"
+    lilyDraftError = null
+    lilyPendingDraft = null
+    lilyDraftSummary = ""
+
+    try {
+      const res = await fetch("/api/dash/ai/draft-from-note", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          memoId,
+          postType: type,
+          language: "auto",
+          fallbackLanguage: primaryLanguage,
+        }),
+        signal: controller.signal,
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.ok || !data.draft) {
+        throw new Error(data.error || "Failed to draft article from note.")
+      }
+
+      const draft = data.draft as ImprovedArticleResult
+      if (controller.signal.aborted) return
+
+      const userEdited =
+        !forceOverwrite &&
+        (title !== initialSnapshotTitle || body !== initialSnapshotBody)
+
+      lilyDraftSummary = summarizeLilyDraft(draft)
+
+      if (userEdited) {
+        lilyPendingDraft = draft
+        lilyDraftState = "pending_apply"
+      } else {
+        applySmartResult(draft, { applyCover: !cover, syncLanguage: true })
+        lilyDraftState = "ready"
+        toast.success("Lily drafted your article!")
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return
+      lilyDraftError = err instanceof Error ? err.message : String(err)
+      lilyDraftState = "error"
+    }
+  }
+
+  function cancelLilyDraft() {
+    lilyAbortController?.abort()
+    lilyAbortController = null
+    lilyDraftState = "idle"
+  }
+
+  function applyLilyPendingDraft() {
+    if (!lilyPendingDraft) return
+    applySmartResult(lilyPendingDraft, { applyCover: !cover, syncLanguage: true })
+    lilyPendingDraft = null
+    lilyDraftState = "ready"
+    toast.success("Applied Lily's article draft!")
   }
 
   const canLoadUrl = $derived(looksLikeHttpUrl(externalUrl.trim()))
@@ -590,6 +721,12 @@
       }
     }
     if (mode !== "create") return
+    if (memoSource?.id) {
+      void runLilyDraftFromNote(memoSource.id)
+      return () => {
+        lilyAbortController?.abort()
+      }
+    }
     const focusId = usesExternalUrl ? "external_url" : "title"
     document.getElementById(focusId)?.focus()
   })
@@ -1018,6 +1155,66 @@
         </div>
       {/if}
 
+      {#if lilyDraftState !== "idle"}
+        <div class="composer__lily-bar" data-state={lilyDraftState}>
+          <div class="composer__lily-content">
+            {#if lilyDraftState === "loading"}
+              <span class="composer__lily-spinner" aria-hidden="true"></span>
+              <span>
+                <strong>🌸 Lily is drafting your article…</strong>
+                <span class="meta">Reading note, fetching linked pages & media, and generating title, summary & content.</span>
+              </span>
+            {:else if lilyDraftState === "ready"}
+              <span>
+                <strong>🌸 Lily drafted this article from your note.</strong>
+                {#if lilyDraftSummary}
+                  <span class="meta">{lilyDraftSummary}</span>
+                {/if}
+              </span>
+            {:else if lilyDraftState === "pending_apply"}
+              <span>
+                <strong>🌸 Lily's draft is ready</strong>
+                <span class="meta">You edited the fields while Lily was working. {lilyDraftSummary}</span>
+              </span>
+            {:else if lilyDraftState === "error"}
+              <span>
+                <strong>⚠️ Lily couldn't auto-draft:</strong>
+                <span class="meta">{lilyDraftError}</span>
+              </span>
+            {/if}
+          </div>
+          <div class="composer__lily-actions">
+            {#if lilyDraftState === "loading"}
+              <button type="button" class="btn" data-variant="ghost" data-size="sm" onclick={cancelLilyDraft}>
+                Cancel
+              </button>
+            {:else if lilyDraftState === "pending_apply"}
+              <button type="button" class="btn" data-variant="primary" data-size="sm" onclick={applyLilyPendingDraft}>
+                Apply Lily's Draft
+              </button>
+              <button type="button" class="btn" data-variant="ghost" data-size="sm" onclick={() => (lilyDraftState = "idle")}>
+                Dismiss
+              </button>
+            {:else if lilyDraftState === "ready" || lilyDraftState === "error"}
+              {#if memoSource?.id}
+                <button
+                  type="button"
+                  class="btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  onclick={() => memoSource && runLilyDraftFromNote(memoSource.id, true)}
+                >
+                  ↻ {lilyDraftState === "error" ? "Retry" : "Re-draft"}
+                </button>
+              {/if}
+              <button type="button" class="btn" data-variant="ghost" data-size="sm" onclick={() => (lilyDraftState = "idle")}>
+                Dismiss
+              </button>
+            {/if}
+          </div>
+        </div>
+      {/if}
+
       <div class="composer__type">
         <div class="composer__type-chips" role="group" aria-label="Content type">
           {#each CONTENT_TYPE_META as ct (ct.value)}
@@ -1117,8 +1314,8 @@
               data-variant="secondary"
               data-size="sm"
               onclick={() => (showAiImproveModal = true)}
-              disabled={!body.trim() && !title.trim()}
-              title="Review & improve current article, and auto-fill missing summary & SEO metadata"
+              disabled={!body.trim() && !title.trim() && !externalUrl.trim()}
+              title="Fetch links/media, turn rough notes or URLs into a complete article, and auto-fill SEO & cover"
             >
               🪄 AI Improve
             </button>
@@ -1673,19 +1870,16 @@
 
 <AiImproveModal
   open={showAiImproveModal}
+  postType={type}
   currentTitle={title}
   currentSummary={summary}
   currentBody={body}
+  currentExternalUrl={externalUrl}
   currentSeoTitle={seoTitle}
   currentSeoDescription={seoDescription}
   currentTags={tags}
-  language={primaryLanguage === "vi"
-    ? "Vietnamese"
-    : primaryLanguage === "en"
-      ? "English"
-      : primaryLanguage === "zh"
-        ? "Chinese"
-        : primaryLanguage}
+  hasCover={Boolean(cover)}
+  {primaryLanguage}
   onclose={() => (showAiImproveModal = false)}
   onapply={onApplyAiImprove}
 />
@@ -1723,6 +1917,62 @@
     flex: 1;
     min-width: 0;
     font-size: 0.8rem;
+  }
+
+  .composer__lily-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+    margin-bottom: var(--spacing-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-radius: var(--radius-md);
+    border: 1px solid color-mix(in srgb, var(--color-tertiary) 35%, var(--color-border));
+    background: color-mix(in srgb, var(--color-tertiary) 7%, var(--color-surface));
+    font-size: 0.86rem;
+  }
+
+  .composer__lily-bar[data-state="error"] {
+    border-color: color-mix(in srgb, #ef4444 45%, var(--color-border));
+    background: color-mix(in srgb, #ef4444 7%, var(--color-surface));
+  }
+
+  .composer__lily-content {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-width: 0;
+    flex: 1;
+  }
+
+  .composer__lily-content > span:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .composer__lily-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .composer__lily-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid color-mix(in srgb, var(--color-tertiary) 25%, transparent);
+    border-top-color: var(--color-tertiary);
+    border-radius: 50%;
+    animation: lily-spin 0.8s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes lily-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .composer__type {

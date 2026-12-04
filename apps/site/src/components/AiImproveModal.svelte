@@ -7,47 +7,97 @@
     DialogTitle,
   } from "@ui-sdk/svelte/dialog"
   import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
-  import type { ImprovedArticleResult } from "../lib/ai"
+  import type { ImprovedArticleResult, SmartImproveFocus } from "../lib/ai/types"
+  import type { ContentType } from "../lib/models/content"
+  import { findMarkdownLinksInText, parseAndStripLinkDetails } from "../lib/notes/linkDetails"
   import { toast } from "../lib/toast"
 
   interface Props {
     open: boolean
+    postType?: ContentType
     currentTitle: string
     currentSummary: string
     currentBody: string
+    currentExternalUrl?: string
     currentSeoTitle: string
     currentSeoDescription: string
     currentTags: string
-    language?: string
+    hasCover?: boolean
+    primaryLanguage?: string
     onclose: () => void
-    onapply: (improved: ImprovedArticleResult) => void
+    onapply: (improved: ImprovedArticleResult, options?: { applyCover: boolean }) => void
   }
 
   const {
     open,
+    postType = "article",
     currentTitle,
     currentSummary,
     currentBody,
+    currentExternalUrl = "",
     currentSeoTitle,
     currentSeoDescription,
     currentTags,
-    language = "Vietnamese",
+    hasCover = false,
+    primaryLanguage = "vi",
     onclose,
     onapply,
   }: Props = $props()
 
-  let focusPreset = $state("all")
+  let focusPreset = $state<SmartImproveFocus>("smart")
+  let targetLanguage = $state("auto")
+  let fetchLinks = $state(true)
+  let captureScreenshot = $state<"auto" | "always" | "never">("auto")
+  let applySuggestedCover = $state(true)
   let customInstructions = $state("")
   let loading = $state(false)
   let result = $state<ImprovedArticleResult | null>(null)
   let activePreviewTab = $state<"metadata" | "body">("metadata")
 
-  const PRESETS: Record<string, string> = {
-    all: "Complete review: polish flow and grammar, create/refine concise summary, and optimize SEO title and description.",
-    seo_only: "Focus primarily on generating high-converting summary, search-optimized SEO title (<60 chars), and meta description (<160 chars). Keep body mostly as is.",
-    polish: "Focus on voice, readability, punchy prose, and fixing any awkward phrasing or typos while generating missing summary/SEO.",
-    custom: "",
-  }
+  const DIRECT_MEDIA_EXT_RE =
+    /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp|mp4|webm|mov|mp3|wav|ogg|pdf|zip|tar|gz)$/i
+
+  const detectedUrls = $derived.by(() => {
+    const out: string[] = []
+    const seen = new Set<string>()
+    const pushUrl = (raw: string) => {
+      const trimmed = raw.trim()
+      if (!trimmed) return
+      try {
+        const u = new URL(trimmed)
+        if (u.protocol !== "http:" && u.protocol !== "https:") return
+        const host = u.hostname.toLowerCase()
+        if (host === "assets.anh.pw" || u.pathname.startsWith("/media/")) return
+        if (DIRECT_MEDIA_EXT_RE.test(u.pathname)) return
+        if (!seen.has(u.href)) {
+          seen.add(u.href)
+          out.push(u.href)
+        }
+      } catch {
+        // Ignore invalid URLs
+      }
+    }
+
+    pushUrl(currentExternalUrl)
+    if (/^https?:\/\/\S+$/i.test(currentTitle.trim())) {
+      pushUrl(currentTitle.trim())
+    }
+    const { cleanedMarkdown } = parseAndStripLinkDetails(currentBody)
+    for (const match of findMarkdownLinksInText(cleanedMarkdown)) {
+      pushUrl(match.url)
+    }
+    return out
+  })
+
+  const proseWordCount = $derived.by(() => {
+    const { cleanedMarkdown } = parseAndStripLinkDetails(currentBody)
+    const stripped = cleanedMarkdown
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+      .replace(/https?:\/\/\S+/gi, " ")
+      .trim()
+    return stripped ? stripped.split(/\s+/).filter(Boolean).length : 0
+  })
 
   const wordCount = $derived(
     currentBody
@@ -56,21 +106,43 @@
       .filter(Boolean).length,
   )
 
+  const smartStrategyLabel = $derived.by(() => {
+    if (focusPreset === "seo_only") return "🔍 Metadata & SEO Only"
+    if (focusPreset === "polish") return "✍️ Prose Polish"
+    if (detectedUrls.length > 0 && proseWordCount < 35) {
+      return "🔗 Link → Complete Article"
+    }
+    if (proseWordCount < 100 || focusPreset === "expand") {
+      return "📝 Notes → Complete Article"
+    }
+    return "✨ Polish & Optimize"
+  })
+
+  const hasContent = $derived(
+    Boolean(currentTitle.trim() || currentBody.trim() || currentExternalUrl.trim()),
+  )
   const hasSummary = $derived(Boolean(currentSummary.trim()))
   const hasSeoTitle = $derived(Boolean(currentSeoTitle.trim()))
   const hasSeoDesc = $derived(Boolean(currentSeoDescription.trim()))
 
+  const primaryLanguageLabel = $derived(
+    primaryLanguage === "vi"
+      ? "Vietnamese"
+      : primaryLanguage === "en"
+        ? "English"
+        : primaryLanguage === "zh"
+          ? "Chinese"
+          : primaryLanguage.toUpperCase(),
+  )
+
   async function onImprove() {
-    if (!currentTitle.trim() && !currentBody.trim()) {
-      toast.error("Please enter a title or content body before reviewing.")
+    if (!hasContent) {
+      toast.error("Please enter a title, link URL, or content before running AI Improve.")
       return
     }
 
     loading = true
     try {
-      const instructions =
-        focusPreset === "custom" ? customInstructions.trim() : PRESETS[focusPreset] || undefined
-
       const parsedTags = currentTags
         .split(",")
         .map((t) => t.trim())
@@ -80,26 +152,37 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          type: postType,
           title: currentTitle,
           summary: currentSummary,
           body: currentBody,
+          externalUrl: currentExternalUrl,
           seoTitle: currentSeoTitle,
           seoDescription: currentSeoDescription,
           tags: parsedTags,
-          language,
-          instructions,
+          language: targetLanguage,
+          fallbackLanguage: primaryLanguage,
+          focus: focusPreset,
+          instructions: focusPreset === "custom" ? customInstructions.trim() || undefined : undefined,
+          fetchLinks,
+          captureScreenshot,
+          hasCover,
         }),
       })
 
       const data = await res.json()
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Failed to review and improve article with AI.")
+        throw new Error(data.error || "Failed to improve article with AI.")
       }
 
-      result = data.improved
-      toast.success("Article reviewed and improved successfully!")
-    } catch (err: any) {
-      toast.error(err?.message || String(err))
+      result = data.improved as ImprovedArticleResult
+      applySuggestedCover = Boolean(result.suggestedCover) && !hasCover
+      activePreviewTab = result.detectedIntent === "link_showcase" || result.detectedIntent === "sparse_expand"
+        ? "body"
+        : "metadata"
+      toast.success("AI draft & improvements ready!")
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : String(err))
     } finally {
       loading = false
     }
@@ -107,7 +190,7 @@
 
   function handleApply() {
     if (!result) return
-    onapply(result)
+    onapply(result, { applyCover: applySuggestedCover })
     result = null
     onclose()
   }
@@ -131,173 +214,288 @@
   <DialogBackdrop class="ai-modal-backdrop" />
   <DialogContent class="ai-modal-card ai-modal-card--lg">
     <div class="ai-modal-header">
-      <DialogTitle class="ai-modal-title">🪄 AI Review & Improve Article</DialogTitle>
+      <DialogTitle class="ai-modal-title">🪄 Smart AI Improve</DialogTitle>
       <DialogClose class="btn-close" disabled={loading} aria-label="Close">✕</DialogClose>
     </div>
 
     <div class="ai-modal-body">
-        {#if !result}
-          <!-- Pre-run inspection and focus selection -->
-          <div class="status-summary-bar">
-            <div class="status-pill">
-              <span>Word Count:</span>
-              <strong>{wordCount} words</strong>
-            </div>
-            <div class="status-pill">
-              <span>Summary:</span>
-              <span class={["badge", hasSummary ? "badge--public" : "badge--draft"]}>
-                {hasSummary ? "Present 🟢" : "Missing ⚠️"}
-              </span>
-            </div>
-            <div class="status-pill">
-              <span>SEO Title:</span>
-              <span class={["badge", hasSeoTitle ? "badge--public" : "badge--draft"]}>
-                {hasSeoTitle ? "Present 🟢" : "Missing ⚠️"}
-              </span>
-            </div>
-            <div class="status-pill">
-              <span>SEO Description:</span>
-              <span class={["badge", hasSeoDesc ? "badge--public" : "badge--draft"]}>
-                {hasSeoDesc ? "Present 🟢" : "Missing ⚠️"}
-              </span>
-            </div>
+      {#if !result}
+        <!-- Pre-run inspection and smart mode configuration -->
+        <div class="status-summary-bar">
+          <div class="status-pill">
+            <span>Strategy:</span>
+            <span class="badge badge--public">{smartStrategyLabel}</span>
           </div>
+          <div class="status-pill">
+            <span>Words:</span>
+            <strong>{wordCount}</strong>
+          </div>
+          <div class="status-pill">
+            <span>Links:</span>
+            <strong>{detectedUrls.length}</strong>
+          </div>
+          <div class="status-pill">
+            <span>Summary:</span>
+            <span class={["badge", hasSummary ? "badge--public" : "badge--draft"]}>
+              {hasSummary ? "Present" : "Missing"}
+            </span>
+          </div>
+          <div class="status-pill">
+            <span>SEO:</span>
+            <span class={["badge", hasSeoTitle && hasSeoDesc ? "badge--public" : "badge--draft"]}>
+              {hasSeoTitle && hasSeoDesc ? "Ready" : "Incomplete"}
+            </span>
+          </div>
+        </div>
 
+        <div class="form-row-grid">
           <div class="form-row">
-            <label for="ai-focus">Improvement Focus</label>
+            <label for="ai-focus">Improvement Mode</label>
             <select id="ai-focus" bind:value={focusPreset} disabled={loading}>
-              <option value="all">🌟 All-in-One: Polish Prose, Generate Summary & SEO Metadata</option>
-              <option value="seo_only">🔍 Focus on SEO: Generate Hooky Summary & Search Metadata</option>
-              <option value="polish">✍️ Prose Polish: Elevate Voice, Flow, Grammar & Clarity</option>
+              <option value="smart">🌟 Smart Auto (Links / Notes → Full Article, or Polish)</option>
+              <option value="expand">📝 Expand Notes / Links into Full Article</option>
+              <option value="polish">✍️ Prose Polish (Refine Flow, Grammar & Metadata)</option>
+              <option value="seo_only">🔍 Metadata & SEO Only (Keep Body Untouched)</option>
               <option value="custom">🎯 Custom Instructions…</option>
             </select>
           </div>
 
-          {#if focusPreset === "custom"}
+          <div class="form-row">
+            <label for="ai-lang">Output Language</label>
+            <select id="ai-lang" bind:value={targetLanguage} disabled={loading}>
+              <option value="auto">Auto (Match prose, else {primaryLanguageLabel})</option>
+              <option value="Vietnamese">🇻🇳 Vietnamese</option>
+              <option value="English">🇺🇸 English</option>
+              <option value="Chinese">🇨🇳 Chinese</option>
+            </select>
+          </div>
+        </div>
+
+        {#if detectedUrls.length > 0}
+          <div class="links-detected-card">
+            <div class="links-detected-header">
+              <strong>🔗 Detected {detectedUrls.length === 1 ? "Link" : `${detectedUrls.length} Links`}</strong>
+              <label class="inline-check">
+                <input type="checkbox" bind:checked={fetchLinks} disabled={loading} />
+                <span>Fetch page content & images</span>
+              </label>
+            </div>
+            <ul class="links-detected-list">
+              {#each detectedUrls as detectedUrl (detectedUrl)}
+                <li>{detectedUrl}</li>
+              {/each}
+            </ul>
+            {#if fetchLinks}
+              <div class="screenshot-row">
+                <label for="ai-screenshot-mode">Webpage screenshot:</label>
+                <select id="ai-screenshot-mode" bind:value={captureScreenshot} disabled={loading}>
+                  <option value="auto">Auto (capture if page has no usable image)</option>
+                  <option value="always">Always capture desktop screenshot</option>
+                  <option value="never">Never (use page images only)</option>
+                </select>
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        {#if focusPreset === "custom"}
+          <div class="form-row">
+            <label for="ai-custom-prompt">Custom Editorial Instructions</label>
+            <textarea
+              id="ai-custom-prompt"
+              bind:value={customInstructions}
+              rows="3"
+              placeholder="e.g. Introduce this tool for Vietnamese developers, highlight pricing and pros/cons..."
+              disabled={loading}
+            ></textarea>
+          </div>
+        {/if}
+
+        <div class="preview-callout">
+          <p class="preview-callout-text">
+            {#if detectedUrls.length > 0 && fetchLinks}
+              AI will fetch the linked page(s), extract readable context, images (or capture a screenshot if needed),
+              and build a complete {postType} with title, summary, structured body, SEO metadata, tags, and cover image.
+            {:else}
+              AI will transform your current draft/notes into a complete, well-structured {postType} with title,
+              summary, SEO metadata, and tags.
+            {/if}
+          </p>
+        </div>
+      {:else}
+        <!-- Post-run Review & Diff/Metadata view -->
+        {#if result.sources?.length}
+          <div class="sources-box">
+            <div class="sources-title">🔎 Researched Sources:</div>
+            <div class="sources-list">
+              {#each result.sources as src (src.url)}
+                <div class="source-chip">
+                  <span class={["badge", src.fetched ? "badge--public" : "badge--draft"]}>
+                    {src.fetched ? "Fetched" : "Fallback"}
+                  </span>
+                  <span class="source-name" title={src.url}>{src.title || src.siteName || src.url}</span>
+                  {#if src.imageCount > 0}
+                    <span class="source-meta">🖼 {src.imageCount}</span>
+                  {/if}
+                  {#if src.screenshotUsed}
+                    <span class="source-meta">📸 Screenshot</span>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        {#if result.notes?.length}
+          <div class="ai-notes-box">
+            <h4 class="ai-notes-title">💡 AI Editorial Notes:</h4>
+            <ul class="ai-notes-list">
+              {#each result.notes as note, index (index)}
+                <li>{note}</li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+
+        <Tabs bind:value={activePreviewTab}>
+          <TabsList class="review-tabs" aria-label="Improved article preview">
+            <TabsTab value="metadata" class="review-tab-btn">
+              📋 Metadata, Cover & SEO
+            </TabsTab>
+            <TabsTab value="body" class="review-tab-btn">
+              📄 Content ({result.body.split(/\s+/).filter(Boolean).length} words)
+            </TabsTab>
+          </TabsList>
+
+          <TabsPanel value="metadata">
+            <div class="review-fields-grid">
+              {#if result.suggestedCover}
+                <div class="suggested-cover-card">
+                  <img
+                    src={result.suggestedCover.previewUrl || result.suggestedCover.url}
+                    alt="Suggested cover preview"
+                    class="suggested-cover-thumb"
+                  />
+                  <div class="suggested-cover-info">
+                    <div class="suggested-cover-name">{result.suggestedCover.filename}</div>
+                    {#if result.suggestedCover.width && result.suggestedCover.height}
+                      <div class="suggested-cover-dims">
+                        {result.suggestedCover.width}×{result.suggestedCover.height}px
+                      </div>
+                    {/if}
+                    <label class="inline-check">
+                      <input type="checkbox" bind:checked={applySuggestedCover} />
+                      <span>
+                        {hasCover ? "Replace current cover image with this" : "Set as Post Cover Image"}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              {/if}
+
+              <div class="form-row">
+                <label for="result-title">Title</label>
+                <input id="result-title" type="text" bind:value={result.title} />
+              </div>
+
+              <div class="form-row">
+                <label for="result-summary">Summary</label>
+                <textarea id="result-summary" bind:value={result.summary} rows="2"></textarea>
+              </div>
+
+              <div class="form-row">
+                <label for="result-seo-title">SEO Title ({result.seoTitle?.length ?? 0}/60 chars)</label>
+                <input id="result-seo-title" type="text" bind:value={result.seoTitle} />
+              </div>
+
+              <div class="form-row">
+                <label for="result-seo-desc">SEO Description ({result.seoDescription?.length ?? 0}/160 chars)</label>
+                <textarea id="result-seo-desc" bind:value={result.seoDescription} rows="2"></textarea>
+              </div>
+
+              {#if result.tags?.length}
+                <div class="form-row">
+                  <span class="field-label-text">Tags:</span>
+                  <div class="tags-badge-row">
+                    {#each result.tags as tag (tag)}
+                      <span class="tag-badge">#{tag}</span>
+                    {/each}
+                  </div>
+                </div>
+              {/if}
+            </div>
+          </TabsPanel>
+
+          <TabsPanel value="body">
             <div class="form-row">
-              <label for="ai-custom-prompt">Custom Editorial Instructions</label>
+              <label for="result-body">Improved Body (Markdown)</label>
               <textarea
-                id="ai-custom-prompt"
-                bind:value={customInstructions}
-                rows="3"
-                placeholder="e.g. Make it more conversational, emphasize privacy features, check technical terms..."
-                disabled={loading}
+                id="result-body"
+                class="review-body-textarea"
+                bind:value={result.body}
+                rows="14"
               ></textarea>
             </div>
-          {/if}
-
-          <div class="preview-callout">
-            <p class="preview-callout-text">
-              AI will review your current article content, fix any grammatical issues, polish flow, and
-              auto-generate any missing metadata (Summary, SEO Title, SEO Description, and Tags).
-            </p>
-          </div>
-        {:else}
-          <!-- Post-run Review & Diff/Metadata view -->
-          {#if result.notes?.length}
-            <div class="ai-notes-box">
-              <h4 class="ai-notes-title">💡 AI Editorial Suggestions:</h4>
-              <ul class="ai-notes-list">
-                {#each result.notes as note, index (index)}
-                  <li>{note}</li>
-                {/each}
-              </ul>
-            </div>
-          {/if}
-
-          <Tabs bind:value={activePreviewTab}>
-            <TabsList class="review-tabs" aria-label="Improved article preview">
-              <TabsTab value="metadata" class="review-tab-btn">
-                📋 Metadata & SEO
-              </TabsTab>
-              <TabsTab value="body" class="review-tab-btn">
-                📄 Article Content ({result.body.split(/\s+/).filter(Boolean).length} words)
-              </TabsTab>
-            </TabsList>
-
-            <TabsPanel value="metadata">
-              <div class="review-fields-grid">
-                <div class="form-row">
-                  <label for="result-title">Improved Title</label>
-                  <input id="result-title" type="text" bind:value={result.title} />
+            {#if result.importedMedia?.length}
+              <div class="imported-media-strip">
+                <span class="field-label-text">Extracted Media ({result.importedMedia.length}):</span>
+                <div class="imported-media-thumbs">
+                  {#each result.importedMedia as media (media.id)}
+                    <a
+                      href={media.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="imported-media-item"
+                      title={media.alt || media.filename}
+                    >
+                      <img src={media.previewUrl || media.url} alt={media.alt || media.filename} />
+                    </a>
+                  {/each}
                 </div>
-
-                <div class="form-row">
-                  <label for="result-summary">Summary</label>
-                  <textarea id="result-summary" bind:value={result.summary} rows="2"></textarea>
-                </div>
-
-                <div class="form-row">
-                  <label for="result-seo-title">SEO Title ({result.seoTitle?.length ?? 0}/60 chars)</label>
-                  <input id="result-seo-title" type="text" bind:value={result.seoTitle} />
-                </div>
-
-                <div class="form-row">
-                  <label for="result-seo-desc">SEO Description ({result.seoDescription?.length ?? 0}/160 chars)</label>
-                  <textarea id="result-seo-desc" bind:value={result.seoDescription} rows="2"></textarea>
-                </div>
-
-                {#if result.tags?.length}
-                  <div class="form-row">
-                    <span class="field-label-text">Recommended Tags:</span>
-                    <div class="tags-badge-row">
-                      {#each result.tags as tag (tag)}
-                        <span class="tag-badge">#{tag}</span>
-                      {/each}
-                    </div>
-                  </div>
-                {/if}
               </div>
-            </TabsPanel>
+            {/if}
+          </TabsPanel>
+        </Tabs>
+      {/if}
+    </div>
 
-            <TabsPanel value="body">
-              <div class="form-row">
-                <label for="result-body">Improved Body (Markdown)</label>
-                <textarea
-                  id="result-body"
-                  class="review-body-textarea"
-                  bind:value={result.body}
-                  rows="14"
-                ></textarea>
-              </div>
-            </TabsPanel>
-          </Tabs>
-        {/if}
-      </div>
-
-      <div class="ai-modal-footer">
-        {#if !result}
-          <DialogClose class="btn" data-variant="ghost" disabled={loading}>
-            Cancel
-          </DialogClose>
-          <button
-            type="button"
-            class="btn"
-            data-variant="primary"
-            onclick={onImprove}
-            disabled={loading || (!currentTitle.trim() && !currentBody.trim())}
-          >
-            {loading ? "Reviewing & Improving…" : "🪄 Review & Improve"}
-          </button>
-        {:else}
-          <button
-            type="button"
-            class="btn"
-            data-variant="ghost"
-            onclick={() => (result = null)}
-          >
-            ↺ Re-run
-          </button>
-          <button
-            type="button"
-            class="btn"
-            data-variant="primary"
-            onclick={handleApply}
-          >
-            ✅ Apply to Post
-          </button>
-        {/if}
-      </div>
+    <div class="ai-modal-footer">
+      {#if !result}
+        <DialogClose class="btn" data-variant="ghost" disabled={loading}>
+          Cancel
+        </DialogClose>
+        <button
+          type="button"
+          class="btn"
+          data-variant="primary"
+          onclick={onImprove}
+          disabled={loading || !hasContent}
+        >
+          {loading
+            ? detectedUrls.length > 0 && fetchLinks
+              ? "Researching Links & Drafting…"
+              : "Improving with AI…"
+            : "🪄 Run Smart AI Improve"}
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="btn"
+          data-variant="ghost"
+          onclick={() => (result = null)}
+        >
+          ↺ Re-run
+        </button>
+        <button
+          type="button"
+          class="btn"
+          data-variant="primary"
+          onclick={handleApply}
+        >
+          ✅ Apply to Post
+        </button>
+      {/if}
+    </div>
   </DialogContent>
 </Dialog>
 
@@ -350,7 +548,7 @@
   }
 
   :global(.ai-modal-card--lg) {
-    width: min(720px, calc(100% - 2rem));
+    width: min(740px, calc(100% - 2rem));
   }
 
   .ai-modal-header {
@@ -418,6 +616,61 @@
     gap: 6px;
   }
 
+  .form-row-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: var(--spacing-md);
+  }
+
+  .links-detected-card {
+    background: var(--color-surface-alt, #f9fafb);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-md, 8px);
+    padding: var(--spacing-sm) var(--spacing-md);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.84rem;
+  }
+
+  .links-detected-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+
+  .links-detected-list {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.8rem;
+    color: var(--color-text-muted, #4b5563);
+    word-break: break-all;
+  }
+
+  .screenshot-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+  }
+
+  .screenshot-row select {
+    flex: 1;
+    min-width: 220px;
+  }
+
+  .inline-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    user-select: none;
+  }
+
   .preview-callout {
     background: var(--color-primary-subtle, #eff6ff);
     border: 1px solid var(--color-primary-border, #bfdbfe);
@@ -430,6 +683,51 @@
     font-size: 0.85rem;
     color: var(--color-primary-text, #1e40af);
     line-height: 1.45;
+  }
+
+  .sources-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--color-surface-alt, #f9fafb);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-md, 8px);
+  }
+
+  .sources-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+
+  .sources-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .source-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    padding: 3px 8px;
+    border-radius: var(--radius-sm, 6px);
+    border: 1px solid var(--color-border, #e5e7eb);
+    background: var(--color-surface, #fff);
+    max-width: 100%;
+  }
+
+  .source-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 280px;
+  }
+
+  .source-meta {
+    color: var(--color-text-muted, #6b7280);
+    font-size: 0.74rem;
   }
 
   .ai-notes-box {
@@ -485,6 +783,45 @@
     gap: var(--spacing-sm);
   }
 
+  .suggested-cover-card {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-md, 8px);
+    background: var(--color-surface-alt, #f9fafb);
+  }
+
+  .suggested-cover-thumb {
+    width: 96px;
+    height: 60px;
+    object-fit: cover;
+    border-radius: var(--radius-sm, 4px);
+    border: 1px solid var(--color-border, #e5e7eb);
+    flex-shrink: 0;
+  }
+
+  .suggested-cover-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .suggested-cover-name {
+    font-size: 0.82rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .suggested-cover-dims {
+    font-size: 0.74rem;
+    color: var(--color-text-muted, #6b7280);
+  }
+
   .field-label-text {
     font-size: 0.82rem;
     font-weight: 500;
@@ -516,6 +853,32 @@
     line-height: 1.5;
   }
 
+  .imported-media-strip {
+    margin-top: var(--spacing-sm);
+  }
+
+  .imported-media-thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .imported-media-item {
+    display: block;
+    width: 72px;
+    height: 48px;
+    border-radius: var(--radius-sm, 4px);
+    overflow: hidden;
+    border: 1px solid var(--color-border, #e5e7eb);
+  }
+
+  .imported-media-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
   @media (max-width: 640px) {
     :global(.ai-modal-card),
     :global(.ai-modal-card--lg) {
@@ -536,6 +899,10 @@
       min-height: 0;
       padding: var(--spacing-md);
       overscroll-behavior: contain;
+    }
+
+    .form-row-grid {
+      grid-template-columns: 1fr;
     }
 
     :global(.review-tab-btn) {

@@ -403,6 +403,9 @@ export async function handlePromoteNote(
   let title = data.title?.trim() || firstLine.slice(0, 100)
   let summary = data.summary?.trim() || undefined
   let contentBody = data.body !== undefined ? String(data.body) : memo.content
+  let aiSeoTitle = data.seoTitle ?? null
+  let aiSeoDescription = data.seoDescription ?? null
+  let aiCoverMediaAssetId: string | null = null
 
   const memoTags = Array.isArray((memo.metadata as { tags?: unknown } | null)?.tags)
     ? ((memo.metadata as { tags: string[] }).tags ?? [])
@@ -412,21 +415,31 @@ export async function handlePromoteNote(
 
   if (data.useAi === true) {
     try {
-      const { generateArticleDraft } = await import("../ai")
-      const draft = await generateArticleDraft({
-        topic: data.title?.trim() || firstLine,
-        language: data.language,
+      const { draftArticleFromMemo } = await import("../ai/smartContent")
+      const draft = await draftArticleFromMemo(memo, {
+        postType: type,
+        title: data.title?.trim() || undefined,
+        summary,
+        body: data.body !== undefined ? String(data.body) : undefined,
+        tags: explicitTags,
+        language: data.language || "auto",
+        fallbackLanguage:
+          typeof data.primaryLanguage === "string" && data.primaryLanguage.trim()
+            ? data.primaryLanguage.trim()
+            : "vi",
         tone: data.tone,
-        outline: [
-          memo.content,
-          data.instructions ? `\nAdditional instructions:\n${data.instructions}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
+        instructions: data.instructions,
       })
       if (!data.title?.trim() && draft.title?.trim()) title = draft.title.trim()
       if (!summary && draft.summary?.trim()) summary = draft.summary.trim()
       if (data.body === undefined && draft.body?.trim()) contentBody = draft.body
+      if (!aiSeoTitle && draft.seoTitle?.trim()) aiSeoTitle = draft.seoTitle.trim()
+      if (!aiSeoDescription && draft.seoDescription?.trim()) {
+        aiSeoDescription = draft.seoDescription.trim()
+      }
+      if (draft.suggestedCover?.id) {
+        aiCoverMediaAssetId = draft.suggestedCover.id
+      }
       if (Array.isArray(draft.tags)) {
         for (const t of draft.tags) {
           if (typeof t === "string" && t.trim() && !mergedTags.includes(t.trim())) {
@@ -490,8 +503,9 @@ export async function handlePromoteNote(
     title,
     summary,
     body: contentBody,
-    seoTitle: data.seoTitle ?? null,
-    seoDescription: data.seoDescription ?? null,
+    seoTitle: aiSeoTitle,
+    seoDescription: aiSeoDescription,
+    coverMediaAssetId: aiCoverMediaAssetId,
     status,
     passwordHash,
     scheduledAt,

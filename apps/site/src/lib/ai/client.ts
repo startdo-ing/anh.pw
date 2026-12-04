@@ -1,5 +1,8 @@
 import { getAiPrompt } from "../models/prompts"
 import { type AiConfig, getAiConfig } from "./config"
+import type { ImprovedArticleResult } from "./types"
+
+export type { ImprovedArticleResult } from "./types"
 
 export interface CallAiOptions {
   systemPrompt?: string
@@ -24,7 +27,16 @@ export function extractJsonFromResponse<T = unknown>(text: string): T {
     cleaned = cleaned.replace(/^```[a-zA-Z]*\n?/, "")
     cleaned = cleaned.replace(/```$/, "").trim()
   }
-  return JSON.parse(cleaned) as T
+  try {
+    return JSON.parse(cleaned) as T
+  } catch {
+    const firstBrace = cleaned.indexOf("{")
+    const lastBrace = cleaned.lastIndexOf("}")
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T
+    }
+    throw new Error("AI response was not valid JSON.")
+  }
 }
 
 export async function callAiChat(options: CallAiOptions): Promise<string> {
@@ -71,6 +83,7 @@ export async function callAiChat(options: CallAiOptions): Promise<string> {
     method: "POST",
     headers,
     body: JSON.stringify(bodyPayload),
+    signal: AbortSignal.timeout(75_000),
   })
 
   if (!res.ok) {
@@ -199,16 +212,6 @@ Return ONLY a valid JSON object matching this exact schema:
   })
 
   return extractJsonFromResponse<TranslatedArticleResult>(raw)
-}
-
-export interface ImprovedArticleResult {
-  title: string
-  summary: string
-  body: string
-  seoTitle?: string
-  seoDescription?: string
-  tags?: string[]
-  notes?: string[]
 }
 
 export async function improveArticle(params: {

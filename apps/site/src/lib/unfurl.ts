@@ -3,6 +3,12 @@ import { isIP } from "node:net"
 import { saveUpload } from "./media/storage"
 import { previewUrl } from "./media/thumbnails"
 import { addMediaTag } from "./models/mediaTags"
+import {
+  findMarkdownLinksInText,
+  parseAndStripLinkDetails,
+  sanitizeHttpUrl,
+} from "./notes/linkDetails"
+import { capturePageScreenshot } from "./screenshot"
 
 export const LINK_PREVIEW_MEDIA_TAG = "link-preview"
 
@@ -30,7 +36,7 @@ export type UnfurlResult = {
   finalUrl: string
 }
 
-function looksLikeHttpUrl(value: string): boolean {
+export function looksLikeHttpUrl(value: string): boolean {
   try {
     const u = new URL(value)
     return u.protocol === "http:" || u.protocol === "https:"
@@ -70,7 +76,7 @@ function isPrivateOrLocalIp(ip: string): boolean {
   return true
 }
 
-async function assertSafeUrl(raw: string): Promise<URL> {
+export async function assertSafeUrl(raw: string): Promise<URL> {
   if (!looksLikeHttpUrl(raw)) {
     throw new Error("Enter a valid http(s) URL.")
   }
@@ -329,5 +335,389 @@ export async function unfurlUrl(
     description,
     imageAsset,
     finalUrl,
+  }
+}
+
+export type ExtractedPageImage = {
+  url: string
+  alt: string | null
+}
+
+export type RichPageMediaItem = UnfurlImageAsset & {
+  alt: string | null
+  isScreenshot?: boolean
+}
+
+export type RichPageContext = {
+  finalUrl: string
+  siteName: string | null
+  title: string | null
+  description: string | null
+  author: string | null
+  publishedTime: string | null
+  textContent: string
+  coverAsset: UnfurlImageAsset | null
+  mediaAssets: RichPageMediaItem[]
+  screenshotUsed: boolean
+  warnings: string[]
+}
+
+const SKIP_IMAGE_URL_RE =
+  /(?:favicon|apple-touch-icon|sprite|pixel|spacer|1x1|tracking|analytics|shields\.io|badgen\.net|gravatar\.com\/avatar|emoji|twemoji|\.svg(?:$|\?)|^data:)/i
+const DIRECT_MEDIA_EXT_RE =
+  /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp|mp4|webm|mov|mp3|wav|ogg|pdf|zip|tar|gz)$/i
+
+/** Extract readable main text from HTML, preserving headings, list items, and paragraphs. */
+export function extractReadableHtmlText(html: string, maxChars = 7_000): string {
+  if (!html) return ""
+
+  // Prefer <article> or <main> when substantial so nav/sidebars don't crowd the excerpt.
+  const articleMatch = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)
+  const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)
+  const bodyMatch = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)
+
+  const candidate =
+    articleMatch?.[1] && articleMatch[1].length > 300
+      ? articleMatch[1]
+      : mainMatch?.[1] && mainMatch[1].length > 300
+        ? mainMatch[1]
+        : (bodyMatch?.[1] ?? html)
+
+  let cleaned = candidate
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|template|svg|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(nav|header|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+
+  cleaned = cleaned
+    .replace(/<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_, level: string, inner: string) => {
+      const hashes = "#".repeat(Math.min(4, Math.max(1, Number.parseInt(level, 10) || 2)))
+      return `\n\n${hashes} ${inner}\n\n`
+    })
+    .replace(/<li\b[^>]*>/gi, "\n- ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|section|blockquote|pre|tr|article|ul|ol)>/gi, "\n\n")
+    .replace(/<[^>]+>/g, " ")
+
+  const decoded = decodeHtmlEntities(cleaned)
+  const lines = decoded
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .filter((line) => line.length > 0)
+
+  const collapsed = lines
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+  if (collapsed.length <= maxChars) return collapsed
+  return `${collapsed.slice(0, maxChars).trimEnd()}…`
+}
+
+function pickBestSrcsetUrl(srcset: string): string | null {
+  const candidates = srcset
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const pieces = part.split(/\s+/)
+      const url = pieces[0] || ""
+      const descriptor = pieces[1] || ""
+      const width = descriptor.endsWith("w") ? Number.parseInt(descriptor, 10) || 0 : 0
+      const scale = descriptor.endsWith("x") ? Number.parseFloat(descriptor) || 1 : 1
+      return { url, score: width > 0 ? width : scale * 1000 }
+    })
+    .filter((c) => Boolean(c.url))
+    .sort((a, b) => b.score - a.score)
+
+  return candidates[0]?.url ?? null
+}
+
+function htmlAttr(tag: string, attrName: string): string | null {
+  const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i")
+  const m = tag.match(re)
+  const val = m?.[1] ?? m?.[2] ?? m?.[3] ?? ""
+  return val.trim() ? decodeHtmlEntities(val.trim()) : null
+}
+
+/** Extract meaningful candidate image URLs and alt text from HTML. */
+export function extractCandidatePageImages(
+  html: string,
+  baseUrl: URL,
+  maxCandidates = 6,
+): ExtractedPageImage[] {
+  if (!html) return []
+
+  const seen = new Set<string>()
+  const results: ExtractedPageImage[] = []
+
+  const pushCandidate = (rawSrc: string | null, alt: string | null) => {
+    if (!rawSrc || results.length >= maxCandidates) return
+    if (SKIP_IMAGE_URL_RE.test(rawSrc)) return
+    let resolved: string
+    try {
+      const u = new URL(rawSrc, baseUrl)
+      if (u.protocol !== "http:" && u.protocol !== "https:") return
+      resolved = u.toString()
+    } catch {
+      return
+    }
+    if (SKIP_IMAGE_URL_RE.test(resolved) || seen.has(resolved)) return
+    seen.add(resolved)
+    results.push({
+      url: resolved,
+      alt: alt ? collapseWhitespace(alt) : null,
+    })
+  }
+
+  // Prefer images inside <article> or <main> before falling back to full document.
+  const articleMatch = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)
+  const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)
+  const scopedHtml =
+    articleMatch?.[1] && articleMatch[1].length > 200
+      ? articleMatch[1]
+      : mainMatch?.[1] && mainMatch[1].length > 200
+        ? mainMatch[1]
+        : html
+
+  const imgRe = /<img\b[^>]*>/gi
+  for (const m of scopedHtml.matchAll(imgRe)) {
+    if (results.length >= maxCandidates) break
+    const tag = m[0]
+    const widthAttr = Number.parseInt(htmlAttr(tag, "width") || "", 10)
+    const heightAttr = Number.parseInt(htmlAttr(tag, "height") || "", 10)
+    if (
+      (Number.isFinite(widthAttr) && widthAttr > 0 && widthAttr < 140) ||
+      (Number.isFinite(heightAttr) && heightAttr > 0 && heightAttr < 90)
+    ) {
+      continue
+    }
+
+    const srcset = htmlAttr(tag, "srcset") || htmlAttr(tag, "data-srcset")
+    const src =
+      (srcset ? pickBestSrcsetUrl(srcset) : null) ||
+      htmlAttr(tag, "data-src") ||
+      htmlAttr(tag, "data-lazy-src") ||
+      htmlAttr(tag, "data-original") ||
+      htmlAttr(tag, "src")
+    const alt = htmlAttr(tag, "alt")
+    pushCandidate(src, alt)
+  }
+
+  return results
+}
+
+/**
+ * Extract unique public HTTP(S) webpage URLs from markdown/raw text + explicit URLs,
+ * ignoring local/CDN media assets, code blocks, `:::link-details` blocks, and direct image files.
+ */
+export function extractResearchUrls(
+  markdown: string,
+  extraUrls: readonly (string | null | undefined)[] = [],
+  maxUrls = 3,
+): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+
+  const addUrl = (raw: string | null | undefined) => {
+    if (out.length >= maxUrls) return
+    const safe = sanitizeHttpUrl(raw)
+    if (!safe) return
+    try {
+      const parsed = new URL(safe)
+      const host = parsed.hostname.toLowerCase()
+      if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return
+      if (host === "assets.anh.pw" || parsed.pathname.startsWith("/media/")) return
+      if (DIRECT_MEDIA_EXT_RE.test(parsed.pathname)) return
+      const normalized = parsed.href
+      if (seen.has(normalized)) return
+      seen.add(normalized)
+      out.push(normalized)
+    } catch {
+      // Ignore malformed URLs
+    }
+  }
+
+  for (const extra of extraUrls) {
+    addUrl(extra)
+  }
+
+  if (markdown) {
+    const { cleanedMarkdown } = parseAndStripLinkDetails(markdown)
+    const links = findMarkdownLinksInText(cleanedMarkdown)
+    for (const link of links) {
+      addUrl(link.url)
+    }
+  }
+
+  return out
+}
+
+function isUsableContentImage(asset: UnfurlImageAsset): boolean {
+  if (asset.width !== null && asset.height !== null) {
+    return asset.width >= 160 && asset.height >= 90
+  }
+  return asset.size >= 4_000
+}
+
+/**
+ * Fetch rich webpage context for AI article drafting/improvement:
+ * extracts metadata, readable page text, OpenGraph & in-page images, and optional webpage screenshot.
+ */
+export async function fetchPageContext(
+  rawUrl: string,
+  options?: {
+    tagNames?: readonly string[]
+    captureScreenshot?: "auto" | "always" | "never"
+    maxImages?: number
+  },
+): Promise<RichPageContext> {
+  const url = await assertSafeUrl(rawUrl.trim())
+  const response = await fetchWithTimeout(url.toString(), {
+    headers: {
+      Accept:
+        "text/html,application/xhtml+xml,text/plain,text/markdown,application/json;q=0.9,*/*;q=0.8",
+    },
+  })
+  if (!response.ok) {
+    throw new Error(`Could not load page (${response.status}).`)
+  }
+
+  const finalUrl = response.url || url.toString()
+  const finalSafeUrl = await assertSafeUrl(finalUrl)
+  const contentType = (response.headers.get("content-type") || "").toLowerCase()
+  const siteNameFallback = finalSafeUrl.hostname.replace(/^www\./, "")
+  const tagNames = options?.tagNames ?? [LINK_PREVIEW_MEDIA_TAG]
+  const warnings: string[] = []
+
+  if (contentType.startsWith("image/")) {
+    const imported = await importRemoteImage(finalUrl, { tagNames })
+    return {
+      finalUrl,
+      siteName: siteNameFallback,
+      title: imported?.filename ?? siteNameFallback,
+      description: null,
+      author: null,
+      publishedTime: null,
+      textContent: "",
+      coverAsset: imported,
+      mediaAssets: imported ? [{ ...imported, alt: imported.filename }] : [],
+      screenshotUsed: false,
+      warnings: imported ? [] : ["Could not import image URL."],
+    }
+  }
+
+  if (
+    contentType &&
+    !contentType.includes("text/html") &&
+    !contentType.includes("application/xhtml") &&
+    !contentType.includes("text/plain") &&
+    !contentType.includes("text/markdown") &&
+    !contentType.includes("application/json")
+  ) {
+    throw new Error(`Unsupported content type (${contentType}).`)
+  }
+
+  const buffer = await readLimitedBody(response, MAX_HTML_BYTES)
+  const rawText = new TextDecoder("utf-8").decode(buffer)
+
+  if (
+    contentType.includes("text/plain") ||
+    contentType.includes("text/markdown") ||
+    contentType.includes("application/json")
+  ) {
+    return {
+      finalUrl,
+      siteName: siteNameFallback,
+      title: siteNameFallback,
+      description: null,
+      author: null,
+      publishedTime: null,
+      textContent: rawText.trim().slice(0, 7_000),
+      coverAsset: null,
+      mediaAssets: [],
+      screenshotUsed: false,
+      warnings,
+    }
+  }
+
+  const title = extractTitle(rawText)
+  const description = extractDescription(rawText)
+  const siteName =
+    metaContent(rawText, "og:site_name") ||
+    metaContent(rawText, "application-name") ||
+    siteNameFallback
+  const author =
+    metaContent(rawText, "author") ||
+    metaContent(rawText, "article:author") ||
+    metaContent(rawText, "twitter:creator")
+  const publishedTime =
+    metaContent(rawText, "article:published_time") || metaContent(rawText, "datePublished")
+  const textContent = extractReadableHtmlText(rawText)
+
+  const ogImageUrl = extractImageUrl(rawText, finalSafeUrl)
+  const importedMedia: RichPageMediaItem[] = []
+  const importedUrls = new Set<string>()
+  let coverAsset: UnfurlImageAsset | null = null
+
+  if (ogImageUrl && !SKIP_IMAGE_URL_RE.test(ogImageUrl)) {
+    importedUrls.add(ogImageUrl)
+    const ogAsset = await importRemoteImage(ogImageUrl, { tagNames })
+    if (ogAsset && isUsableContentImage(ogAsset)) {
+      coverAsset = ogAsset
+      importedMedia.push({ ...ogAsset, alt: title || siteName })
+    }
+  }
+
+  const maxImages = Math.max(0, options?.maxImages ?? 3)
+  if (maxImages > 0) {
+    const candidates = extractCandidatePageImages(rawText, finalSafeUrl, maxImages * 2)
+    for (const cand of candidates) {
+      if (importedMedia.length >= maxImages + (coverAsset ? 1 : 0)) break
+      if (importedUrls.has(cand.url)) continue
+      importedUrls.add(cand.url)
+      const asset = await importRemoteImage(cand.url, { tagNames })
+      if (!asset || !isUsableContentImage(asset)) continue
+      if (!coverAsset) {
+        coverAsset = asset
+      }
+      importedMedia.push({ ...asset, alt: cand.alt })
+    }
+  }
+
+  const screenshotMode = options?.captureScreenshot ?? "auto"
+  let screenshotUsed = false
+  const shouldTakeScreenshot =
+    screenshotMode === "always" ||
+    (screenshotMode === "auto" && !coverAsset && importedMedia.length === 0)
+
+  if (shouldTakeScreenshot) {
+    const shot = await capturePageScreenshot(finalUrl, { tagNames })
+    if (shot) {
+      screenshotUsed = true
+      if (!coverAsset) {
+        coverAsset = shot
+      }
+      importedMedia.push({
+        ...shot,
+        alt: title ? `Screenshot of ${title}` : `Screenshot of ${siteName}`,
+        isScreenshot: true,
+      })
+    } else if (!coverAsset && importedMedia.length === 0) {
+      warnings.push("No page image found and headless screenshot capture was unavailable.")
+    }
+  }
+
+  return {
+    finalUrl,
+    siteName,
+    title,
+    description,
+    author,
+    publishedTime,
+    textContent,
+    coverAsset,
+    mediaAssets: importedMedia,
+    screenshotUsed,
+    warnings,
   }
 }
