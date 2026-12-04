@@ -1654,10 +1654,11 @@
       overflowMenuPos = null
       return
     }
-    const rect = overflowTriggerEl.getBoundingClientRect()
+    const triggerRect = overflowTriggerEl.getBoundingClientRect()
+    const toolbarBottom = toolbarEl ? toolbarEl.getBoundingClientRect().bottom : triggerRect.bottom
     overflowMenuPos = {
-      top: Math.round(rect.bottom + 4),
-      right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+      top: Math.round(toolbarBottom + 4),
+      right: Math.max(8, Math.round(window.innerWidth - triggerRect.right)),
     }
   }
 
@@ -2894,7 +2895,7 @@
   .markdown-editor .markdown-editor__overflow-menu {
     min-width: 196px;
     max-width: calc(100vw - 16px);
-    max-height: min(320px, 60dvh);
+    max-height: min(560px, calc(100dvh - 100px));
     overflow-y: auto;
     padding: 4px;
     border-radius: 10px;
@@ -2917,7 +2918,8 @@
     .markdown-editor .markdown-editor__overflow-menu {
       position: fixed;
       inset: auto;
-      margin: 4px 0 0;
+      margin: 8px 0 0;
+      max-block-size: calc(100% - 14px);
       position-area: block-end span-inline-start;
       position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
     }
@@ -2971,8 +2973,8 @@
     justify-content: flex-start;
     gap: 0.65rem;
     width: 100%;
-    min-height: 36px;
-    padding: 0.45rem 0.7rem;
+    min-height: 34px;
+    padding: 0.38rem 0.7rem;
     margin: 0;
     border: none;
     border-radius: 7px;
