@@ -989,15 +989,12 @@
     display: flex;
     gap: 0.4rem;
     align-items: center;
-  }
-
-  .meta-time-input {
-    width: 112px;
-    flex-shrink: 0;
+    min-width: 0;
   }
 
   .meta-input {
     width: 100%;
+    min-width: 0;
     min-height: 34px;
     box-sizing: border-box;
     padding: 0.35rem 0.55rem;
@@ -1008,6 +1005,11 @@
     font-family: inherit;
     font-size: 0.82rem;
     color-scheme: light;
+  }
+
+  .meta-input.meta-time-input {
+    width: 120px;
+    flex-shrink: 0;
   }
 
   :global(html[data-theme="dark"]) .meta-input,
@@ -1211,6 +1213,16 @@
     .meta-input {
       font-size: max(1rem, 0.9rem);
       min-height: 40px;
+    }
+
+    .meta-date-time-pair {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 0.45rem;
+    }
+
+    .meta-input.meta-time-input {
+      width: 100%;
     }
   }
 </style>
