@@ -21,7 +21,7 @@ const AUTOSCROLL_MAX_STEP = 14
 export const HOVER_REVEAL_DELAY_MS = 180
 export const HOVER_HIDE_DELAY_MS = 120
 export const LONG_PRESS_MS = 420
-const TOUCH_MOVE_SLOP_PX = 8
+const TOUCH_MOVE_SLOP_PX = 12
 
 interface DropTarget {
   insertIdx: number
@@ -776,12 +776,6 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         const listEl = li?.parentElement
         if (!li || !(listEl instanceof HTMLElement)) return
         if (listEl.tagName !== "UL" && listEl.tagName !== "OL") return
-
-        const handleInteractive =
-          listEl.dataset.taskHandles === "true" ||
-          document.activeElement === handle ||
-          li.dataset.grabbed === "true"
-        if (!handleInteractive) return
 
         const siblings = getVisibleTaskSiblings(listEl)
         const fromSiblingIdx = siblings.indexOf(li)

@@ -7982,6 +7982,7 @@
   :global(.memo-html-content .task-drag-handle) {
     display: none;
     position: absolute;
+    z-index: 1;
     top: 0.32rem;
     right: 0.3rem;
     width: 28px;
@@ -8000,31 +8001,38 @@
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
-    opacity: 0;
-    pointer-events: none;
-    transform: scale(0.88);
+    opacity: 0.45;
+    pointer-events: auto;
+    transform: none;
     filter: none;
     transition:
       background-color 0.14s ease,
       color 0.14s ease,
-      opacity 0.16s ease,
-      transform 0.16s ease;
+      opacity 0.16s ease;
   }
   :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol):has(> li:has(> input.task-checkbox, > p > input.task-checkbox) ~ li:has(> input.task-checkbox, > p > input.task-checkbox)) > li:has(> input.task-checkbox, > p > input.task-checkbox) > .task-drag-handle) {
     display: inline-flex;
   }
+  @media (hover: hover) and (pointer: fine) {
+    :global(html:not(.task-reordering-active)) :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol):hover > li:has(> input.task-checkbox, > p > input.task-checkbox) > .task-drag-handle) {
+      opacity: 0.72;
+    }
+    :global(html:not(.task-reordering-active)) :global(.memo-html-content[data-task-reorder="true"] li:has(> input.task-checkbox, > p > input.task-checkbox):hover > .task-drag-handle) {
+      opacity: 0.9;
+    }
+  }
   :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol)[data-task-handles="true"] > li:has(> input.task-checkbox, > p > input.task-checkbox) > .task-drag-handle),
-  :global(.memo-html-content[data-task-reorder="true"] li[data-dragging="true"] > .task-drag-handle),
-  :global(.memo-html-content[data-task-reorder="true"] li[data-grabbed="true"] > .task-drag-handle),
-  :global(.memo-html-content[data-task-reorder="true"] .task-drag-handle:focus-visible) {
-    opacity: 0.68;
-    pointer-events: auto;
-    transform: scale(1);
+  :global(.memo-html-content[data-task-reorder="true"] li[data-grabbed="true"] > .task-drag-handle) {
+    opacity: 0.72;
   }
   :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol)[data-task-handles="true"][data-task-handles-source="touch"] > li:has(> input.task-checkbox, > p > input.task-checkbox) > .task-drag-handle) {
     opacity: 0.92;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
   }
+  :global(.memo-html-content[data-task-reorder="true"] li > .task-drag-handle:hover),
+  :global(.memo-html-content[data-task-reorder="true"] li > .task-drag-handle:focus-visible),
+  :global(.memo-html-content[data-task-reorder="true"] li[data-dragging="true"] > .task-drag-handle),
+  :global(.memo-html-content[data-task-reorder="true"] li > .task-drag-handle[aria-pressed="true"]),
   :global(.memo-html-content .task-drag-handle:hover),
   :global(.memo-html-content .task-drag-handle:focus-visible),
   :global(.memo-html-content li[data-dragging="true"] > .task-drag-handle),
@@ -8032,12 +8040,12 @@
     opacity: 1;
     color: var(--color-primary, #0f172a);
     background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent);
-    transform: scale(1);
+    transform: none;
     filter: none;
   }
   :global(.memo-html-content .task-drag-handle:active),
   :global(.memo-html-content .task-drag-handle.is-pressed) {
-    transform: scale(1);
+    transform: none;
     filter: none;
   }
   :global(.memo-html-content li[data-dragging="true"] > .task-drag-handle),
@@ -8070,6 +8078,9 @@
   @media (pointer: coarse) {
     :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
       padding-block: 0.5rem;
+    }
+    :global(.memo-html-content .task-drag-handle) {
+      opacity: 0.72;
     }
     :global(.memo-html-content .task-drag-handle::before) {
       content: "";

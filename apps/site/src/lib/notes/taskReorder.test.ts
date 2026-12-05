@@ -469,7 +469,7 @@ describe("attachTaskReorder", () => {
     }
   })
 
-  test("PC drag on revealed handle reorders items, even if handle is not yet pressed until revealed", async () => {
+  test("PC drag on handle reorders items immediately without waiting for hover reveal", async () => {
     const calls: Array<{ from: number; target: number; pos: string }> = []
     const { container, ul, items } = buildTodoFixture(fakeDoc, 3)
     const cleanup = attachTaskReorder({
@@ -479,31 +479,7 @@ describe("attachTaskReorder", () => {
     })(container as unknown as HTMLElement)
 
     try {
-      // Cannot drag hidden handle before hover reveal
-      dispatchEvent(items[0].handle, fakeWin, fakeDoc, "pointerdown", {
-        pointerType: "mouse",
-        button: 0,
-        clientX: 280,
-        clientY: 20,
-      })
-      dispatchEvent(fakeWin, fakeWin, fakeDoc, "pointermove", {
-        pointerType: "mouse",
-        clientX: 280,
-        clientY: 120,
-      })
-      dispatchEvent(fakeWin, fakeWin, fakeDoc, "pointerup", {
-        pointerType: "mouse",
-        clientX: 280,
-        clientY: 120,
-      })
-      expect(calls).toHaveLength(0)
-
-      // Hover group to reveal handles
-      dispatchEvent(items[0].p, fakeWin, fakeDoc, "pointerover", { pointerType: "mouse" })
-      await wait(HOVER_REVEAL_DELAY_MS + 30)
-      expect(ul.dataset.taskHandles).toBe("true")
-
-      // Click and drag item 0 down past item 2
+      // Immediate drag on handle works even before hover reveal timer fires
       dispatchEvent(items[0].handle, fakeWin, fakeDoc, "pointerdown", {
         pointerType: "mouse",
         button: 0,
