@@ -377,7 +377,8 @@
               aria-label={messages["home.shareLink"]}
               title={messages["home.shareLink"]}
             >
-              🔗 <span class="hide-sm">{messages["home.shareLink"]}</span>
+              <span aria-hidden="true">🔗</span>
+              <span class="hide-sm">{messages["home.shareLink"]}</span>
             </MenuTrigger>
 
             <MenuContent
@@ -450,8 +451,10 @@
             href={mode === "note" ? noteDetail?.fullUrl : resolvedPostFullUrl}
             class="drawer-icon-btn"
             title={messages["home.openFullPage"]}
+            aria-label={messages["home.openFullPage"]}
           >
-            ↗ <span class="hide-sm">{messages["home.openFullPage"]}</span>
+            <span aria-hidden="true">↗</span>
+            <span class="hide-sm">{messages["home.openFullPage"]}</span>
           </a>
         {/if}
 
@@ -772,48 +775,68 @@
 
   .share-menu-wrap {
     position: relative;
-  }
-
-  .drawer-icon-btn {
     display: inline-flex;
     align-items: center;
+  }
+
+  .reader-drawer__header-actions :global(.drawer-icon-btn) {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     gap: 5px;
-    padding: 6px 10px;
+    flex-shrink: 0;
+    height: 32px;
+    padding: 0 10px;
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
     background: var(--color-neutral);
     color: var(--color-primary);
     font-size: 0.78rem;
     font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
     text-decoration: none;
     cursor: pointer;
     transform: none;
   }
 
-  .drawer-icon-btn:hover {
-    border-color: var(--color-tertiary);
-    color: var(--color-tertiary);
-    transform: none;
-    opacity: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .reader-drawer__header-actions :global(.drawer-icon-btn:hover) {
+      border-color: var(--color-tertiary);
+      color: var(--color-tertiary);
+      background: var(--color-neutral);
+      transform: none;
+      opacity: 1;
+    }
   }
 
-  .drawer-icon-btn[data-copied="true"] {
+  .reader-drawer__header-actions :global(.drawer-icon-btn[aria-expanded="true"]),
+  .reader-drawer__header-actions :global(.drawer-icon-btn[data-popup-open]) {
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
+    background: var(--color-neutral);
+  }
+
+  .reader-drawer__header-actions :global(.drawer-icon-btn[data-copied="true"]) {
     border-color: #10b981;
     background: rgba(16, 185, 129, 0.12);
     color: #059669;
   }
 
-  :global(html[data-theme="dark"]) .drawer-icon-btn[data-copied="true"],
-  :global(html.dark) .drawer-icon-btn[data-copied="true"] {
+  :global(html[data-theme="dark"]) .reader-drawer__header-actions :global(.drawer-icon-btn[data-copied="true"]),
+  :global(html.dark) .reader-drawer__header-actions :global(.drawer-icon-btn[data-copied="true"]) {
     border-color: rgba(52, 211, 153, 0.5);
     background: rgba(16, 185, 129, 0.2);
     color: #6ee7b7;
   }
 
   .drawer-close-btn {
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     width: 32px;
     height: 32px;
     padding: 0;
@@ -822,6 +845,7 @@
     background: transparent;
     color: var(--color-secondary);
     font-size: 0.9rem;
+    line-height: 1;
     cursor: pointer;
   }
 
@@ -831,10 +855,6 @@
       background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
       transform: none;
     }
-  }
-
-  .share-menu-wrap :global(.drawer-icon-btn) {
-    height: auto;
   }
 
   :global(.share-popover) {
@@ -1067,6 +1087,13 @@
   @media (max-width: 640px) {
     .hide-sm {
       display: none;
+    }
+
+    .reader-drawer__header-actions :global(.drawer-icon-btn) {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      gap: 0;
     }
 
     .reader-drawer {
