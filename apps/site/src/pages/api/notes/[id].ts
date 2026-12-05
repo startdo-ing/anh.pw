@@ -110,7 +110,7 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
   }
 }
 
-export const DELETE: APIRoute = async ({ params, locals }) => {
+export const DELETE: APIRoute = async ({ params, locals, url }) => {
   if (!locals.isAdmin) {
     return jsonError("Unauthorized", { status: 401 })
   }
@@ -118,7 +118,9 @@ export const DELETE: APIRoute = async ({ params, locals }) => {
   const { id } = params
   if (!id) return jsonError("Memo ID is required.", { status: 400 })
 
-  const ok = await deleteMemo(id)
+  const ok = await deleteMemo(id, {
+    deleteAttachments: url.searchParams.get("attachments") === "delete",
+  })
   if (!ok) return jsonError("Memo not found.", { status: 404 })
 
   return Response.json({ ok: true })

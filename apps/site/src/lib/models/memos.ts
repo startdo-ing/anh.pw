@@ -46,6 +46,7 @@ import {
   reorderMemoTaskContent,
   type TaskDropPosition,
 } from "../notes/taskList"
+import { deleteMemoExclusiveAssets, stampMemoAssetSpace } from "./mediaSpace"
 import { getSetting, setSetting } from "./siteSettings"
 
 export { extractMemoTasks, type MemoTaskItem }
@@ -411,7 +412,17 @@ export async function updateMemo(
   return row ?? null
 }
 
-export async function deleteMemo(id: string): Promise<boolean> {
+export async function deleteMemo(
+  id: string,
+  options: { deleteAttachments?: boolean } = {},
+): Promise<boolean> {
+  const existing = await getMemoById(id)
+  if (existing) {
+    // Keep assets scoped to the note's space (hidden if locked) after the note is gone,
+    // or remove the ones nothing else references.
+    if (options.deleteAttachments) await deleteMemoExclusiveAssets(existing)
+    else await stampMemoAssetSpace(existing)
+  }
   const result = await db.delete(memos).where(eq(memos.id, id)).returning({ id: memos.id })
   return result.length > 0
 }
@@ -723,7 +734,9 @@ export async function deleteSpace(spaceName: string, deleteNotes = false): Promi
   }
 
   if (deleteNotes) {
-    // Delete all notes in this space
+    // Delete all notes in this space (assets stay scoped to the space)
+    const spaceMemos = await db.select().from(memos).where(eq(memos.space, trimmed))
+    for (const m of spaceMemos) await stampMemoAssetSpace(m)
     await db.delete(memos).where(eq(memos.space, trimmed))
   } else {
     // Unassign space from memos (keep notes intact in All Notes)

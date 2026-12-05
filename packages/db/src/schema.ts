@@ -240,6 +240,8 @@ export const mediaAssets = pgTable("media_assets", {
   thumbnailUrl: text("thumbnail_url"),
   width: integer("width"),
   height: integer("height"),
+  /** Note space this asset belongs to; survives note deletion so locked-space assets stay hidden */
+  space: text("space"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 })
 

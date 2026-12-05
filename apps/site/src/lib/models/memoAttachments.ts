@@ -233,7 +233,7 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
       },
       isPinned: false,
       hasTask: false,
-      space: null,
+      space: asset.space ?? null,
       tags: [],
       dateKey: toLocalDateKey(asset.createdAt),
     })
@@ -249,7 +249,17 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
   const filteredEntries = allEntries.filter((entry) => {
     if (!filters.space && entry.space && lockedSpaceSet.has(entry.space)) return false
     if (!hasMemoFilters) return true
-    if (entry.item.isUnused) return false
+    if (entry.item.isUnused) {
+      // Orphaned assets stay manageable inside the space they belonged to.
+      return Boolean(
+        filters.space &&
+          entry.space === filters.space &&
+          !filters.onlyPinned &&
+          !filters.onlyTasks &&
+          !filters.tag &&
+          !filters.date,
+      )
+    }
     if (filters.onlyPinned && !entry.isPinned) return false
     if (filters.onlyTasks && !entry.hasTask) return false
     if (filters.space && entry.space !== filters.space) return false

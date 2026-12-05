@@ -115,6 +115,7 @@
   import LinkHoverCard from "./LinkHoverCard.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
+  import DeleteNoteDialog, { type DeleteNoteChoice } from "./DeleteNoteDialog.svelte"
   import NoteMetadataPanel from "./NoteMetadataPanel.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
   import NotesCalendarView from "./NotesCalendarView.svelte"
@@ -2686,8 +2687,34 @@
     }
   }
 
+  let deleteChoiceTarget = $state<{ id: string; attachmentCount: number; isTask: boolean } | null>(
+    null,
+  )
+
   async function handleDelete(id: string) {
+    const candidate =
+      memos.find((m) => m.id === id) ??
+      tasksMemos.find((m) => m.id === id) ??
+      (drawerMemo?.id === id ? drawerMemo : calendarMemos.find((m) => m.id === id))
+    const attachmentCount = candidate
+      ? extractMemoAttachmentRefs(candidate.content, candidate.metadata).length
+      : 0
+    if (attachmentCount > 0 && candidate) {
+      deleteChoiceTarget = { id, attachmentCount, isTask: isTaskMemo(candidate) }
+      return
+    }
     if (!confirm("Are you sure you want to delete this note?")) return
+    await performDelete(id, false)
+  }
+
+  async function handleDeleteChoice(choice: DeleteNoteChoice) {
+    const target = deleteChoiceTarget
+    deleteChoiceTarget = null
+    if (!target) return
+    await performDelete(target.id, choice === "note-and-attachments")
+  }
+
+  async function performDelete(id: string, deleteAttachments: boolean) {
     const previousMemos = memos
     const previousTasksMemos = tasksMemos
     const previousStats = stats
@@ -2716,7 +2743,9 @@
     }
 
     try {
-      const res = await fetch(`/api/notes/${id}`, { method: "DELETE" })
+      const res = await fetch(`/api/notes/${id}${deleteAttachments ? "?attachments=delete" : ""}`, {
+        method: "DELETE",
+      })
       if (!res.ok) throw new Error("Failed to delete note")
       calendarMemos = calendarMemos.filter((m) => m.id !== id)
       if (drawerOpen && (drawerMemoId === id || drawerMemo?.id === id)) {
@@ -5568,6 +5597,14 @@
       </div>
     </div>
   {/if}
+
+  <DeleteNoteDialog
+    open={deleteChoiceTarget !== null}
+    attachmentCount={deleteChoiceTarget?.attachmentCount ?? 0}
+    isTask={deleteChoiceTarget?.isTask ?? false}
+    onChoose={handleDeleteChoice}
+    onCancel={() => (deleteChoiceTarget = null)}
+  />
 
   <NoteDetailDrawer
     open={drawerOpen}
