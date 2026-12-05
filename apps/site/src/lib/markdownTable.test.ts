@@ -1,0 +1,130 @@
+import { describe, expect, test } from "bun:test"
+import {
+  commitTable,
+  createTableText,
+  deleteColumn,
+  deleteRow,
+  findTableAt,
+  fixTable,
+  formatTable,
+  insertColumn,
+  insertRow,
+  moveColumn,
+  moveRow,
+  nextCell,
+  removeTable,
+  setColumnAlign,
+  sortByColumn,
+  splitRowRanges,
+} from "./markdownTable"
+
+const SAMPLE = "intro\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n| 3 | 4 |\n\noutro"
+
+function at(text: string, needle: string) {
+  const idx = text.indexOf(needle)
+  const m = findTableAt(text, idx)
+  if (!m) throw new Error("no table")
+  return m
+}
+
+describe("markdownTable", () => {
+  test("splits rows with escaped pipes and code", () => {
+    expect(splitRowRanges("| a \\| b | `c|d` | e |").map((c) => c.text)).toEqual([
+      "a \\| b",
+      "`c|d`",
+      "e",
+    ])
+    expect(splitRowRanges("a | b").map((c) => c.text)).toEqual(["a", "b"])
+  })
+
+  test("finds table and cursor cell", () => {
+    const m = at(SAMPLE, "4 |")
+    expect(m.model.header).toEqual(["a", "b"])
+    expect(m.model.aligns).toEqual(["none", "center"])
+    expect(m.model.rows).toEqual([
+      ["1", "2"],
+      ["3", "4"],
+    ])
+    expect(m.cursor).toEqual({ row: 2, col: 1 })
+    expect(findTableAt(SAMPLE, 0)).toBeNull()
+  })
+
+  test("ignores tables in fenced code", () => {
+    expect(findTableAt("```\n| a |\n|---|\n| 1 |\n```", 8)).toBeNull()
+  })
+
+  test("formats and aligns", () => {
+    const m = at(SAMPLE, "1 |")
+    expect(formatTable(m.model)).toBe("| a   |  b  |\n| --- | :-: |\n| 1   |  2  |\n| 3   |  4  |")
+  })
+
+  test("row operations", () => {
+    const m = at(SAMPLE, "1 |")
+    const added = insertRow(m.model, m.cursor, "below")
+    expect(added.model.rows.length).toBe(3)
+    expect(added.target.row).toBe(2)
+    expect(deleteRow(m.model, m.cursor).model.rows).toEqual([["3", "4"]])
+    expect(moveRow(m.model, m.cursor, "down").model.rows[1]).toEqual(["1", "2"])
+    const head = { row: 0, col: 0 }
+    expect(deleteRow(m.model, head).model.rows.length).toBe(2)
+  })
+
+  test("column operations", () => {
+    const m = at(SAMPLE, "1 |")
+    const cur = { row: 1, col: 0 }
+    expect(insertColumn(m.model, cur, "right").model.header.length).toBe(3)
+    expect(deleteColumn(m.model, cur).model.header).toEqual(["b"])
+    expect(moveColumn(m.model, cur, "right").model.header).toEqual(["b", "a"])
+    expect(moveColumn(m.model, cur, "right").model.aligns).toEqual(["center", "none"])
+    const single = deleteColumn(deleteColumn(m.model, cur).model, cur)
+    expect(single.model.header.length).toBe(1)
+    expect(setColumnAlign(m.model, cur, "right").model.aligns[0]).toBe("right")
+  })
+
+  test("sort numeric", () => {
+    const model = { header: ["n"], aligns: ["none" as const], rows: [["10"], ["9"], ["100"]] }
+    expect(sortByColumn(model, { row: 1, col: 0 }, "asc").model.rows).toEqual([
+      ["9"],
+      ["10"],
+      ["100"],
+    ])
+    expect(sortByColumn(model, { row: 1, col: 0 }, "desc").model.rows[0]).toEqual(["100"])
+  })
+
+  test("fixes ragged tables", () => {
+    const text = "a | b | c\n--|--\n1 |\n2 | 3 | 4 | 5"
+    const m = findTableAt(text, 0)
+    if (!m) throw new Error("no table")
+    const fixed = fixTable(m.model, m.cursor)
+    const out = commitTable(text, m, fixed.model, fixed.target).text
+    const lines = out.split("\n")
+    expect(new Set(lines.map((l) => l.length)).size).toBe(1)
+    expect(lines[0]?.split("|").length).toBe(lines[3]?.split("|").length)
+  })
+
+  test("commit puts caret in target cell", () => {
+    const m = at(SAMPLE, "1 |")
+    const op = insertRow(m.model, m.cursor, "below")
+    const res = commitTable(SAMPLE, m, op.model, op.target)
+    expect(res.text.startsWith("intro\n\n| a")).toBe(true)
+    expect(res.text.endsWith("\n\noutro")).toBe(true)
+    const line = res.text.slice(0, res.caret).split("\n").length - 1
+    expect(res.text.split("\n")[line]?.startsWith("|")).toBe(true)
+    expect(res.text.split("\n")[line]?.replaceAll(/[|\s]/g, "")).toBe("")
+  })
+
+  test("tab navigation appends a row at the end", () => {
+    const m = at(SAMPLE, "4 |")
+    const res = nextCell(m.model, m.cursor, false)
+    expect(res.model.rows.length).toBe(3)
+    expect(res.target).toEqual({ row: 3, col: 0 })
+  })
+
+  test("create and remove", () => {
+    const { text, caret } = createTableText(2, 3)
+    expect(text.split("\n").length).toBe(4)
+    expect(text.slice(caret - 2, caret)).toBe("| ")
+    const m = at(SAMPLE, "1 |")
+    expect(removeTable(SAMPLE, m).text).toBe("intro\n\n\noutro")
+  })
+})

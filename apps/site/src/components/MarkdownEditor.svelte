@@ -77,6 +77,26 @@
   } from "./MarkdownAttachmentsPanel.svelte"
   import EmbedIcon from "./icons/EmbedIcon.svelte"
   import SortRowsIcon from "./icons/SortRowsIcon.svelte"
+  import TableIcon from "./icons/TableIcon.svelte"
+  import {
+    type TableAlign,
+    type TableModel,
+    type TableOpResult,
+    commitTable,
+    createTableText,
+    deleteColumn,
+    deleteRow,
+    findTableAt,
+    fixTable,
+    insertColumn,
+    insertRow,
+    moveColumn,
+    moveRow,
+    nextCell,
+    removeTable,
+    setColumnAlign,
+    sortByColumn,
+  } from "../lib/markdownTable"
 
   import "carta-md/default.css"
   import "@cartamd/plugin-attachment/default.css"
@@ -1769,6 +1789,241 @@
     input.update()
   }
 
+  function applyTextareaEdit(input: InputEnhancer, text: string, caret: number) {
+    const textarea = input.textarea
+    input.history?.saveState(textarea.value, textarea.selectionStart)
+    textarea.value = text
+    value = text
+    textarea.setSelectionRange(caret, caret)
+    input.history?.saveState(text, caret)
+    input.update()
+  }
+
+  function insertTableSnippet(input: InputEnhancer, rows = 3, cols = 3) {
+    const textarea = input.textarea
+    const pos = textarea.selectionStart
+    const before = textarea.value.slice(0, pos)
+    const after = textarea.value.slice(textarea.selectionEnd)
+    const lead = before.length === 0 || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n"
+    const trail = after.length === 0 || after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n"
+    const table = createTableText(rows, cols)
+    applyTextareaEdit(
+      input,
+      before + lead + table.text + trail + after,
+      before.length + lead.length + table.caret,
+    )
+    textarea.focus()
+  }
+
+  // ── Table menu (write tab) ───────────────────────────────────────────────
+  type TableCursor = { row: number; col: number }
+  interface TableMenuAction {
+    id: string
+    label: string
+    title: string
+    group: "row" | "column" | "align" | "more"
+    run: (model: TableModel, cursor: TableCursor) => TableOpResult
+  }
+
+  const TABLE_MENU_ACTIONS: TableMenuAction[] = [
+    { id: "row-above", group: "row", label: "↑+", title: "Insert row above", run: (m, c) => insertRow(m, c, "above") },
+    { id: "row-below", group: "row", label: "↓+", title: "Insert row below", run: (m, c) => insertRow(m, c, "below") },
+    { id: "row-up", group: "row", label: "⇈", title: "Move row up", run: (m, c) => moveRow(m, c, "up") },
+    { id: "row-down", group: "row", label: "⇊", title: "Move row down", run: (m, c) => moveRow(m, c, "down") },
+    { id: "row-del", group: "row", label: "✕ row", title: "Delete row", run: deleteRow },
+    { id: "col-left", group: "column", label: "←+", title: "Insert column left", run: (m, c) => insertColumn(m, c, "left") },
+    { id: "col-right", group: "column", label: "→+", title: "Insert column right", run: (m, c) => insertColumn(m, c, "right") },
+    { id: "col-mleft", group: "column", label: "⇇", title: "Move column left", run: (m, c) => moveColumn(m, c, "left") },
+    { id: "col-mright", group: "column", label: "⇉", title: "Move column right", run: (m, c) => moveColumn(m, c, "right") },
+    { id: "col-del", group: "column", label: "✕ col", title: "Delete column", run: deleteColumn },
+    { id: "align-left", group: "align", label: "⬅", title: "Align column left", run: (m, c) => setColumnAlign(m, c, "left" as TableAlign) },
+    { id: "align-center", group: "align", label: "↔", title: "Align column center", run: (m, c) => setColumnAlign(m, c, "center") },
+    { id: "align-right", group: "align", label: "➡", title: "Align column right", run: (m, c) => setColumnAlign(m, c, "right") },
+    { id: "sort-asc", group: "more", label: "A→Z", title: "Sort rows by column (ascending)", run: (m, c) => sortByColumn(m, c, "asc") },
+    { id: "sort-desc", group: "more", label: "Z→A", title: "Sort rows by column (descending)", run: (m, c) => sortByColumn(m, c, "desc") },
+    { id: "fix", group: "more", label: "Fix", title: "Fix & format table", run: fixTable },
+  ]
+  const TABLE_MENU_GROUPS = ["row", "column", "align", "more"] as const
+
+  let tableMenu = $state<{ left: number; top: number } | null>(null)
+  let tableMenuEl = $state<HTMLDivElement | null>(null)
+  let isPointerInsideTableMenu = false
+  let refreshTableMenu: (() => void) | null = null
+
+  $effect(() => {
+    const el = tableMenuEl
+    if (!el || typeof el.showPopover !== "function") return
+    try {
+      if (tableMenu) {
+        if (!el.matches(":popover-open")) el.showPopover()
+      } else if (el.matches(":popover-open")) {
+        el.hidePopover()
+      }
+    } catch {}
+  })
+
+  function runTableAction(fn: TableMenuAction["run"]) {
+    const input = carta?.input
+    if (!input) return
+    const textarea = input.textarea
+    const match = findTableAt(textarea.value, textarea.selectionStart)
+    if (!match) {
+      tableMenu = null
+      return
+    }
+    const res = fn(match.model, match.cursor)
+    const out = commitTable(textarea.value, match, res.model, res.target)
+    applyTextareaEdit(input, out.text, out.caret)
+    textarea.focus()
+    requestAnimationFrame(() => refreshTableMenu?.())
+  }
+
+  function deleteCurrentTable() {
+    const input = carta?.input
+    if (!input) return
+    const textarea = input.textarea
+    const match = findTableAt(textarea.value, textarea.selectionStart)
+    if (!match) return
+    const out = removeTable(textarea.value, match)
+    applyTextareaEdit(input, out.text, out.caret)
+    textarea.focus()
+    tableMenu = null
+  }
+
+  /** Tab / Shift+Tab / Enter / Shift+Enter inside a table. Returns true when handled. */
+  function handleTableKey(e: KeyboardEvent, textarea: HTMLTextAreaElement): boolean {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false
+    if (e.key !== "Tab" && e.key !== "Enter") return false
+    if (textarea.selectionStart !== textarea.selectionEnd) return false
+    const input = carta?.input
+    if (!input) return false
+    const match = findTableAt(textarea.value, textarea.selectionStart)
+    if (!match) return false
+
+    if (e.key === "Enter" && e.shiftKey) {
+      const pos = textarea.selectionStart
+      applyTextareaEdit(
+        input,
+        `${textarea.value.slice(0, pos)}<br>${textarea.value.slice(pos)}`,
+        pos + 4,
+      )
+      return true
+    }
+    if (e.shiftKey && e.key === "Enter") return false
+
+    const res =
+      e.key === "Tab"
+        ? nextCell(match.model, match.cursor, e.shiftKey)
+        : insertRow(match.model, match.cursor, "below")
+    const out = commitTable(textarea.value, match, res.model, res.target)
+    applyTextareaEdit(input, out.text, out.caret)
+    return true
+  }
+
+  const attachTableMenu: Attachment<HTMLDivElement> = (node) => {
+    let textarea: HTMLTextAreaElement | null = null
+    let pane: HTMLElement | null = null
+    let highlight: HTMLElement | null = null
+    let rafId = 0
+
+    const check = () => {
+      rafId = 0
+      if (!textarea || !pane || !highlight) return
+      if (getComputedStyle(pane).display === "none" || document.activeElement !== textarea) {
+        if (!tableMenuEl?.contains(document.activeElement) && !isPointerInsideTableMenu) tableMenu = null
+        return
+      }
+      if (textarea.selectionStart !== textarea.selectionEnd) {
+        tableMenu = null
+        return
+      }
+      const text = textarea.value
+      const caret = textarea.selectionStart
+      const match = findTableAt(text, caret)
+      if (!match) {
+        tableMenu = null
+        return
+      }
+      const lineStart = text.lastIndexOf("\n", caret - 1) + 1
+      const lineEndIdx = text.indexOf("\n", caret)
+      const lineEnd = lineEndIdx === -1 ? text.length : lineEndIdx
+      const range = findTextRangeInElement(highlight, text.replace(/\r\n/g, "\n"), lineStart, lineEnd)
+      const rect = range?.getClientRects()[0]
+      if (!rect || !isRectVisibleInPane(rect, pane.getBoundingClientRect())) {
+        tableMenu = null
+        return
+      }
+      const menuH = 46
+      const top = rect.top - menuH - 4 >= 8 ? rect.top - menuH - 4 : rect.bottom + 4
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - 320))
+      tableMenu = { left, top }
+    }
+
+    const schedule = () => {
+      if (!rafId) rafId = requestAnimationFrame(check)
+    }
+    refreshTableMenu = schedule
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && tableMenu) {
+        tableMenu = null
+        return
+      }
+      if (textarea && handleTableKey(e, textarea)) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        schedule()
+      }
+    }
+    const onBlur = () => {
+      setTimeout(() => {
+        if (isPointerInsideTableMenu || tableMenuEl?.contains(document.activeElement)) return
+        if (document.activeElement !== textarea) tableMenu = null
+      }, 200)
+    }
+    const onScroll = () => {
+      if (tableMenu) tableMenu = null
+    }
+
+    const unbind = () => {
+      textarea?.removeEventListener("keydown", onKeyDown, true)
+      textarea?.removeEventListener("keyup", schedule)
+      textarea?.removeEventListener("pointerup", schedule)
+      textarea?.removeEventListener("focus", schedule)
+      textarea?.removeEventListener("blur", onBlur)
+      pane?.removeEventListener("scroll", onScroll)
+      textarea = pane = highlight = null
+    }
+
+    const bind = () => {
+      const nextPane = node.querySelector<HTMLElement>(".carta-input")
+      const nextTextarea = nextPane?.querySelector<HTMLTextAreaElement>("textarea") ?? null
+      const nextHighlight = nextPane?.querySelector<HTMLElement>(".carta-highlight") ?? null
+      if (nextPane === pane && nextTextarea === textarea && nextHighlight === highlight) return
+      unbind()
+      pane = nextPane
+      textarea = nextTextarea
+      highlight = nextHighlight
+      textarea?.addEventListener("keydown", onKeyDown, true)
+      textarea?.addEventListener("keyup", schedule)
+      textarea?.addEventListener("pointerup", schedule)
+      textarea?.addEventListener("focus", schedule)
+      textarea?.addEventListener("blur", onBlur)
+      pane?.addEventListener("scroll", onScroll, { passive: true })
+    }
+
+    const observer = new MutationObserver(bind)
+    bind()
+    observer.observe(node, { childList: true, subtree: true })
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId)
+      refreshTableMenu = null
+      observer.disconnect()
+      unbind()
+    }
+  }
+
   function handleSortSelectedRows(input: InputEnhancer) {
     const textarea = input.textarea
     const result = sortSelectedRows(
@@ -1813,6 +2068,19 @@
           component: EmbedIcon,
           action: (input) => {
             insertEmbedSnippet(input, "https://...")
+          },
+        },
+      ],
+    }
+
+    const tablePlugin: Plugin = {
+      icons: [
+        {
+          id: "table",
+          label: "Insert table",
+          component: TableIcon,
+          action: (input) => {
+            insertTableSnippet(input)
           },
         },
       ],
@@ -1884,6 +2152,15 @@
             },
           },
           {
+            id: "table",
+            group: "Media",
+            title: "Table",
+            description: "Insert a 3×3 table: /table",
+            action: (input) => {
+              insertTableSnippet(input)
+            },
+          },
+          {
             id: "vietcotuong",
             group: "Media",
             title: "VietCoTuong Match Embed",
@@ -1904,6 +2181,7 @@
         ],
       }),
       embedPlugin,
+      tablePlugin,
       sortRowsPlugin,
       code(),
     ]
@@ -2127,6 +2405,7 @@
   {@attach syncHiddenInputResize}
   {@attach attachWriteLinkActions}
   {@attach attachImageSizeMenu}
+  {@attach attachTableMenu}
   {@attach previewHoverController.attachContainer}
   onpaste={onPaste}
   style:--editor-min-height={minHeight}
@@ -2349,6 +2628,52 @@
       ></textarea>
     </div>
   {/if}
+
+  <div
+    bind:this={tableMenuEl}
+    popover="manual"
+    class="markdown-editor__image-menu markdown-editor__table-menu"
+    role="toolbar"
+    aria-label="Table"
+    data-open={tableMenu ? "true" : "false"}
+    style:left={tableMenu ? `${tableMenu.left}px` : undefined}
+    style:top={tableMenu ? `${tableMenu.top}px` : undefined}
+    onpointerenter={() => {
+      isPointerInsideTableMenu = true
+    }}
+    onpointerleave={() => {
+      isPointerInsideTableMenu = false
+    }}
+  >
+    {#if tableMenu}
+      {#each TABLE_MENU_GROUPS as group (group)}
+        <span class="markdown-editor__table-menu-group">
+          {#each TABLE_MENU_ACTIONS.filter((a) => a.group === group) as action (action.id)}
+            <button
+              type="button"
+              class="markdown-editor__image-menu-btn"
+              title={action.title}
+              aria-label={action.title}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => runTableAction(action.run)}
+            >
+              {action.label}
+            </button>
+          {/each}
+        </span>
+      {/each}
+      <button
+        type="button"
+        class="markdown-editor__image-menu-btn"
+        title="Delete table"
+        aria-label="Delete table"
+        onmousedown={(e) => e.preventDefault()}
+        onclick={deleteCurrentTable}
+      >
+        🗑
+      </button>
+    {/if}
+  </div>
 
   <div
     bind:this={imageMenuEl}
@@ -3225,6 +3550,33 @@
 
   .markdown-editor__image-menu[data-open="true"] {
     display: flex;
+  }
+
+  .markdown-editor__table-menu-group {
+    display: inline-flex;
+    gap: 0.1rem;
+    padding-right: 0.3rem;
+    margin-right: 0.1rem;
+    border-right: 1px solid var(--color-border, #cbd5e1);
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin: 1em 0;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer th),
+  .markdown-editor :global(.carta-theme__github .carta-renderer td) {
+    padding: 0.4em 0.75em;
+    border: 1px solid var(--carta-border);
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer th) {
+    font-weight: 600;
+    background: color-mix(in srgb, var(--carta-border) 35%, transparent);
   }
 
   .markdown-editor__image-menu-btn {

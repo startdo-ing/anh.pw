@@ -1158,6 +1158,42 @@ html.dark .prose .shiki span {
   margin: 1.25em 0;
 }
 
+/* Markdown tables: scroll horizontally instead of overflowing on mobile */
+.prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 1.25em 0;
+  font-size: 0.95em;
+}
+
+.prose th,
+.prose td {
+  padding: 0.45em 0.8em;
+  border: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.prose th {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--color-border) 35%, transparent);
+}
+
+.prose tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--color-border) 15%, transparent);
+}
+
+.prose th[align="center"],
+.prose td[align="center"] {
+  text-align: center;
+}
+
+.prose th[align="right"],
+.prose td[align="right"] {
+  text-align: right;
+}
+
 /* ── Hit area (expand tap targets without layout shift) ── */
 .hit-area {
   --hit-area-inset: -0.5rem -0.75rem;
