@@ -249,8 +249,6 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         delete container.dataset.taskReorder
       }
     }
-    syncEnabledAttr()
-
     function clearHoverTimers() {
       if (hoverShowTimer !== undefined) {
         clearTimeout(hoverShowTimer)
@@ -270,7 +268,13 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       }
       const lists = Array.from(container.querySelectorAll<HTMLElement>("ul, ol"))
       lists.forEach((listEl, idx) => {
-        if (enabled && idx === revealedListIndex && getVisibleTaskSiblings(listEl).length >= 2) {
+        const isReorderable = enabled && getVisibleTaskSiblings(listEl).length >= 2
+        if (isReorderable) {
+          listEl.dataset.taskReorderList = "true"
+        } else {
+          delete listEl.dataset.taskReorderList
+        }
+        if (isReorderable && idx === revealedListIndex) {
           listEl.dataset.taskHandles = "true"
           if (revealedSource) {
             listEl.dataset.taskHandlesSource = revealedSource
@@ -283,6 +287,9 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         }
       })
     }
+
+    syncEnabledAttr()
+    syncRevealedHandlesDom()
 
     function revealHandles(listIndex: number, source: "hover" | "touch") {
       clearHoverTimers()
@@ -1125,6 +1132,9 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       cleanupPointerDrag(false)
       clearKeyboardGrab()
       hideRevealedHandles()
+      for (const listEl of Array.from(container.querySelectorAll<HTMLElement>("ul, ol"))) {
+        delete listEl.dataset.taskReorderList
+      }
       delete container.dataset.taskReorder
       container.removeEventListener("pointerover", handleHoverMove)
       container.removeEventListener("pointermove", handleHoverMove)

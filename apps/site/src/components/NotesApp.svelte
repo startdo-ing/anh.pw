@@ -7892,7 +7892,7 @@
       box-shadow 0.16s ease,
       opacity 0.14s ease;
   }
-  :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol):has(> li:has(> input.task-checkbox, > p > input.task-checkbox) ~ li:has(> input.task-checkbox, > p > input.task-checkbox)) > li:has(> input.task-checkbox, > p > input.task-checkbox)) {
+  :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol)[data-task-reorder-list="true"] > li:has(> input.task-checkbox, > p > input.task-checkbox)) {
     padding-right: 2.35rem;
   }
   @media (hover: hover) and (pointer: fine) {
@@ -8010,7 +8010,7 @@
       color 0.14s ease,
       opacity 0.16s ease;
   }
-  :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol):has(> li:has(> input.task-checkbox, > p > input.task-checkbox) ~ li:has(> input.task-checkbox, > p > input.task-checkbox)) > li:has(> input.task-checkbox, > p > input.task-checkbox) > .task-drag-handle) {
+  :global(.memo-html-content[data-task-reorder="true"] :is(ul, ol)[data-task-reorder-list="true"] > li:has(> input.task-checkbox, > p > input.task-checkbox) > .task-drag-handle) {
     display: inline-flex;
   }
   @media (hover: hover) and (pointer: fine) {

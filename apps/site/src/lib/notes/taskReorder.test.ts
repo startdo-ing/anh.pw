@@ -444,6 +444,7 @@ describe("attachTaskReorder", () => {
     const cleanup = attachTaskReorder({ onReorder: () => {} })(container as unknown as HTMLElement)
 
     try {
+      expect(ul.dataset.taskReorderList).toBe("true")
       expect(ul.dataset.taskHandles).toBeUndefined()
 
       // Moving mouse onto item 0 starts hover intent timer (not instant)
@@ -634,6 +635,7 @@ describe("attachTaskReorder", () => {
     const cleanup = attachTaskReorder({ onReorder: () => {} })(container as unknown as HTMLElement)
 
     try {
+      expect(ul.dataset.taskReorderList).toBeUndefined()
       dispatchEvent(items[0].p, fakeWin, fakeDoc, "pointerover", { pointerType: "mouse" })
       await wait(HOVER_REVEAL_DELAY_MS + 30)
       expect(ul.dataset.taskHandles).toBeUndefined()
@@ -649,5 +651,6 @@ describe("attachTaskReorder", () => {
     } finally {
       cleanup?.()
     }
+    expect(ul.dataset.taskReorderList).toBeUndefined()
   })
 })
