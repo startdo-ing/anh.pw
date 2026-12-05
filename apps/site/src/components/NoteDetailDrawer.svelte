@@ -294,8 +294,8 @@
     </div>
 
     <footer class="note-drawer-footer">
-      <div class="note-drawer-footer-left">
-        {#if memo}
+      {#if memo}
+        <div class="note-drawer-footer-left">
           <button
             type="button"
             class="note-drawer-footer-btn note-drawer-action-btn"
@@ -305,9 +305,20 @@
             onclick={() => void handleCopyClick(memo)}
           >
             {#if isContentCopied}
-              <span aria-hidden="true">✓</span>
+              <span class="note-drawer-action-glyph" aria-hidden="true">✓</span>
             {:else}
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg
+                class="note-drawer-action-svg"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
               </svg>
@@ -322,7 +333,7 @@
             aria-label={memo.isPinned ? "Unpin note" : "Pin note"}
             onclick={() => onTogglePin(memo)}
           >
-            <span aria-hidden="true">📌</span>
+            <span class="note-drawer-action-glyph" aria-hidden="true">📌</span>
             <span class="note-drawer-action-label">{memo.isPinned ? "Unpin" : "Pin"}</span>
           </button>
           <button
@@ -336,7 +347,7 @@
               onEdit(current)
             }}
           >
-            <span aria-hidden="true">✏️</span>
+            <span class="note-drawer-action-glyph" aria-hidden="true">✏️</span>
             <span class="note-drawer-action-label">Edit</span>
           </button>
           {#if onDelete}
@@ -348,7 +359,7 @@
               disabled={isDeleting}
               onclick={() => void handleDeleteClick(memo)}
             >
-              <span aria-hidden="true">🗑️</span>
+              <span class="note-drawer-action-glyph" aria-hidden="true">🗑️</span>
               <span class="note-drawer-action-label">Delete</span>
             </button>
           {/if}
@@ -361,10 +372,10 @@
             aria-label="Open standalone note page"
           >
             <span class="note-drawer-action-label">Open</span>
-            <span aria-hidden="true">↗</span>
+            <span class="note-drawer-action-glyph" aria-hidden="true">↗</span>
           </a>
-        {/if}
-      </div>
+        </div>
+      {/if}
       <button type="button" class="note-drawer-footer-btn primary" onclick={requestClose}>
         Close
       </button>
@@ -675,53 +686,90 @@
 
   .note-drawer-footer {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.8rem 1.15rem;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
     border-top: 1px solid var(--color-border, #e2e8f0);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
     flex-shrink: 0;
   }
 
   .note-drawer-footer-left {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.45rem;
+    flex: 5 1 0;
     min-width: 0;
+    align-items: stretch;
+    gap: 0;
   }
 
   :global(html[data-theme="dark"]) .note-drawer-footer,
   :global(html.dark) .note-drawer-footer {
-    border-top-color: rgba(255, 255, 255, 0.08);
+    border-top-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
   }
 
   .note-drawer-footer-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
-    padding: 0.4rem 0.85rem;
-    border-radius: 8px;
-    border: 1px solid var(--color-border, #cbd5e1);
+    gap: 0.38rem;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: none;
+    border-radius: 0;
     background: transparent;
-    color: inherit;
+    color: var(--color-secondary, #475569);
     font-size: 0.82rem;
     font-weight: 600;
+    line-height: 1.2;
     text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
+    transform: none;
+    transition: background-color 0.14s ease, color 0.14s ease;
   }
 
-  .note-drawer-footer-btn:active:not(:disabled) {
-    transform: scale(0.97);
+  .note-drawer-action-btn {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
-  .note-drawer-footer-btn:hover:not(:disabled):not(.primary) {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+  .note-drawer-action-btn + .note-drawer-action-btn {
+    border-inline-start: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  .note-drawer-action-glyph {
+    font-size: 0.96rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .note-drawer-action-svg {
+    flex-shrink: 0;
+  }
+
+  .note-drawer-action-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .note-drawer-footer-btn:focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: -2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .note-drawer-footer-btn:hover:not(:disabled):not(.primary) {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+      color: var(--color-primary, #0f172a);
+    }
+  }
+
+  .note-drawer-footer-btn:active:not(:disabled):not(.primary) {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent);
   }
 
   .note-drawer-footer-btn:disabled {
@@ -730,51 +778,95 @@
   }
 
   .note-drawer-action-btn.active {
-    border-color: #0284c7;
     background: rgba(2, 132, 199, 0.12);
+    color: #0284c7;
   }
 
   .note-drawer-action-btn.copied {
-    border-color: #10b981;
-    background: rgba(16, 185, 129, 0.14);
+    background: rgba(16, 185, 129, 0.12);
     color: #059669;
-  }
-
-  :global(html[data-theme="dark"]) .note-drawer-action-btn.copied,
-  :global(html.dark) .note-drawer-action-btn.copied {
-    border-color: rgba(52, 211, 153, 0.5);
-    background: rgba(16, 185, 129, 0.2);
-    color: #6ee7b7;
-  }
-
-  .note-drawer-action-btn.danger:hover:not(:disabled) {
-    border-color: rgba(239, 68, 68, 0.45);
-    background: rgba(239, 68, 68, 0.12);
-    color: #dc2626;
   }
 
   :global(html[data-theme="dark"]) .note-drawer-footer-btn:not(.primary),
   :global(html.dark) .note-drawer-footer-btn:not(.primary) {
-    border-color: rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
   }
 
-  :global(html[data-theme="dark"]) .note-drawer-action-btn.danger:hover:not(:disabled),
-  :global(html.dark) .note-drawer-action-btn.danger:hover:not(:disabled) {
-    border-color: rgba(248, 113, 113, 0.5);
-    background: rgba(239, 68, 68, 0.18);
-    color: #f87171;
+  :global(html[data-theme="dark"]) .note-drawer-action-btn + .note-drawer-action-btn,
+  :global(html.dark) .note-drawer-action-btn + .note-drawer-action-btn {
+    border-inline-start-color: rgba(255, 255, 255, 0.1);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :global(html[data-theme="dark"]) .note-drawer-footer-btn:hover:not(:disabled):not(.primary),
+    :global(html.dark) .note-drawer-footer-btn:hover:not(:disabled):not(.primary) {
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+    }
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-footer-btn:active:not(:disabled):not(.primary),
+  :global(html.dark) .note-drawer-footer-btn:active:not(:disabled):not(.primary) {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-action-btn.active,
+  :global(html.dark) .note-drawer-action-btn.active {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-action-btn.copied,
+  :global(html.dark) .note-drawer-action-btn.copied {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .note-drawer-action-btn.danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.12);
+      color: #dc2626;
+    }
+
+    :global(html[data-theme="dark"]) .note-drawer-action-btn.danger:hover:not(:disabled),
+    :global(html.dark) .note-drawer-action-btn.danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.18);
+      color: #f87171;
+    }
+  }
+
+  .note-drawer-action-btn.danger:active:not(:disabled) {
+    background: rgba(239, 68, 68, 0.16);
+    color: #dc2626;
+  }
+
+  :global(html[data-theme="dark"]) .note-drawer-action-btn.danger:active:not(:disabled),
+  :global(html.dark) .note-drawer-action-btn.danger:active:not(:disabled) {
+    background: rgba(239, 68, 68, 0.24);
+    color: #fca5a5;
   }
 
   .note-drawer-footer-btn.primary {
-    border-color: #0284c7;
+    flex: 1.5 1 0;
+    min-width: max-content;
+    padding: 0.5rem 1.25rem;
     background: #0284c7;
     color: #ffffff;
-    flex-shrink: 0;
   }
 
-  .note-drawer-footer-btn.primary:hover {
-    background: #0369a1;
-    border-color: #0369a1;
+  @media (hover: hover) and (pointer: fine) {
+    .note-drawer-footer-btn.primary:hover {
+      background: #0369a1;
+    }
+  }
+
+  .note-drawer-footer-btn.primary:active {
+    background: #075985;
+  }
+
+  .note-drawer-footer-btn.primary:focus-visible {
+    outline: 2px solid #bae6fd;
+    outline-offset: -3px;
   }
 
   @media (max-width: 679px) {
@@ -792,23 +884,27 @@
       padding: 1rem;
     }
 
-    .note-drawer-footer {
-      padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-    }
-
     .note-drawer-action-label {
       display: none;
     }
 
-    .note-drawer-action-btn {
-      width: 40px;
-      height: 40px;
-      padding: 0;
+    .note-drawer-footer-btn {
+      min-height: calc(44px + env(safe-area-inset-bottom, 0px));
+      padding: 0.45rem 0.25rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+      gap: 0;
+    }
+
+    .note-drawer-action-glyph {
+      font-size: 1.05rem;
+    }
+
+    .note-drawer-action-svg {
+      width: 17px;
+      height: 17px;
     }
 
     .note-drawer-footer-btn.primary {
-      min-height: 40px;
-      padding: 0.45rem 1rem;
+      padding: 0.45rem 1.1rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
     }
   }
 </style>
