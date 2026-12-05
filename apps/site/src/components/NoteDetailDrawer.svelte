@@ -477,9 +477,9 @@
 
   .note-drawer-header {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
     padding: 0.95rem 1.15rem;
     border-bottom: 1px solid var(--color-border, #e2e8f0);
     flex-shrink: 0;
@@ -524,14 +524,16 @@
   }
 
   .note-drawer-actions {
-    display: inline-flex;
-    align-items: center;
+    display: flex;
+    align-items: stretch;
+    width: 100%;
     gap: 0.4rem;
     flex-shrink: 0;
   }
 
   .note-drawer-btn {
-    height: 30px;
+    width: 100%;
+    min-height: 36px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -540,18 +542,23 @@
     border: 1px solid var(--color-border, #cbd5e1);
     background: transparent;
     color: inherit;
-    font-size: 0.78rem;
+    font-size: 0.82rem;
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
-    padding: 0 0.6rem;
+    padding: 0.45rem 0.75rem;
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
     transition:
       background-color 150ms ease,
       transform var(--duration-press) var(--ease-out);
+  }
+
+  .note-drawer-btn:focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: 2px;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -876,8 +883,11 @@
     }
 
     .note-drawer-header {
-      flex-wrap: wrap;
       padding: calc(0.8rem + env(safe-area-inset-top, 0px)) 1rem 0.8rem;
+    }
+
+    .note-drawer-btn {
+      min-height: 40px;
     }
 
     .note-drawer-body {

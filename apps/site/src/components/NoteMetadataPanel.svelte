@@ -51,6 +51,15 @@
     value.customEntries.filter((e) => e.key.trim().length > 0).length,
   )
 
+  const activeDuePreset = $derived.by<0 | 1 | 7 | null>(() => {
+    if (!value.dueDate) return null
+    const todayKey = formatDateKey(new Date())
+    if (value.dueDate === todayKey) return 0
+    if (value.dueDate === addDaysToDateKey(todayKey, 1)) return 1
+    if (value.dueDate === addDaysToDateKey(todayKey, 7)) return 7
+    return null
+  })
+
   const taskPillBadge = $derived.by(() => {
     if (!hasTaskSummary) return ""
     const parts: string[] = []
@@ -293,7 +302,9 @@
               aria-pressed={value.taskEnabled && value.taskStatus === statusOption}
               onclick={() => setTaskStatus(statusOption)}
             >
-              {TASK_STATUS_ICONS[statusOption]} {TASK_STATUS_LABELS[statusOption]}
+              <span class="meta-seg-label">
+                {TASK_STATUS_ICONS[statusOption]} {TASK_STATUS_LABELS[statusOption]}
+              </span>
             </button>
           {/each}
         </div>
@@ -303,18 +314,33 @@
         <div class="meta-field">
           <label class="meta-field-label" for="{uid}-due-date">Due Date</label>
           <div class="meta-preset-row">
-            <button type="button" class="meta-mini-btn" onclick={() => applyDuePreset(0)}>
-              Today
+            <button
+              type="button"
+              class={["meta-mini-btn", { active: activeDuePreset === 0 }]}
+              aria-pressed={activeDuePreset === 0}
+              onclick={() => applyDuePreset(0)}
+            >
+              <span class="meta-seg-label">Today</span>
             </button>
-            <button type="button" class="meta-mini-btn" onclick={() => applyDuePreset(1)}>
-              Tomorrow
+            <button
+              type="button"
+              class={["meta-mini-btn", { active: activeDuePreset === 1 }]}
+              aria-pressed={activeDuePreset === 1}
+              onclick={() => applyDuePreset(1)}
+            >
+              <span class="meta-seg-label">Tomorrow</span>
             </button>
-            <button type="button" class="meta-mini-btn" onclick={() => applyDuePreset(7)}>
-              +1 Week
+            <button
+              type="button"
+              class={["meta-mini-btn", { active: activeDuePreset === 7 }]}
+              aria-pressed={activeDuePreset === 7}
+              onclick={() => applyDuePreset(7)}
+            >
+              <span class="meta-seg-label">+1 Week</span>
             </button>
             {#if value.dueDate}
               <button type="button" class="meta-mini-btn clear" onclick={() => applyDuePreset(null)}>
-                Clear
+                <span class="meta-seg-label">Clear</span>
               </button>
             {/if}
           </div>
@@ -968,7 +994,8 @@
     transform: none;
   }
 
-  .meta-mini-btn.accent {
+  .meta-mini-btn.accent,
+  .meta-mini-btn.active {
     background: #0284c7;
     border-color: #0284c7;
     color: #ffffff;
@@ -983,6 +1010,18 @@
     background: #27272a;
     border-color: rgba(255, 255, 255, 0.14);
     color: #e2e8f0;
+  }
+
+  :global(html[data-theme="dark"]) .meta-mini-btn.active,
+  :global(html.dark) .meta-mini-btn.active {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #ffffff;
+  }
+
+  :global(html[data-theme="dark"]) .meta-mini-btn.clear,
+  :global(html.dark) .meta-mini-btn.clear {
+    color: #f87171;
   }
 
   .meta-date-time-pair {
@@ -1235,6 +1274,169 @@
     .meta-grid-2,
     .meta-grid-3 {
       grid-template-columns: 1fr;
+    }
+
+    .meta-status-group,
+    .meta-preset-row {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      width: 100%;
+      box-sizing: border-box;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 70%, transparent);
+    }
+
+    .meta-preset-row {
+      margin-bottom: 0.25rem;
+    }
+
+    :global(html[data-theme="dark"]) .meta-status-group,
+    :global(html.dark) .meta-status-group,
+    :global(html[data-theme="dark"]) .meta-preset-row,
+    :global(html.dark) .meta-preset-row {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .meta-chip-btn,
+    .meta-mini-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: 36px;
+      padding: 0.25rem 0.3rem;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--color-secondary, #475569);
+      font-size: 0.74rem;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      user-select: none;
+      touch-action: manipulation;
+      transform: none;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .meta-chip-btn,
+      .meta-mini-btn {
+        transition:
+          background-color 150ms ease,
+          color 150ms ease,
+          box-shadow 150ms ease;
+      }
+    }
+
+    .meta-seg-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .meta-chip-btn {
+      flex: 1 1 auto;
+      font-size: 0.72rem;
+    }
+
+    .meta-mini-btn {
+      flex: 1 1 0;
+    }
+
+    .meta-chip-btn::before,
+    .meta-mini-btn::before {
+      content: "";
+      position: absolute;
+      inset: -3px -1px;
+      pointer-events: inherit;
+    }
+
+    .meta-chip-btn:first-child::before,
+    .meta-mini-btn:first-child::before {
+      left: -3px;
+    }
+
+    .meta-chip-btn:last-child::before,
+    .meta-mini-btn:last-child::before {
+      right: -3px;
+    }
+
+    .meta-chip-btn:active,
+    .meta-mini-btn:active {
+      opacity: 1;
+      filter: none;
+      transform: none;
+    }
+
+    .meta-chip-btn:not(.active):active,
+    .meta-mini-btn:not(.active):not(.clear):active {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 16%, transparent);
+    }
+
+    .meta-chip-btn.active,
+    .meta-mini-btn.active {
+      background: var(--color-surface, #ffffff);
+      border: none;
+      color: #0284c7;
+      box-shadow:
+        0 1px 3px rgba(15, 23, 42, 0.1),
+        0 0 0 1px color-mix(in srgb, #0284c7 22%, var(--color-border, #cbd5e1));
+    }
+
+    .meta-mini-btn.clear {
+      color: #dc2626;
+    }
+
+    .meta-mini-btn.clear:active {
+      background: rgba(220, 38, 38, 0.1);
+      opacity: 1;
+      filter: none;
+      transform: none;
+    }
+
+    :global(html[data-theme="dark"]) .meta-chip-btn,
+    :global(html.dark) .meta-chip-btn,
+    :global(html[data-theme="dark"]) .meta-mini-btn,
+    :global(html.dark) .meta-mini-btn {
+      background: transparent;
+      border: none;
+      color: #cbd5e1;
+    }
+
+    :global(html[data-theme="dark"]) .meta-chip-btn:not(.active):active,
+    :global(html.dark) .meta-chip-btn:not(.active):active,
+    :global(html[data-theme="dark"]) .meta-mini-btn:not(.active):not(.clear):active,
+    :global(html.dark) .meta-mini-btn:not(.active):not(.clear):active {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    :global(html[data-theme="dark"]) .meta-chip-btn.active,
+    :global(html.dark) .meta-chip-btn.active,
+    :global(html[data-theme="dark"]) .meta-mini-btn.active,
+    :global(html.dark) .meta-mini-btn.active {
+      background: #1e293b;
+      border: none;
+      color: #38bdf8;
+      box-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.35),
+        0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    :global(html[data-theme="dark"]) .meta-mini-btn.clear,
+    :global(html.dark) .meta-mini-btn.clear {
+      color: #f87171;
+    }
+
+    :global(html[data-theme="dark"]) .meta-mini-btn.clear:active,
+    :global(html.dark) .meta-mini-btn.clear:active {
+      background: rgba(248, 113, 113, 0.16);
     }
 
     .meta-custom-row {
