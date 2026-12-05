@@ -1163,13 +1163,31 @@
   }
 
   @media (max-width: 679px) {
+    .meta-panel {
+      display: flex;
+      flex-direction: column-reverse;
+    }
+
     .meta-bar-label {
       display: none;
     }
 
-    .meta-header-bar,
-    .meta-section-body {
+    .meta-header-bar {
       padding-inline: 0.85rem;
+    }
+
+    .meta-section-body {
+      padding: 0.75rem 0.85rem 0.85rem;
+      border-top: none;
+      border-bottom: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 75%, transparent);
+      max-height: min(230px, 38dvh);
+      overscroll-behavior: contain;
+    }
+
+    :global(html[data-theme="dark"]) .meta-section-body,
+    :global(html.dark) .meta-section-body {
+      border-top: none;
+      border-bottom-color: rgba(255, 255, 255, 0.08);
     }
 
     .meta-section-tabs {
@@ -1179,10 +1197,23 @@
     }
 
     .meta-section-tab {
-      min-height: 36px;
+      min-height: 38px;
       min-width: 0;
       padding: 0.3rem 0.4rem;
       gap: 0.3rem;
+    }
+
+    .meta-section-tab.expanded::after {
+      inset-block-start: 0;
+      inset-block-end: auto;
+      border-block-start: 2px solid #0284c7;
+      border-block-end: none;
+    }
+
+    :global(html[data-theme="dark"]) .meta-section-tab.expanded::after,
+    :global(html.dark) .meta-section-tab.expanded::after {
+      border-block-start-color: #38bdf8;
+      border-block-end: none;
     }
 
     .meta-tab-summary {

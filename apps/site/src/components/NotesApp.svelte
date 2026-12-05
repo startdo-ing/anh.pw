@@ -9834,6 +9834,7 @@
       padding: max(0.65rem, env(safe-area-inset-top, 0px)) 0.85rem 0.65rem;
       gap: 0.5rem;
       flex-wrap: nowrap;
+      flex-shrink: 0;
     }
 
     .dialog-title {
@@ -9875,13 +9876,14 @@
     .dialog-body :global(.markdown-editor .markdown-editor__fallback),
     .dialog-body :global(.markdown-editor .markdown-editor__fallback-input) {
       flex: 1 1 auto;
-      min-height: 180px;
+      min-height: 110px;
       max-height: none;
       height: 100%;
     }
 
     .dialog-footer {
       padding: 0.65rem 0.85rem max(0.75rem, env(safe-area-inset-bottom, 0px));
+      flex-shrink: 0;
     }
 
     .dialog-toolbar {
