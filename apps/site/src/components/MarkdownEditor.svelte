@@ -57,6 +57,18 @@
   } from "../lib/notes/editorLinkHighlight"
   import { computeEditorLinkActionPosition, type LinkMenuRect } from "../lib/notes/linkMenu"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
+  import {
+    IMAGE_SIZE_PRESET_NAMES,
+    IMAGE_SIZE_PRESETS,
+    MAX_FREE_IMAGE_WIDTH,
+    MIN_FREE_IMAGE_WIDTH,
+    type EditorImageMatch,
+    type ImageSize,
+    applyImageSizesToHtml,
+    clampFreeWidth,
+    findMarkdownImagesInText,
+    setImageSizeInText,
+  } from "../lib/imageSize"
   import { sortSelectedRows } from "../lib/notes/sortRows"
   import { toast } from "../lib/toast"
   import LinkHoverCard from "./LinkHoverCard.svelte"
@@ -1336,6 +1348,209 @@
     }
   }
 
+  // ── Image size menu (write tab) ────────────────────────────────────────────
+  interface ImageMenuState {
+    image: EditorImageMatch
+    left: number
+    top: number
+  }
+
+  let imageMenu = $state<ImageMenuState | null>(null)
+  let imageMenuEl = $state<HTMLDivElement | null>(null)
+  let imageFreeWidth = $state("")
+  let isPointerInsideImageMenu = false
+  let hideImageMenuTimer: ReturnType<typeof setTimeout> | null = null
+
+  const editorImages = $derived(findMarkdownImagesInText(value.replace(/\r\n/g, "\n")))
+  const imageMenuIsFree = $derived(
+    imageMenu !== null && imageMenu.image.size !== null && !(imageMenu.image.size in IMAGE_SIZE_PRESETS),
+  )
+
+  $effect(() => {
+    const el = imageMenuEl
+    if (!el || typeof el.showPopover !== "function") return
+    try {
+      if (imageMenu) {
+        if (!el.matches(":popover-open")) el.showPopover()
+      } else if (el.matches(":popover-open")) {
+        el.hidePopover()
+      }
+    } catch {}
+  })
+
+  function clearHideImageMenuTimer() {
+    if (hideImageMenuTimer) clearTimeout(hideImageMenuTimer)
+    hideImageMenuTimer = null
+  }
+
+  function scheduleHideImageMenu() {
+    clearHideImageMenuTimer()
+    hideImageMenuTimer = setTimeout(() => {
+      hideImageMenuTimer = null
+      if (isPointerInsideImageMenu || imageMenuEl?.contains(document.activeElement)) return
+      imageMenu = null
+    }, 220)
+  }
+
+  function applyImageSize(size: ImageSize | null) {
+    const current = imageMenu
+    if (!current) return
+    const normalized = value.replace(/\r\n/g, "\n")
+    // Re-locate the image in case the text shifted since the menu opened.
+    const target =
+      editorImages.find((img) => img.start === current.image.start) ??
+      findMarkdownImagesInText(normalized).find((img) => img.start === current.image.start)
+    if (!target) {
+      imageMenu = null
+      return
+    }
+    value = setImageSizeInText(normalized, target, size)
+    const nextImage = { ...target, size }
+    imageMenu = { ...current, image: nextImage }
+  }
+
+  function applyFreeImageWidth() {
+    const n = Number.parseInt(imageFreeWidth, 10)
+    if (!Number.isFinite(n)) return
+    applyImageSize(String(clampFreeWidth(n)) as ImageSize)
+  }
+
+  const attachImageSizeMenu: Attachment<HTMLDivElement> = (node) => {
+    let textarea: HTMLTextAreaElement | null = null
+    let pane: HTMLElement | null = null
+    let highlight: HTMLElement | null = null
+    let rafId = 0
+    let x = 0
+    let y = 0
+
+    const check = () => {
+      rafId = 0
+      if (!textarea || !pane || !highlight || isPointerInsideImageMenu) return
+      if (getComputedStyle(pane).display === "none") return
+      if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return
+      const text = value.replace(/\r\n/g, "\n")
+      const paneRect = pane.getBoundingClientRect()
+      for (const image of editorImages) {
+        const range = findTextRangeInElement(highlight, text, image.start, image.end)
+        if (!range) continue
+        const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0)
+        const hit = rects.find(
+          (r) =>
+            isRectVisibleInPane(r, paneRect) &&
+            x >= r.left - 4 &&
+            x <= r.right + 4 &&
+            y >= r.top - 3 &&
+            y <= r.bottom + 3,
+        )
+        if (!hit) continue
+        clearHideImageMenuTimer()
+        if (imageMenu?.image.start === image.start) {
+          imageMenu = { ...imageMenu, image }
+          return
+        }
+        const menuH = 40
+        const top = hit.top - menuH - 4 >= 8 ? hit.top - menuH - 4 : hit.bottom + 4
+        const left = Math.max(8, Math.min(hit.left, window.innerWidth - 380))
+        imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
+        imageMenu = { image, left, top }
+        return
+      }
+      if (imageMenu) scheduleHideImageMenu()
+    }
+
+    // Tap / caret: open the menu when the caret lands inside an image (works on touch).
+    const checkCaret = () => {
+      rafId = 0
+      if (!textarea || !pane || !highlight) return
+      if (getComputedStyle(pane).display === "none") return
+      if (document.activeElement !== textarea) return
+      if (textarea.selectionStart !== textarea.selectionEnd) return
+      const caret = textarea.selectionStart
+      const image = editorImages.find((img) => caret >= img.start && caret <= img.end)
+      if (!image) {
+        if (imageMenu && !imageMenuEl?.contains(document.activeElement)) imageMenu = null
+        return
+      }
+      const text = value.replace(/\r\n/g, "\n")
+      const range = findTextRangeInElement(highlight, text, image.start, image.end)
+      const rect = range?.getClientRects()[0]
+      if (!rect) return
+      clearHideImageMenuTimer()
+      if (imageMenu?.image.start === image.start) {
+        imageMenu = { ...imageMenu, image }
+        return
+      }
+      const menuH = 44
+      const top = rect.top - menuH - 4 >= 8 ? rect.top - menuH - 4 : rect.bottom + 4
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - 300))
+      imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
+      imageMenu = { image, left, top }
+    }
+    const onCaret = () => {
+      requestAnimationFrame(checkCaret)
+    }
+    const onBlur = () => {
+      if (imageMenu) scheduleHideImageMenu()
+    }
+
+    const onMove = (e: MouseEvent) => {
+      x = e.clientX
+      y = e.clientY
+      if (!rafId) rafId = requestAnimationFrame(check)
+    }
+    const onLeave = () => {
+      if (rafId) cancelAnimationFrame(rafId)
+      rafId = 0
+      if (imageMenu) scheduleHideImageMenu()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && imageMenu) imageMenu = null
+    }
+    const onScroll = () => {
+      if (imageMenu) imageMenu = null
+    }
+
+    const unbind = () => {
+      textarea?.removeEventListener("mousemove", onMove)
+      textarea?.removeEventListener("mouseleave", onLeave)
+      textarea?.removeEventListener("keydown", onKey)
+      textarea?.removeEventListener("pointerup", onCaret)
+      textarea?.removeEventListener("keyup", onCaret)
+      textarea?.removeEventListener("blur", onBlur)
+      pane?.removeEventListener("scroll", onScroll)
+      textarea = pane = highlight = null
+    }
+
+    const bind = () => {
+      const nextPane = node.querySelector<HTMLElement>(".carta-input")
+      const nextTextarea = nextPane?.querySelector<HTMLTextAreaElement>("textarea") ?? null
+      const nextHighlight = nextPane?.querySelector<HTMLElement>(".carta-highlight") ?? null
+      if (nextPane === pane && nextTextarea === textarea && nextHighlight === highlight) return
+      unbind()
+      pane = nextPane
+      textarea = nextTextarea
+      highlight = nextHighlight
+      textarea?.addEventListener("mousemove", onMove)
+      textarea?.addEventListener("mouseleave", onLeave)
+      textarea?.addEventListener("keydown", onKey)
+      textarea?.addEventListener("pointerup", onCaret)
+      textarea?.addEventListener("keyup", onCaret)
+      textarea?.addEventListener("blur", onBlur)
+      pane?.addEventListener("scroll", onScroll, { passive: true })
+    }
+
+    const observer = new MutationObserver(bind)
+    bind()
+    observer.observe(node, { childList: true, subtree: true })
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId)
+      clearHideImageMenuTimer()
+      observer.disconnect()
+      unbind()
+    }
+  }
+
   async function handleGetLinkDetails() {
     const currentAction = editorLinkAction
     if (!currentAction || isFetchingLinkDetails) return
@@ -1719,12 +1934,12 @@
     instance.render = async (markdown: string) => {
       const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(markdown)
       const html = await rawRender(cleanedMarkdown)
-      return enrichRenderedLinksHtml(html, detailsList)
+      return applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList))
     }
     instance.renderSSR = (markdown: string) => {
       const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(markdown)
       const html = rawRenderSSR(cleanedMarkdown)
-      return enrichRenderedLinksHtml(html, detailsList)
+      return applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList))
     }
 
     return instance
@@ -1911,6 +2126,7 @@
   {@attach wheelScrollChain}
   {@attach syncHiddenInputResize}
   {@attach attachWriteLinkActions}
+  {@attach attachImageSizeMenu}
   {@attach previewHoverController.attachContainer}
   onpaste={onPaste}
   style:--editor-min-height={minHeight}
@@ -2133,6 +2349,75 @@
       ></textarea>
     </div>
   {/if}
+
+  <div
+    bind:this={imageMenuEl}
+    popover="manual"
+    class="markdown-editor__image-menu"
+    role="toolbar"
+    aria-label="Image size"
+    data-open={imageMenu ? "true" : "false"}
+    style:left={imageMenu ? `${imageMenu.left}px` : undefined}
+    style:top={imageMenu ? `${imageMenu.top}px` : undefined}
+    onpointerenter={() => {
+      isPointerInsideImageMenu = true
+      clearHideImageMenuTimer()
+    }}
+    onpointerleave={() => {
+      isPointerInsideImageMenu = false
+      scheduleHideImageMenu()
+    }}
+  >
+    {#if imageMenu}
+      {#each IMAGE_SIZE_PRESET_NAMES as preset (preset)}
+        <button
+          type="button"
+          class="markdown-editor__image-menu-btn"
+          data-active={imageMenu.image.size === preset}
+          title={`${IMAGE_SIZE_PRESETS[preset]}px`}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => applyImageSize(preset)}
+        >
+          {preset}
+        </button>
+      {/each}
+      <span class="markdown-editor__image-menu-free" data-active={imageMenuIsFree}>
+        <input
+          type="number"
+          min={MIN_FREE_IMAGE_WIDTH}
+          max={MAX_FREE_IMAGE_WIDTH}
+          placeholder="free"
+          aria-label="Free width in pixels"
+          bind:value={imageFreeWidth}
+          onkeydown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault()
+              applyFreeImageWidth()
+            }
+          }}
+        />
+        <span aria-hidden="true">px</span>
+        <button
+          type="button"
+          class="markdown-editor__image-menu-btn"
+          onmousedown={(e) => e.preventDefault()}
+          onclick={applyFreeImageWidth}
+        >
+          set
+        </button>
+      </span>
+      <button
+        type="button"
+        class="markdown-editor__image-menu-btn"
+        data-active={imageMenu.image.size === null}
+        title="Default (full width)"
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => applyImageSize(null)}
+      >
+        auto
+      </button>
+    {/if}
+  </div>
 
   {#if enableLinkDetails}
     <div
@@ -2914,6 +3199,86 @@
     .markdown-editor__fallback-input {
       font-size: 16px;
     }
+  }
+
+  .markdown-editor__image-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0.25rem;
+    gap: 0.2rem;
+    flex-wrap: wrap;
+    max-width: calc(100vw - 16px);
+    align-items: center;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 0.6rem;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+    z-index: 1250;
+    overflow: visible;
+  }
+
+  .markdown-editor__image-menu[data-open="false"] {
+    display: none;
+  }
+
+  .markdown-editor__image-menu[data-open="true"] {
+    display: flex;
+  }
+
+  .markdown-editor__image-menu-btn {
+    padding: 0.28rem 0.55rem;
+    border: none;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-transform: capitalize;
+    cursor: pointer;
+  }
+
+  .markdown-editor__image-menu-btn:hover {
+    background: color-mix(in srgb, #0284c7 10%, transparent);
+  }
+
+  .markdown-editor__image-menu-btn[data-active="true"],
+  .markdown-editor__image-menu-free[data-active="true"] {
+    background: color-mix(in srgb, #0284c7 18%, transparent);
+    color: #0369a1;
+  }
+
+  .markdown-editor__image-menu-free {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding-inline: 0.25rem;
+    border-radius: 0.4rem;
+    font-size: 0.74rem;
+  }
+
+  .markdown-editor__image-menu-free input {
+    width: 4.2rem;
+    padding: 0.2rem 0.3rem;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 0.3rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+
+  :global(html[data-theme="dark"]) .markdown-editor__image-menu,
+  :global(html.dark) .markdown-editor__image-menu {
+    background: #1e293b;
+    color: #f8fafc;
+    border-color: rgba(56, 189, 248, 0.42);
+  }
+
+  :global(html[data-theme="dark"]) .markdown-editor__image-menu-btn[data-active="true"],
+  :global(html.dark) .markdown-editor__image-menu-btn[data-active="true"] {
+    color: #7dd3fc;
   }
 
   .markdown-editor__link-action {

@@ -58,6 +58,7 @@ marked.use({
 })
 
 import { transformMarkdownEmbeds } from "./embeds"
+import { applyImageSizesToHtml } from "./imageSize"
 import { enrichRenderedLinksHtml, parseAndStripLinkDetails } from "./notes/linkDetails"
 
 /** Render Markdown to HTML with Shiki dual-theme code highlighting, embeds, and hidden link details metadata. */
@@ -68,5 +69,5 @@ export async function renderMarkdown(source: string): Promise<string> {
   const preprocessed = transformMarkdownEmbeds(cleanedMarkdown)
   const html = await marked.parse(preprocessed)
   const htmlStr = typeof html === "string" ? html : String(html)
-  return enrichRenderedLinksHtml(htmlStr, detailsList)
+  return applyImageSizesToHtml(enrichRenderedLinksHtml(htmlStr, detailsList))
 }
