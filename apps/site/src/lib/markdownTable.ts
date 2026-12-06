@@ -43,6 +43,18 @@ interface CellRange {
   slotEnd: number
 }
 
+function findImageAltEnd(line: string, openBracket: number): number {
+  for (let j = openBracket + 1; j < line.length; j++) {
+    const c = line[j]
+    if (c === "\\") {
+      j++
+      continue
+    }
+    if (c === "]") return line[j + 1] === "(" ? j : -1
+  }
+  return -1
+}
+
 function separatorPositions(line: string): number[] {
   const out: number[] = []
   let inCode = 0
@@ -59,6 +71,13 @@ function separatorPositions(line: string): number[] {
       else if (inCode === n) inCode = 0
       i += n - 1
       continue
+    }
+    if (inCode === 0 && ch === "!" && line[i + 1] === "[") {
+      const altEnd = findImageAltEnd(line, i + 1)
+      if (altEnd !== -1) {
+        i = altEnd
+        continue
+      }
     }
     if (ch === "|" && inCode === 0) out.push(i)
   }
@@ -372,7 +391,18 @@ function splitDelimited(line: string, delimiter: string): string[] {
   return out
 }
 
-const escapeCell = (s: string) => s.trim().replace(/\|/g, "\\|")
+function escapeCell(s: string): string {
+  const trimmed = s.trim()
+  const seps = separatorPositions(trimmed)
+  if (seps.length === 0) return trimmed
+  let out = ""
+  let last = 0
+  for (const pos of seps) {
+    out += `${trimmed.slice(last, pos)}\\|`
+    last = pos + 1
+  }
+  return out + trimmed.slice(last)
+}
 
 /**
  * Convert arbitrary selected text into a table. First line = header, each following line = a body
@@ -390,7 +420,7 @@ export function textToTableModel(text: string): TableModel | null {
   let aligns: TableAlign[] = []
   let grid: string[][]
 
-  if (lines.some((l) => l.includes("|"))) {
+  if (lines.some((l) => separatorPositions(l).length > 0)) {
     grid = []
     for (const line of lines) {
       const delim = grid.length === 1 ? parseDelimiterRow(line) : null

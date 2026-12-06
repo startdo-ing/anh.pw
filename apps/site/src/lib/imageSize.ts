@@ -37,7 +37,8 @@ export function parseImageAlt(rawAlt: string): ParsedImageAlt {
   if (idx === -1) return { alt: rawAlt, size: null, width: null }
   const token = rawAlt.slice(idx + 1).trim()
   if (!SIZE_TOKEN_RE.test(token)) return { alt: rawAlt, size: null, width: null }
-  const alt = rawAlt.slice(0, idx)
+  const altRaw = rawAlt.slice(0, idx)
+  const alt = /(?<!\\)\\$/.test(altRaw) ? altRaw.slice(0, -1) : altRaw
   const lower = token.toLowerCase()
   if (lower in IMAGE_SIZE_PRESETS) {
     const preset = lower as ImageSizePreset

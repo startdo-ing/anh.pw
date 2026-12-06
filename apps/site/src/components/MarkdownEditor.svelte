@@ -1896,7 +1896,7 @@
     tableMenu = null
   }
 
-  /** Tab / Shift+Tab / Enter / Shift+Enter inside a table. Returns true when handled. */
+  /** Tab / Shift+Tab / Shift+Enter inside a table. Returns true when handled. */
   function handleTableKey(e: KeyboardEvent, textarea: HTMLTextAreaElement): boolean {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false
     if (e.key !== "Tab" && e.key !== "Enter") return false
@@ -1906,7 +1906,8 @@
     const match = findTableAt(textarea.value, textarea.selectionStart)
     if (!match) return false
 
-    if (e.key === "Enter" && e.shiftKey) {
+    if (e.key === "Enter") {
+      if (!e.shiftKey) return false
       const pos = textarea.selectionStart
       applyTextareaEdit(
         input,
@@ -1915,12 +1916,8 @@
       )
       return true
     }
-    if (e.shiftKey && e.key === "Enter") return false
 
-    const res =
-      e.key === "Tab"
-        ? nextCell(match.model, match.cursor, e.shiftKey)
-        : insertRow(match.model, match.cursor, "below")
+    const res = nextCell(match.model, match.cursor, e.shiftKey)
     const out = commitTable(textarea.value, match, res.model, res.target)
     applyTextareaEdit(input, out.text, out.caret)
     return true

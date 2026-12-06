@@ -10,6 +10,7 @@ import {
 describe("imageSize", () => {
   test("parses presets and free widths", () => {
     expect(parseImageAlt("cat|small")).toEqual({ alt: "cat", size: "small", width: 240 })
+    expect(parseImageAlt("cat\\|small")).toEqual({ alt: "cat", size: "small", width: 240 })
     expect(parseImageAlt("|350")).toEqual({ alt: "", size: "350", width: 350 })
     expect(parseImageAlt("a|b")).toEqual({ alt: "a|b", size: null, width: null })
   })
