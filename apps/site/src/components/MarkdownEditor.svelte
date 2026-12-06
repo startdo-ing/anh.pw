@@ -79,7 +79,9 @@
   import EmbedIcon from "./icons/EmbedIcon.svelte"
   import SortRowsIcon from "./icons/SortRowsIcon.svelte"
   import TableIcon from "./icons/TableIcon.svelte"
+  import { toggleNumberedListLines } from "../lib/markdownList"
   import {
+    type CellPrefixKind,
     type TableAlign,
     type TableModel,
     type TableOpResult,
@@ -91,6 +93,7 @@
     fixTable,
     insertColumn,
     insertRow,
+    insertTableLineBreak,
     moveColumn,
     moveRow,
     nextCell,
@@ -98,6 +101,7 @@
     setColumnAlign,
     sortByColumn,
     textToTableText,
+    toggleTableCellPrefix,
   } from "../lib/markdownTable"
 
   import "carta-md/default.css"
@@ -1375,6 +1379,7 @@
     image: EditorImageMatch
     left: number
     top: number
+    rect: { top: number; bottom: number; left: number; right: number }
   }
 
   let imageMenu = $state<ImageMenuState | null>(null)
@@ -1382,6 +1387,8 @@
   let imageFreeWidth = $state("")
   let isPointerInsideImageMenu = false
   let hideImageMenuTimer: ReturnType<typeof setTimeout> | null = null
+  let switchImageMenuTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingImageSwitchStart: number | null = null
 
   const editorImages = $derived(findMarkdownImagesInText(value.replace(/\r\n/g, "\n")))
   const imageMenuIsFree = $derived(
@@ -1403,6 +1410,12 @@
   function clearHideImageMenuTimer() {
     if (hideImageMenuTimer) clearTimeout(hideImageMenuTimer)
     hideImageMenuTimer = null
+  }
+
+  function clearSwitchImageMenuTimer() {
+    if (switchImageMenuTimer) clearTimeout(switchImageMenuTimer)
+    switchImageMenuTimer = null
+    pendingImageSwitchStart = null
   }
 
   function scheduleHideImageMenu() {
@@ -1445,6 +1458,18 @@
     let x = 0
     let y = 0
 
+    const isInsideImageMenuCorridor = (px: number, py: number): boolean => {
+      if (!imageMenu || !imageMenuEl) return false
+      const menuRect = imageMenuEl.getBoundingClientRect()
+      if (menuRect.width === 0 && menuRect.height === 0) return false
+      const activeRect = imageMenu.rect
+      const minX = Math.min(activeRect.left, menuRect.left) - 6
+      const maxX = Math.max(activeRect.right, menuRect.right) + 6
+      const minY = Math.min(activeRect.top, menuRect.top) - 4
+      const maxY = Math.max(activeRect.bottom, menuRect.bottom) + 4
+      return px >= minX && px <= maxX && py >= minY && py <= maxY
+    }
+
     const check = () => {
       rafId = 0
       if (!textarea || !pane || !highlight || isPointerInsideImageMenu) return
@@ -1465,18 +1490,41 @@
             y <= r.bottom + 3,
         )
         if (!hit) continue
-        clearHideImageMenuTimer()
-        if (imageMenu?.image.start === image.start) {
-          imageMenu = { ...imageMenu, image }
+        const hitRect = { top: hit.top, bottom: hit.bottom, left: hit.left, right: hit.right }
+        if (!imageMenu || imageMenu.image.start === image.start) {
+          clearHideImageMenuTimer()
+          clearSwitchImageMenuTimer()
+          if (imageMenu?.image.start === image.start) {
+            imageMenu = { ...imageMenu, image, rect: hitRect }
+            return
+          }
+          const menuH = 40
+          const top = hit.top - menuH - 4 >= 8 ? hit.top - menuH - 4 : hit.bottom + 4
+          const left = Math.max(8, Math.min(hit.left, window.innerWidth - 380))
+          imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
+          imageMenu = { image, left, top, rect: hitRect }
           return
         }
-        const menuH = 40
-        const top = hit.top - menuH - 4 >= 8 ? hit.top - menuH - 4 : hit.bottom + 4
-        const left = Math.max(8, Math.min(hit.left, window.innerWidth - 380))
-        imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
-        imageMenu = { image, left, top }
+
+        // Wait briefly before switching when another image's menu is already open
+        // so moving the pointer across an adjacent image line into the menu doesn't jump away.
+        if (pendingImageSwitchStart === image.start) return
+        clearSwitchImageMenuTimer()
+        pendingImageSwitchStart = image.start
+        switchImageMenuTimer = setTimeout(() => {
+          switchImageMenuTimer = null
+          pendingImageSwitchStart = null
+          if (isPointerInsideImageMenu) return
+          clearHideImageMenuTimer()
+          const menuH = 40
+          const top = hit.top - menuH - 4 >= 8 ? hit.top - menuH - 4 : hit.bottom + 4
+          const left = Math.max(8, Math.min(hit.left, window.innerWidth - 380))
+          imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
+          imageMenu = { image, left, top, rect: hitRect }
+        }, isInsideImageMenuCorridor(x, y) ? 240 : 160)
         return
       }
+      clearSwitchImageMenuTimer()
       if (imageMenu) scheduleHideImageMenu()
     }
 
@@ -1490,6 +1538,7 @@
       const caret = textarea.selectionStart
       const image = editorImages.find((img) => caret >= img.start && caret <= img.end)
       if (!image) {
+        clearSwitchImageMenuTimer()
         if (imageMenu && !imageMenuEl?.contains(document.activeElement)) imageMenu = null
         return
       }
@@ -1497,16 +1546,18 @@
       const range = findTextRangeInElement(highlight, text, image.start, image.end)
       const rect = range?.getClientRects()[0]
       if (!rect) return
+      const hitRect = { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
       clearHideImageMenuTimer()
+      clearSwitchImageMenuTimer()
       if (imageMenu?.image.start === image.start) {
-        imageMenu = { ...imageMenu, image }
+        imageMenu = { ...imageMenu, image, rect: hitRect }
         return
       }
       const menuH = 44
       const top = rect.top - menuH - 4 >= 8 ? rect.top - menuH - 4 : rect.bottom + 4
       const left = Math.max(8, Math.min(rect.left, window.innerWidth - 300))
       imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
-      imageMenu = { image, left, top }
+      imageMenu = { image, left, top, rect: hitRect }
     }
     const onCaret = () => {
       requestAnimationFrame(checkCaret)
@@ -1523,12 +1574,17 @@
     const onLeave = () => {
       if (rafId) cancelAnimationFrame(rafId)
       rafId = 0
+      clearSwitchImageMenuTimer()
       if (imageMenu) scheduleHideImageMenu()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && imageMenu) imageMenu = null
+      if (e.key === "Escape" && imageMenu) {
+        clearSwitchImageMenuTimer()
+        imageMenu = null
+      }
     }
     const onScroll = () => {
+      clearSwitchImageMenuTimer()
       if (imageMenu) imageMenu = null
     }
 
@@ -1568,6 +1624,7 @@
     return () => {
       if (rafId) cancelAnimationFrame(rafId)
       clearHideImageMenuTimer()
+      clearSwitchImageMenuTimer()
       observer.disconnect()
       unbind()
     }
@@ -1791,13 +1848,18 @@
     input.update()
   }
 
-  function applyTextareaEdit(input: InputEnhancer, text: string, caret: number) {
+  function applyTextareaEdit(
+    input: InputEnhancer,
+    text: string,
+    caret: number,
+    selectionEnd = caret,
+  ) {
     const textarea = input.textarea
     input.history?.saveState(textarea.value, textarea.selectionStart)
     textarea.value = text
     value = text
-    textarea.setSelectionRange(caret, caret)
-    input.history?.saveState(text, caret)
+    textarea.setSelectionRange(caret, selectionEnd)
+    input.history?.saveState(text, selectionEnd)
     input.update()
   }
 
@@ -1908,12 +1970,9 @@
 
     if (e.key === "Enter") {
       if (!e.shiftKey) return false
-      const pos = textarea.selectionStart
-      applyTextareaEdit(
-        input,
-        `${textarea.value.slice(0, pos)}<br>${textarea.value.slice(pos)}`,
-        pos + 4,
-      )
+      const out = insertTableLineBreak(textarea.value, textarea.selectionStart)
+      if (!out) return false
+      applyTextareaEdit(input, out.text, out.caret)
       return true
     }
 
@@ -2209,6 +2268,51 @@
       },
       extensions,
     })
+
+    const TABLE_CELL_PREFIX_BY_ID: Record<string, CellPrefixKind> = {
+      bulletedList: "bullet",
+      numberedList: "number",
+      taskList: "task",
+      heading: "heading",
+      quote: "quote",
+    }
+    const wrapTablePrefixAction = (
+      id: string,
+      original: (input: InputEnhancer) => void,
+    ): ((input: InputEnhancer) => void) => {
+      const kind = TABLE_CELL_PREFIX_BY_ID[id]
+      if (!kind) return original
+      return (input) => {
+        const textarea = input.textarea
+        const out = toggleTableCellPrefix(
+          textarea.value,
+          textarea.selectionStart,
+          textarea.selectionEnd,
+          kind,
+        )
+        if (out) {
+          applyTextareaEdit(input, out.text, out.selectionStart, out.selectionEnd)
+          requestAnimationFrame(() => refreshTableMenu?.())
+          return
+        }
+        if (id === "numberedList") {
+          const listOut = toggleNumberedListLines(
+            textarea.value,
+            textarea.selectionStart,
+            textarea.selectionEnd,
+          )
+          applyTextareaEdit(input, listOut.text, listOut.selectionStart, listOut.selectionEnd)
+          return
+        }
+        original(input)
+      }
+    }
+    for (const icon of instance.icons) {
+      icon.action = wrapTablePrefixAction(icon.id, icon.action)
+    }
+    for (const shortcut of instance.shortcuts) {
+      shortcut.action = wrapTablePrefixAction(shortcut.id, shortcut.action)
+    }
 
     const rawRender = instance.render.bind(instance)
     const rawRenderSSR = instance.renderSSR.bind(instance)
@@ -2690,6 +2794,7 @@
     onpointerenter={() => {
       isPointerInsideImageMenu = true
       clearHideImageMenuTimer()
+      clearSwitchImageMenuTimer()
     }}
     onpointerleave={() => {
       isPointerInsideImageMenu = false

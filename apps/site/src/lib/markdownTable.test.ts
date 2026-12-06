@@ -10,6 +10,7 @@ import {
   formatTable,
   insertColumn,
   insertRow,
+  insertTableLineBreak,
   moveColumn,
   moveRow,
   nextCell,
@@ -18,6 +19,7 @@ import {
   sortByColumn,
   splitRowRanges,
   textToTableText,
+  toggleTableCellPrefix,
 } from "./markdownTable"
 
 const SAMPLE = "intro\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n| 3 | 4 |\n\noutro"
@@ -273,5 +275,145 @@ describe("textToTableText", () => {
   })
   test("blank selection returns null", () => {
     expect(textToTableText("  \n ")).toBeNull()
+  })
+})
+
+describe("toggleTableCellPrefix", () => {
+  test("returns null outside a table", () => {
+    const md = "plain text\n\n| a | b |\n| - | - |\n| 1 | 2 |"
+    expect(toggleTableCellPrefix(md, 0, 0, "bullet")).toBeNull()
+  })
+
+  test("toggles bullet, number, task, heading, and quote on a single cell without altering row", () => {
+    const md = "| Task | Note |\n| ---- | ---- |\n| milk | soon |"
+    const caret = md.indexOf("milk") + 2 // "mi|lk"
+    const must = (res: ReturnType<typeof toggleTableCellPrefix>) => {
+      expect(res).not.toBeNull()
+      if (!res) throw new Error("expected table edit")
+      return res
+    }
+
+    const b = must(toggleTableCellPrefix(md, caret, caret, "bullet"))
+    expect(b.text).toBe("| Task   | Note |\n| ------ | ---- |\n| - milk | soon |")
+    expect(b.text.slice(b.selectionStart, b.selectionStart + 2)).toBe("lk")
+
+    // Toggle off
+    const off = must(toggleTableCellPrefix(b.text, b.selectionStart, b.selectionEnd, "bullet"))
+    expect(off.text).toBe("| Task | Note |\n| ---- | ---- |\n| milk | soon |")
+    expect(off.text.slice(off.selectionStart, off.selectionStart + 2)).toBe("lk")
+
+    // Switch directly between bullet -> number -> task
+    const num = must(toggleTableCellPrefix(b.text, b.selectionStart, b.selectionEnd, "number"))
+    expect(num.text).toBe("| Task    | Note |\n| ------- | ---- |\n| 1. milk | soon |")
+
+    const task = must(toggleTableCellPrefix(num.text, num.selectionStart, num.selectionEnd, "task"))
+    expect(task.text).toBe("| Task       | Note |\n| ---------- | ---- |\n| - [ ] milk | soon |")
+
+    // Heading & quote alter cell, not row
+    const heading = must(toggleTableCellPrefix(md, caret, caret, "heading"))
+    expect(heading.text).toBe("| Task     | Note |\n| -------- | ---- |\n| ### milk | soon |")
+
+    const quote = must(toggleTableCellPrefix(md, caret, caret, "quote"))
+    expect(quote.text).toBe("| Task   | Note |\n| ------ | ---- |\n| > milk | soon |")
+  })
+
+  test("handles empty cell and places caret after inserted prefix", () => {
+    const md = "| Task | Note |\n| ---- | ---- |\n|      | soon |"
+    const caret = md.indexOf("|      |") + 2
+
+    const b = toggleTableCellPrefix(md, caret, caret, "bullet")
+    expect(b).not.toBeNull()
+    if (!b) return
+    expect(b.text.split("\n")[2]).toStartWith("| - ")
+    expect(b.text.slice(b.selectionStart - 2, b.selectionStart)).toBe("- ")
+
+    const off = toggleTableCellPrefix(b.text, b.selectionStart, b.selectionEnd, "bullet")
+    expect(off?.text).toBe("| Task | Note |\n| ---- | ---- |\n|      | soon |")
+  })
+
+  test("toggles only targeted <br> segment or all selected <br> segments with auto-numbering", () => {
+    const md = "| Items |\n| ----- |\n| alpha<br>beta<br>gamma |"
+    const betaCaret = md.indexOf("beta") + 1
+    const single = toggleTableCellPrefix(md, betaCaret, betaCaret, "bullet")
+    expect(single?.text).toBe(
+      "| Items                    |\n| ------------------------ |\n| alpha<br>- beta<br>gamma |",
+    )
+
+    const selStart = md.indexOf("alpha")
+    const selEnd = md.indexOf("gamma") + 5
+    const multi = toggleTableCellPrefix(md, selStart, selEnd, "number")
+    expect(multi).not.toBeNull()
+    if (!multi) return
+    expect(multi.text).toBe(
+      "| Items                           |\n| ------------------------------- |\n| 1. alpha<br>2. beta<br>3. gamma |",
+    )
+
+    // Toggle numbered list off across all selected segments
+    const multiOff = toggleTableCellPrefix(
+      multi.text,
+      multi.selectionStart,
+      multi.selectionEnd,
+      "number",
+    )
+    expect(multiOff?.text).toBe(
+      "| Items                  |\n| ---------------------- |\n| alpha<br>beta<br>gamma |",
+    )
+  })
+
+  test("continues numbering from preceding <br> segment", () => {
+    const md = "| Items |\n| ----- |\n| 1. one<br>two |"
+    const caret = md.indexOf("two")
+    const res = toggleTableCellPrefix(md, caret, caret, "number")
+    expect(res?.text).toBe("| Items            |\n| ---------------- |\n| 1. one<br>2. two |")
+  })
+
+  test("multi-cell selection alters each cell without breaking rows", () => {
+    const md = "| A | B |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |"
+    const start = md.indexOf("1")
+    const end = md.indexOf("3") + 1
+    const res = toggleTableCellPrefix(md, start, end, "task")
+    expect(res?.text).toBe(
+      "| A       | B       |\n| ------- | ------- |\n| - [ ] 1 | - [ ] 2 |\n| - [ ] 3 | 4       |",
+    )
+  })
+
+  test("delimiter row is a safe no-op", () => {
+    const md = "| A | B |\n| - | - |\n| 1 | 2 |"
+    const delimCaret = md.indexOf("| - |") + 2
+    const res = toggleTableCellPrefix(md, delimCaret, delimCaret, "bullet")
+    expect(res?.text).toBe(md)
+  })
+})
+
+describe("insertTableLineBreak", () => {
+  test("inserts plain <br> in regular cell", () => {
+    const md = "| A |\n| - |\n| hello |"
+    const caret = md.indexOf("hello") + 5
+    const res = insertTableLineBreak(md, caret)
+    expect(res?.text).toBe("| A |\n| - |\n| hello<br> |")
+    expect(res?.caret).toBe(caret + 4)
+  })
+
+  test("continues bullet, numbered, and task list items across <br>", () => {
+    const bulletMd = "| A |\n| - |\n| - one |"
+    const bCaret = bulletMd.indexOf("one") + 3
+    expect(insertTableLineBreak(bulletMd, bCaret)?.text).toBe("| A |\n| - |\n| - one<br>-  |")
+
+    const numMd = "| A |\n| - |\n| 2. two |"
+    const nCaret = numMd.indexOf("two") + 3
+    expect(insertTableLineBreak(numMd, nCaret)?.text).toBe("| A |\n| - |\n| 2. two<br>3.  |")
+
+    const taskMd = "| A |\n| - |\n| - [x] done |"
+    const tCaret = taskMd.indexOf("done") + 4
+    expect(insertTableLineBreak(taskMd, tCaret)?.text).toBe(
+      "| A |\n| - |\n| - [x] done<br>- [ ]  |",
+    )
+  })
+
+  test("exits empty list item on Shift+Enter", () => {
+    const md = "| A |\n| - |\n| - one<br>-  |"
+    const caret = md.indexOf("<br>- ") + 6
+    const res = insertTableLineBreak(md, caret)
+    expect(res?.text).toBe("| A |\n| - |\n| - one<br>  |")
   })
 })

@@ -178,8 +178,16 @@ function normalizeModel(model: TableModel): TableModel {
   }
 }
 
-/** Find the table that contains `offset` (caret) in `text`, or null. */
-export function findTableAt(text: string, offset: number): TableMatch | null {
+interface TableContext {
+  match: TableMatch
+  headerLineIdx: number
+  lineIdx: number
+  lines: LineInfo[]
+  lastLineIdx: number
+  cell: CellRange
+}
+
+function findTableContext(text: string, offset: number): TableContext | null {
   if (!text.includes("|")) return null
   const lines = toLines(text)
   const fenced = fencedFlags(lines)
@@ -224,10 +232,29 @@ export function findTableAt(text: string, offset: number): TableMatch | null {
     let col = cells.findIndex((c) => local >= c.slotStart && local <= c.slotEnd)
     if (col === -1) col = local < (cells[0]?.slotStart ?? 0) ? 0 : cells.length - 1
     col = Math.max(0, Math.min(col, model.header.length - 1))
+    const cell = cells[col] ?? {
+      text: "",
+      start: local,
+      end: local,
+      slotStart: local,
+      slotEnd: local,
+    }
 
-    return { start, end, model, cursor: { row: rowIdx, col } }
+    return {
+      match: { start, end, model, cursor: { row: rowIdx, col } },
+      headerLineIdx: i,
+      lineIdx,
+      lines,
+      lastLineIdx: last,
+      cell,
+    }
   }
   return null
+}
+
+/** Find the table that contains `offset` (caret) in `text`, or null. */
+export function findTableAt(text: string, offset: number): TableMatch | null {
+  return findTableContext(text, offset)?.match ?? null
 }
 
 // ── Formatting ─────────────────────────────────────────────────────────────
@@ -608,4 +635,398 @@ export function removeTable(
   let end = match.end
   if (text[end] === "\n") end++
   return { text: text.slice(0, match.start) + text.slice(end), caret: match.start }
+}
+
+// ── Cell-level list & prefix operations ────────────────────────────────────
+
+export type CellPrefixKind = "bullet" | "number" | "task" | "heading" | "quote"
+
+export interface TableCellEditResult {
+  text: string
+  selectionStart: number
+  selectionEnd: number
+}
+
+interface CellSegment {
+  text: string
+  start: number
+  end: number
+  leadingSep: string
+}
+
+interface ParsedCellPrefix {
+  kind: CellPrefixKind
+  indentLen: number
+  prefixLen: number
+  markerChar?: string
+  num?: number
+}
+
+const BR_SPLIT_RE = /<br\s*\/?>/gi
+const TASK_PREFIX_RE = /^(\s*)-\s+\[[ xX]\](?:\s+|$)/
+const BULLET_PREFIX_RE = /^(\s*)([-*+])(?:\s+|$)/
+const NUMBER_PREFIX_RE = /^(\s*)(\d+)\.(?:\s+|$)/
+const HEADING_PREFIX_RE = /^(\s*)#{1,6}(?:\s+|$)/
+const QUOTE_PREFIX_RE = /^(\s*)>(?:\s+|$)/
+
+function splitCellSegments(cellText: string): CellSegment[] {
+  const segments: CellSegment[] = []
+  let lastEnd = 0
+  let leadingSep = ""
+  for (const match of cellText.matchAll(BR_SPLIT_RE)) {
+    const idx = match.index ?? 0
+    segments.push({
+      text: cellText.slice(lastEnd, idx),
+      start: lastEnd,
+      end: idx,
+      leadingSep,
+    })
+    leadingSep = match[0]
+    lastEnd = idx + match[0].length
+  }
+  segments.push({
+    text: cellText.slice(lastEnd),
+    start: lastEnd,
+    end: cellText.length,
+    leadingSep,
+  })
+  return segments
+}
+
+function classifyCellPrefix(segText: string): ParsedCellPrefix | null {
+  let m = TASK_PREFIX_RE.exec(segText)
+  if (m) return { kind: "task", indentLen: (m[1] ?? "").length, prefixLen: m[0].length }
+
+  m = BULLET_PREFIX_RE.exec(segText)
+  if (m) {
+    return {
+      kind: "bullet",
+      indentLen: (m[1] ?? "").length,
+      prefixLen: m[0].length,
+      markerChar: m[2] ?? "-",
+    }
+  }
+
+  m = NUMBER_PREFIX_RE.exec(segText)
+  if (m) {
+    return {
+      kind: "number",
+      indentLen: (m[1] ?? "").length,
+      prefixLen: m[0].length,
+      num: Number.parseInt(m[2] ?? "1", 10),
+    }
+  }
+
+  m = HEADING_PREFIX_RE.exec(segText)
+  if (m) return { kind: "heading", indentLen: (m[1] ?? "").length, prefixLen: m[0].length }
+
+  m = QUOTE_PREFIX_RE.exec(segText)
+  if (m) return { kind: "quote", indentLen: (m[1] ?? "").length, prefixLen: m[0].length }
+
+  return null
+}
+
+function prefixStringFor(kind: CellPrefixKind, num: number): string {
+  switch (kind) {
+    case "bullet":
+      return "- "
+    case "number":
+      return `${num}. `
+    case "task":
+      return "- [ ] "
+    case "heading":
+      return "### "
+    case "quote":
+      return "> "
+  }
+}
+
+function targetSegmentIndices(segments: CellSegment[], relStart: number, relEnd: number): number[] {
+  if (relStart === relEnd) {
+    const idx = segments.findIndex((s) => relStart >= s.start && relStart <= s.end)
+    if (idx !== -1) return [idx]
+    // Caret inside a <br> tag: pick the segment right after (or last)
+    const nextIdx = segments.findIndex((s) => s.start >= relStart)
+    return [nextIdx !== -1 ? nextIdx : Math.max(0, segments.length - 1)]
+  }
+  const indices: number[] = []
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i] as CellSegment
+    if (s.end > relStart && s.start < relEnd) indices.push(i)
+  }
+  if (indices.length === 0) {
+    const idx = segments.findIndex((s) => relStart >= s.start && relStart <= s.end)
+    if (idx !== -1) indices.push(idx)
+  }
+  return indices
+}
+
+function transformCellSegments(
+  cellText: string,
+  targetIndices: Set<number>,
+  kind: CellPrefixKind,
+  mode: "add" | "remove",
+  offsetsToMap: number[],
+): { text: string; mappedOffsets: number[] } {
+  const segments = splitCellSegments(cellText)
+  let nextNum = 1
+  if (mode === "add" && kind === "number") {
+    const firstTargeted = Math.min(...targetIndices)
+    if (firstTargeted > 0) {
+      const prev = classifyCellPrefix((segments[firstTargeted - 1] as CellSegment).text)
+      if (prev?.kind === "number" && prev.num !== undefined) nextNum = prev.num + 1
+    }
+  }
+
+  let out = ""
+  const newBounds: Array<{
+    oldStart: number
+    oldEnd: number
+    newStart: number
+    newEnd: number
+    indentLen: number
+    removedLen: number
+    addedLen: number
+  }> = []
+
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i] as CellSegment
+    out += seg.leadingSep
+    const newStart = out.length
+    const existing = classifyCellPrefix(seg.text)
+    let nextSegText = seg.text
+    let indentLen = 0
+    let removedLen = 0
+    let addedLen = 0
+
+    if (targetIndices.has(i)) {
+      if (mode === "remove") {
+        if (existing?.kind === kind) {
+          indentLen = existing.indentLen
+          removedLen = existing.prefixLen - indentLen
+          nextSegText = seg.text.slice(0, indentLen) + seg.text.slice(existing.prefixLen)
+        }
+      } else {
+        const prefix = prefixStringFor(kind, nextNum++)
+        if (existing) {
+          indentLen = existing.indentLen
+          removedLen = existing.prefixLen - indentLen
+          addedLen = prefix.length
+          nextSegText = seg.text.slice(0, indentLen) + prefix + seg.text.slice(existing.prefixLen)
+        } else {
+          const leadingWs = /^\s*/.exec(seg.text)?.[0].length ?? 0
+          indentLen = leadingWs
+          addedLen = prefix.length
+          nextSegText = seg.text.slice(0, leadingWs) + prefix + seg.text.slice(leadingWs)
+        }
+      }
+    }
+
+    out += nextSegText
+    newBounds.push({
+      oldStart: seg.start,
+      oldEnd: seg.end,
+      newStart,
+      newEnd: out.length,
+      indentLen,
+      removedLen,
+      addedLen,
+    })
+  }
+
+  const mappedOffsets = offsetsToMap.map((rel) => {
+    for (const b of newBounds) {
+      if (rel >= b.oldStart && rel <= b.oldEnd) {
+        const inSeg = rel - b.oldStart
+        if (inSeg < b.indentLen) return b.newStart + inSeg
+        if (inSeg <= b.indentLen + b.removedLen) return b.newStart + b.indentLen + b.addedLen
+        return b.newStart + b.addedLen + (inSeg - b.removedLen)
+      }
+    }
+    return out.length
+  })
+
+  return { text: out, mappedOffsets }
+}
+
+/**
+ * Toggle a list/block prefix on the table cell(s) under `[selectionStart, selectionEnd]`.
+ * Returns `null` when the selection is not inside a table so callers can fall back to line-based editing.
+ */
+export function toggleTableCellPrefix(
+  text: string,
+  selectionStart: number,
+  selectionEnd: number,
+  kind: CellPrefixKind,
+): TableCellEditResult | null {
+  const start = Math.min(selectionStart, selectionEnd)
+  const end = Math.max(selectionStart, selectionEnd)
+  const startCtx = findTableContext(text, start)
+  const endCtx = start === end ? startCtx : findTableContext(text, end)
+  if (!startCtx || !endCtx) return null
+  if (startCtx.match.start !== endCtx.match.start || startCtx.match.end !== endCtx.match.end) {
+    return null
+  }
+
+  const { headerLineIdx, lines, lastLineIdx } = startCtx
+  const delimLineIdx = headerLineIdx + 1
+
+  // Collect all cells overlapping [start, end], skipping the delimiter row.
+  interface SelectedCell {
+    row: number
+    col: number
+    cell: CellRange
+    lineStart: number
+    relStart: number
+    relEnd: number
+    targetSet: Set<number>
+  }
+  const selectedCells: SelectedCell[] = []
+
+  for (let l = headerLineIdx; l <= lastLineIdx; l++) {
+    if (l === delimLineIdx) continue
+    const line = lines[l] as LineInfo
+    if (end < line.start || start > line.end) continue
+    const row = l === headerLineIdx ? 0 : l - headerLineIdx - 1
+    const cells = splitRowRanges(line.text)
+    for (let c = 0; c < cells.length; c++) {
+      const cell = cells[c] as CellRange
+      const absSlotStart = line.start + cell.slotStart
+      const absSlotEnd = line.start + cell.slotEnd
+      const overlaps =
+        start === end
+          ? l === startCtx.lineIdx && c === startCtx.match.cursor.col
+          : absSlotEnd > start && absSlotStart < end
+      if (!overlaps) continue
+
+      const absCellStart = line.start + cell.start
+      const relStart = Math.max(0, Math.min(start - absCellStart, cell.text.length))
+      const relEnd = Math.max(relStart, Math.min(end - absCellStart, cell.text.length))
+      const segments = splitCellSegments(cell.text)
+      const indices = targetSegmentIndices(segments, relStart, relEnd)
+      if (indices.length === 0) continue
+
+      selectedCells.push({
+        row,
+        col: c,
+        cell,
+        lineStart: line.start,
+        relStart,
+        relEnd,
+        targetSet: new Set(indices),
+      })
+    }
+  }
+
+  // Caret/selection only on the delimiter row: safe no-op so we don't corrupt the table.
+  if (selectedCells.length === 0) {
+    return { text, selectionStart, selectionEnd }
+  }
+
+  // Decide whether to remove (if all non-empty targeted segments already have `kind`) or add.
+  let hasAnyNonEmpty = false
+  let allHaveTargetKind = true
+  for (const sc of selectedCells) {
+    const segments = splitCellSegments(sc.cell.text)
+    for (const idx of sc.targetSet) {
+      const seg = segments[idx] as CellSegment
+      if (seg.text.trim() !== "") hasAnyNonEmpty = true
+      const parsed = classifyCellPrefix(seg.text)
+      if (parsed?.kind !== kind) allHaveTargetKind = false
+    }
+  }
+  if (!hasAnyNonEmpty) {
+    // All targeted segments are empty: only remove if every targeted segment literally has `kind`
+    allHaveTargetKind = selectedCells.every((sc) => {
+      const segments = splitCellSegments(sc.cell.text)
+      return [...sc.targetSet].every(
+        (idx) => classifyCellPrefix((segments[idx] as CellSegment).text)?.kind === kind,
+      )
+    })
+  }
+  const mode: "add" | "remove" = allHaveTargetKind ? "remove" : "add"
+
+  const model = normalizeModel(startCtx.match.model)
+  let firstMappedStart = 0
+  let lastMappedEnd = 0
+
+  for (let i = 0; i < selectedCells.length; i++) {
+    const sc = selectedCells[i] as SelectedCell
+    const res = transformCellSegments(sc.cell.text, sc.targetSet, kind, mode, [
+      sc.relStart,
+      sc.relEnd,
+    ])
+    if (sc.row === 0) model.header[sc.col] = res.text
+    else if (model.rows[sc.row - 1]) (model.rows[sc.row - 1] as string[])[sc.col] = res.text
+
+    if (i === 0) firstMappedStart = res.mappedOffsets[0] ?? 0
+    if (i === selectedCells.length - 1) lastMappedEnd = res.mappedOffsets[1] ?? 0
+  }
+
+  const first = selectedCells[0] as SelectedCell
+  const last = selectedCells[selectedCells.length - 1] as SelectedCell
+  const formatted = formatTable(model)
+  const newText = text.slice(0, startCtx.match.start) + formatted + text.slice(startCtx.match.end)
+  const newSelStart =
+    startCtx.match.start + cellOffsetInFormatted(model, first.row, first.col) + firstMappedStart
+  const newSelEnd =
+    startCtx.match.start + cellOffsetInFormatted(model, last.row, last.col) + lastMappedEnd
+
+  return {
+    text: newText,
+    selectionStart: newSelStart,
+    selectionEnd: newSelEnd,
+  }
+}
+
+/**
+ * Handle `Shift+Enter` inside a table cell: continues bullet, numbered, or task lists
+ * with `<br>` + next marker (or exits an empty list item), otherwise inserts `<br>`.
+ */
+export function insertTableLineBreak(text: string, caret: number): TableEditResult | null {
+  const ctx = findTableContext(text, caret)
+  if (!ctx) return null
+  if (ctx.lineIdx === ctx.headerLineIdx + 1) return null
+
+  const line = ctx.lines[ctx.lineIdx] as LineInfo
+  const absCellStart = line.start + ctx.cell.start
+  const relCaret = Math.max(0, Math.min(caret - absCellStart, ctx.cell.text.length))
+  const segments = splitCellSegments(ctx.cell.text)
+  const segIdx = segments.findIndex((s) => relCaret >= s.start && relCaret <= s.end)
+  const seg = segIdx !== -1 ? (segments[segIdx] as CellSegment) : null
+
+  if (seg) {
+    const beforeCaretInSeg = seg.text.slice(0, relCaret - seg.start)
+    const parsed = classifyCellPrefix(beforeCaretInSeg)
+    if (
+      parsed &&
+      (parsed.kind === "bullet" || parsed.kind === "number" || parsed.kind === "task")
+    ) {
+      const restAfterPrefix = seg.text.slice(parsed.prefixLen)
+      // Empty list item: exit the list by stripping its prefix.
+      if (restAfterPrefix.trim() === "" && relCaret === seg.end) {
+        const prefixStart = absCellStart + seg.start + parsed.indentLen
+        const prefixEnd = absCellStart + seg.start + parsed.prefixLen
+        return {
+          text: text.slice(0, prefixStart) + text.slice(prefixEnd),
+          caret: prefixStart,
+        }
+      }
+      const nextMarker =
+        parsed.kind === "task"
+          ? "<br>- [ ] "
+          : parsed.kind === "bullet"
+            ? `<br>${parsed.markerChar ?? "-"} `
+            : `<br>${(parsed.num ?? 1) + 1}. `
+      return {
+        text: text.slice(0, caret) + nextMarker + text.slice(caret),
+        caret: caret + nextMarker.length,
+      }
+    }
+  }
+
+  return {
+    text: `${text.slice(0, caret)}<br>${text.slice(caret)}`,
+    caret: caret + 4,
+  }
 }
