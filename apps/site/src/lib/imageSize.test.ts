@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   applyImageSizesToHtml,
+  escapeImageSizePipes,
   findMarkdownImagesInText,
   parseImageAlt,
   setImageSizeInText,
@@ -36,5 +37,29 @@ describe("imageSize", () => {
     expect(html).toContain('alt="cat"')
     expect(html).toContain("width:720px")
     expect(applyImageSizesToHtml('<img src="u" alt="plain">')).toBe('<img src="u" alt="plain">')
+  })
+
+  test("escapes image size pipes outside code blocks and inline code", () => {
+    const md = [
+      "| a | b |",
+      "|---|---|",
+      "| ![x|small](u.png) | ![|300](v.png) |",
+      "inline `![c|medium](w.png)` and already escaped ![d\\|tiny](y.png)",
+      "```",
+      "![e|large](z.png)",
+      "```",
+    ].join("\n")
+
+    expect(escapeImageSizePipes(md)).toBe(
+      [
+        "| a | b |",
+        "|---|---|",
+        "| ![x\\|small](u.png) | ![\\|300](v.png) |",
+        "inline `![c|medium](w.png)` and already escaped ![d\\|tiny](y.png)",
+        "```",
+        "![e|large](z.png)",
+        "```",
+      ].join("\n"),
+    )
   })
 })

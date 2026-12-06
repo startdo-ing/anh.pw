@@ -66,6 +66,7 @@
     type ImageSize,
     applyImageSizesToHtml,
     clampFreeWidth,
+    escapeImageSizePipes,
     findMarkdownImagesInText,
     setImageSizeInText,
   } from "../lib/imageSize"
@@ -2214,12 +2215,12 @@
     const rawRenderSSR = instance.renderSSR.bind(instance)
     instance.render = async (markdown: string) => {
       const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(markdown)
-      const html = await rawRender(cleanedMarkdown)
+      const html = await rawRender(escapeImageSizePipes(cleanedMarkdown))
       return applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList))
     }
     instance.renderSSR = (markdown: string) => {
       const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(markdown)
-      const html = rawRenderSSR(cleanedMarkdown)
+      const html = rawRenderSSR(escapeImageSizePipes(cleanedMarkdown))
       return applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList))
     }
 

@@ -52,4 +52,21 @@ describe("renderMarkdown", () => {
     expect(html).toContain('data-link-description="Summary description here."')
     expect(html).toContain('data-link-image="https://cdn.anh.pw/media/og.webp"')
   })
+
+  it("renders sized images inside GFM tables without splitting cells on |", async () => {
+    const md = [
+      "| Col A | Col B |",
+      "| --- | --- |",
+      "| ![cat|small](u.png) | ![|300](v.png) |",
+    ].join("\n")
+
+    const html = await renderMarkdown(md)
+    expect(html).toContain("<table>")
+    expect(html).toContain(
+      '<img data-size="small" style="width:240px;max-width:100%;height:auto;" src="u.png" alt="cat">',
+    )
+    expect(html).toContain(
+      '<img data-size="300" style="width:300px;max-width:100%;height:auto;" src="v.png" alt="">',
+    )
+  })
 })

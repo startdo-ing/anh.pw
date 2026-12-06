@@ -76,7 +76,7 @@
     MOBILE_LINK_MENU_MEDIA_QUERY,
   } from "../lib/notes/linkMenu"
   import { enrichRenderedLinksHtml, parseAndStripLinkDetails } from "../lib/notes/linkDetails"
-  import { applyImageSizesToHtml } from "../lib/imageSize"
+  import { applyImageSizesToHtml, escapeImageSizePipes } from "../lib/imageSize"
   import {
     buildLinkContextTarget,
     createLinkHoverController,
@@ -1110,7 +1110,7 @@
     try {
       const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(content)
       if (!cleanedMarkdown.trim()) return ""
-      let html = memoMarked.parse(cleanedMarkdown) as string
+      let html = memoMarked.parse(escapeImageSizePipes(cleanedMarkdown)) as string
       if (searchQuery.trim()) {
         html = highlightSearchText(html, searchQuery.trim())
       }

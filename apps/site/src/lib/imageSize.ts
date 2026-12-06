@@ -105,7 +105,41 @@ export function setImageSizeInText(
   image: Pick<EditorImageMatch, "altStart" | "altEnd" | "alt">,
   size: ImageSize | null,
 ): string {
-  return markdown.slice(0, image.altStart) + formatImageAlt(image.alt, size) + markdown.slice(image.altEnd)
+  return (
+    markdown.slice(0, image.altStart) +
+    formatImageAlt(image.alt, size) +
+    markdown.slice(image.altEnd)
+  )
+}
+
+const SIZED_IMAGE_ALT_OR_CODE_RE =
+  /(`+)[^\n]*?\1|!\[([^\]\n]*?)(?<!\\)\|(tiny|small|medium|large|\d{1,4})\s*\](?=\()/gi
+
+/**
+ * Escape the `|` of `![alt|size](url)` as `\|` so GFM tables don't treat it as a
+ * cell separator. Marked/remark unescapes it back, so the rendered alt still holds `|size`.
+ * Skips fenced code blocks and inline code spans.
+ */
+export function escapeImageSizePipes(markdown: string): string {
+  if (!markdown.includes("|") || !markdown.includes("![")) return markdown
+  let fence: string | null = null
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const f = /^ {0,3}(```|~~~)/.exec(line)
+      if (f) {
+        if (fence === null) fence = f[1] ?? null
+        else if (f[1] === fence) fence = null
+        return line
+      }
+      if (fence !== null) return line
+      return line.replace(
+        SIZED_IMAGE_ALT_OR_CODE_RE,
+        (match, codeTicks: string | undefined, alt: string, size: string) =>
+          codeTicks ? match : `![${alt}\\|${size}]`,
+      )
+    })
+    .join("\n")
 }
 
 function escapeAttr(text: string): string {
