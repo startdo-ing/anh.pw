@@ -36,6 +36,9 @@ interface ActivePointerDrag {
   li: HTMLElement
   listEl: HTMLElement
   siblings: HTMLElement[]
+  initialTops: number[]
+  initialHeights: number[]
+  marginGap: number
   fromSiblingIdx: number
   fromGlobalIndex: number
   startX: number
@@ -374,6 +377,8 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       delete listEl.dataset.drop
       delete listEl.dataset.dropContainer
       listEl.style.removeProperty("--drop-top")
+      listEl.style.removeProperty("--drop-height")
+      listEl.style.removeProperty("--drop-left")
     }
 
     function computeAutoScrollDelta(scrollEl: HTMLElement | null, clientY: number): number {
@@ -403,6 +408,9 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         li,
         listEl,
         siblings,
+        initialTops,
+        initialHeights,
+        marginGap,
         fromSiblingIdx,
         startY,
         lastClientY,
@@ -422,51 +430,64 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
 
       let insertIdx = siblings.length
       for (let i = 0; i < siblings.length; i++) {
-        const sibling = siblings[i]
-        const siblingTop =
-          sibling.offsetParent === listEl
-            ? sibling.offsetTop
-            : sibling.getBoundingClientRect().top - listRect.top + listEl.scrollTop
-        const midpoint = siblingTop + sibling.offsetHeight / 2
+        const midpoint = initialTops[i] + initialHeights[i] / 2
         if (pointerYInList < midpoint) {
           insertIdx = i
           break
         }
       }
 
-      if (insertIdx === fromSiblingIdx || insertIdx === fromSiblingIdx + 1) {
+      const isOriginalSlot = insertIdx === fromSiblingIdx || insertIdx === fromSiblingIdx + 1
+      const targetSlotIdx = isOriginalSlot
+        ? fromSiblingIdx
+        : insertIdx < fromSiblingIdx
+          ? insertIdx
+          : insertIdx - 1
+
+      const dragHeight = initialHeights[fromSiblingIdx] ?? li.offsetHeight
+      const dragStep = dragHeight + marginGap
+
+      for (let i = 0; i < siblings.length; i++) {
+        if (i === fromSiblingIdx) continue
+        const sib = siblings[i]
+        if (targetSlotIdx < fromSiblingIdx && i >= targetSlotIdx && i < fromSiblingIdx) {
+          sib.style.translate = `0px ${dragStep}px`
+        } else if (targetSlotIdx > fromSiblingIdx && i > fromSiblingIdx && i <= targetSlotIdx) {
+          sib.style.translate = `0px ${-dragStep}px`
+        } else {
+          sib.style.translate = ""
+        }
+      }
+
+      const dropTop =
+        targetSlotIdx === fromSiblingIdx
+          ? initialTops[fromSiblingIdx]
+          : targetSlotIdx < fromSiblingIdx
+            ? initialTops[targetSlotIdx]
+            : initialTops[targetSlotIdx] + initialHeights[targetSlotIdx] - dragHeight
+      const dropLeft = li.offsetParent === listEl ? li.offsetLeft : 0
+
+      listEl.dataset.drop = "true"
+      listEl.style.setProperty("--drop-top", `${dropTop}px`)
+      listEl.style.setProperty("--drop-height", `${dragHeight}px`)
+      listEl.style.setProperty("--drop-left", `${dropLeft}px`)
+
+      if (isOriginalSlot) {
         activeDrag.dropTarget = null
-        delete listEl.dataset.drop
-        listEl.style.removeProperty("--drop-top")
         return
       }
 
-      const getSiblingTop = (sib: HTMLElement) =>
-        sib.offsetParent === listEl
-          ? sib.offsetTop
-          : sib.getBoundingClientRect().top - listRect.top + listEl.scrollTop
-
       if (insertIdx < siblings.length) {
         const refLi = siblings[insertIdx]
-        const prevLi = insertIdx > 0 ? siblings[insertIdx - 1] : null
-        const refTop = getSiblingTop(refLi)
-        const gapY = prevLi
-          ? (getSiblingTop(prevLi) + prevLi.offsetHeight + refTop) / 2
-          : Math.max(0, refTop - 3)
         const targetGlobalIndex = findTaskIndexFromLi(container, refLi)
         if (targetGlobalIndex === -1) return
 
-        listEl.dataset.drop = "true"
-        listEl.style.setProperty("--drop-top", `${gapY}px`)
         activeDrag.dropTarget = { insertIdx, targetGlobalIndex, position: "before" }
       } else {
         const lastLi = siblings[siblings.length - 1]
-        const gapY = getSiblingTop(lastLi) + lastLi.offsetHeight + 3
         const targetGlobalIndex = findTaskIndexFromLi(container, lastLi)
         if (targetGlobalIndex === -1) return
 
-        listEl.dataset.drop = "true"
-        listEl.style.setProperty("--drop-top", `${gapY}px`)
         activeDrag.dropTarget = { insertIdx, targetGlobalIndex, position: "after" }
       }
     }
@@ -520,6 +541,11 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
       const previousTranslate = drag.li.style.translate
       delete drag.li.dataset.dragging
       drag.li.style.translate = ""
+      for (const sib of drag.siblings) {
+        if (sib !== drag.li) {
+          sib.style.translate = ""
+        }
+      }
 
       if (
         animateSnapBack &&
@@ -806,6 +832,22 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
         lastPointerX = e.clientX
         lastPointerY = e.clientY
         const scrollParent = findScrollableAncestor(listEl)
+        const listRect = listEl.getBoundingClientRect()
+        const initialTops = siblings.map((sib) =>
+          sib.offsetParent === listEl
+            ? sib.offsetTop
+            : sib.getBoundingClientRect().top - listRect.top + listEl.scrollTop,
+        )
+        const initialHeights = siblings.map((sib) => sib.offsetHeight)
+        let marginGap = 0
+        if (typeof getComputedStyle === "function") {
+          const cs = getComputedStyle(li)
+          marginGap = Math.max(parseFloat(cs.marginTop) || 0, parseFloat(cs.marginBottom) || 0)
+        }
+        if (marginGap <= 0 && siblings.length >= 2) {
+          marginGap = Math.max(0, initialTops[1] - (initialTops[0] + initialHeights[0]))
+        }
+
         activeDrag = {
           pointerId: e.pointerId,
           pointerType: e.pointerType,
@@ -813,6 +855,9 @@ export function attachTaskReorder(options: TaskReorderOptions): Attachment<HTMLE
           li,
           listEl,
           siblings,
+          initialTops,
+          initialHeights,
+          marginGap,
           fromSiblingIdx,
           fromGlobalIndex,
           startX: e.clientX,

@@ -2763,7 +2763,12 @@
     mask-image: linear-gradient(to top, transparent, black 2.5lh);
   }
 
-  .task-card-content-clip:not([data-overflowing="true"]):has(li[data-dragging="true"]) {
+  .task-card:has(:global(li[data-dragging="true"])) {
+    position: relative;
+    z-index: 10;
+  }
+
+  .task-card-content-clip:not([data-overflowing="true"]):has(:global(li[data-dragging="true"])) {
     overflow: visible;
   }
 

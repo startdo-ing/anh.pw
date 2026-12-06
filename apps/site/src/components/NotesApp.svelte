@@ -7798,7 +7798,11 @@
     mask-image: linear-gradient(to top, transparent, black 3lh);
   }
 
-  .memo-content-clip:not([data-overflowing="true"]):has(li[data-dragging="true"]) {
+  .memo-card:has(:global(li[data-dragging="true"])) {
+    z-index: 10;
+  }
+
+  .memo-content-clip:not([data-overflowing="true"]):has(:global(li[data-dragging="true"])) {
     overflow: visible;
   }
 
@@ -8037,29 +8041,41 @@
   :global(.memo-html-content :is(ul, ol)[data-drop-container="true"]) {
     position: relative;
   }
-  :global(.memo-html-content :is(ul, ol)[data-drop="true"]::before) {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: calc(var(--drop-top, 0px) - 3px);
-    width: 8px;
-    height: 8px;
-    border-radius: 9999px;
-    background: #0284c7;
-    pointer-events: none;
-    z-index: 4;
+  :global(.memo-html-content :is(ul, ol)[data-drop-container="true"] > li:not([data-dragging="true"])) {
+    transition:
+      translate 160ms cubic-bezier(0.2, 0, 0, 1),
+      background-color 0.14s ease,
+      border-color 0.14s ease,
+      box-shadow 0.16s ease,
+      opacity 0.14s ease;
   }
   :global(.memo-html-content :is(ul, ol)[data-drop="true"]::after) {
     content: "";
     position: absolute;
-    left: 5px;
+    left: var(--drop-left, 0px);
     right: 0;
     top: var(--drop-top, 0px);
-    height: 2px;
-    border-radius: 9999px;
-    background: #0284c7;
+    height: var(--drop-height, 36px);
+    box-sizing: border-box;
+    border-radius: 8px;
+    border: 1.5px dashed rgba(2, 132, 199, 0.58);
+    background: rgba(2, 132, 199, 0.08);
     pointer-events: none;
-    z-index: 4;
+    z-index: 1;
+    transition:
+      top 140ms cubic-bezier(0.2, 0, 0, 1),
+      height 140ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  :global(html[data-theme="dark"]) :global(.memo-html-content :is(ul, ol)[data-drop="true"]::after),
+  :global(html.dark) :global(.memo-html-content :is(ul, ol)[data-drop="true"]::after) {
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(56, 189, 248, 0.11);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.memo-html-content :is(ul, ol)[data-drop-container="true"] > li:not([data-dragging="true"])),
+    :global(.memo-html-content :is(ul, ol)[data-drop="true"]::after) {
+      transition: none;
+    }
   }
   :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
     list-style: none !important;
