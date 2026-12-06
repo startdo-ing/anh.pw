@@ -6,6 +6,7 @@ import {
   deleteRow,
   findTableAt,
   fixTable,
+  formatCompactTable,
   formatTable,
   insertColumn,
   insertRow,
@@ -101,6 +102,24 @@ describe("markdownTable", () => {
     const lines = out.split("\n")
     expect(new Set(lines.map((l) => l.length)).size).toBe(1)
     expect(lines[0]?.split("|").length).toBe(lines[3]?.split("|").length)
+  })
+
+  test("formats compact table without padding and preserves alignment", () => {
+    const formatted = formatCompactTable({
+      header: ["Name", "Age", "City", "Score"],
+      aligns: ["none", "right", "center", "left"],
+      rows: [["Alice", "30", "New York", "99"]],
+    })
+    expect(formatted).toBe("|Name|Age|City|Score|\n|-|-:|:-:|:-|\n|Alice|30|New York|99|")
+  })
+
+  test("commit with compact option strips padding and places caret in target cell", () => {
+    const padded = "intro\n\n| Name  | Age |\n| :---- | --: |\n| Alice |  30 |\n\noutro"
+    const m = at(padded, "30")
+    const fixed = fixTable(m.model, m.cursor)
+    const res = commitTable(padded, m, fixed.model, fixed.target, { compact: true })
+    expect(res.text).toBe("intro\n\n|Name|Age|\n|:-|-:|\n|Alice|30|\n\noutro")
+    expect(res.text.slice(res.caret, res.caret + 2)).toBe("30")
   })
 
   test("commit puts caret in target cell", () => {

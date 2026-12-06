@@ -256,6 +256,27 @@ export function formatTable(input: TableModel): string {
   return [row(model.header), delimiter, ...model.rows.map(row)].join("\n")
 }
 
+function compactDelimiterCell(align: TableAlign): string {
+  switch (align) {
+    case "left":
+      return ":-"
+    case "right":
+      return "-:"
+    case "center":
+      return ":-:"
+    default:
+      return "-"
+  }
+}
+
+/** Format a table without column padding or spaces around pipes. */
+export function formatCompactTable(input: TableModel): string {
+  const model = normalizeModel(input)
+  const row = (cells: string[]) => `|${cells.map((c) => c.trim()).join("|")}|`
+  const delimiter = `|${model.aligns.map((a) => compactDelimiterCell(a)).join("|")}|`
+  return [row(model.header), delimiter, ...model.rows.map(row)].join("\n")
+}
+
 /** Offset (inside the formatted table text) where a cell's content starts. */
 function cellOffsetInFormatted(model: TableModel, row: number, col: number): number {
   const widths = cellWidth(normalizeModel(model))
@@ -273,20 +294,36 @@ function cellOffsetInFormatted(model: TableModel, row: number, col: number): num
   return offset + within
 }
 
+function cellOffsetInCompact(model: TableModel, row: number, col: number): number {
+  const lines = formatCompactTable(model).split("\n")
+  const lineIdx = row === 0 ? 0 : row + 1
+  let offset = 0
+  for (let l = 0; l < lineIdx; l++) offset += (lines[l] as string).length + 1
+  const cells = row === 0 ? model.header : (model.rows[row - 1] ?? [])
+  let within = 1
+  for (let c = 0; c < col; c++) within += (cells[c]?.trim().length ?? 0) + 1
+  return offset + within
+}
+
 /** Replace the matched table in `text` with the formatted `model`. */
 export function commitTable(
   text: string,
   match: Pick<TableMatch, "start" | "end">,
   model: TableModel,
   target: { row: number; col: number },
+  options?: { compact?: boolean },
 ): TableEditResult {
   const normalized = normalizeModel(model)
-  const formatted = formatTable(normalized)
+  const compact = options?.compact ?? false
+  const formatted = compact ? formatCompactTable(normalized) : formatTable(normalized)
   const row = Math.max(0, Math.min(target.row, normalized.rows.length))
   const col = Math.max(0, Math.min(target.col, normalized.header.length - 1))
+  const caretOffset = compact
+    ? cellOffsetInCompact(normalized, row, col)
+    : cellOffsetInFormatted(normalized, row, col)
   return {
     text: text.slice(0, match.start) + formatted + text.slice(match.end),
-    caret: match.start + cellOffsetInFormatted(normalized, row, col),
+    caret: match.start + caretOffset,
   }
 }
 

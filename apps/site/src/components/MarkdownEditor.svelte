@@ -1826,6 +1826,7 @@
     label: string
     title: string
     group: "row" | "column" | "align" | "more"
+    compact?: boolean
     run: (model: TableModel, cursor: TableCursor) => TableOpResult
   }
 
@@ -1846,6 +1847,7 @@
     { id: "sort-asc", group: "more", label: "A→Z", title: "Sort rows by column (ascending)", run: (m, c) => sortByColumn(m, c, "asc") },
     { id: "sort-desc", group: "more", label: "Z→A", title: "Sort rows by column (descending)", run: (m, c) => sortByColumn(m, c, "desc") },
     { id: "fix", group: "more", label: "Fix", title: "Fix & format table", run: fixTable },
+    { id: "compact", group: "more", label: "Compact", title: "Compact table", compact: true, run: fixTable },
   ]
   const TABLE_MENU_GROUPS = ["row", "column", "align", "more"] as const
 
@@ -1866,7 +1868,7 @@
     } catch {}
   })
 
-  function runTableAction(fn: TableMenuAction["run"]) {
+  function runTableAction(action: TableMenuAction) {
     const input = carta?.input
     if (!input) return
     const textarea = input.textarea
@@ -1875,8 +1877,8 @@
       tableMenu = null
       return
     }
-    const res = fn(match.model, match.cursor)
-    const out = commitTable(textarea.value, match, res.model, res.target)
+    const res = action.run(match.model, match.cursor)
+    const out = commitTable(textarea.value, match, res.model, res.target, { compact: action.compact })
     applyTextareaEdit(input, out.text, out.caret)
     textarea.focus()
     requestAnimationFrame(() => refreshTableMenu?.())
@@ -2659,7 +2661,7 @@
               title={action.title}
               aria-label={action.title}
               onmousedown={(e) => e.preventDefault()}
-              onclick={() => runTableAction(action.run)}
+              onclick={() => runTableAction(action)}
             >
               {action.label}
             </button>
