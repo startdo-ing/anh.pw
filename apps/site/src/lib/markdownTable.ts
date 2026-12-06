@@ -308,6 +308,89 @@ export function createTableText(rows: number, cols: number): { text: string; car
   return { text: formatTable(model), caret: cellOffsetInFormatted(model, 1, 0) }
 }
 
+// ── Converting plain text into a table ─────────────────────────────────────
+
+/** Quote-aware split of one CSV record (`"a, b"`, `""` escapes). */
+function splitDelimited(line: string, delimiter: string): string[] {
+  const out: string[] = []
+  let cur = ""
+  let quoted = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i] as string
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"'
+        i++
+      } else if (ch === '"') quoted = false
+      else cur += ch
+    } else if (ch === '"' && cur.trim() === "") {
+      quoted = true
+      cur = ""
+    } else if (ch === delimiter) {
+      out.push(cur)
+      cur = ""
+    } else cur += ch
+  }
+  out.push(cur)
+  return out
+}
+
+const escapeCell = (s: string) => s.trim().replace(/\|/g, "\\|")
+
+/**
+ * Convert arbitrary selected text into a table. First line = header, each following line = a body
+ * row (a single line gives a header-only table). Column delimiter is auto-detected:
+ * markdown pipes → tab → comma/semicolon (multi-line, consistent) → 2+ spaces → one column.
+ * Returns null when there is nothing to convert.
+ */
+export function textToTableModel(text: string): TableModel | null {
+  const lines = text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .filter((l) => l.trim() !== "")
+  if (lines.length === 0) return null
+
+  let aligns: TableAlign[] = []
+  let grid: string[][]
+
+  if (lines.some((l) => l.includes("|"))) {
+    grid = []
+    for (const line of lines) {
+      const delim = grid.length === 1 ? parseDelimiterRow(line) : null
+      if (delim) aligns = delim
+      else grid.push(splitRowRanges(line).map((c) => c.text))
+    }
+  } else if (lines.some((l) => l.includes("\t"))) {
+    grid = lines.map((l) => l.split("\t").map(escapeCell))
+  } else {
+    const csv = [",", ";"].find((d) => {
+      if (lines.length < 2) return false
+      const counts = lines.map((l) => splitDelimited(l, d).length)
+      return (counts[0] as number) >= 2 && counts.every((n) => n === counts[0])
+    })
+    if (csv) {
+      grid = lines.map((l) => splitDelimited(l, csv).map(escapeCell))
+    } else if (lines.some((l) => /\S {2,}\S/.test(l))) {
+      grid = lines.map((l) => l.trim().split(/ {2,}/).map(escapeCell))
+    } else {
+      const LIST_RE = /^\s*(?:[-*+]|\d+[.)])\s+/
+      const strip = lines.length > 1 && lines.every((l) => LIST_RE.test(l))
+      grid = lines.map((l) => [escapeCell(strip ? l.replace(LIST_RE, "") : l)])
+    }
+  }
+
+  const [header = [], ...rows] = grid
+  return normalizeModel({ header, aligns, rows })
+}
+
+/** Table markdown for `text` (see {@link textToTableModel}) plus a caret offset at its end. */
+export function textToTableText(text: string): { text: string; caret: number } | null {
+  const model = textToTableModel(text)
+  if (!model) return null
+  const formatted = formatTable(model)
+  return { text: formatted, caret: formatted.length }
+}
+
 // ── Structural operations (pure, return a new model + the cell to focus) ───
 
 export interface TableOpResult {

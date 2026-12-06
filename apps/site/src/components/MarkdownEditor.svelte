@@ -96,6 +96,7 @@
     removeTable,
     setColumnAlign,
     sortByColumn,
+    textToTableText,
   } from "../lib/markdownTable"
 
   import "carta-md/default.css"
@@ -1806,7 +1807,9 @@
     const after = textarea.value.slice(textarea.selectionEnd)
     const lead = before.length === 0 || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n"
     const trail = after.length === 0 || after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n"
-    const table = createTableText(rows, cols)
+    const selected = textarea.value.slice(pos, textarea.selectionEnd)
+    // Selection → convert it into a table; otherwise (or if nothing convertible) insert an empty one.
+    const table = (selected.trim() ? textToTableText(selected) : null) ?? createTableText(rows, cols)
     applyTextareaEdit(
       input,
       before + lead + table.text + trail + after,

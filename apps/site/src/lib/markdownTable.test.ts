@@ -16,6 +16,7 @@ import {
   setColumnAlign,
   sortByColumn,
   splitRowRanges,
+  textToTableText,
 } from "./markdownTable"
 
 const SAMPLE = "intro\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n| 3 | 4 |\n\noutro"
@@ -126,5 +127,34 @@ describe("markdownTable", () => {
     expect(text.slice(caret - 2, caret)).toBe("| ")
     const m = at(SAMPLE, "1 |")
     expect(removeTable(SAMPLE, m).text).toBe("intro\n\n\noutro")
+  })
+})
+
+describe("textToTableText", () => {
+  const t = (s: string) => textToTableText(s)?.text
+
+  test("single line becomes header-only table", () => {
+    expect(t("Name")).toBe("| Name |\n| ---- |")
+  })
+  test("first line header, rest rows (one column)", () => {
+    expect(t("Fruit\napple\npear")).toBe("| Fruit |\n| ----- |\n| apple |\n| pear  |")
+  })
+  test("tab separated", () => {
+    expect(t("a\tb\n1\t2")).toBe("| a   | b   |\n| --- | --- |\n| 1   | 2   |")
+  })
+  test("csv with quotes", () => {
+    expect(t('a,b\n"x, y",2')).toContain("| x, y | 2   |")
+  })
+  test("comma in a single line is not split", () => {
+    expect(t("Hello, world")).toBe("| Hello, world |\n| ------------ |")
+  })
+  test("list markers stripped", () => {
+    expect(t("- one\n- two")).toBe("| one |\n| --- |\n| two |")
+  })
+  test("existing markdown table is reformatted", () => {
+    expect(t("|a|b|\n|:-|-:|\n|1|2|")).toBe("| a   |   b |\n| :-- | --: |\n| 1   |   2 |")
+  })
+  test("blank selection returns null", () => {
+    expect(textToTableText("  \n ")).toBeNull()
   })
 })
