@@ -157,10 +157,10 @@
   })
 
   const visibilityLabel = $derived.by(() => {
-    if (!memo) return ""
-    if (memo.visibility === "public") return "🌐 Public"
-    if (memo.visibility === "protected") return "🛡️ Protected"
-    return "🔒 Private"
+    if (!memo) return { icon: "", text: "" }
+    if (memo.visibility === "public") return { icon: "🌐", text: "Public" }
+    if (memo.visibility === "protected") return { icon: "🛡️", text: "Protected" }
+    return { icon: "🔒", text: "Private" }
   })
 
   const memoTags = $derived.by(() => {
@@ -195,9 +195,12 @@
           {formattedDateTime || "Original Note"}
         </span>
         {#if memo}
-          <span class="note-drawer-vis">{visibilityLabel}</span>
+          <span class="note-drawer-vis" title={visibilityLabel.text} aria-label={visibilityLabel.text}>
+            <span aria-hidden="true">{visibilityLabel.icon}</span>
+            <span class="note-drawer-chip-label">{visibilityLabel.text}</span>
+          </span>
           {#if memo.isPinned}
-            <span class="note-drawer-pin" title="Pinned note">📌 Pinned</span>
+            <span class="note-drawer-pin" title="Pinned note"><span aria-hidden="true">📌</span> <span class="note-drawer-chip-label">Pinned</span></span>
           {/if}
           {#if memo.space}
             <span class="note-drawer-space">📁 {memo.space}</span>
@@ -216,7 +219,8 @@
               onSelectDate(dateKey)
             }}
           >
-            <span>View day in Timeline</span>
+            <span class="note-drawer-btn-long">View day in Timeline</span>
+            <span class="note-drawer-btn-short">Timeline</span>
             <span aria-hidden="true">↗</span>
           </button>
         </div>
@@ -523,6 +527,10 @@
   :global(html.dark) .note-drawer-pin,
   :global(html.dark) .note-drawer-space {
     color: #cbd5e1;
+  }
+
+  .note-drawer-btn-short {
+    display: none;
   }
 
   .note-drawer-actions {
@@ -899,13 +907,29 @@
       border-left: none;
     }
 
+    .note-drawer-header {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
     .note-drawer-meta {
-      padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.75rem 0.75rem 1rem;
+      flex-wrap: nowrap;
+      gap: 0.35rem;
+      padding: 0.6rem 0.5rem 0.6rem 1rem;
+      white-space: nowrap;
+    }
+
+    .note-drawer-chip-label,
+    .note-drawer-btn-long {
+      display: none;
+    }
+
+    .note-drawer-btn-short {
+      display: inline;
     }
 
     .note-drawer-btn {
-      min-height: calc(44px + env(safe-area-inset-top, 0px));
-      padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0.85rem 0.5rem;
+      min-height: 44px;
+      padding: 0.5rem 0.85rem;
       font-size: 0.76rem;
     }
 
@@ -917,9 +941,13 @@
       display: none;
     }
 
+    .note-drawer-footer {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
     .note-drawer-footer-btn {
-      min-height: calc(44px + env(safe-area-inset-bottom, 0px));
-      padding: 0.45rem 0.25rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+      min-height: 44px;
+      padding: 0.45rem 0.25rem;
       gap: 0;
     }
 
@@ -933,7 +961,7 @@
     }
 
     .note-drawer-footer-btn.primary {
-      padding: 0.45rem 1.1rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+      padding: 0.45rem 1.1rem;
     }
   }
 </style>
