@@ -3370,6 +3370,16 @@
   .markdown-editor :global(.carta-theme__github .carta-input pre),
   .markdown-editor :global(.carta-theme__github .carta-input code) {
     color: inherit;
+    background: transparent;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+    tab-size: inherit;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-renderer) {
