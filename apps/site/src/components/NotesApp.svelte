@@ -9115,17 +9115,25 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
-    border: 1px solid var(--color-border, #cbd5e1);
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    padding: 0 !important;
+    border: 1px solid var(--color-border, #cbd5e1) !important;
     border-radius: 8px;
-    background: transparent;
-    color: inherit;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+    color: var(--color-primary, #0f172a) !important;
     cursor: pointer;
   }
 
+  .dialog-size-btn svg {
+    flex-shrink: 0;
+    display: block;
+  }
+
   .dialog-size-btn:hover {
-    background: rgba(127, 127, 127, 0.14);
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 20%, transparent) !important;
   }
 
   .dialog-resize-handle {
