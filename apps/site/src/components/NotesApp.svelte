@@ -313,6 +313,88 @@
 
   // Note Dialog Modal (Create & Edit)
   let isNoteModalOpen = $state(false)
+
+  // Dialog sizing (desktop): resizable + fullscreen toggle, persisted.
+  const DIALOG_SIZE_KEY = "notes:dialog-size"
+  const DIALOG_MIN_W = 480
+  const DIALOG_MIN_H = 360
+  function loadDialogSize(): { w: number; h: number; full: boolean } {
+    const fallback = { w: 840, h: 0, full: false }
+    if (typeof localStorage === "undefined") return fallback
+    try {
+      const p = JSON.parse(localStorage.getItem(DIALOG_SIZE_KEY) ?? "null")
+      if (!p) return fallback
+      return {
+        w: Number(p.w) >= DIALOG_MIN_W ? Number(p.w) : fallback.w,
+        h: Number(p.h) >= DIALOG_MIN_H ? Number(p.h) : 0,
+        full: Boolean(p.full),
+      }
+    } catch {
+      return fallback
+    }
+  }
+  const initialDialogSize = loadDialogSize()
+  let dialogW = $state(initialDialogSize.w)
+  let dialogH = $state(initialDialogSize.h) // 0 = auto height
+  let dialogFull = $state(initialDialogSize.full)
+  let dialogResizing = $state(false)
+
+  function persistDialogSize() {
+    try {
+      localStorage.setItem(
+        DIALOG_SIZE_KEY,
+        JSON.stringify({ w: dialogW, h: dialogH, full: dialogFull }),
+      )
+    } catch {}
+  }
+
+  function toggleDialogFull() {
+    dialogFull = !dialogFull
+    persistDialogSize()
+  }
+
+  function resetDialogSize() {
+    dialogW = 840
+    dialogH = 0
+    dialogFull = false
+    persistDialogSize()
+  }
+
+  function startDialogResize(e: PointerEvent, axis: "x" | "y" | "xy") {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const handle = e.currentTarget as HTMLElement
+    const dialog = handle.closest<HTMLElement>(".note-dialog")
+    if (!dialog) return
+    const startX = e.clientX
+    const startY = e.clientY
+    const rect = dialog.getBoundingClientRect()
+    const startW = rect.width
+    const startH = rect.height
+    const maxW = window.innerWidth - 16
+    const maxH = window.innerHeight - 16
+    handle.setPointerCapture(e.pointerId)
+    dialogResizing = true
+    // Dialog is centered, so each pixel dragged grows the box by 2px.
+    const onMove = (ev: PointerEvent) => {
+      if (axis !== "y") {
+        dialogW = Math.round(Math.min(maxW, Math.max(DIALOG_MIN_W, startW + (ev.clientX - startX) * 2)))
+      }
+      if (axis !== "x") {
+        dialogH = Math.round(Math.min(maxH, Math.max(DIALOG_MIN_H, startH + (ev.clientY - startY) * 2)))
+      }
+    }
+    const onUp = () => {
+      handle.removeEventListener("pointermove", onMove)
+      handle.removeEventListener("pointerup", onUp)
+      handle.removeEventListener("pointercancel", onUp)
+      dialogResizing = false
+      persistDialogSize()
+    }
+    handle.addEventListener("pointermove", onMove)
+    handle.addEventListener("pointerup", onUp)
+    handle.addEventListener("pointercancel", onUp)
+  }
   let pendingEditMemoId = $state<string | null>(
     initialUrlState.dialog === "edit" ? initialUrlState.editId : null,
   )
@@ -5098,10 +5180,17 @@
     >
       <div
         class="note-dialog"
+        data-full={dialogFull}
+        data-resizing={dialogResizing}
+        style:--dialog-w="{dialogW}px"
+        style:--dialog-h={dialogH ? `${dialogH}px` : "auto"}
         ondrop={handleModalDrop}
         ondragover={(e) => e.preventDefault()}
       >
-        <div class="dialog-header">
+        <div class="dialog-header" ondblclick={(e) => {
+          if ((e.target as HTMLElement).closest("button, select, input")) return
+          toggleDialogFull()
+        }}>
           <div class="dialog-title-group">
             <button
               type="button"
@@ -5166,6 +5255,20 @@
               📋 <span class="dialog-clipboard-label">{isReadingClipboard ? "Reading..." : "Clipboard"}</span>
             </button>
             <span class="hint">⌘+Enter to save</span>
+            <button
+              type="button"
+              class="dialog-size-btn"
+              title={dialogFull ? "Exit full page (restore size)" : "Full page"}
+              aria-label={dialogFull ? "Exit full page" : "Full page"}
+              aria-pressed={dialogFull}
+              onclick={toggleDialogFull}
+            >
+              {#if dialogFull}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path></svg>
+              {:else}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+              {/if}
+            </button>
             <button
               type="button"
               class="dialog-cancel-btn"
@@ -5246,6 +5349,35 @@
           bind:value={modalMetaState}
           initialSection={modalMetaInitialSection}
         />
+
+        {#if !dialogFull}
+          <div
+            class="dialog-resize-handle"
+            data-axis="x"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize dialog width"
+            onpointerdown={(e) => startDialogResize(e, "x")}
+            ondblclick={resetDialogSize}
+          ></div>
+          <div
+            class="dialog-resize-handle"
+            data-axis="y"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize dialog height"
+            onpointerdown={(e) => startDialogResize(e, "y")}
+            ondblclick={resetDialogSize}
+          ></div>
+          <div
+            class="dialog-resize-handle"
+            data-axis="xy"
+            role="separator"
+            aria-label="Resize dialog"
+            onpointerdown={(e) => startDialogResize(e, "xy")}
+            ondblclick={resetDialogSize}
+          ></div>
+        {/if}
 
         <div class="dialog-footer">
           <div class="dialog-toolbar">
@@ -8915,9 +9047,11 @@
   }
 
   .note-dialog {
-    width: 100%;
-    max-width: min(840px, 94vw);
-    max-height: 90vh;
+    position: relative;
+    width: var(--dialog-w, 840px);
+    max-width: calc(100vw - 16px);
+    height: var(--dialog-h, auto);
+    max-height: calc(100dvh - 16px);
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #cbd5e1);
     border-radius: 14px;
@@ -8941,6 +9075,93 @@
   :global(html.dark) .note-dialog {
     background: #18181b;
     border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .note-dialog[data-full="true"] {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border-radius: 10px;
+  }
+
+  .note-dialog[data-resizing="true"] {
+    transition: none;
+    user-select: none;
+  }
+
+  .modal-backdrop:has(.note-dialog[data-full="true"]) {
+    padding: 0.5rem;
+  }
+
+  /* Let the editor grow with the dialog instead of the fixed 36rem cap */
+  .note-dialog .dialog-body :global(.markdown-editor),
+  .note-dialog .dialog-body :global(.markdown-editor .carta-editor),
+  .note-dialog .dialog-body :global(.markdown-editor .carta-wrapper),
+  .note-dialog .dialog-body :global(.markdown-editor .carta-container) {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .note-dialog .dialog-body :global(.markdown-editor .carta-input),
+  .note-dialog .dialog-body :global(.markdown-editor .carta-renderer) {
+    flex: 1 1 auto;
+    max-height: none !important;
+  }
+
+  .dialog-size-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .dialog-size-btn:hover {
+    background: rgba(127, 127, 127, 0.14);
+  }
+
+  .dialog-resize-handle {
+    position: absolute;
+    z-index: 5;
+    touch-action: none;
+  }
+
+  .dialog-resize-handle[data-axis="x"] {
+    top: 0;
+    right: 0;
+    bottom: 14px;
+    width: 6px;
+    cursor: ew-resize;
+  }
+
+  .dialog-resize-handle[data-axis="y"] {
+    left: 0;
+    right: 14px;
+    bottom: 0;
+    height: 6px;
+    cursor: ns-resize;
+  }
+
+  .dialog-resize-handle[data-axis="xy"] {
+    right: 0;
+    bottom: 0;
+    width: 14px;
+    height: 14px;
+    cursor: nwse-resize;
+    background:
+      linear-gradient(135deg, transparent 50%, rgba(127, 127, 127, 0.55) 50% 58%, transparent 58% 72%, rgba(127, 127, 127, 0.55) 72% 80%, transparent 80%);
+  }
+
+  .dialog-resize-handle:hover:not([data-axis="xy"]) {
+    background: color-mix(in srgb, #0284c7 35%, transparent);
   }
 
   .dialog-header {
@@ -9871,6 +10092,11 @@
       padding: 0;
       align-items: stretch;
       justify-content: stretch;
+    }
+
+    .dialog-resize-handle,
+    .dialog-size-btn {
+      display: none;
     }
 
     .note-dialog,
