@@ -9096,11 +9096,14 @@
 
   /* Let the editor grow with the dialog instead of the fixed 36rem cap */
   .note-dialog .dialog-body :global(.markdown-editor),
+  .note-dialog .dialog-body :global(.markdown-editor__shell),
+  .note-dialog .dialog-body :global(.markdown-editor__carta-pane:not([hidden])),
   .note-dialog .dialog-body :global(.markdown-editor .carta-editor),
   .note-dialog .dialog-body :global(.markdown-editor .carta-wrapper),
   .note-dialog .dialog-body :global(.markdown-editor .carta-container) {
     flex: 1 1 auto;
     min-height: 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
   }
@@ -9108,7 +9111,9 @@
   .note-dialog .dialog-body :global(.markdown-editor .carta-input),
   .note-dialog .dialog-body :global(.markdown-editor .carta-renderer) {
     flex: 1 1 auto;
+    min-height: 0;
     max-height: none !important;
+    overflow: auto;
   }
 
   .dialog-size-btn {
@@ -10150,11 +10155,14 @@
     }
 
     .dialog-body :global(.markdown-editor),
+    .dialog-body :global(.markdown-editor__shell),
+    .dialog-body :global(.markdown-editor__carta-pane:not([hidden])),
     .dialog-body :global(.markdown-editor .carta-editor),
     .dialog-body :global(.markdown-editor .carta-wrapper),
     .dialog-body :global(.markdown-editor .carta-container) {
       flex: 1 1 auto;
       min-height: 0;
+      min-width: 0;
       display: flex;
       flex-direction: column;
     }
@@ -10164,9 +10172,10 @@
     .dialog-body :global(.markdown-editor .markdown-editor__fallback),
     .dialog-body :global(.markdown-editor .markdown-editor__fallback-input) {
       flex: 1 1 auto;
-      min-height: 110px;
+      min-height: 0;
       max-height: none;
       height: 100%;
+      overflow: auto;
     }
 
     .dialog-footer {

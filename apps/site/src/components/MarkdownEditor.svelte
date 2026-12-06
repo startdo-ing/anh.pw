@@ -888,8 +888,8 @@
         }
       }
 
-      event.preventDefault()
-      window.scrollBy({ top: delta, left: 0, behavior: "instant" })
+      // At the scroll edge (or when the pane doesn't overflow), let native
+      // scrolling handle any scrollable ancestor (e.g. modal dialog-body) or window.
     }
 
     node.addEventListener("wheel", onWheel, { passive: false })
@@ -2984,6 +2984,17 @@
     border: none;
     border-radius: 0;
     min-height: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .markdown-editor__carta-pane:not([hidden]) {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   .markdown-editor__toolbar {
@@ -3068,6 +3079,13 @@
   .markdown-editor :global(.carta-theme__github .carta-wrapper) {
     padding: 1rem;
     flex-grow: 1;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-container) {
+    min-height: 0;
+    min-width: 0;
   }
 
   .markdown-editor :global(.carta-font-code) {
@@ -3317,9 +3335,16 @@
     min-height: calc(var(--editor-min-height, 280px) - 2.5rem);
     max-height: min(36rem, calc(100dvh - 14rem));
     height: auto;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     overflow: auto;
     overscroll-behavior: auto;
     color: var(--carta-text);
+  }
+
+  .markdown-editor :global(.carta-theme__github .carta-renderer:not([style*="display: none"])) {
+    display: block !important;
   }
 
   .markdown-editor :global(.carta-theme__github .carta-input ::placeholder),
