@@ -2307,10 +2307,10 @@
         original(input)
       }
     }
-    for (const icon of instance.icons) {
+    for (const icon of instance.icons ?? []) {
       icon.action = wrapTablePrefixAction(icon.id, icon.action)
     }
-    for (const shortcut of instance.shortcuts) {
+    for (const shortcut of instance.keyboardShortcuts ?? []) {
       shortcut.action = wrapTablePrefixAction(shortcut.id, shortcut.action)
     }
 
