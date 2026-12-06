@@ -114,7 +114,6 @@
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
   import LinkContextMenu from "./LinkContextMenu.svelte"
   import LinkHoverCard from "./LinkHoverCard.svelte"
-  import MarkdownEditor from "./MarkdownEditor.svelte"
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
   import DeleteNoteDialog, { type DeleteNoteChoice } from "./DeleteNoteDialog.svelte"
   import NoteMetadataPanel from "./NoteMetadataPanel.svelte"
@@ -333,6 +332,14 @@
   let modalMetaInitialSection = $state<"task" | "geo" | "custom" | null>(null)
   let modalExistingMetadata = $state<unknown>(null)
   let modalEditor = $state<any>(null)
+  // Editor (carta + plugins) is heavy: load it after first paint.
+  let EditorComponent = $state.raw<any>(null)
+  function loadEditor() {
+    if (EditorComponent) return
+    void import("./MarkdownEditor.svelte").then((m) => {
+      EditorComponent = m.default
+    })
+  }
   let modalTextarea = $state<HTMLTextAreaElement | null>(null)
   let modalFileInput = $state<HTMLInputElement | null>(null)
   let isSaving = $state(false)
@@ -1434,6 +1441,11 @@
       }
     }, 10 * 60 * 1000)
     void checkForPwaUpdates(true)
+
+    // Launch may have been served from the SW cache: refresh data silently.
+    void fetchMemos({ silent: true })
+    const idle = (window as any).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 300))
+    idle(loadEditor)
 
     return () => {
       window.removeEventListener("resize", handleResize)
@@ -5213,17 +5225,21 @@
         {/if}
 
         <div class="dialog-body">
-          <MarkdownEditor
-            bind:this={modalEditor}
-            bind:value={modalContent}
-            placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
-            minHeight="280px"
-            listenForMediaPick={false}
-            eager={true}
-            enableAttachmentsTab={true}
-            attachmentMemoId={modalMemoId}
-            deferExistingAttachmentCleanup={true}
-          />
+          {#if EditorComponent}
+            <EditorComponent
+              bind:this={modalEditor}
+              bind:value={modalContent}
+              placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
+              minHeight="280px"
+              listenForMediaPick={false}
+              eager={true}
+              enableAttachmentsTab={true}
+              attachmentMemoId={modalMemoId}
+              deferExistingAttachmentCleanup={true}
+            />
+          {:else}
+            <div style="min-height: 280px"></div>
+          {/if}
         </div>
 
         <NoteMetadataPanel

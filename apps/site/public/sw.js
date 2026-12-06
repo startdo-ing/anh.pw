@@ -1,4 +1,5 @@
-const CACHE_NAME = "notes-cache-v4"
+const CACHE_NAME = "notes-cache-v5"
+const ASSET_CACHE = "notes-assets-v1"
 const PRECACHE_ASSETS = ["/manifest.webmanifest", "/images/brian-avatar.jpg"]
 const NOTES_SHELL_PATH = "/notes"
 
@@ -23,7 +24,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+        Promise.all(keys.filter((key) => key !== CACHE_NAME && key !== ASSET_CACHE).map((key) => caches.delete(key))),
       )
       .then(() => self.clients.claim()),
   )
@@ -52,6 +53,44 @@ self.addEventListener("fetch", (event) => {
     url.pathname === "/health" ||
     url.pathname === "/version.json"
   ) {
+    return
+  }
+
+  // Hashed build assets are immutable: cache-first.
+  if (url.pathname.startsWith("/_astro/")) {
+    event.respondWith(
+      caches.open(ASSET_CACHE).then(async (cache) => {
+        const hit = await cache.match(event.request)
+        if (hit) return hit
+        const res = await fetch(event.request)
+        if (res.ok && res.type === "basic") void cache.put(event.request, res.clone())
+        return res
+      }),
+    )
+    return
+  }
+
+  // App shell: serve cached /notes instantly, refresh it in the background.
+  if (event.request.mode === "navigate" && url.pathname === NOTES_SHELL_PATH && !url.search) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME)
+        const cached = await cache.match(NOTES_SHELL_PATH)
+        const network = fetch(event.request)
+          .then((res) => {
+            if (res.ok && !res.redirected && res.type === "basic") {
+              void cache.put(NOTES_SHELL_PATH, res.clone())
+            }
+            return res
+          })
+          .catch(() => null)
+        if (cached) {
+          event.waitUntil(network)
+          return cached
+        }
+        return (await network) ?? Response.error()
+      })(),
+    )
     return
   }
 
