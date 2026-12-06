@@ -76,6 +76,7 @@
     MOBILE_LINK_MENU_MEDIA_QUERY,
   } from "../lib/notes/linkMenu"
   import { enrichRenderedLinksHtml, parseAndStripLinkDetails } from "../lib/notes/linkDetails"
+  import { applyImageSizesToHtml } from "../lib/imageSize"
   import {
     buildLinkContextTarget,
     createLinkHoverController,
@@ -1024,7 +1025,7 @@
       if (searchQuery.trim()) {
         html = highlightSearchText(html, searchQuery.trim())
       }
-      return enrichRenderedLinksHtml(html, detailsList)
+      return applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList))
     } catch {
       return content
     }
