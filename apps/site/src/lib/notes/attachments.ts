@@ -1,3 +1,4 @@
+import { formatImageAlt, parseImageAlt } from "../imageSize"
 import type { MemoMetadata } from "../models/memos"
 import { parseAndStripLinkDetails } from "./linkDetails"
 
@@ -326,7 +327,8 @@ function updateAttachmentRefsInMarkdown(
 
     const mdImageRe = new RegExp(`!\\[([^\\]]*)\\]\\(${escaped}((?:\\s+"[^"]*")?)\\)`, "g")
     next = next.replace(mdImageRe, (_, alt: string, titleSuffix: string) => {
-      const label = nextLabel?.trim() ? nextLabel.trim() : alt
+      const parsed = parseImageAlt(alt)
+      const label = nextLabel?.trim() ? formatImageAlt(nextLabel.trim(), parsed.size) : alt
       return `![${label}](${toUrl}${titleSuffix ?? ""})`
     })
 

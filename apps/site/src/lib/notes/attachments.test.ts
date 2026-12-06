@@ -181,4 +181,30 @@ describe("notes attachment helpers", () => {
       `Look:\n\n![b.webp](${newUrl})\n`,
     )
   })
+
+  test("rename and replace preserve image size config in alt text", () => {
+    const oldUrl = "https://assets.anh.pw/media/123-old.png"
+    const newUrl = "https://assets.anh.pw/media/123-renamed.png"
+    const md = [
+      `![old.png|small](${oldUrl})`,
+      `![|240](${oldUrl})`,
+      `![old.png\\|medium](${oldUrl} "cap")`,
+    ].join("\n")
+
+    expect(renameAttachmentRefInMarkdown(md, oldUrl, newUrl, "renamed.png")).toBe(
+      [
+        `![renamed.png|small](${newUrl})`,
+        `![renamed.png|240](${newUrl})`,
+        `![renamed.png|medium](${newUrl} "cap")`,
+      ].join("\n"),
+    )
+
+    expect(replaceAttachmentRefInMarkdown(md, oldUrl, newUrl, "replaced.webp")).toBe(
+      [
+        `![replaced.webp|small](${newUrl})`,
+        `![replaced.webp|240](${newUrl})`,
+        `![replaced.webp|medium](${newUrl} "cap")`,
+      ].join("\n"),
+    )
+  })
 })
