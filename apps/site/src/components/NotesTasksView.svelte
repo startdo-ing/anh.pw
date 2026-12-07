@@ -915,7 +915,7 @@
               >
                 <span class="task-checklist-progress-fill" aria-hidden="true"></span>
                 <span class="task-checklist-progress-text">
-                  {summary.checklistCompleted}&nbsp; /&nbsp; {summary.checklistTotal}
+                  {summary.checklistCompleted}&nbsp; &nbsp; /&nbsp; &nbsp; {summary.checklistTotal}
                 </span>
               </div>
             {/if}
