@@ -797,88 +797,13 @@
     style:--pending-done-duration={`${TASK_COMPLETE_GRACE_MS}ms`}
     onclick={(e) => handleTaskCardClick(e, memo)}
   >
-    {#if pendingDone}
-      <div class="task-pending-banner" role="status">
-        <div class="task-pending-info">
-          <span class="task-pending-icon" aria-hidden="true">
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-          </span>
-          <span class="task-pending-label">Done</span>
-          <span class="task-pending-sep" aria-hidden="true">·</span>
-          <span class="task-pending-countdown" aria-hidden="true">
-            {scope === "all" ? "Saving" : "Hiding"} in
-            <strong>{pendingDone.remainingSeconds}s</strong>
-          </span>
-          <span class="sr-only">
-            Task marked done. {scope === "all" ? "Saving" : "Hiding"} in {TASK_COMPLETE_GRACE_SECONDS} seconds. Activate Cancel to undo.
-          </span>
-        </div>
-        <button
-          type="button"
-          class="task-pending-cancel-btn"
-          disabled={pendingDone.isCommitting}
-          aria-label="Cancel marking task as done"
-          onclick={(e) => {
-            e.stopPropagation()
-            cancelPendingDone(memo.id)
-          }}
-        >
-          Cancel
-        </button>
-        <span class="task-pending-progress" aria-hidden="true"></span>
-      </div>
-    {/if}
-
     <div class="task-card-main">
-      <button
-        type="button"
-        class={["task-complete-toggle", { checked: isVisuallyDone }]}
-        aria-pressed={isVisuallyDone}
-        aria-label={isPendingDone
-          ? "Cancel marking task as done"
-          : summary.isCompleted
-            ? "Reopen task"
-            : "Mark task complete"}
-        title={isPendingDone
-          ? "Cancel marking done"
-          : summary.isCompleted
-            ? "Reopen task"
-            : "Mark task complete"}
-        onclick={(e) => {
-          e.stopPropagation()
-          handleCompleteToggleClick(memo, summary)
-        }}
-      >
-        {#if isVisuallyDone}
-          <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M20 6 9 17l-5-5" />
-          </svg>
-        {/if}
-      </button>
-
       <div class="task-card-body">
         <div class="task-meta-top">
+          {#if memo.isPinned}
+            <span class="task-badge pin-badge" title="Pinned">📌</span>
+          {/if}
+
           {#if dueLabel}
             <button
               type="button"
@@ -909,12 +834,6 @@
             </span>
           {/if}
 
-          {#if summary.checklistTotal > 0}
-            <span class="task-badge checklist-badge" title="Inline checklist progress">
-              ☑ {summary.checklistCompleted}/{summary.checklistTotal}
-            </span>
-          {/if}
-
           {#if item.geoDisplay}
             {#if item.geoMapUrl}
               <a
@@ -935,8 +854,103 @@
             <span class="task-badge space-badge">📁 {memo.space}</span>
           {/if}
 
-          {#if memo.isPinned}
-            <span class="task-badge pin-badge" title="Pinned">📌</span>
+          {#if pendingDone}
+            <div class="task-pending-inline" role="status">
+              <div class="task-pending-pill">
+                <span class="task-pending-icon" aria-hidden="true">
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                </span>
+                <span class="task-pending-label">Done</span>
+                <span class="task-pending-sep" aria-hidden="true">·</span>
+                <span class="task-pending-countdown" aria-hidden="true">
+                  {scope === "all" ? "Saving" : "Hiding"} in
+                  <strong>{pendingDone.remainingSeconds}s</strong>
+                </span>
+                <span class="sr-only">
+                  Task marked done. {scope === "all" ? "Saving" : "Hiding"} in {TASK_COMPLETE_GRACE_SECONDS} seconds. Activate Cancel to undo.
+                </span>
+                <span class="task-pending-progress" aria-hidden="true"></span>
+              </div>
+              <button
+                type="button"
+                class="task-pending-cancel-btn"
+                disabled={pendingDone.isCommitting}
+                aria-label="Cancel marking task as done"
+                onclick={(e) => {
+                  e.stopPropagation()
+                  cancelPendingDone(memo.id)
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          {:else}
+            {#if summary.checklistTotal > 0}
+              {@const checklistPct = Math.round(
+                (summary.checklistCompleted / summary.checklistTotal) * 100,
+              )}
+              <div
+                class={[
+                  "task-checklist-progress",
+                  { "is-complete": summary.checklistCompleted >= summary.checklistTotal },
+                ]}
+                role="progressbar"
+                aria-label="Inline checklist progress"
+                aria-valuenow={summary.checklistCompleted}
+                aria-valuemin={0}
+                aria-valuemax={summary.checklistTotal}
+                title={`Checklist: ${summary.checklistCompleted}/${summary.checklistTotal} completed`}
+                style:--checklist-progress={`${checklistPct}%`}
+              >
+                <span class="task-checklist-progress-fill" aria-hidden="true"></span>
+                <span class="task-checklist-progress-text">
+                  {summary.checklistCompleted}/{summary.checklistTotal}
+                </span>
+              </div>
+            {/if}
+
+            <button
+              type="button"
+              class={["task-complete-toggle", { checked: isVisuallyDone }]}
+              aria-pressed={isVisuallyDone}
+              aria-label={summary.isCompleted ? "Reopen task" : "Mark task complete"}
+              title={summary.isCompleted ? "Reopen task" : "Mark task complete"}
+              onclick={(e) => {
+                e.stopPropagation()
+                handleCompleteToggleClick(memo, summary)
+              }}
+            >
+              <span class="task-complete-circle" aria-hidden="true">
+                {#if isVisuallyDone}
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                {/if}
+              </span>
+              <span class="task-complete-label">
+                {summary.isCompleted ? "Done" : "Complete"}
+              </span>
+            </button>
           {/if}
         </div>
 
@@ -2442,39 +2456,38 @@
     border-color: rgba(16, 185, 129, 0.36);
   }
 
-  .task-pending-banner {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    margin: calc(-1 * var(--task-card-pt)) calc(-1 * var(--task-card-px)) 0.7rem;
-    padding: 0.42rem var(--task-card-px) 0.5rem;
-    border-radius: 11px 11px 0 0;
-    background: color-mix(in srgb, #10b981 11%, color-mix(in srgb, var(--color-primary, #191918) 4%, var(--color-neutral, #f7f6f3)));
-    border-bottom: 1px solid color-mix(in srgb, #10b981 22%, var(--color-border, #cbd5e1));
-    overflow: hidden;
-  }
-
-  :global(html[data-theme="dark"]) .task-pending-banner,
-  :global(html.dark) .task-pending-banner {
-    background: rgba(16, 185, 129, 0.12);
-    border-bottom-color: rgba(16, 185, 129, 0.24);
-  }
-
-  .task-pending-info {
+  .task-pending-inline {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    flex: 1 1 180px;
     min-width: 0;
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #047857;
+    margin-inline-start: auto;
   }
 
-  :global(html[data-theme="dark"]) .task-pending-info,
-  :global(html.dark) .task-pending-info {
+  .task-pending-pill {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 26px;
+    padding: 0 0.65rem;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #047857;
+    background: color-mix(in srgb, #10b981 12%, color-mix(in srgb, var(--color-primary, #191918) 4%, var(--color-neutral, #f7f6f3)));
+    border: 1px solid color-mix(in srgb, #10b981 28%, var(--color-border, #cbd5e1));
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  :global(html[data-theme="dark"]) .task-pending-pill,
+  :global(html.dark) .task-pending-pill {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.3);
     color: #6ee7b7;
   }
 
@@ -2482,8 +2495,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     border-radius: 9999px;
     background: #10b981;
     color: #ffffff;
@@ -2501,6 +2514,8 @@
   .task-pending-countdown {
     color: var(--color-primary, #191918);
     font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .task-pending-countdown strong {
@@ -2515,8 +2530,8 @@
 
   .task-pending-cancel-btn {
     height: 26px;
-    padding: 0 0.62rem;
-    border-radius: 7px;
+    padding: 0 0.65rem;
+    border-radius: 9999px;
     border: 1px solid color-mix(in srgb, var(--color-primary, #191918) 20%, transparent);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
@@ -2592,31 +2607,124 @@
 
   .task-card-main {
     display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .task-checklist-progress {
+    position: relative;
+    flex: 1 1 88px;
+    min-width: 72px;
+    height: 24px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent);
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.5rem;
+  }
+
+  .task-checklist-progress-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--checklist-progress, 0%);
+    background: rgba(2, 132, 199, 0.2);
+    border-radius: inherit;
+    transition: width 0.22s ease, background-color 0.22s ease;
+    pointer-events: none;
+  }
+
+  .task-checklist-progress.is-complete {
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+
+  .task-checklist-progress.is-complete .task-checklist-progress-fill {
+    background: rgba(16, 185, 129, 0.24);
+  }
+
+  .task-checklist-progress-text {
+    position: relative;
+    z-index: 1;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-primary, #1e293b);
+  }
+
+  .task-checklist-progress.is-complete .task-checklist-progress-text {
+    color: #047857;
+  }
+
+  :global(html[data-theme="dark"]) .task-checklist-progress,
+  :global(html.dark) .task-checklist-progress {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  :global(html[data-theme="dark"]) .task-checklist-progress-fill,
+  :global(html.dark) .task-checklist-progress-fill {
+    background: rgba(56, 189, 248, 0.26);
+  }
+
+  :global(html[data-theme="dark"]) .task-checklist-progress.is-complete,
+  :global(html.dark) .task-checklist-progress.is-complete {
+    border-color: rgba(52, 211, 153, 0.36);
+  }
+
+  :global(html[data-theme="dark"]) .task-checklist-progress.is-complete .task-checklist-progress-fill,
+  :global(html.dark) .task-checklist-progress.is-complete .task-checklist-progress-fill {
+    background: rgba(52, 211, 153, 0.28);
+  }
+
+  :global(html[data-theme="dark"]) .task-checklist-progress-text,
+  :global(html.dark) .task-checklist-progress-text {
+    color: #e2e8f0;
+  }
+
+  :global(html[data-theme="dark"]) .task-checklist-progress.is-complete .task-checklist-progress-text,
+  :global(html.dark) .task-checklist-progress.is-complete .task-checklist-progress-text {
+    color: #6ee7b7;
   }
 
   .task-complete-toggle {
     position: relative;
     flex-shrink: 0;
-    width: 22px;
-    height: 22px;
+    margin-inline-start: auto;
+    height: 26px;
     min-width: 0;
     min-height: 0;
-    padding: 0;
-    margin-top: 2px;
+    padding: 0 0.6rem 0 0.35rem;
     border-radius: 9999px;
-    border: 2px solid var(--color-secondary, #64748b);
+    border: 1px solid color-mix(in srgb, var(--color-secondary, #64748b) 28%, transparent);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #475569);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transform: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .task-complete-circle {
+    width: 15px;
+    height: 15px;
+    border-radius: 9999px;
+    border: 1.75px solid var(--color-secondary, #64748b);
     background: transparent;
     color: #ffffff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.75rem;
-    font-weight: 800;
-    line-height: 1;
-    cursor: pointer;
-    transform: none;
+    flex-shrink: 0;
     transition: border-color 0.15s ease, background-color 0.15s ease;
   }
 
@@ -2624,17 +2732,66 @@
     .task-complete-toggle::before {
       content: "";
       position: absolute;
-      inset: -8px;
+      inset: -6px;
     }
   }
 
   .task-complete-toggle:hover {
     border-color: #0284c7;
+    background: rgba(2, 132, 199, 0.08);
+    color: #0369a1;
     opacity: 1;
     transform: none;
   }
 
+  .task-complete-toggle:hover .task-complete-circle {
+    border-color: #0284c7;
+  }
+
   .task-complete-toggle.checked {
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.4);
+    color: #047857;
+  }
+
+  .task-complete-toggle.checked .task-complete-circle {
+    background: #10b981;
+    border-color: #10b981;
+  }
+
+  :global(html[data-theme="dark"]) .task-complete-toggle,
+  :global(html.dark) .task-complete-toggle {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #cbd5e1;
+  }
+
+  :global(html[data-theme="dark"]) .task-complete-circle,
+  :global(html.dark) .task-complete-circle {
+    border-color: #94a3b8;
+  }
+
+  :global(html[data-theme="dark"]) .task-complete-toggle:hover,
+  :global(html.dark) .task-complete-toggle:hover {
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .task-complete-toggle:hover .task-complete-circle,
+  :global(html.dark) .task-complete-toggle:hover .task-complete-circle {
+    border-color: #38bdf8;
+  }
+
+  :global(html[data-theme="dark"]) .task-complete-toggle.checked,
+  :global(html.dark) .task-complete-toggle.checked {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #6ee7b7;
+  }
+
+  :global(html[data-theme="dark"]) .task-complete-toggle.checked .task-complete-circle,
+  :global(html.dark) .task-complete-toggle.checked .task-complete-circle {
     background: #10b981;
     border-color: #10b981;
   }
