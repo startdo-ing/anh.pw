@@ -915,7 +915,7 @@
               >
                 <span class="task-checklist-progress-fill" aria-hidden="true"></span>
                 <span class="task-checklist-progress-text">
-                  {summary.checklistCompleted}/{summary.checklistTotal}
+                  {summary.checklistCompleted}&nbsp; /&nbsp; {summary.checklistTotal}
                 </span>
               </div>
             {/if}
@@ -2417,8 +2417,12 @@
   }
 
   .task-card.overdue {
-    border-inline-start: 3.5px solid var(--color-accent-rose);
+    border-color: var(--color-accent-rose);
     background: color-mix(in oklab, var(--color-accent-rose) 3.5%, var(--color-surface));
+  }
+
+  .task-card.overdue:hover {
+    border-color: var(--color-accent-rose);
   }
 
   .task-card.completed:not(.pending-done) {
@@ -2448,8 +2452,13 @@
 
   :global(html[data-theme="dark"]) .task-card.overdue,
   :global(html.dark) .task-card.overdue {
-    border-inline-start-color: var(--color-accent-rose);
+    border-color: var(--color-accent-rose);
     background: color-mix(in oklab, var(--color-accent-rose) 6%, var(--color-surface));
+  }
+
+  :global(html[data-theme="dark"]) .task-card.overdue:hover,
+  :global(html.dark) .task-card.overdue:hover {
+    border-color: var(--color-accent-rose);
   }
 
   :global(html[data-theme="dark"]) .task-card.completed:not(.pending-done),
