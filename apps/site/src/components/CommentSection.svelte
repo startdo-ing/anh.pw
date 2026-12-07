@@ -1,6 +1,8 @@
 <script lang="ts">
   import SocialLoginButtons from "./SocialLoginButtons.svelte"
-  import MarkdownEditor from "./MarkdownEditor.svelte"
+  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import { editorAttachmentAdapter, notifyEditorNotice } from "../lib/markdown/client"
+  import { createEditorSanitizer, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
   import { readerLogoutUrl } from "../lib/auth/returnTo"
   import type { SocialProvider } from "../lib/auth/socialProviders"
   import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
@@ -44,6 +46,16 @@
   let submitStatus = $state<"idle" | "pending" | "success" | "error">("idle")
   let submitMessage = $state("")
   const editorDisabled = $derived(submitting || submitStatus === "pending")
+  const commentFeatures = $derived({
+    richPaste: true,
+    tables: true,
+    imageSize: true,
+    embeds: true,
+    linkPreview: Boolean(adminAuth),
+    attachments: false,
+    pasteImageUpload: Boolean(adminAuth),
+  })
+  const commentSanitizer = $derived(createEditorSanitizer(commentFeatures))
 
   $effect(() => {
     const id = contentId
@@ -191,9 +203,12 @@
           placeholder={messages["comments.placeholder"]}
           minHeight="140px"
           required
-          listenForMediaPick={false}
-          enableAttachment={Boolean(adminAuth)}
-          enableLinkDetails={Boolean(adminAuth)}
+          features={commentFeatures}
+          adapter={adminAuth ? editorAttachmentAdapter : undefined}
+          can={() => Boolean(adminAuth)}
+          sanitize={commentSanitizer}
+          embedProviders={SITE_EMBED_PROVIDERS}
+          onNotice={notifyEditorNotice}
         />
       </div>
       <div class="comment-form__footer">

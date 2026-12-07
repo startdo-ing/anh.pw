@@ -2,7 +2,13 @@
   import { tick, untrack } from "svelte"
   import type { Attachment } from "svelte/attachments"
   import type { Locale } from "../lib/i18n/locale"
-  import MarkdownEditor from "./MarkdownEditor.svelte"
+  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import {
+    editorAttachmentAdapter,
+    fullEditorSanitizer,
+    notifyEditorNotice,
+  } from "../lib/markdown/client"
+  import { FULL_EDITOR_FEATURES, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
 
   export type PageLocaleFields = {
     title: string
@@ -164,6 +170,11 @@
                 name={`body[${activeLocale}]`}
                 label="Body (Markdown)"
                 minHeight="360px"
+                features={FULL_EDITOR_FEATURES}
+                adapter={editorAttachmentAdapter}
+                sanitize={fullEditorSanitizer}
+                embedProviders={SITE_EMBED_PROVIDERS}
+                onNotice={notifyEditorNotice}
               />
             </div>
           {/key}

@@ -28,6 +28,7 @@
         "@cartamd/plugin-slash": "^4.2.0",
         "@google-analytics/data": "^7.1.0",
         "@resvg/resvg-js": "^2.6.2",
+        "@startdoing/markdown-editor": "^0.1.0",
         "@tailwindcss/vite": "^4.1.0",
         "@ui-sdk/core": "^0.1.0-beta.23",
         "@ui-sdk/svelte": "^0.1.0-beta.23",
@@ -452,6 +453,8 @@
     "@shikijs/vscode-textmate": ["@shikijs/vscode-textmate@10.0.2", "", {}, "sha512-83yeghZ2xxin3Nj8z1NMd/NCuca+gsYXswywDy5bHvwlWL8tpTQmzGeUuHd9FC3E/SBEMvzJRwWEOz5gGes9Qg=="],
 
     "@sindresorhus/is": ["@sindresorhus/is@4.6.0", "", {}, "sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw=="],
+
+    "@startdoing/markdown-editor": ["@startdoing/markdown-editor@0.1.0", "", { "dependencies": { "@cartamd/plugin-attachment": "^4.2.0", "@cartamd/plugin-code": "^4.2.0", "@cartamd/plugin-slash": "^4.2.0", "carta-md": "^4.11.2" }, "peerDependencies": { "aws4fetch": "^1.0.20", "svelte": "^5.0.0" }, "optionalPeers": ["aws4fetch"] }, "sha512-e3CPeStToInojERbgPzUh7+3XdxHdizZ145zOvJetXjIJUays/GBZ3Uy+LIrJViPYBt/7uvGEABtvw1aTt8mzQ=="],
 
     "@sveltejs/acorn-typescript": ["@sveltejs/acorn-typescript@1.0.12", "", { "peerDependencies": { "acorn": "^8.9.0" } }, "sha512-J1jNYG23QWd67UfrQSFHtjhV37r9mVi0gdc12A3MWPldOjRK35Xk+um+qACPVjgw3AleiqoyEAhok8Wm3q46NA=="],
 

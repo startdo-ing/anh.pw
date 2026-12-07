@@ -18,17 +18,17 @@ describe("renderMarkdown", () => {
   it("renders @[embed](url) into responsive iframe", async () => {
     const md = "@[embed](https://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170)"
     const html = await renderMarkdown(md)
-    expect(html).toContain('class="embed-responsive embed--vietcotuong"')
+    expect(html).toContain('class="md-embed md-embed--vietcotuong"')
     expect(html).toContain(
       'src="https://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170"',
     )
   })
 
-  it("renders standalone VietCoTuong URL into responsive iframe", async () => {
+  it("maps legacy @[vietcotuong](url) embed tag into responsive iframe", async () => {
     const md =
-      "Check this match:\n\nhttps://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170\n\nNice game!"
+      "@[vietcotuong](https://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170)"
     const html = await renderMarkdown(md)
-    expect(html).toContain('class="embed-responsive embed--vietcotuong"')
+    expect(html).toContain('class="md-embed md-embed--vietcotuong"')
     expect(html).toContain(
       'src="https://share.vietcotuong.com/game/f7a7c4b8-dc9a-4f74-a577-09a750d7f170"',
     )
@@ -62,11 +62,7 @@ describe("renderMarkdown", () => {
 
     const html = await renderMarkdown(md)
     expect(html).toContain("<table>")
-    expect(html).toContain(
-      '<img data-size="small" style="width:240px;max-width:100%;height:auto;" src="u.png" alt="cat">',
-    )
-    expect(html).toContain(
-      '<img data-size="300" style="width:300px;max-width:100%;height:auto;" src="v.png" alt="">',
-    )
+    expect(html).toContain('<img width="240" src="u.png" alt="cat">')
+    expect(html).toContain('<img width="300" src="v.png" alt="">')
   })
 })

@@ -57,17 +57,19 @@ marked.use({
   },
 })
 
-import { transformMarkdownEmbeds } from "./embeds"
-import { applyImageSizesToHtml, escapeImageSizePipes } from "./imageSize"
-import { enrichRenderedLinksHtml, parseAndStripLinkDetails } from "./notes/linkDetails"
+import { finishHtml, prepareMarkdown } from "@startdoing/markdown-editor/render"
+import { FULL_EDITOR_FEATURES, mapLegacyEmbedTags, SITE_EMBED_PROVIDERS } from "./markdown/config"
 
 /** Render Markdown to HTML with Shiki dual-theme code highlighting, embeds, and hidden link details metadata. */
 export async function renderMarkdown(source: string): Promise<string> {
   if (!source.trim()) return ""
-  const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(source)
-  if (!cleanedMarkdown.trim()) return ""
-  const preprocessed = transformMarkdownEmbeds(cleanedMarkdown)
-  const html = await marked.parse(escapeImageSizePipes(preprocessed))
+  const normalized = mapLegacyEmbedTags(source)
+  const prepared = prepareMarkdown(normalized, {
+    features: FULL_EDITOR_FEATURES,
+    embedProviders: SITE_EMBED_PROVIDERS,
+  })
+  if (!prepared.markdown.trim()) return ""
+  const html = await marked.parse(prepared.markdown)
   const htmlStr = typeof html === "string" ? html : String(html)
-  return applyImageSizesToHtml(enrichRenderedLinksHtml(htmlStr, detailsList))
+  return finishHtml(htmlStr, prepared)
 }

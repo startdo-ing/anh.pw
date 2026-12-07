@@ -58,6 +58,12 @@
     toMemoMetadataPatch,
   } from "../lib/notes/metadata"
   import {
+    editorAttachmentAdapter,
+    fullEditorSanitizer,
+    notifyEditorNotice,
+  } from "../lib/markdown/client"
+  import { FULL_EDITOR_FEATURES, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
+  import {
     type AttachmentFilter,
     type AttachmentsCounts,
     extractMemoAttachmentRefs,
@@ -418,8 +424,8 @@
   let EditorComponent = $state.raw<any>(null)
   function loadEditor() {
     if (EditorComponent) return
-    void import("./MarkdownEditor.svelte").then((m) => {
-      EditorComponent = m.default
+    void import("@startdoing/markdown-editor").then((m) => {
+      EditorComponent = m.MarkdownEditor
     })
   }
   let modalTextarea = $state<HTMLTextAreaElement | null>(null)
@@ -2794,11 +2800,12 @@
     const attachmentCount = candidate
       ? extractMemoAttachmentRefs(candidate.content, candidate.metadata).length
       : 0
+    const isTask = candidate ? isTaskMemo(candidate) : false
     if (attachmentCount > 0 && candidate) {
-      deleteChoiceTarget = { id, attachmentCount, isTask: isTaskMemo(candidate) }
+      deleteChoiceTarget = { id, attachmentCount, isTask }
       return
     }
-    if (!confirm("Are you sure you want to delete this note?")) return
+    if (!confirm(`Are you sure you want to delete this ${isTask ? "task" : "note"}?`)) return
     await performDelete(id, false)
   }
 
@@ -3332,7 +3339,7 @@
         if (res.ok) {
           const data = await res.json()
           const created = data.memo || data
-          await modalEditor?.commitPendingDeletes?.(created?.id ?? null)
+          await modalEditor?.commitPendingDeletes?.()
           applyCreatedMemo(created)
           newContent = ""
           clearDraft()
@@ -3376,7 +3383,7 @@
         if (res.ok) {
           const data = await res.json()
           const updated = (data.memo || data) as MemoItem
-          await modalEditor?.commitPendingDeletes?.(modalMemoId)
+          await modalEditor?.commitPendingDeletes?.()
           syncMemoAcrossViews(updated)
           closeNoteModal({ saved: true })
           toast.success("Note updated!")
@@ -4570,6 +4577,7 @@
           onReorderTask={(m, from, target, pos) => handleReorderTask(m.id, from, target, pos)}
           onViewMemo={(m) => void openNoteRightDrawer(m.id)}
           onEditMemo={(m) => startEdit(m)}
+          onDeleteMemo={(m) => void handleDelete(m.id)}
           onCopyMemo={(m) => copyNoteContent(m.id, m.content)}
           onContentClick={handleContentClick}
         />
@@ -5334,11 +5342,12 @@
               bind:value={modalContent}
               placeholder="What's on your mind? (Markdown, lists, tables, paste screenshots...)"
               minHeight="280px"
-              listenForMediaPick={false}
-              eager={true}
-              enableAttachmentsTab={true}
-              attachmentMemoId={modalMemoId}
-              deferExistingAttachmentCleanup={true}
+              features={FULL_EDITOR_FEATURES}
+              adapter={editorAttachmentAdapter}
+              sanitize={fullEditorSanitizer}
+              embedProviders={SITE_EMBED_PROVIDERS}
+              onNotice={notifyEditorNotice}
+              deferCleanup={true}
             />
           {:else}
             <div style="min-height: 280px"></div>

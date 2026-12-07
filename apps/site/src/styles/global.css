@@ -118,6 +118,19 @@
   --ui-shadow: var(--shadow-modal);
   --ui-radius: var(--radius-md);
   --ui-font-sans: var(--font-family-sans);
+  --md-surface: var(--color-surface);
+  --md-text: var(--color-primary);
+  --md-muted: var(--color-secondary);
+  --md-border: var(--color-border);
+  --md-accent: var(--color-tertiary);
+  --md-radius: var(--radius-md);
+  --md-radius-sm: var(--radius-sm);
+  --md-space: var(--spacing-md);
+  --md-space-xs: var(--spacing-sm);
+  --md-shadow: var(--shadow-modal);
+  --md-ease: var(--ease-out);
+  --md-label-size: var(--font-size-label);
+  --md-label-spacing: var(--letter-spacing-label);
 }
 
 :root[data-theme="light"] {
@@ -1150,6 +1163,18 @@ label {
   max-width: 100%;
   border-radius: var(--radius-md);
   display: block;
+}
+.prose img[width] {
+  height: auto;
+}
+.prose .md-embed {
+  width: 100%;
+  max-width: 720px;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+.prose .md-embed--vietcotuong {
+  aspect-ratio: 5 / 4;
 }
 .prose pre {
   margin: 0.75em 0;

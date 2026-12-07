@@ -10,7 +10,14 @@
   import AiImproveModal from "./AiImproveModal.svelte"
   import CoverImageField from "./CoverImageField.svelte"
   import ImageGalleryField, { type GalleryItem } from "./ImageGalleryField.svelte"
-  import MarkdownEditor from "./MarkdownEditor.svelte"
+  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import {
+    editorAttachmentAdapter,
+    fullEditorSanitizer,
+    notifyEditorNotice,
+  } from "../lib/markdown/client"
+  import { FULL_EDITOR_FEATURES, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
+  import { hasArmedMediaPicker, isMediaPickPayload, markdownForMedia } from "../lib/media/picker"
   import SlugField from "./SlugField.svelte"
 
   interface SlugConflict {
@@ -610,6 +617,21 @@
   )
   const bodyRequired = $derived(type === "quote" || (!usesGallery && !usesExternalUrl && meta.requiresBody))
   const bodyListenForMediaPick = $derived(!usesGallery)
+  let primaryEditor = $state<MarkdownEditor | null>(null)
+  let translationEditors = $state<Record<string, MarkdownEditor | null>>({})
+
+  function handleWindowMediaPick(event: MessageEvent) {
+    if (!bodyListenForMediaPick) return
+    if (event.origin !== window.location.origin) return
+    if (hasArmedMediaPicker()) return
+    if (!isMediaPickPayload(event.data)) return
+    const md = markdownForMedia(event.data.filename, event.data.url, event.data.mime)
+    if (activeTab === "primary") {
+      primaryEditor?.appendMarkdown(md)
+    } else {
+      translationEditors[activeTab]?.appendMarkdown(md)
+    }
+  }
 
   const RIGHT_SIDEBAR_STORAGE_KEY = "dash_right_sidebar_width"
   const RIGHT_SIDEBAR_DEFAULT = 300
@@ -1090,6 +1112,8 @@
   }
 </script>
 
+<svelte:window onmessage={handleWindowMediaPick} />
+
 <form method="post" {action} class="composer" onsubmit={onSubmit} bind:this={composerEl}>
   <input type="hidden" name="type" value={type} />
   <input type="hidden" name="primary_language" value={primaryLanguage} />
@@ -1417,13 +1441,18 @@
 
         <div class="form-row">
           <MarkdownEditor
+            bind:this={primaryEditor}
             bind:value={body}
             name="body"
             label={meta.bodyLabel}
             placeholder={meta.bodyPlaceholder}
             minHeight={bodyMinHeight}
             required={bodyRequired}
-            listenForMediaPick={bodyListenForMediaPick}
+            features={FULL_EDITOR_FEATURES}
+            adapter={editorAttachmentAdapter}
+            sanitize={fullEditorSanitizer}
+            embedProviders={SITE_EMBED_PROVIDERS}
+            onNotice={notifyEditorNotice}
           />
         </div>
 
@@ -1475,12 +1504,17 @@
 
             <div class="form-row">
               <MarkdownEditor
+                bind:this={translationEditors[tr.locale]}
                 bind:value={tr.body}
                 name={`trans_body_${tr.locale}`}
                 label={`Content (${tr.locale.toUpperCase()})`}
                 placeholder={`Markdown content in ${tr.locale.toUpperCase()}…`}
                 minHeight={bodyMinHeight}
-                listenForMediaPick={bodyListenForMediaPick}
+                features={FULL_EDITOR_FEATURES}
+                adapter={editorAttachmentAdapter}
+                sanitize={fullEditorSanitizer}
+                embedProviders={SITE_EMBED_PROVIDERS}
+                onNotice={notifyEditorNotice}
               />
             </div>
 
