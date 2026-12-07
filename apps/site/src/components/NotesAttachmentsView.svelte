@@ -702,14 +702,14 @@
     border-radius: 9999px;
     font-size: 0.68rem;
     font-weight: 600;
-    background: color-mix(in srgb, #0284c7 12%, transparent);
-    color: #0369a1;
+    background: var(--color-accent-teal-soft);
+    color: var(--color-accent-teal);
   }
 
   :global(html[data-theme="dark"]) .att-preview-tag,
   :global(html.dark) .att-preview-tag {
-    background: rgba(56, 189, 248, 0.16);
-    color: #7dd3fc;
+    background: var(--color-accent-teal-soft);
+    color: var(--color-accent-teal);
   }
 
   .att-snippet,
@@ -731,7 +731,7 @@
   }
 
   .att-snippet-link:hover {
-    color: #0284c7;
+    color: var(--color-tertiary);
     text-decoration: underline;
   }
 
@@ -770,22 +770,22 @@
   }
 
   .att-source-link:hover {
-    border-color: #0284c7;
-    color: #0284c7;
-    background: rgba(2, 132, 199, 0.08);
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
 
   :global(html[data-theme="dark"]) .att-source-link,
   :global(html.dark) .att-source-link {
-    border-color: rgba(255, 255, 255, 0.14);
-    color: #e2e8f0;
+    border-color: var(--color-border-strong);
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) .att-source-link:hover,
   :global(html.dark) .att-source-link:hover {
-    border-color: #38bdf8;
-    color: #38bdf8;
-    background: rgba(56, 189, 248, 0.12);
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
 
   .att-unused-pill {

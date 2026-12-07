@@ -4,14 +4,27 @@
 @import "./note-links.css";
 
 @theme {
-  /* ── Notion Beige Palette ── */
-  --color-primary: #191918;
-  --color-secondary: #706a60;
-  --color-tertiary: #b55c4d;
-  --color-neutral: #f7f6f3;
+  /* ── Warm Editorial Studio Palette ── */
+  --color-primary: #1c1917;
+  --color-secondary: #655d53;
+  --color-tertiary: #c84b31;
+  --color-tertiary-hover: #b03e26;
+  --color-neutral: #f5f2eb;
   --color-surface: #ffffff;
+  --color-surface-subtle: #faf8f4;
+  --color-surface-hover: #f0ebe1;
+  --color-surface-active: #e7e0d3;
   --color-on-primary: #ffffff;
-  --color-border: color-mix(in srgb, #706a60 20%, transparent);
+  --color-border: color-mix(in oklab, #655d53 20%, transparent);
+  --color-border-strong: color-mix(in oklab, #655d53 34%, transparent);
+
+  /* ── Semantic Jewel & Earth Accents ── */
+  --color-accent-cobalt: #2563eb;
+  --color-accent-emerald: #15803d;
+  --color-accent-amber: #b45309;
+  --color-accent-violet: #7c3aed;
+  --color-accent-rose: #be123c;
+  --color-accent-teal: #0f766e;
 
   /* ── Typography ── */
   --font-family-sans: "Inter", system-ui, -apple-system, sans-serif;
@@ -68,6 +81,29 @@
 
 :root {
   color-scheme: light dark;
+  --color-tertiary-soft: color-mix(in oklab, var(--color-tertiary) 12%, var(--color-surface));
+  --color-accent-cobalt-soft: color-mix(
+    in oklab,
+    var(--color-accent-cobalt) 11%,
+    var(--color-surface)
+  );
+  --color-accent-emerald-soft: color-mix(
+    in oklab,
+    var(--color-accent-emerald) 11%,
+    var(--color-surface)
+  );
+  --color-accent-amber-soft: color-mix(
+    in oklab,
+    var(--color-accent-amber) 12%,
+    var(--color-surface)
+  );
+  --color-accent-violet-soft: color-mix(
+    in oklab,
+    var(--color-accent-violet) 11%,
+    var(--color-surface)
+  );
+  --color-accent-rose-soft: color-mix(in oklab, var(--color-accent-rose) 11%, var(--color-surface));
+  --color-accent-teal-soft: color-mix(in oklab, var(--color-accent-teal) 11%, var(--color-surface));
   --ui-background: var(--color-surface);
   --ui-foreground: var(--color-primary);
   --ui-muted: var(--color-neutral);
@@ -76,9 +112,9 @@
   --ui-input: var(--color-border);
   --ui-primary: var(--color-primary);
   --ui-primary-foreground: var(--color-on-primary);
-  --ui-ring: color-mix(in srgb, var(--color-tertiary) 24%, transparent);
+  --ui-ring: color-mix(in oklab, var(--color-tertiary) 26%, transparent);
   --ui-ring-border: var(--color-tertiary);
-  --ui-overlay: color-mix(in srgb, var(--color-primary) 42%, transparent);
+  --ui-overlay: color-mix(in oklab, var(--color-primary) 42%, transparent);
   --ui-shadow: var(--shadow-modal);
   --ui-radius: var(--radius-md);
   --ui-font-sans: var(--font-family-sans);
@@ -92,35 +128,111 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --color-primary: #e8e6e1;
-    --color-secondary: #9a9288;
-    --color-tertiary: #d4786a;
-    --color-neutral: #1a1917;
-    --color-surface: #242320;
-    --color-on-primary: #191918;
-    --color-border: color-mix(in srgb, #9a9288 20%, transparent);
-    --shadow-card: 0 1px 3px color-mix(in srgb, #000 20%, transparent);
-    --shadow-card-hover: 0 4px 16px color-mix(in srgb, #000 30%, transparent);
+    --color-primary: #f0ede6;
+    --color-secondary: #a59d91;
+    --color-tertiary: #e66a50;
+    --color-tertiary-hover: #f07d65;
+    --color-neutral: #161513;
+    --color-surface: #211f1c;
+    --color-surface-subtle: #1b1a17;
+    --color-surface-hover: #2b2824;
+    --color-surface-active: #34302b;
+    --color-on-primary: #161513;
+    --color-border: color-mix(in oklab, #a59d91 22%, transparent);
+    --color-border-strong: color-mix(in oklab, #a59d91 36%, transparent);
+    --color-accent-cobalt: #60a5fa;
+    --color-accent-emerald: #4ade80;
+    --color-accent-amber: #fbbf24;
+    --color-accent-violet: #a78bfa;
+    --color-accent-rose: #fb7185;
+    --color-accent-teal: #2dd4bf;
+    --color-tertiary-soft: color-mix(in oklab, var(--color-tertiary) 18%, var(--color-surface));
+    --color-accent-cobalt-soft: color-mix(
+      in oklab,
+      var(--color-accent-cobalt) 16%,
+      var(--color-surface)
+    );
+    --color-accent-emerald-soft: color-mix(
+      in oklab,
+      var(--color-accent-emerald) 16%,
+      var(--color-surface)
+    );
+    --color-accent-amber-soft: color-mix(
+      in oklab,
+      var(--color-accent-amber) 17%,
+      var(--color-surface)
+    );
+    --color-accent-violet-soft: color-mix(
+      in oklab,
+      var(--color-accent-violet) 16%,
+      var(--color-surface)
+    );
+    --color-accent-rose-soft: color-mix(
+      in oklab,
+      var(--color-accent-rose) 17%,
+      var(--color-surface)
+    );
+    --color-accent-teal-soft: color-mix(
+      in oklab,
+      var(--color-accent-teal) 16%,
+      var(--color-surface)
+    );
+    --shadow-card: 0 1px 3px color-mix(in srgb, #000 24%, transparent);
+    --shadow-card-hover: 0 6px 20px color-mix(in srgb, #000 34%, transparent);
     --shadow-card-pressed: 0 1px 2px color-mix(in srgb, #000 40%, transparent);
-    --shadow-modal: 0 20px 60px color-mix(in srgb, #000 40%, transparent);
-    --color-border-pressed: color-mix(in srgb, #9a9288 45%, transparent);
+    --shadow-modal: 0 20px 60px color-mix(in srgb, #000 45%, transparent);
+    --color-border-pressed: color-mix(in oklab, #a59d91 45%, transparent);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-primary: #e8e6e1;
-  --color-secondary: #9a9288;
-  --color-tertiary: #d4786a;
-  --color-neutral: #1a1917;
-  --color-surface: #242320;
-  --color-on-primary: #191918;
-  --color-border: color-mix(in srgb, #9a9288 20%, transparent);
-  --shadow-card: 0 1px 3px color-mix(in srgb, #000 20%, transparent);
-  --shadow-card-hover: 0 4px 16px color-mix(in srgb, #000 30%, transparent);
+  --color-primary: #f0ede6;
+  --color-secondary: #a59d91;
+  --color-tertiary: #e66a50;
+  --color-tertiary-hover: #f07d65;
+  --color-neutral: #161513;
+  --color-surface: #211f1c;
+  --color-surface-subtle: #1b1a17;
+  --color-surface-hover: #2b2824;
+  --color-surface-active: #34302b;
+  --color-on-primary: #161513;
+  --color-border: color-mix(in oklab, #a59d91 22%, transparent);
+  --color-border-strong: color-mix(in oklab, #a59d91 36%, transparent);
+  --color-accent-cobalt: #60a5fa;
+  --color-accent-emerald: #4ade80;
+  --color-accent-amber: #fbbf24;
+  --color-accent-violet: #a78bfa;
+  --color-accent-rose: #fb7185;
+  --color-accent-teal: #2dd4bf;
+  --color-tertiary-soft: color-mix(in oklab, var(--color-tertiary) 18%, var(--color-surface));
+  --color-accent-cobalt-soft: color-mix(
+    in oklab,
+    var(--color-accent-cobalt) 16%,
+    var(--color-surface)
+  );
+  --color-accent-emerald-soft: color-mix(
+    in oklab,
+    var(--color-accent-emerald) 16%,
+    var(--color-surface)
+  );
+  --color-accent-amber-soft: color-mix(
+    in oklab,
+    var(--color-accent-amber) 17%,
+    var(--color-surface)
+  );
+  --color-accent-violet-soft: color-mix(
+    in oklab,
+    var(--color-accent-violet) 16%,
+    var(--color-surface)
+  );
+  --color-accent-rose-soft: color-mix(in oklab, var(--color-accent-rose) 17%, var(--color-surface));
+  --color-accent-teal-soft: color-mix(in oklab, var(--color-accent-teal) 16%, var(--color-surface));
+  --shadow-card: 0 1px 3px color-mix(in srgb, #000 24%, transparent);
+  --shadow-card-hover: 0 6px 20px color-mix(in srgb, #000 34%, transparent);
   --shadow-card-pressed: 0 1px 2px color-mix(in srgb, #000 40%, transparent);
-  --shadow-modal: 0 20px 60px color-mix(in srgb, #000 40%, transparent);
-  --color-border-pressed: color-mix(in srgb, #9a9288 45%, transparent);
+  --shadow-modal: 0 20px 60px color-mix(in srgb, #000 45%, transparent);
+  --color-border-pressed: color-mix(in oklab, #a59d91 45%, transparent);
 }
 
 /* ── Circular Theme View Transition ── */
@@ -165,11 +277,17 @@
 
 html {
   scroll-behavior: smooth;
+  accent-color: var(--color-tertiary);
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   overscroll-behavior: none;
   touch-action: manipulation;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-tertiary) 22%, transparent);
+  color: var(--color-primary);
 }
 
 @media (pointer: fine) {
@@ -620,39 +738,39 @@ label {
 }
 .badge--published,
 .badge--public {
-  background: color-mix(in srgb, #2e7d32 12%, transparent);
-  color: #2e7d32;
+  background: var(--color-accent-emerald-soft);
+  color: var(--color-accent-emerald);
 }
 .badge--unlisted {
-  background: color-mix(in srgb, #5c6bc0 14%, transparent);
-  color: #3949ab;
+  background: var(--color-accent-violet-soft);
+  color: var(--color-accent-violet);
 }
 .badge--protected {
-  background: color-mix(in srgb, #d4a017 15%, transparent);
-  color: #b8861a;
+  background: var(--color-accent-amber-soft);
+  color: var(--color-accent-amber);
 }
 .badge--draft {
-  background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
+  background: color-mix(in oklab, var(--color-secondary) 12%, transparent);
   color: var(--color-secondary);
 }
 .badge--scheduled {
-  background: color-mix(in srgb, #0284c7 14%, transparent);
-  color: #0284c7;
+  background: var(--color-accent-cobalt-soft);
+  color: var(--color-accent-cobalt);
 }
 .badge--pending {
-  background: color-mix(in srgb, #d4a017 15%, transparent);
-  color: #b8861a;
+  background: var(--color-accent-amber-soft);
+  color: var(--color-accent-amber);
 }
 .badge--approved {
-  background: color-mix(in srgb, #2e7d32 12%, transparent);
-  color: #2e7d32;
+  background: var(--color-accent-emerald-soft);
+  color: var(--color-accent-emerald);
 }
 .badge--spam {
-  background: color-mix(in srgb, #dc3545 12%, transparent);
-  color: #dc3545;
+  background: var(--color-accent-rose-soft);
+  color: var(--color-accent-rose);
 }
 .badge[data-type] {
-  background: color-mix(in srgb, var(--type-color) 12%, transparent);
+  background: color-mix(in oklab, var(--type-color) 14%, var(--color-surface));
   color: var(--type-color);
 }
 
@@ -970,12 +1088,13 @@ label {
 }
 .button-group a[data-active="true"],
 .button-group button[data-active="true"] {
-  background: color-mix(in srgb, var(--color-tertiary) 14%, var(--color-surface));
+  background: var(--color-tertiary-soft);
   color: var(--color-tertiary);
+  font-weight: 600;
 }
 .button-group a[data-active="true"]:hover,
 .button-group button[data-active="true"]:hover {
-  background: color-mix(in srgb, var(--color-tertiary) 18%, var(--color-surface));
+  background: color-mix(in oklab, var(--color-tertiary) 18%, var(--color-surface));
   color: var(--color-tertiary);
 }
 
@@ -1521,28 +1640,28 @@ button.tag.is-pressed {
 
 /* ── Type icon colors ── */
 [data-type="post"] {
-  --type-color: var(--color-secondary);
+  --type-color: var(--color-accent-cobalt);
 }
 [data-type="article"] {
-  --type-color: #4a7c59;
+  --type-color: var(--color-accent-emerald);
 }
 [data-type="image"] {
-  --type-color: #5b6bbf;
+  --type-color: var(--color-accent-teal);
 }
 [data-type="link"] {
   --type-color: var(--color-tertiary);
 }
 [data-type="code"] {
-  --type-color: #7c5cbf;
+  --type-color: var(--color-accent-violet);
 }
 [data-type="video"] {
-  --type-color: #bf5c5c;
+  --type-color: var(--color-accent-rose);
 }
 [data-type="quote"] {
-  --type-color: #a67c3d;
+  --type-color: var(--color-accent-amber);
 }
 [data-type="note"] {
-  --type-color: #c48224;
+  --type-color: var(--color-accent-amber);
 }
 
 /* ── Loading Skeleton ── */
@@ -1681,4 +1800,23 @@ dialog::backdrop {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--color-secondary) 50%, transparent);
+}
+
+@media (forced-colors: active) {
+  .card,
+  .button-group,
+  button,
+  .btn,
+  .badge,
+  .tag {
+    border: 1px solid CanvasText;
+  }
+
+  .tabs a[data-active="true"],
+  .tabs button[data-active="true"],
+  .button-group a[data-active="true"],
+  .button-group button[data-active="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }

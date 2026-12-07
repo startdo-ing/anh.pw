@@ -435,14 +435,14 @@
     font-variant-numeric: tabular-nums;
     padding: 0.1rem 0.48rem;
     border-radius: 9999px;
-    background: color-mix(in srgb, #0284c7 14%, transparent);
-    color: #0369a1;
+    background: var(--color-accent-amber-soft);
+    color: var(--color-accent-amber);
   }
 
   :global(html[data-theme="dark"]) .pinned-sheet-count,
   :global(html.dark) .pinned-sheet-count {
-    background: rgba(56, 189, 248, 0.16);
-    color: #7dd3fc;
+    background: var(--color-accent-amber-soft);
+    color: var(--color-accent-amber);
   }
 
   .pinned-sheet-close,
@@ -487,8 +487,8 @@
   }
 
   .pinned-sheet-card {
-    background: color-mix(in srgb, #0284c7 12%, var(--color-surface, #ffffff));
-    border: 2px solid #0284c7;
+    background: var(--color-accent-amber-soft);
+    border: 2px solid color-mix(in oklab, var(--color-accent-amber) 55%, transparent);
     border-radius: 12px;
     padding: 0.75rem 0.85rem 0.85rem;
     display: flex;
@@ -498,8 +498,8 @@
 
   :global(html[data-theme="dark"]) .pinned-sheet-card,
   :global(html.dark) .pinned-sheet-card {
-    background: color-mix(in srgb, #0284c7 18%, var(--color-surface, #242320));
-    border-color: #38bdf8;
+    background: var(--color-accent-amber-soft);
+    border-color: color-mix(in oklab, var(--color-accent-amber) 60%, transparent);
   }
 
   .pinned-card-header {
@@ -526,8 +526,8 @@
   }
 
   .pinned-card-space {
-    background: #e0f2fe;
-    color: #0369a1;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
     padding: 0.08rem 0.42rem;
     border-radius: 4px;
     font-weight: 600;
@@ -536,8 +536,8 @@
 
   :global(html[data-theme="dark"]) .pinned-card-space,
   :global(html.dark) .pinned-card-space {
-    background: rgba(14, 165, 233, 0.18);
-    color: #7dd3fc;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
   }
 
   .pinned-link-group {

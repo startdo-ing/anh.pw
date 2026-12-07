@@ -5823,8 +5823,8 @@
   /* Header: Fixed at top of the notes workspace */
   .notes-header {
     flex-shrink: 0;
-    background: var(--color-surface, #ffffff);
-    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
     padding: 0.65rem 1.25rem;
     margin-bottom: 0;
     display: flex;
@@ -5836,8 +5836,8 @@
   }
   :global(html[data-theme="dark"]) .notes-header,
   :global(html.dark) .notes-header {
-    background: #18181b;
-    border-bottom-color: rgba(255, 255, 255, 0.08);
+    background: var(--color-surface);
+    border-bottom-color: var(--color-border);
   }
 
   .header-left {
@@ -6001,17 +6001,17 @@
 
   .view-btn.active,
   button.view-btn.active {
-    background: var(--color-surface, #ffffff) !important;
-    color: #0284c7 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+    background: var(--color-surface) !important;
+    color: var(--color-tertiary) !important;
+    box-shadow: var(--shadow-card) !important;
   }
 
   :global(html[data-theme="dark"]) .view-btn.active,
   :global(html[data-theme="dark"]) button.view-btn.active,
   :global(html.dark) .view-btn.active,
   :global(html.dark) button.view-btn.active {
-    background: #1e293b !important;
-    color: #38bdf8 !important;
+    background: var(--color-surface-active) !important;
+    color: var(--color-tertiary) !important;
   }
 
   .header-right {
@@ -6030,8 +6030,8 @@
     height: 36px !important;
     box-sizing: border-box !important;
     padding: 0 0.95rem !important;
-    background: #0284c7 !important;
-    color: #ffffff !important;
+    background: var(--color-tertiary) !important;
+    color: var(--color-on-primary) !important;
     font-size: 0.85rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
@@ -6043,13 +6043,13 @@
       box-shadow 150ms ease,
       transform var(--duration-press) var(--ease-out) !important;
     white-space: nowrap !important;
-    box-shadow: 0 1px 2px rgba(2, 132, 199, 0.3) !important;
+    box-shadow: 0 1px 3px color-mix(in oklab, var(--color-tertiary) 35%, transparent) !important;
   }
   @media (hover: hover) and (pointer: fine) {
     .new-note-btn:hover,
     button.new-note-btn:hover {
-      background: #0369a1 !important;
-      box-shadow: 0 3px 6px rgba(2, 132, 199, 0.4) !important;
+      background: var(--color-tertiary-hover) !important;
+      box-shadow: 0 3px 8px color-mix(in oklab, var(--color-tertiary) 40%, transparent) !important;
     }
   }
   .new-note-btn:active,
@@ -6084,9 +6084,9 @@
   }
   .clipboard-note-btn:hover:not(:disabled),
   button.clipboard-note-btn:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent) !important;
-    border-color: #0284c7 !important;
-    color: #0284c7 !important;
+    background: var(--color-tertiary-soft) !important;
+    border-color: var(--color-tertiary) !important;
+    color: var(--color-tertiary) !important;
   }
   .clipboard-note-btn:disabled,
   button.clipboard-note-btn:disabled {
@@ -6097,15 +6097,15 @@
   :global(html.dark) .clipboard-note-btn,
   :global(html[data-theme="dark"]) button.clipboard-note-btn,
   :global(html.dark) button.clipboard-note-btn {
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #f1f5f9 !important;
-    border-color: rgba(255, 255, 255, 0.15) !important;
+    background: var(--color-surface-subtle) !important;
+    color: var(--color-primary) !important;
+    border-color: var(--color-border-strong) !important;
   }
   :global(html[data-theme="dark"]) .clipboard-note-btn:hover:not(:disabled),
   :global(html.dark) .clipboard-note-btn:hover:not(:disabled) {
-    background: rgba(56, 189, 248, 0.14) !important;
-    border-color: #38bdf8 !important;
-    color: #38bdf8 !important;
+    background: var(--color-tertiary-soft) !important;
+    border-color: var(--color-tertiary) !important;
+    color: var(--color-tertiary) !important;
   }
   .plus-icon {
     font-size: 1.1rem;
@@ -6120,8 +6120,8 @@
     height: 36px;
     box-sizing: border-box;
     padding: 0 0.75rem;
-    background: #0284c7;
-    color: white;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
     font-size: 0.8rem;
     font-weight: 600;
     border-radius: 8px;
@@ -6244,22 +6244,22 @@
 
   .sidebar-toggle-btn.active,
   button.sidebar-toggle-btn.active {
-    color: #0284c7 !important;
-    border-color: #0284c7 !important;
-    background: #e0f2fe !important;
+    color: var(--color-tertiary) !important;
+    border-color: var(--color-tertiary) !important;
+    background: var(--color-tertiary-soft) !important;
   }
 
   :global(html[data-theme="dark"]) .sidebar-toggle-btn,
   :global(html.dark) .sidebar-toggle-btn {
-    border-color: rgba(255, 255, 255, 0.12) !important;
-    color: #94a3b8 !important;
+    border-color: var(--color-border-strong) !important;
+    color: var(--color-secondary) !important;
   }
 
   :global(html[data-theme="dark"]) .sidebar-toggle-btn.active,
   :global(html.dark) .sidebar-toggle-btn.active {
-    color: #38bdf8 !important;
-    border-color: #38bdf8 !important;
-    background: #0c4a6e !important;
+    color: var(--color-tertiary) !important;
+    border-color: var(--color-tertiary) !important;
+    background: var(--color-tertiary-soft) !important;
   }
 
   /* Left Sidebar: Wider dock on desktop (340px) with dynamic tags and no outer scrollbar */
@@ -6269,8 +6269,8 @@
     height: 100%;
     overflow: hidden;
     padding: 1.15rem 1rem;
-    border-right: 1px solid var(--color-border, #e2e8f0);
-    background: var(--color-surface, #ffffff);
+    border-right: 1px solid var(--color-border);
+    background: var(--color-surface-subtle);
     display: flex;
     flex-direction: column;
     gap: 1.1rem;
@@ -6297,8 +6297,8 @@
 
   :global(html[data-theme="dark"]) .sidebar-column,
   :global(html.dark) .sidebar-column {
-    background: #18181b;
-    border-right-color: rgba(255, 255, 255, 0.08);
+    background: var(--color-surface-subtle);
+    border-right-color: var(--color-border);
   }
 
   .sidebar-version-footer {
@@ -6719,16 +6719,16 @@
   }
   .segmented-btn.active,
   button.segmented-btn.active {
-    background: var(--color-surface, #ffffff) !important;
-    color: #0284c7 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+    background: var(--color-surface) !important;
+    color: var(--color-tertiary) !important;
+    box-shadow: var(--shadow-card) !important;
   }
   :global(html[data-theme="dark"]) .segmented-btn.active,
   :global(html[data-theme="dark"]) button.segmented-btn.active,
   :global(html.dark) .segmented-btn.active,
   :global(html.dark) button.segmented-btn.active {
-    background: #1e293b !important;
-    color: #38bdf8 !important;
+    background: var(--color-surface-active) !important;
+    color: var(--color-tertiary) !important;
   }
   .seg-icon {
     font-size: 0.85rem;
@@ -6745,7 +6745,8 @@
     line-height: 1.2;
   }
   .segmented-btn.active .seg-badge {
-    background: rgba(2, 132, 199, 0.15);
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
   }
 
   /* Calendar Widget in Sidebar */
@@ -6797,9 +6798,9 @@
     font-size: 0.68rem !important;
     font-weight: 600 !important;
     border-radius: 9999px !important;
-    background: #e0f2fe !important;
-    color: #0369a1 !important;
-    border: 1px solid #bae6fd !important;
+    background: var(--color-tertiary-soft) !important;
+    color: var(--color-tertiary) !important;
+    border: 1px solid color-mix(in oklab, var(--color-tertiary) 38%, transparent) !important;
     cursor: pointer !important;
   }
 
@@ -6998,88 +6999,88 @@
     line-height: 1;
   }
 
-  /* Contrast heat-level palettes (Light Mode) */
+  /* Contrast heat-level palettes (Light Mode — Warm Terracotta) */
   .cal-day-cell.has-notes[data-level="1"],
   button.cal-day-cell.has-notes[data-level="1"] {
-    --cal-day-bg: #f0f9ff;
-    --cal-day-color: #0369a1;
-    --cal-counter-bg: #bae6fd;
-    --cal-counter-color: #0c4a6e;
-    --cal-divider: #7dd3fc;
-    --cal-border: #bae6fd;
+    --cal-day-bg: #fdf3ef;
+    --cal-day-color: #9a3412;
+    --cal-counter-bg: #fed7aa;
+    --cal-counter-color: #7c2d12;
+    --cal-divider: #fdba74;
+    --cal-border: #fed7aa;
   }
   .cal-day-cell.has-notes[data-level="2"],
   button.cal-day-cell.has-notes[data-level="2"] {
-    --cal-day-bg: #e0f2fe;
-    --cal-day-color: #0369a1;
-    --cal-counter-bg: #38bdf8;
-    --cal-counter-color: #082f49;
-    --cal-divider: #0284c7;
-    --cal-border: #7dd3fc;
+    --cal-day-bg: #fde4da;
+    --cal-day-color: #9a3412;
+    --cal-counter-bg: #fb923c;
+    --cal-counter-color: #431407;
+    --cal-divider: #ea580c;
+    --cal-border: #fdba74;
   }
   .cal-day-cell.has-notes[data-level="3"],
   button.cal-day-cell.has-notes[data-level="3"] {
-    --cal-day-bg: #bae6fd;
-    --cal-day-color: #0c4a6e;
-    --cal-counter-bg: #0284c7;
+    --cal-day-bg: #fbcbb9;
+    --cal-day-color: #7c2d12;
+    --cal-counter-bg: #c84b31;
     --cal-counter-color: #ffffff;
-    --cal-divider: #0369a1;
-    --cal-border: #38bdf8;
+    --cal-divider: #9a3412;
+    --cal-border: #f97316;
   }
   .cal-day-cell.has-notes[data-level="4"],
   button.cal-day-cell.has-notes[data-level="4"] {
-    --cal-day-bg: #7dd3fc;
-    --cal-day-color: #082f49;
-    --cal-counter-bg: #0369a1;
+    --cal-day-bg: #f6a98e;
+    --cal-day-color: #431407;
+    --cal-counter-bg: #9a3412;
     --cal-counter-color: #ffffff;
-    --cal-divider: #075985;
-    --cal-border: #0284c7;
+    --cal-divider: #7c2d12;
+    --cal-border: #c84b31;
   }
 
   /* Dark mode overrides for calendar */
   :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="1"],
   :global(html.dark) .cal-day-cell.has-notes[data-level="1"] {
-    --cal-day-bg: #082f49;
-    --cal-day-color: #bae6fd;
-    --cal-counter-bg: #0369a1;
-    --cal-counter-color: #f0f9ff;
-    --cal-divider: #0284c7;
-    --cal-border: #0c4a6e;
+    --cal-day-bg: #2c1d19;
+    --cal-day-color: #fed7aa;
+    --cal-counter-bg: #9a3412;
+    --cal-counter-color: #fff7ed;
+    --cal-divider: #c84b31;
+    --cal-border: #4a2c24;
   }
   :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="2"],
   :global(html.dark) .cal-day-cell.has-notes[data-level="2"] {
-    --cal-day-bg: #0c4a6e;
-    --cal-day-color: #e0f2fe;
-    --cal-counter-bg: #0284c7;
+    --cal-day-bg: #43261f;
+    --cal-day-color: #ffedd5;
+    --cal-counter-bg: #c84b31;
     --cal-counter-color: #ffffff;
-    --cal-divider: #38bdf8;
-    --cal-border: #075985;
+    --cal-divider: #e66a50;
+    --cal-border: #68382c;
   }
   :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="3"],
   :global(html.dark) .cal-day-cell.has-notes[data-level="3"] {
-    --cal-day-bg: #075985;
+    --cal-day-bg: #68382c;
     --cal-day-color: #ffffff;
-    --cal-counter-bg: #38bdf8;
-    --cal-counter-color: #082f49;
-    --cal-divider: #7dd3fc;
-    --cal-border: #0284c7;
+    --cal-counter-bg: #e66a50;
+    --cal-counter-color: #1c1917;
+    --cal-divider: #fdba74;
+    --cal-border: #c84b31;
   }
   :global(html[data-theme="dark"]) .cal-day-cell.has-notes[data-level="4"],
   :global(html.dark) .cal-day-cell.has-notes[data-level="4"] {
-    --cal-day-bg: #0369a1;
+    --cal-day-bg: #9a3412;
     --cal-day-color: #ffffff;
-    --cal-counter-bg: #7dd3fc;
-    --cal-counter-color: #082f49;
-    --cal-divider: #bae6fd;
-    --cal-border: #38bdf8;
+    --cal-counter-bg: #fdba74;
+    --cal-counter-color: #1c1917;
+    --cal-divider: #fed7aa;
+    --cal-border: #e66a50;
   }
 
   /* Selected day state */
   .cal-day-cell.selected,
   button.cal-day-cell.selected {
-    outline: 2px solid #0284c7 !important;
+    outline: 2px solid var(--color-tertiary) !important;
     outline-offset: -1px !important;
-    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.45) !important;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-tertiary) 35%, transparent) !important;
     z-index: 3;
     transform: none !important;
   }
@@ -7174,8 +7175,8 @@
     padding: 0.45rem 1rem;
     font-size: 0.875rem;
     font-weight: 600;
-    background: #0284c7;
-    color: white;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
     border: none;
     border-radius: 8px;
     cursor: pointer;
@@ -7216,9 +7217,9 @@
     font-family: inherit !important;
     line-height: 1.4 !important;
     border-radius: 9999px !important;
-    border: 1px solid #0284c7 !important;
-    background: #e0f2fe !important;
-    color: #0369a1 !important;
+    border: 1px solid color-mix(in oklab, var(--color-tertiary) 55%, transparent) !important;
+    background: var(--color-tertiary-soft) !important;
+    color: var(--color-tertiary) !important;
     cursor: pointer !important;
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
     white-space: nowrap !important;
@@ -7229,9 +7230,9 @@
   button.filter-chip:hover,
   .filter-chip:active,
   button.filter-chip:active {
-    background: #bae6fd !important;
-    color: #0c4a6e !important;
-    border-color: #0284c7 !important;
+    background: color-mix(in oklab, var(--color-tertiary) 20%, var(--color-surface)) !important;
+    color: var(--color-tertiary-hover) !important;
+    border-color: var(--color-tertiary) !important;
     transform: none !important;
   }
 
@@ -7239,7 +7240,7 @@
   .filter-chip .chip-remove,
   button.filter-chip .chip-text,
   button.filter-chip .chip-remove {
-    color: #0369a1 !important;
+    color: var(--color-tertiary) !important;
     font-weight: 600 !important;
   }
 
@@ -7247,7 +7248,7 @@
   .filter-chip:hover .chip-remove,
   button.filter-chip:hover .chip-text,
   button.filter-chip:hover .chip-remove {
-    color: #0c4a6e !important;
+    color: var(--color-tertiary-hover) !important;
   }
 
   .chip-remove {
@@ -7282,31 +7283,31 @@
   :global(html[data-theme="dark"]) button.filter-chip,
   :global(html.dark) .filter-chip,
   :global(html.dark) button.filter-chip {
-    background: #0c4a6e !important;
-    color: #e0f2fe !important;
-    border-color: #38bdf8 !important;
+    background: var(--color-tertiary-soft) !important;
+    color: var(--color-tertiary) !important;
+    border-color: color-mix(in oklab, var(--color-tertiary) 60%, transparent) !important;
   }
 
   :global(html[data-theme="dark"]) .filter-chip .chip-text,
   :global(html[data-theme="dark"]) .filter-chip .chip-remove,
   :global(html.dark) .filter-chip .chip-text,
   :global(html.dark) .filter-chip .chip-remove {
-    color: #e0f2fe !important;
+    color: var(--color-tertiary) !important;
   }
 
   :global(html[data-theme="dark"]) .filter-chip:hover,
   :global(html[data-theme="dark"]) button.filter-chip:hover,
   :global(html.dark) .filter-chip:hover,
   :global(html.dark) button.filter-chip:hover {
-    background: #075985 !important;
-    color: #ffffff !important;
+    background: color-mix(in oklab, var(--color-tertiary) 24%, var(--color-surface)) !important;
+    color: var(--color-primary) !important;
   }
 
   :global(html[data-theme="dark"]) .clear-all-btn,
   :global(html[data-theme="dark"]) button.clear-all-btn,
   :global(html.dark) .clear-all-btn,
   :global(html.dark) button.clear-all-btn {
-    color: #f87171 !important;
+    color: var(--color-accent-rose) !important;
   }
   :global(html[data-theme="dark"]) .clear-all-btn:hover,
   :global(html[data-theme="dark"]) button.clear-all-btn:hover,
@@ -8085,8 +8086,8 @@
     margin: 0.28rem 0;
     padding: 0.44rem 0.7rem 0.44rem 1.9rem;
     border-radius: 8px;
-    border: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 75%, transparent);
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, var(--color-surface, #ffffff));
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle);
     cursor: pointer;
     transition:
       background-color 0.14s ease,
@@ -8099,20 +8100,20 @@
   }
   @media (hover: hover) and (pointer: fine) {
     :global(html:not(.task-reordering-active)) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox):hover) {
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, var(--color-surface, #ffffff));
-      border-color: color-mix(in srgb, #0284c7 28%, var(--color-border, #cbd5e1));
+      background: var(--color-surface-hover);
+      border-color: color-mix(in oklab, var(--color-tertiary) 35%, var(--color-border));
     }
   }
   :global(html[data-theme="dark"]) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)),
   :global(html.dark) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox)) {
-    background: rgba(255, 255, 255, 0.045);
-    border-color: rgba(255, 255, 255, 0.08);
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border);
   }
   @media (hover: hover) and (pointer: fine) {
     :global(html[data-theme="dark"]:not(.task-reordering-active)) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox):hover),
     :global(html.dark:not(.task-reordering-active)) :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox):hover) {
-      background: rgba(255, 255, 255, 0.08);
-      border-color: rgba(56, 189, 248, 0.28);
+      background: var(--color-surface-hover);
+      border-color: color-mix(in oklab, var(--color-tertiary) 40%, var(--color-border));
     }
   }
   :global(.memo-html-content li:has(> input.task-checkbox, > p > input.task-checkbox) :is(li:not(:has(> input.task-checkbox, > p > input.task-checkbox)), pre, ul, ol)) {
@@ -8124,7 +8125,9 @@
   }
   :global(.memo-html-content li:has(> input.task-checkbox:checked, > p > input.task-checkbox:checked)) {
     text-decoration: line-through;
-    opacity: 0.65;
+    opacity: 0.72;
+    background: var(--color-accent-emerald-soft);
+    border-color: color-mix(in oklab, var(--color-accent-emerald) 28%, var(--color-border));
   }
   :global(.memo-html-content li[data-long-press-pending="true"]) {
     -webkit-user-select: none;
@@ -8137,13 +8140,13 @@
     transform: scale(0.992);
   }
   :global(.memo-html-content li[data-long-press-activated="true"]) {
-    border-color: color-mix(in srgb, #0284c7 52%, var(--color-border, #cbd5e1));
-    background: color-mix(in srgb, #0284c7 10%, var(--color-surface, #ffffff));
+    border-color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
   :global(html[data-theme="dark"]) :global(.memo-html-content li[data-long-press-activated="true"]),
   :global(html.dark) :global(.memo-html-content li[data-long-press-activated="true"]) {
-    border-color: rgba(56, 189, 248, 0.55);
-    background: rgba(56, 189, 248, 0.14);
+    border-color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
   :global(.memo-html-content :is(ul, ol)[data-task-handles-source="touch"] > li:has(> input.task-checkbox, > p > input.task-checkbox)) {
     -webkit-user-select: none;

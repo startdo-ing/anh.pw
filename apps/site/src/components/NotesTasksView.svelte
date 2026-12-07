@@ -1675,14 +1675,9 @@
     flex-wrap: wrap;
     padding: 0.65rem 0.85rem;
     border-radius: 12px;
-    background: var(--color-surface, #ffffff);
-    border: 1px solid var(--color-border, #e2e8f0);
-  }
-
-  :global(html[data-theme="dark"]) .tasks-toolbar,
-  :global(html.dark) .tasks-toolbar {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.09);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-card);
   }
 
   .tasks-mobile-toolbar {
@@ -1719,7 +1714,7 @@
   :global(.tasks-scope-dropdown-trigger[data-open]) {
     opacity: 1;
     transform: none;
-    border-color: #0284c7;
+    border-color: var(--color-tertiary);
   }
 
   .scope-dropdown-value {
@@ -1791,8 +1786,8 @@
   }
 
   :global(.tasks-scope-dropdown-item[data-selected]) {
-    color: #0284c7;
-    background: color-mix(in srgb, #0284c7 12%, transparent);
+    color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
 
   .scope-dropdown-item-main {
@@ -1823,7 +1818,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #0284c7;
+    color: var(--color-tertiary);
   }
 
   :global(.tasks-config-trigger) {
@@ -1848,14 +1843,14 @@
   :global(.tasks-config-trigger[data-open]) {
     opacity: 1;
     transform: none;
-    border-color: #0284c7;
-    color: #0284c7;
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   :global(.tasks-config-trigger[data-has-active="true"]) {
-    background: color-mix(in srgb, #0284c7 10%, var(--color-surface, #ffffff));
-    border-color: #0284c7;
-    color: #0284c7;
+    background: var(--color-tertiary-soft);
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   .tasks-config-badge {
@@ -1866,9 +1861,9 @@
     height: 17px;
     padding: 0 4px;
     border-radius: 9999px;
-    border: 2px solid var(--color-surface, #ffffff);
-    background: #0284c7;
-    color: #ffffff;
+    border: 2px solid var(--color-surface);
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
     font-size: 0.65rem;
     font-weight: 700;
     line-height: 1;
@@ -1929,8 +1924,8 @@
     padding: 0 0.5rem;
     border-radius: 6px;
     border: none;
-    background: color-mix(in srgb, #0284c7 10%, transparent);
-    color: #0284c7;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
     font-size: 0.74rem;
     font-weight: 600;
     line-height: 1;
@@ -2001,94 +1996,94 @@
   .tasks-config-chip:hover {
     opacity: 1;
     transform: none;
-    border-color: color-mix(in srgb, #0284c7 45%, var(--color-border, #cbd5e1));
+    border-color: color-mix(in oklab, var(--color-tertiary) 45%, var(--color-border));
   }
 
   .tasks-config-chip.active {
-    background: #e0f2fe;
-    border-color: #0284c7;
-    color: #0369a1;
+    background: var(--color-tertiary-soft);
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-trigger),
   :global(html.dark) :global(.tasks-scope-dropdown-trigger),
   :global(html[data-theme="dark"]) :global(.tasks-config-trigger),
   :global(html.dark) :global(.tasks-config-trigger) {
-    background: #27272a;
-    border-color: rgba(255, 255, 255, 0.14);
-    color: #f1f5f9;
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border-strong);
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) :global(.tasks-config-trigger[data-has-active="true"]),
   :global(html.dark) :global(.tasks-config-trigger[data-has-active="true"]) {
-    background: rgba(56, 189, 248, 0.18);
-    border-color: #38bdf8;
-    color: #7dd3fc;
+    background: var(--color-tertiary-soft);
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   :global(html[data-theme="dark"]) .tasks-config-badge,
   :global(html.dark) .tasks-config-badge {
-    border-color: #18181b;
-    background: #38bdf8;
-    color: #09090b;
+    border-color: var(--color-surface);
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
   }
 
   :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-content),
   :global(html.dark) :global(.tasks-scope-dropdown-content),
   :global(html[data-theme="dark"]) :global(.tasks-config-popover),
   :global(html.dark) :global(.tasks-config-popover) {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.15);
-    color: #f8fafc;
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-item),
   :global(html.dark) :global(.tasks-scope-dropdown-item),
   :global(html[data-theme="dark"]) :global(.tasks-config-title),
   :global(html.dark) :global(.tasks-config-title) {
-    color: #f8fafc;
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-item[data-highlighted]),
   :global(html.dark) :global(.tasks-scope-dropdown-item[data-highlighted]) {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--color-surface-hover);
   }
 
   :global(html[data-theme="dark"]) :global(.tasks-scope-dropdown-item[data-selected]),
   :global(html.dark) :global(.tasks-scope-dropdown-item[data-selected]) {
-    color: #38bdf8;
-    background: rgba(56, 189, 248, 0.15);
+    color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
 
   :global(html[data-theme="dark"]) :global(.scope-dropdown-check),
   :global(html.dark) :global(.scope-dropdown-check) {
-    color: #38bdf8;
+    color: var(--color-tertiary);
   }
 
   :global(html[data-theme="dark"]) :global(.tasks-config-close),
   :global(html.dark) :global(.tasks-config-close) {
-    border-color: rgba(255, 255, 255, 0.14);
-    color: #94a3b8;
+    border-color: var(--color-border);
+    color: var(--color-secondary);
   }
 
   :global(html[data-theme="dark"]) .tasks-config-reset,
   :global(html.dark) .tasks-config-reset {
-    background: rgba(56, 189, 248, 0.16);
-    color: #7dd3fc;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
   }
 
   :global(html[data-theme="dark"]) .tasks-config-chip,
   :global(html.dark) .tasks-config-chip {
-    background: #27272a;
-    border-color: rgba(255, 255, 255, 0.14);
-    color: #f1f5f9;
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border-strong);
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) .tasks-config-chip.active,
   :global(html.dark) .tasks-config-chip.active {
-    background: rgba(56, 189, 248, 0.2);
-    border-color: #38bdf8;
-    color: #7dd3fc;
+    background: var(--color-tertiary-soft);
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -2144,31 +2139,31 @@
   }
 
   .tasks-scope-tab[aria-selected="true"] {
-    color: #0284c7;
-    background: color-mix(in srgb, #0284c7 10%, transparent);
+    color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
 
   .tasks-scope-tab[aria-selected="true"]::after {
     content: "";
     position: absolute;
     inset: auto 0.5rem 0;
-    border-block-end: 2.5px solid #0284c7;
+    border-block-end: 2.5px solid var(--color-tertiary);
   }
 
   :global(html[data-theme="dark"]) .tasks-scope-tab,
   :global(html.dark) .tasks-scope-tab {
-    color: #94a3b8;
+    color: var(--color-secondary);
   }
 
   :global(html[data-theme="dark"]) .tasks-scope-tab[aria-selected="true"],
   :global(html.dark) .tasks-scope-tab[aria-selected="true"] {
-    color: #38bdf8;
-    background: rgba(56, 189, 248, 0.12);
+    color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
 
   :global(html[data-theme="dark"]) .tasks-scope-tab[aria-selected="true"]::after,
   :global(html.dark) .tasks-scope-tab[aria-selected="true"]::after {
-    border-block-end-color: #38bdf8;
+    border-block-end-color: var(--color-tertiary);
   }
 
   .tab-count {
@@ -2218,29 +2213,30 @@
   .tasks-geo-filter-btn:hover {
     opacity: 1;
     transform: none;
-    border-color: color-mix(in srgb, #0284c7 45%, var(--color-border, #cbd5e1));
+    border-color: color-mix(in oklab, var(--color-accent-violet) 45%, var(--color-border));
+    background: var(--color-surface-hover);
   }
 
   .tasks-geo-filter-btn.active {
-    background: #e0f2fe;
-    border-color: #0284c7;
-    color: #0369a1;
+    background: var(--color-accent-violet-soft);
+    border-color: color-mix(in oklab, var(--color-accent-violet) 55%, transparent);
+    color: var(--color-accent-violet);
   }
 
   :global(html[data-theme="dark"]) .tasks-select,
   :global(html[data-theme="dark"]) .tasks-geo-filter-btn,
   :global(html.dark) .tasks-select,
   :global(html.dark) .tasks-geo-filter-btn {
-    background: #27272a;
-    border-color: rgba(255, 255, 255, 0.14);
-    color: #f1f5f9;
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border-strong);
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) .tasks-geo-filter-btn.active,
   :global(html.dark) .tasks-geo-filter-btn.active {
-    background: rgba(56, 189, 248, 0.2);
-    border-color: #38bdf8;
-    color: #7dd3fc;
+    background: var(--color-accent-violet-soft);
+    border-color: color-mix(in oklab, var(--color-accent-violet) 60%, transparent);
+    color: var(--color-accent-violet);
   }
 
   .tasks-new-btn {
@@ -2252,8 +2248,8 @@
     padding: 0 0.85rem;
     border-radius: 8px;
     border: none;
-    background: #0284c7;
-    color: #ffffff;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
     font-size: 0.82rem;
     font-weight: 600;
     line-height: 1;
@@ -2262,7 +2258,7 @@
   }
 
   .tasks-new-btn:hover {
-    background: #0369a1;
+    background: var(--color-tertiary-hover);
   }
 
   .tasks-content-area {
@@ -2298,30 +2294,35 @@
   }
 
   .tasks-section-header.danger {
-    color: #dc2626;
+    color: var(--color-accent-rose);
   }
 
   .tasks-section-header.accent {
-    color: #0284c7;
+    color: var(--color-tertiary);
   }
 
   .tasks-section-header.muted {
-    color: var(--color-secondary, #64748b);
+    color: var(--color-accent-amber);
   }
 
   :global(html[data-theme="dark"]) .tasks-section-header,
   :global(html.dark) .tasks-section-header {
-    color: #e2e8f0;
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) .tasks-section-header.danger,
   :global(html.dark) .tasks-section-header.danger {
-    color: #f87171;
+    color: var(--color-accent-rose);
   }
 
   :global(html[data-theme="dark"]) .tasks-section-header.accent,
   :global(html.dark) .tasks-section-header.accent {
-    color: #38bdf8;
+    color: var(--color-tertiary);
+  }
+
+  :global(html[data-theme="dark"]) .tasks-section-header.muted,
+  :global(html.dark) .tasks-section-header.muted {
+    color: var(--color-accent-amber);
   }
 
   .section-count {
@@ -2329,15 +2330,15 @@
     font-weight: 700;
     padding: 0.1rem 0.5rem;
     border-radius: 9999px;
-    background: color-mix(in srgb, currentColor 12%, transparent);
+    background: color-mix(in oklab, currentColor 14%, transparent);
   }
 
   .tasks-inline-cta {
     padding: 0.25rem 0.6rem;
     border-radius: 7px;
-    border: 1px solid #0284c7;
-    background: transparent;
-    color: #0284c7;
+    border: 1px solid var(--color-tertiary);
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
     font-size: 0.76rem;
     font-weight: 600;
     line-height: 1.2;
@@ -2347,8 +2348,8 @@
 
   :global(html[data-theme="dark"]) .tasks-inline-cta,
   :global(html.dark) .tasks-inline-cta {
-    border-color: #38bdf8;
-    color: #38bdf8;
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   .tasks-list {
@@ -2411,26 +2412,27 @@
   }
 
   .task-card:hover {
-    border-color: color-mix(in srgb, #0284c7 45%, var(--color-border, #e2e8f0));
-    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+    border-color: color-mix(in oklab, var(--color-tertiary) 45%, var(--color-border));
+    box-shadow: var(--shadow-card-hover);
   }
 
   .task-card.overdue {
-    border-inline-start: 3px solid #dc2626;
+    border-inline-start: 3.5px solid var(--color-accent-rose);
+    background: color-mix(in oklab, var(--color-accent-rose) 3.5%, var(--color-surface));
   }
 
   .task-card.completed:not(.pending-done) {
-    opacity: 0.78;
-    background: color-mix(in srgb, var(--color-primary, #191918) 6%, var(--color-neutral, #f7f6f3));
+    opacity: 0.82;
+    background: var(--color-surface-subtle);
   }
 
   .task-card.pending-done {
-    background: color-mix(in srgb, var(--color-primary, #191918) 8%, var(--color-neutral, #f7f6f3));
-    border-color: color-mix(in srgb, #10b981 36%, var(--color-border, #cbd5e1));
+    background: var(--color-accent-emerald-soft);
+    border-color: color-mix(in oklab, var(--color-accent-emerald) 40%, var(--color-border));
   }
 
   .task-card.pending-done:hover {
-    border-color: color-mix(in srgb, #10b981 52%, var(--color-border, #cbd5e1));
+    border-color: color-mix(in oklab, var(--color-accent-emerald) 55%, var(--color-border));
   }
 
   .task-card.pending-done.is-hiding {
@@ -2440,20 +2442,26 @@
 
   :global(html[data-theme="dark"]) .task-card,
   :global(html.dark) .task-card {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.09);
+    background: var(--color-surface);
+    border-color: var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .task-card.overdue,
+  :global(html.dark) .task-card.overdue {
+    border-inline-start-color: var(--color-accent-rose);
+    background: color-mix(in oklab, var(--color-accent-rose) 6%, var(--color-surface));
   }
 
   :global(html[data-theme="dark"]) .task-card.completed:not(.pending-done),
   :global(html.dark) .task-card.completed:not(.pending-done) {
-    background: #111114;
-    border-color: rgba(255, 255, 255, 0.06);
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border);
   }
 
   :global(html[data-theme="dark"]) .task-card.pending-done,
   :global(html.dark) .task-card.pending-done {
-    background: #101114;
-    border-color: rgba(16, 185, 129, 0.36);
+    background: var(--color-accent-emerald-soft);
+    border-color: color-mix(in oklab, var(--color-accent-emerald) 45%, transparent);
   }
 
   .task-pending-inline {
@@ -2617,8 +2625,8 @@
     min-width: 72px;
     height: 24px;
     border-radius: 9999px;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent);
+    background: var(--color-surface-subtle);
+    border: 1px solid var(--color-border);
     overflow: hidden;
     display: inline-flex;
     align-items: center;
@@ -2630,18 +2638,22 @@
     position: absolute;
     inset: 0 auto 0 0;
     width: var(--checklist-progress, 0%);
-    background: rgba(2, 132, 199, 0.2);
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--color-accent-cobalt) 26%, transparent),
+      color-mix(in oklab, var(--color-accent-violet) 26%, transparent)
+    );
     border-radius: inherit;
     transition: width 0.22s ease, background-color 0.22s ease;
     pointer-events: none;
   }
 
   .task-checklist-progress.is-complete {
-    border-color: rgba(16, 185, 129, 0.35);
+    border-color: color-mix(in oklab, var(--color-accent-emerald) 45%, transparent);
   }
 
   .task-checklist-progress.is-complete .task-checklist-progress-fill {
-    background: rgba(16, 185, 129, 0.24);
+    background: color-mix(in oklab, var(--color-accent-emerald) 26%, transparent);
   }
 
   .task-checklist-progress-text {
@@ -2651,42 +2663,46 @@
     font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;
-    color: var(--color-primary, #1e293b);
+    color: var(--color-primary);
   }
 
   .task-checklist-progress.is-complete .task-checklist-progress-text {
-    color: #047857;
+    color: var(--color-accent-emerald);
   }
 
   :global(html[data-theme="dark"]) .task-checklist-progress,
   :global(html.dark) .task-checklist-progress {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.12);
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border);
   }
 
   :global(html[data-theme="dark"]) .task-checklist-progress-fill,
   :global(html.dark) .task-checklist-progress-fill {
-    background: rgba(56, 189, 248, 0.26);
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--color-accent-cobalt) 34%, transparent),
+      color-mix(in oklab, var(--color-accent-violet) 34%, transparent)
+    );
   }
 
   :global(html[data-theme="dark"]) .task-checklist-progress.is-complete,
   :global(html.dark) .task-checklist-progress.is-complete {
-    border-color: rgba(52, 211, 153, 0.36);
+    border-color: color-mix(in oklab, var(--color-accent-emerald) 45%, transparent);
   }
 
   :global(html[data-theme="dark"]) .task-checklist-progress.is-complete .task-checklist-progress-fill,
   :global(html.dark) .task-checklist-progress.is-complete .task-checklist-progress-fill {
-    background: rgba(52, 211, 153, 0.28);
+    background: color-mix(in oklab, var(--color-accent-emerald) 30%, transparent);
   }
 
   :global(html[data-theme="dark"]) .task-checklist-progress-text,
   :global(html.dark) .task-checklist-progress-text {
-    color: #e2e8f0;
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) .task-checklist-progress.is-complete .task-checklist-progress-text,
   :global(html.dark) .task-checklist-progress.is-complete .task-checklist-progress-text {
-    color: #6ee7b7;
+    color: var(--color-accent-emerald);
   }
 
   .task-complete-toggle {
@@ -2737,63 +2753,64 @@
   }
 
   .task-complete-toggle:hover {
-    border-color: #0284c7;
-    background: rgba(2, 132, 199, 0.08);
-    color: #0369a1;
+    border-color: var(--color-accent-emerald);
+    background: var(--color-accent-emerald-soft);
+    color: var(--color-accent-emerald);
     opacity: 1;
     transform: none;
   }
 
   .task-complete-toggle:hover .task-complete-circle {
-    border-color: #0284c7;
+    border-color: var(--color-accent-emerald);
   }
 
   .task-complete-toggle.checked {
-    background: rgba(16, 185, 129, 0.12);
-    border-color: rgba(16, 185, 129, 0.4);
-    color: #047857;
+    background: var(--color-accent-emerald-soft);
+    border-color: color-mix(in oklab, var(--color-accent-emerald) 45%, transparent);
+    color: var(--color-accent-emerald);
   }
 
   .task-complete-toggle.checked .task-complete-circle {
-    background: #10b981;
-    border-color: #10b981;
+    background: var(--color-accent-emerald);
+    border-color: var(--color-accent-emerald);
+    color: var(--color-on-primary);
   }
 
   :global(html[data-theme="dark"]) .task-complete-toggle,
   :global(html.dark) .task-complete-toggle {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: rgba(255, 255, 255, 0.16);
-    color: #cbd5e1;
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border-strong);
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) .task-complete-circle,
   :global(html.dark) .task-complete-circle {
-    border-color: #94a3b8;
+    border-color: var(--color-secondary);
   }
 
   :global(html[data-theme="dark"]) .task-complete-toggle:hover,
   :global(html.dark) .task-complete-toggle:hover {
-    border-color: rgba(56, 189, 248, 0.55);
-    background: rgba(56, 189, 248, 0.14);
-    color: #7dd3fc;
+    border-color: var(--color-accent-emerald);
+    background: var(--color-accent-emerald-soft);
+    color: var(--color-accent-emerald);
   }
 
   :global(html[data-theme="dark"]) .task-complete-toggle:hover .task-complete-circle,
   :global(html.dark) .task-complete-toggle:hover .task-complete-circle {
-    border-color: #38bdf8;
+    border-color: var(--color-accent-emerald);
   }
 
   :global(html[data-theme="dark"]) .task-complete-toggle.checked,
   :global(html.dark) .task-complete-toggle.checked {
-    background: rgba(16, 185, 129, 0.18);
-    border-color: rgba(52, 211, 153, 0.45);
-    color: #6ee7b7;
+    background: var(--color-accent-emerald-soft);
+    border-color: color-mix(in oklab, var(--color-accent-emerald) 50%, transparent);
+    color: var(--color-accent-emerald);
   }
 
   :global(html[data-theme="dark"]) .task-complete-toggle.checked .task-complete-circle,
   :global(html.dark) .task-complete-toggle.checked .task-complete-circle {
-    background: #10b981;
-    border-color: #10b981;
+    background: var(--color-accent-emerald);
+    border-color: var(--color-accent-emerald);
   }
 
   .task-card-body {
@@ -2837,76 +2854,76 @@
   }
 
   .due-badge.is-overdue {
-    background: rgba(220, 38, 38, 0.12);
-    color: #b91c1c;
-    border-color: rgba(220, 38, 38, 0.25);
+    background: var(--color-accent-rose-soft);
+    color: var(--color-accent-rose);
+    border-color: color-mix(in oklab, var(--color-accent-rose) 28%, transparent);
   }
 
   .due-badge.is-today {
-    background: rgba(2, 132, 199, 0.12);
-    color: #0369a1;
-    border-color: rgba(2, 132, 199, 0.25);
+    background: var(--color-accent-cobalt-soft);
+    color: var(--color-accent-cobalt);
+    border-color: color-mix(in oklab, var(--color-accent-cobalt) 28%, transparent);
   }
 
   .prio-badge.prio-urgent {
-    background: rgba(220, 38, 38, 0.14);
-    color: #b91c1c;
+    background: var(--color-accent-rose-soft);
+    color: var(--color-accent-rose);
   }
 
   .prio-badge.prio-high {
-    background: rgba(234, 88, 12, 0.14);
-    color: #c2410c;
+    background: var(--color-accent-amber-soft);
+    color: var(--color-accent-amber);
   }
 
   .prio-badge.prio-medium {
-    background: rgba(2, 132, 199, 0.12);
-    color: #0369a1;
+    background: var(--color-accent-cobalt-soft);
+    color: var(--color-accent-cobalt);
   }
 
   .geo-badge {
-    background: rgba(16, 185, 129, 0.12);
-    color: #047857;
+    background: var(--color-accent-teal-soft);
+    color: var(--color-accent-teal);
   }
 
   :global(html[data-theme="dark"]) .task-badge,
   :global(html.dark) .task-badge {
-    color: #cbd5e1;
+    color: var(--color-primary);
   }
 
   :global(html[data-theme="dark"]) .due-badge.is-overdue,
   :global(html.dark) .due-badge.is-overdue {
-    background: rgba(248, 113, 113, 0.18);
-    color: #fca5a5;
+    background: var(--color-accent-rose-soft);
+    color: var(--color-accent-rose);
   }
 
   :global(html[data-theme="dark"]) .due-badge.is-today,
   :global(html.dark) .due-badge.is-today {
-    background: rgba(56, 189, 248, 0.18);
-    color: #7dd3fc;
+    background: var(--color-accent-cobalt-soft);
+    color: var(--color-accent-cobalt);
   }
 
   :global(html[data-theme="dark"]) .geo-badge,
   :global(html.dark) .geo-badge {
-    background: rgba(52, 211, 153, 0.16);
-    color: #6ee7b7;
+    background: var(--color-accent-teal-soft);
+    color: var(--color-accent-teal);
   }
 
   :global(html[data-theme="dark"]) .prio-badge.prio-urgent,
   :global(html.dark) .prio-badge.prio-urgent {
-    background: rgba(248, 113, 113, 0.2);
-    color: #fca5a5;
+    background: var(--color-accent-rose-soft);
+    color: var(--color-accent-rose);
   }
 
   :global(html[data-theme="dark"]) .prio-badge.prio-high,
   :global(html.dark) .prio-badge.prio-high {
-    background: rgba(251, 146, 60, 0.2);
-    color: #fdba74;
+    background: var(--color-accent-amber-soft);
+    color: var(--color-accent-amber);
   }
 
   :global(html[data-theme="dark"]) .prio-badge.prio-medium,
   :global(html.dark) .prio-badge.prio-medium {
-    background: rgba(56, 189, 248, 0.18);
-    color: #7dd3fc;
+    background: var(--color-accent-cobalt-soft);
+    color: var(--color-accent-cobalt);
   }
 
   .task-card-content-clip {
@@ -2970,9 +2987,9 @@
     gap: 0;
     padding: 0;
     margin: 0.65rem calc(-1 * var(--task-card-px)) calc(-1 * var(--task-card-pb));
-    border-top: 1px solid var(--color-border, #e2e8f0);
+    border-top: 1px solid var(--color-border);
     border-radius: 0 0 11px 11px;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
+    background: var(--color-surface-subtle);
     overflow: hidden;
   }
 
@@ -3004,14 +3021,14 @@
   }
 
   .task-full-btn:focus-visible {
-    outline: 2px solid #0284c7;
+    outline: 2px solid var(--color-tertiary);
     outline-offset: -2px;
   }
 
   @media (hover: hover) and (pointer: fine) {
     .task-full-btn:hover {
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
-      color: var(--color-primary, #0f172a);
+      background: var(--color-surface-hover);
+      color: var(--color-tertiary);
     }
   }
 
@@ -3121,23 +3138,23 @@
 
   @media (hover: hover) and (pointer: fine) {
     .task-card-actions--footer .task-icon-btn:hover {
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
-      color: var(--color-primary, #0f172a);
+      background: var(--color-surface-hover);
+      color: var(--color-primary);
     }
   }
 
   .task-card-actions--footer .task-icon-btn:active {
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent);
+    background: var(--color-surface-active);
   }
 
   .task-card-actions--footer .task-icon-btn:focus-visible {
-    outline: 2px solid #0284c7;
+    outline: 2px solid var(--color-tertiary);
     outline-offset: -2px;
   }
 
   .task-card-actions--footer .task-icon-btn.copied {
-    color: #059669;
-    background: rgba(16, 185, 129, 0.12);
+    color: var(--color-accent-emerald);
+    background: var(--color-accent-emerald-soft);
   }
 
   @container (max-width: 460px) {
@@ -3253,14 +3270,14 @@
   }
 
   .week-day-col.is-today {
-    border-color: #0284c7;
-    background: color-mix(in srgb, #0284c7 4%, var(--color-surface, #ffffff));
+    border-color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
   }
 
   :global(html[data-theme="dark"]) .week-day-col,
   :global(html.dark) .week-day-col {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.09);
+    background: var(--color-surface);
+    border-color: var(--color-border);
   }
 
   .week-day-header {
@@ -3330,8 +3347,8 @@
 
   :global(html[data-theme="dark"]) .tasks-month-shell,
   :global(html.dark) .tasks-month-shell {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.09);
+    background: var(--color-surface);
+    border-color: var(--color-border);
   }
 
   .tasks-month-header {
@@ -3439,7 +3456,7 @@
   }
 
   .tasks-month-cell.selected {
-    background: color-mix(in srgb, #0284c7 8%, transparent);
+    background: var(--color-tertiary-soft);
   }
 
   .month-cell-top {
@@ -3473,12 +3490,12 @@
   }
 
   .month-day-btn.today-pill {
-    background: #0284c7;
-    color: #ffffff;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
   }
 
   .month-day-btn.today-pill:hover {
-    background: #0369a1;
+    background: var(--color-tertiary-hover);
   }
 
   .month-add-btn {
@@ -3526,8 +3543,8 @@
     padding: 0.14rem 0.35rem;
     border-radius: 4px;
     border: none;
-    background: rgba(2, 132, 199, 0.12);
-    color: #0369a1;
+    background: var(--color-accent-cobalt-soft);
+    color: var(--color-accent-cobalt);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -3536,31 +3553,31 @@
   }
 
   .month-task-chip.prio-urgent {
-    background: rgba(220, 38, 38, 0.14);
-    color: #b91c1c;
+    background: var(--color-accent-rose-soft);
+    color: var(--color-accent-rose);
   }
 
   .month-task-chip.prio-high {
-    background: rgba(234, 88, 12, 0.14);
-    color: #c2410c;
+    background: var(--color-accent-amber-soft);
+    color: var(--color-accent-amber);
   }
 
   :global(html[data-theme="dark"]) .month-task-chip,
   :global(html.dark) .month-task-chip {
-    background: rgba(56, 189, 248, 0.18);
-    color: #7dd3fc;
+    background: var(--color-accent-cobalt-soft);
+    color: var(--color-accent-cobalt);
   }
 
   :global(html[data-theme="dark"]) .month-task-chip.prio-urgent,
   :global(html.dark) .month-task-chip.prio-urgent {
-    background: rgba(248, 113, 113, 0.22);
-    color: #fca5a5;
+    background: var(--color-accent-rose-soft);
+    color: var(--color-accent-rose);
   }
 
   :global(html[data-theme="dark"]) .month-task-chip.prio-high,
   :global(html.dark) .month-task-chip.prio-high {
-    background: rgba(251, 146, 60, 0.22);
-    color: #fdba74;
+    background: var(--color-accent-amber-soft);
+    color: var(--color-accent-amber);
   }
 
   .month-more-btn {
@@ -3569,7 +3586,7 @@
     justify-content: flex-start;
     border: none;
     background: transparent;
-    color: #0284c7;
+    color: var(--color-tertiary);
     font-size: 0.68rem;
     font-weight: 600;
     line-height: 1.2;
@@ -3582,9 +3599,10 @@
   .tasks-empty {
     padding: 2.5rem 1rem;
     text-align: center;
-    color: var(--color-secondary, #64748b);
+    color: var(--color-secondary);
     border-radius: 12px;
-    border: 1px dashed var(--color-border, #cbd5e1);
+    border: 1px dashed var(--color-border-strong);
+    background: var(--color-surface-subtle);
   }
 
   .tasks-empty.small {
@@ -3596,8 +3614,8 @@
     padding: 0.45rem 0.9rem;
     border-radius: 8px;
     border: none;
-    background: #0284c7;
-    color: #ffffff;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
     font-weight: 600;
     cursor: pointer;
   }
@@ -3626,9 +3644,9 @@
 
   :global(html[data-theme="dark"]) .reschedule-popover,
   :global(html.dark) .reschedule-popover {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.15);
-    color: #f8fafc;
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+    color: var(--color-primary);
   }
 
   .resched-header {
@@ -3660,8 +3678,8 @@
   }
 
   .resched-opt:hover {
-    background: color-mix(in srgb, #0284c7 10%, transparent);
-    border-color: #0284c7;
+    background: var(--color-tertiary-soft);
+    border-color: var(--color-tertiary);
     opacity: 1;
     transform: none;
   }
@@ -3707,8 +3725,8 @@
     padding: 0 0.65rem;
     border-radius: 7px;
     border: none;
-    background: #0284c7;
-    color: #ffffff;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
     font-size: 0.8rem;
     font-weight: 600;
     line-height: 1;

@@ -248,7 +248,7 @@
     width: 6px;
     height: 6px;
     border-radius: 999px;
-    background: #0284c7;
+    background: var(--color-tertiary);
     flex-shrink: 0;
   }
 

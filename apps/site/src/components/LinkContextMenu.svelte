@@ -435,7 +435,7 @@
   .link-context-item:focus-visible,
   button.link-context-item:focus-visible,
   a.link-context-item:focus-visible {
-    outline: 2px solid #0284c7 !important;
+    outline: 2px solid var(--color-tertiary) !important;
     outline-offset: -2px !important;
   }
 
@@ -521,7 +521,7 @@
   .link-context-details-host {
     font-size: 0.68rem;
     font-weight: 600;
-    color: #0284c7;
+    color: var(--color-tertiary);
     letter-spacing: 0.01em;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -530,7 +530,7 @@
 
   :global(html[data-theme="dark"]) .link-context-details-host,
   :global(html.dark) .link-context-details-host {
-    color: #38bdf8;
+    color: var(--color-tertiary);
   }
 
   .link-context-details-title {

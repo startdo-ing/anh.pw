@@ -760,8 +760,8 @@
     height: 22px;
     padding: 0 0.35rem;
     border-radius: 6px;
-    background: #0284c7;
-    color: #ffffff;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary);
   }
 
   .cal-cell-badge {
@@ -828,12 +828,12 @@
   .cal-more-indicator {
     font-size: 0.7rem;
     font-weight: 600;
-    color: #0284c7;
+    color: var(--color-tertiary);
   }
 
   :global(html[data-theme="dark"]) .cal-more-indicator,
   :global(html.dark) .cal-more-indicator {
-    color: #38bdf8;
+    color: var(--color-tertiary);
   }
 
   /* Day Notes Modal */
@@ -863,8 +863,8 @@
 
   :global(html[data-theme="dark"]) .cal-day-modal,
   :global(html.dark) .cal-day-modal {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.1);
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
   }
 
   .cal-day-modal-header {
@@ -902,9 +902,9 @@
   .cal-day-timeline-btn {
     padding: 0.35rem 0.7rem;
     border-radius: 7px;
-    border: 1px solid #0284c7;
-    background: rgba(2, 132, 199, 0.1);
-    color: #0284c7;
+    border: 1px solid var(--color-tertiary);
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
     font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;

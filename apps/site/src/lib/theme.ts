@@ -51,7 +51,7 @@ export function applyTheme(theme: Theme): void {
     colorSchemeMeta.setAttribute("content", theme)
   }
 
-  const themeColor = theme === "dark" ? "#242320" : "#ffffff"
+  const themeColor = theme === "dark" ? "#211f1c" : "#ffffff"
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
     meta.setAttribute("content", themeColor)
   })
