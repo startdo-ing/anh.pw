@@ -65,6 +65,7 @@ export interface ListMemosOptions {
   month?: string // YYYY-MM
   onlyPinned?: boolean
   onlyTasks?: boolean
+  onlyDeleted?: boolean
   taskScope?: TaskScope
   priority?: TaskPriority
   hasGeo?: boolean
@@ -86,12 +87,19 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     month,
     onlyPinned,
     onlyTasks,
+    onlyDeleted,
     taskScope,
     priority,
     hasGeo,
     includeArchived = false,
   } = options
   const conditions = []
+
+  if (onlyDeleted) {
+    conditions.push(isNotNull(memos.deletedAt))
+  } else {
+    conditions.push(isNull(memos.deletedAt))
+  }
 
   if (!includeArchived) {
     conditions.push(eq(memos.isArchived, false))
@@ -213,7 +221,11 @@ export async function listMemos(options: ListMemosOptions = {}): Promise<MemoIte
     .select()
     .from(memos)
     .where(whereClause)
-    .orderBy(desc(memos.isPinned), desc(memos.createdAt), asc(memos.id))
+    .orderBy(
+      ...(options.onlyDeleted
+        ? [desc(memos.deletedAt), asc(memos.id)]
+        : [desc(memos.isPinned), desc(memos.createdAt), asc(memos.id)]),
+    )
     .limit(limit)
     .offset(offset)
 }
@@ -261,7 +273,11 @@ export async function listPublicMemos(options?: {
   const limit = Math.min(Math.max(options?.limit ?? 30, 1), 100)
   const offset = Math.max(options?.offset ?? 0, 0)
 
-  const conditions = [eq(memos.visibility, "public"), eq(memos.isArchived, false)]
+  const conditions = [
+    eq(memos.visibility, "public"),
+    eq(memos.isArchived, false),
+    isNull(memos.deletedAt),
+  ]
   if (options?.tag?.trim()) {
     const cleanTag = options.tag.replace(/^#/, "").trim()
     if (cleanTag) conditions.push(sql`${memos.metadata}->'tags' ? ${cleanTag}`)
@@ -412,19 +428,69 @@ export async function updateMemo(
   return row ?? null
 }
 
+export interface DeleteMemoOutcome {
+  deleted: boolean
+  softDeleted: boolean
+  memo: MemoItem | null
+}
+
+/**
+ * Delete a memo:
+ * - If not yet soft-deleted (`deletedAt === null`) and `!options.permanent`, moves it to the Recycle Bin (`deletedAt = now`).
+ * - If already soft-deleted or `options.permanent`, permanently deletes it from the database.
+ */
+export async function deleteMemoWithOutcome(
+  id: string,
+  options: { deleteAttachments?: boolean; permanent?: boolean } = {},
+): Promise<DeleteMemoOutcome> {
+  const existing = await getMemoById(id)
+  if (!existing) return { deleted: false, softDeleted: false, memo: null }
+
+  if (!existing.deletedAt && !options.permanent) {
+    const now = new Date()
+    const [row] = await db
+      .update(memos)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(memos.id, id))
+      .returning()
+    return { deleted: Boolean(row), softDeleted: true, memo: row ?? null }
+  }
+
+  // Hard delete: keep assets scoped to the note's space (hidden if locked) after the note is gone,
+  // or remove the ones nothing else references.
+  if (options.deleteAttachments) await deleteMemoExclusiveAssets(existing)
+  else await stampMemoAssetSpace(existing)
+  const result = await db.delete(memos).where(eq(memos.id, id)).returning({ id: memos.id })
+  return { deleted: result.length > 0, softDeleted: false, memo: null }
+}
+
 export async function deleteMemo(
   id: string,
-  options: { deleteAttachments?: boolean } = {},
+  options: { deleteAttachments?: boolean; permanent?: boolean } = {},
 ): Promise<boolean> {
+  const outcome = await deleteMemoWithOutcome(id, options)
+  return outcome.deleted
+}
+
+export async function restoreMemo(id: string): Promise<MemoItem | null> {
   const existing = await getMemoById(id)
-  if (existing) {
-    // Keep assets scoped to the note's space (hidden if locked) after the note is gone,
-    // or remove the ones nothing else references.
-    if (options.deleteAttachments) await deleteMemoExclusiveAssets(existing)
-    else await stampMemoAssetSpace(existing)
-  }
-  const result = await db.delete(memos).where(eq(memos.id, id)).returning({ id: memos.id })
-  return result.length > 0
+  if (!existing) return null
+  const [row] = await db
+    .update(memos)
+    .set({ deletedAt: null, updatedAt: new Date() })
+    .where(eq(memos.id, id))
+    .returning()
+  return row ?? null
+}
+
+export async function emptyTrash(): Promise<number> {
+  const trashed = await db.select().from(memos).where(isNotNull(memos.deletedAt))
+  for (const m of trashed) await stampMemoAssetSpace(m)
+  const deleted = await db
+    .delete(memos)
+    .where(isNotNull(memos.deletedAt))
+    .returning({ id: memos.id })
+  return deleted.length
 }
 
 /** Toggles an inline checklist item directly within memo content without full edit mode */
@@ -479,7 +545,7 @@ export interface MemosStats extends SidebarStats {
 }
 
 export async function getMemosStats(): Promise<MemosStats> {
-  const [allMemos, registered] = await Promise.all([
+  const [allMemos, trashedMemos, registered] = await Promise.all([
     db
       .select({
         id: memos.id,
@@ -491,11 +557,19 @@ export async function getMemosStats(): Promise<MemosStats> {
         createdAt: memos.createdAt,
       })
       .from(memos)
-      .where(eq(memos.isArchived, false)),
+      .where(and(eq(memos.isArchived, false), isNull(memos.deletedAt))),
+    db
+      .select({
+        id: memos.id,
+        space: memos.space,
+      })
+      .from(memos)
+      .where(and(eq(memos.isArchived, false), isNotNull(memos.deletedAt))),
     getRegisteredSpaces(),
   ])
 
   const lockedSpaceSet = new Set(registered.filter((s) => s.locked).map((s) => s.name))
+  const trashCount = trashedMemos.filter((m) => !m.space || !lockedSpaceSet.has(m.space)).length
   const heatmap: Record<string, number> = {}
   const entries = allMemos.map((m) => {
     const meta = (m.metadata || {}) as MemoMetadata
@@ -518,6 +592,7 @@ export async function getMemosStats(): Promise<MemosStats> {
 
   return {
     ...aggregateSidebarStats(entries, registered),
+    trashCount,
     heatmap,
   }
 }
@@ -539,7 +614,7 @@ export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
     db
       .selectDistinct({ space: memos.space })
       .from(memos)
-      .where(and(eq(memos.isArchived, false), isNotNull(memos.space))),
+      .where(and(eq(memos.isArchived, false), isNull(memos.deletedAt), isNotNull(memos.space))),
   ])
 
   const entries = rows.map((m) => {
@@ -577,7 +652,7 @@ export async function getMemosTasksStats(): Promise<SidebarStats> {
     db
       .selectDistinct({ space: memos.space })
       .from(memos)
-      .where(and(eq(memos.isArchived, false), isNotNull(memos.space))),
+      .where(and(eq(memos.isArchived, false), isNull(memos.deletedAt), isNotNull(memos.space))),
   ])
 
   const entries = rows.map((m) => {

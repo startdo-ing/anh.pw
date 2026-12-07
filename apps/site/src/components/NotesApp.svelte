@@ -126,6 +126,7 @@
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
   import NotesCalendarView from "./NotesCalendarView.svelte"
   import NotesTasksView from "./NotesTasksView.svelte"
+  import NotesTrashView from "./NotesTrashView.svelte"
   import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
 
   interface Props {
@@ -147,6 +148,9 @@
       memos: MemoItem[]
       viewStats: SidebarStats
     }
+    initialTrash?: {
+      memos: MemoItem[]
+    }
     locale?: string
   }
 
@@ -158,6 +162,7 @@
     initialAttachments,
     initialCalendar,
     initialTasks,
+    initialTrash,
     locale,
   }: Props = $props()
 
@@ -202,6 +207,7 @@
   const ssrTasks = untrack(() => initialTasks)
   const ssrCalendar = untrack(() => initialCalendar)
   const ssrAttachments = untrack(() => initialAttachments)
+  const ssrTrash = untrack(() => initialTrash)
   let tasksMemos = $state<MemoItem[]>(ssrTasks ? sortMemos(ssrTasks.memos) : [])
   let tasksStats = $state<SidebarStats | null>(ssrTasks?.viewStats ?? null)
   let isLoadingTasks = $state(false)
@@ -226,6 +232,9 @@
   let attachmentFilter = $state<AttachmentFilter>(initialUrlState.att)
   let attachmentPreviewId = $state<string | null>(initialUrlState.preview)
   let isLoadingAttachments = $state(false)
+  let trashMemos = $state<MemoItem[]>(ssrTrash ? ssrTrash.memos : [])
+  let isLoadingTrash = $state(false)
+  let isEmptyingTrash = $state(false)
 
   const activeSidebarStats = $derived.by((): SidebarStats =>
     resolveActiveSidebarStats({
@@ -247,6 +256,8 @@
   let activeCalendarController: AbortController | null = null
   let latestAttachmentsSeq = 0
   let activeAttachmentsController: AbortController | null = null
+  let latestTrashSeq = 0
+  let activeTrashController: AbortController | null = null
 
   // Right-side Note Detail Drawer
   let drawerMemoId = $state<string | null>(initialUrlState.noteId)
@@ -1163,6 +1174,8 @@
       void fetchTasksMemos()
     } else if (activeView === "attachments") {
       void fetchAttachments()
+    } else if (activeView === "trash") {
+      void fetchTrashMemos()
     } else if (activeView === "timeline") {
       void fetchMemos({ resetPagination: true, filtering: true })
     }
@@ -1180,6 +1193,8 @@
         void fetchCalendarMemos()
       } else if (activeView === "tasks") {
         void fetchTasksMemos()
+      } else if (activeView === "trash") {
+        void fetchTrashMemos()
       } else if (activeView === "timeline") {
         void fetchMemos({ resetPagination: true, filtering: true })
       }
@@ -1426,6 +1441,10 @@
       if (!initialAttachments) {
         void fetchAttachments()
       }
+    } else if (activeView === "trash") {
+      if (!initialTrash) {
+        void fetchTrashMemos()
+      }
     }
 
     // Draft recovery (before restoring ?dialog=new so drafts & clipboard prefill merge cleanly)
@@ -1553,6 +1572,7 @@
       activeTasksController?.abort()
       activeCalendarController?.abort()
       activeAttachmentsController?.abort()
+      activeTrashController?.abort()
       clipboardUploadController?.abort()
       if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
       if (scrollLoadCheckRaf !== null && typeof cancelAnimationFrame !== "undefined") {
@@ -1574,8 +1594,45 @@
       void fetchTasksMemos()
     } else if (view === "attachments") {
       void fetchAttachments()
+    } else if (view === "trash") {
+      void fetchTrashMemos()
     } else {
       void fetchMemos({ silent: true })
+    }
+  }
+
+  async function fetchTrashMemos() {
+    const seq = ++latestTrashSeq
+    activeTrashController?.abort()
+    const controller = new AbortController()
+    activeTrashController = controller
+    isLoadingTrash = true
+
+    try {
+      const params = buildNotesQueryParams(
+        {
+          ...getActiveFilterOptions(),
+          onlyDeleted: true,
+        },
+        { limit: 200 },
+      )
+      const res = await fetch(`/api/notes?${params.toString()}`, {
+        signal: controller.signal,
+      })
+      if (!res.ok) throw new Error("Failed to load Recycle Bin")
+      const data = await res.json()
+      if (seq !== latestTrashSeq) return
+      trashMemos = Array.isArray(data.memos) ? data.memos : []
+      if (data.stats) stats = data.stats
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return
+      if (seq !== latestTrashSeq) return
+      toast.error("Could not load Recycle Bin")
+    } finally {
+      if (seq === latestTrashSeq) {
+        isLoadingTrash = false
+        activeTrashController = null
+      }
     }
   }
 
@@ -2792,75 +2849,171 @@
     null,
   )
 
-  async function handleDelete(id: string) {
-    const candidate =
+  function findMemoCandidate(id: string): MemoItem | undefined {
+    return (
       memos.find((m) => m.id === id) ??
       tasksMemos.find((m) => m.id === id) ??
+      trashMemos.find((m) => m.id === id) ??
       (drawerMemo?.id === id ? drawerMemo : calendarMemos.find((m) => m.id === id))
-    const attachmentCount = candidate
-      ? extractMemoAttachmentRefs(candidate.content, candidate.metadata).length
-      : 0
+    )
+  }
+
+  async function handleDelete(id: string) {
+    const candidate = findMemoCandidate(id)
     const isTask = candidate ? isTaskMemo(candidate) : false
-    if (attachmentCount > 0 && candidate) {
-      deleteChoiceTarget = { id, attachmentCount, isTask }
+    const isAlreadyTrashed = Boolean(candidate?.deletedAt)
+
+    if (isAlreadyTrashed) {
+      const attachmentCount = candidate
+        ? extractMemoAttachmentRefs(candidate.content, candidate.metadata).length
+        : 0
+      if (attachmentCount > 0 && candidate) {
+        deleteChoiceTarget = { id, attachmentCount, isTask }
+        return
+      }
+      if (!confirm(`Permanently delete this ${isTask ? "task" : "note"}? This cannot be undone.`)) {
+        return
+      }
+      await performDelete(id, false, true)
       return
     }
-    if (!confirm(`Are you sure you want to delete this ${isTask ? "task" : "note"}?`)) return
-    await performDelete(id, false)
+
+    await performDelete(id, false, false)
   }
 
   async function handleDeleteChoice(choice: DeleteNoteChoice) {
     const target = deleteChoiceTarget
     deleteChoiceTarget = null
     if (!target) return
-    await performDelete(target.id, choice === "note-and-attachments")
+    await performDelete(target.id, choice === "note-and-attachments", true)
   }
 
-  async function performDelete(id: string, deleteAttachments: boolean) {
+  async function performDelete(id: string, deleteAttachments: boolean, permanent: boolean) {
     const previousMemos = memos
     const previousTasksMemos = tasksMemos
+    const previousTrashMemos = trashMemos
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
-    const targetMemo =
-      memos.find((m) => m.id === id) ??
-      tasksMemos.find((m) => m.id === id) ??
-      (drawerMemo?.id === id ? drawerMemo : calendarMemos.find((m) => m.id === id))
+    const targetMemo = findMemoCandidate(id)
     const wasInMemos = memos.some((m) => m.id === id)
     const isLockedMemo = Boolean(targetMemo?.space && lockedSpaceSet.has(targetMemo.space))
-    memos = memos.filter((m) => m.id !== id)
-    tasksMemos = tasksMemos.filter((m) => m.id !== id)
-    if (!isLockedMemo) {
-      stats = {
-        ...stats,
-        total: Math.max(0, stats.total - 1),
-        pinnedCount: targetMemo?.isPinned ? Math.max(0, stats.pinnedCount - 1) : stats.pinnedCount,
-        tasksCount:
-          targetMemo && isTaskMemo(targetMemo)
-            ? Math.max(0, stats.tasksCount - 1)
-            : stats.tasksCount,
+    const isTask = targetMemo ? isTaskMemo(targetMemo) : false
+
+    if (permanent) {
+      trashMemos = trashMemos.filter((m) => m.id !== id)
+      if (!isLockedMemo) {
+        stats = {
+          ...stats,
+          trashCount: Math.max(0, (stats.trashCount ?? 0) - 1),
+        }
       }
-    }
-    if (wasInMemos) {
-      filteredTotal = Math.max(0, filteredTotal - 1)
+    } else {
+      memos = memos.filter((m) => m.id !== id)
+      tasksMemos = tasksMemos.filter((m) => m.id !== id)
+      if (!isLockedMemo) {
+        stats = {
+          ...stats,
+          total: Math.max(0, stats.total - 1),
+          pinnedCount: targetMemo?.isPinned ? Math.max(0, stats.pinnedCount - 1) : stats.pinnedCount,
+          tasksCount: isTask ? Math.max(0, stats.tasksCount - 1) : stats.tasksCount,
+          trashCount: (stats.trashCount ?? 0) + 1,
+        }
+      }
+      if (wasInMemos) {
+        filteredTotal = Math.max(0, filteredTotal - 1)
+      }
     }
 
     try {
-      const res = await fetch(`/api/notes/${id}${deleteAttachments ? "?attachments=delete" : ""}`, {
+      const params = new URLSearchParams()
+      if (deleteAttachments) params.set("attachments", "delete")
+      if (permanent) params.set("permanent", "true")
+      const query = params.toString()
+      const res = await fetch(`/api/notes/${id}${query ? `?${query}` : ""}`, {
         method: "DELETE",
       })
       if (!res.ok) throw new Error("Failed to delete note")
+      const data = (await res.json().catch(() => ({}))) as {
+        softDeleted?: boolean
+        memo?: MemoItem | null
+      }
       calendarMemos = calendarMemos.filter((m) => m.id !== id)
       if (drawerOpen && (drawerMemoId === id || drawerMemo?.id === id)) {
         closeNoteRightDrawer()
       }
-      toast.success("Note deleted")
+      if (data.softDeleted && data.memo && activeView === "trash") {
+        trashMemos = [data.memo, ...trashMemos.filter((m) => m.id !== id)]
+      }
+      toast.success(
+        permanent || data.softDeleted === false
+          ? `${isTask ? "Task" : "Note"} permanently deleted`
+          : `${isTask ? "Task" : "Note"} moved to Recycle Bin`,
+      )
       fetchStats()
     } catch {
       memos = previousMemos
       tasksMemos = previousTasksMemos
+      trashMemos = previousTrashMemos
       stats = previousStats
       filteredTotal = previousFilteredTotal
       toast.error("Failed to delete note")
+    }
+  }
+
+  async function handleRestore(memo: MemoItem) {
+    const previousTrash = trashMemos
+    const previousStats = stats
+    const isTask = isTaskMemo(memo)
+    const isLockedMemo = Boolean(memo.space && lockedSpaceSet.has(memo.space))
+
+    trashMemos = trashMemos.filter((m) => m.id !== memo.id)
+    if (!isLockedMemo) {
+      stats = {
+        ...stats,
+        total: stats.total + 1,
+        pinnedCount: memo.isPinned ? stats.pinnedCount + 1 : stats.pinnedCount,
+        tasksCount: isTask ? stats.tasksCount + 1 : stats.tasksCount,
+        trashCount: Math.max(0, (stats.trashCount ?? 0) - 1),
+      }
+    }
+
+    try {
+      const res = await fetch(`/api/notes/${memo.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ restore: true }),
+      })
+      if (!res.ok) throw new Error("Failed to restore")
+      toast.success(`${isTask ? "Task" : "Note"} restored`)
+      fetchStats()
+    } catch {
+      trashMemos = previousTrash
+      stats = previousStats
+      toast.error("Failed to restore")
+    }
+  }
+
+  async function handleEmptyTrash() {
+    if (trashMemos.length === 0 || isEmptyingTrash) return
+    if (!confirm("Permanently delete all items in the Recycle Bin? This cannot be undone.")) return
+
+    isEmptyingTrash = true
+    const previousTrash = trashMemos
+    const previousStats = stats
+    trashMemos = []
+    stats = { ...stats, trashCount: 0 }
+
+    try {
+      const res = await fetch("/api/notes/trash", { method: "DELETE" })
+      if (!res.ok) throw new Error("Failed to empty Recycle Bin")
+      toast.success("Recycle Bin emptied")
+      fetchStats()
+    } catch {
+      trashMemos = previousTrash
+      stats = previousStats
+      toast.error("Failed to empty Recycle Bin")
+    } finally {
+      isEmptyingTrash = false
     }
   }
 
@@ -2878,6 +3031,8 @@
       void fetchCalendarMemos()
     } else if (activeView === "attachments") {
       void fetchAttachments()
+    } else if (activeView === "trash") {
+      void fetchTrashMemos()
     }
   }
 
@@ -3888,6 +4043,26 @@
         </svg>
         <span class="primary-view-label">Attachments</span>
       </button>
+
+      <button
+        type="button"
+        class="primary-view-tab"
+        class:active={activeView === "trash"}
+        role="tab"
+        aria-selected={activeView === "trash"}
+        title="Recycle Bin"
+        aria-label="Recycle Bin view"
+        onclick={() => switchPrimaryView("trash")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6h18" />
+          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+        </svg>
+        <span class="primary-view-label">
+          Trash{#if (stats.trashCount ?? 0) > 0} ({stats.trashCount}){/if}
+        </span>
+      </button>
     </div>
   {/snippet}
 
@@ -4620,6 +4795,18 @@
           onContentClick={handleContentClick}
           onReorderTask={(m, from, target, pos) => handleReorderTask(m.id, from, target, pos)}
           {renderMemoHtml}
+        />
+      {:else if activeView === "trash"}
+        <NotesTrashView
+          memos={trashMemos}
+          isLoading={isLoadingTrash}
+          isEmptying={isEmptyingTrash}
+          {renderMemoHtml}
+          {formatRelativeDate}
+          onRestore={handleRestore}
+          onHardDelete={(m) => void handleDelete(m.id)}
+          onEmptyTrash={handleEmptyTrash}
+          onContentClick={handleContentClick}
         />
       {:else}
         <!-- Feed List with Left-to-Right Fluid Masonry -->

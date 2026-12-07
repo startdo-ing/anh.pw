@@ -1,9 +1,10 @@
 import type { APIRoute } from "astro"
 import { jsonError } from "../../../lib/api/jsonResponse"
 import {
-  deleteMemo,
+  deleteMemoWithOutcome,
   getMemoById,
   reorderMemoTask,
+  restoreMemo,
   toggleMemoTask,
   updateMemo,
 } from "../../../lib/models/memos"
@@ -36,6 +37,7 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       visibility?: unknown
       isPinned?: unknown
       isArchived?: unknown
+      restore?: unknown
       space?: unknown
       taskIndex?: unknown
       taskCompleted?: unknown
@@ -70,6 +72,12 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       )
       if (!updated) return jsonError("Memo not found.", { status: 404 })
       return Response.json({ ok: true, memo: updated })
+    }
+
+    if (body.restore === true) {
+      const restored = await restoreMemo(id)
+      if (!restored) return jsonError("Memo not found.", { status: 404 })
+      return Response.json({ ok: true, memo: restored })
     }
 
     const updates: Parameters<typeof updateMemo>[1] = {}
@@ -118,10 +126,11 @@ export const DELETE: APIRoute = async ({ params, locals, url }) => {
   const { id } = params
   if (!id) return jsonError("Memo ID is required.", { status: 400 })
 
-  const ok = await deleteMemo(id, {
+  const outcome = await deleteMemoWithOutcome(id, {
     deleteAttachments: url.searchParams.get("attachments") === "delete",
+    permanent: url.searchParams.get("permanent") === "true",
   })
-  if (!ok) return jsonError("Memo not found.", { status: 404 })
+  if (!outcome.deleted) return jsonError("Memo not found.", { status: 404 })
 
-  return Response.json({ ok: true })
+  return Response.json({ ok: true, softDeleted: outcome.softDeleted, memo: outcome.memo })
 }

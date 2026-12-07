@@ -41,6 +41,7 @@ const [
   initialAttachments,
   initialCalendar,
   initialTasks,
+  initialTrash,
 ] = await Promise.all([
   listMemos({ ...filterOptions, limit: 50 }),
   countMemos(filterOptions),
@@ -82,6 +83,13 @@ const [
         viewStats,
       }))
     : Promise.resolve(undefined),
+  urlState.view === "trash"
+    ? listMemos({
+        ...filterOptions,
+        onlyDeleted: true,
+        limit: 200,
+      }).then((memos) => ({ memos }))
+    : Promise.resolve(undefined),
 ])
 ---
 
@@ -100,6 +108,7 @@ const [
     initialAttachments={initialAttachments}
     initialCalendar={initialCalendar}
     initialTasks={initialTasks}
+    initialTrash={initialTrash}
     locale={Astro.locals.locale}
     client:load
   />

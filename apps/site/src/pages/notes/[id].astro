@@ -36,7 +36,7 @@ const { id } = Astro.params
 if (!id) return new Response(null, { status: 404 })
 
 const memo = await getMemoById(id)
-if (!memo || memo.isArchived) {
+if (!memo || memo.isArchived || memo.deletedAt) {
   return new Response(null, { status: 404 })
 }
 

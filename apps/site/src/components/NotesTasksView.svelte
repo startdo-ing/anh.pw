@@ -75,6 +75,7 @@
     onUpdateTaskMeta: (memo: MemoItem, patch: Partial<MemoTaskMeta>) => Promise<void> | void
     onViewMemo: (memo: MemoItem) => void
     onEditMemo: (memo: MemoItem) => void
+    onDeleteMemo?: (memo: MemoItem) => Promise<void> | void
     onCopyMemo?: (memo: MemoItem) => void | Promise<unknown>
     onContentClick?: (e: MouseEvent, memo: MemoItem) => void
     onReorderTask?: (
@@ -101,6 +102,7 @@
     onUpdateTaskMeta,
     onViewMemo,
     onEditMemo,
+    onDeleteMemo,
     onCopyMemo,
     onContentClick,
     onReorderTask,
@@ -1028,6 +1030,18 @@
           <span class="task-icon-btn-glyph" aria-hidden="true">✏️</span>
           <span class="task-icon-btn-label">Edit</span>
         </button>
+        {#if onDeleteMemo}
+          <button
+            type="button"
+            class="task-icon-btn danger"
+            title="Delete task"
+            aria-label="Delete task"
+            onclick={() => onDeleteMemo(memo)}
+          >
+            <span class="task-icon-btn-glyph" aria-hidden="true">🗑️</span>
+            <span class="task-icon-btn-label">Delete</span>
+          </button>
+        {/if}
       </div>
       {#if showFullTaskBtn}
         <button
@@ -3150,10 +3164,20 @@
       background: var(--color-surface-hover);
       color: var(--color-primary);
     }
+
+    .task-card-actions--footer .task-icon-btn.danger:hover {
+      background: rgba(239, 68, 68, 0.12);
+      color: #dc2626;
+    }
   }
 
   .task-card-actions--footer .task-icon-btn:active {
     background: var(--color-surface-active);
+  }
+
+  .task-card-actions--footer .task-icon-btn.danger:active {
+    background: rgba(239, 68, 68, 0.16);
+    color: #dc2626;
   }
 
   .task-card-actions--footer .task-icon-btn:focus-visible {
@@ -3238,6 +3262,12 @@
       background: rgba(255, 255, 255, 0.08);
       color: #f8fafc;
     }
+
+    :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn.danger:hover,
+    :global(html.dark) .task-card-actions--footer .task-icon-btn.danger:hover {
+      background: rgba(239, 68, 68, 0.18);
+      color: #f87171;
+    }
   }
 
   :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn:active,
@@ -3245,6 +3275,12 @@
   :global(html[data-theme="dark"]) .task-full-btn:active,
   :global(html.dark) .task-full-btn:active {
     background: rgba(255, 255, 255, 0.12);
+  }
+
+  :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn.danger:active,
+  :global(html.dark) .task-card-actions--footer .task-icon-btn.danger:active {
+    background: rgba(239, 68, 68, 0.24);
+    color: #fca5a5;
   }
 
   :global(html[data-theme="dark"]) .task-card-actions--footer .task-icon-btn.copied,

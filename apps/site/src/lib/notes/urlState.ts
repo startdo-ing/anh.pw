@@ -1,7 +1,7 @@
 import type { AttachmentFilter } from "./attachments"
 import type { TaskPriority, TaskScope } from "./metadata"
 
-export type NotesPrimaryView = "timeline" | "tasks" | "calendar" | "attachments"
+export type NotesPrimaryView = "timeline" | "tasks" | "calendar" | "attachments" | "trash"
 export type NotesViewMode = "single" | "2-col" | "3-col" | "auto"
 export type NotesDialogType = "new" | "edit" | "spaces"
 export type NotesFilterFlag = "pinned" | "tasks"
@@ -50,7 +50,13 @@ export interface NotesUrlSerializableState {
   sidebarCollapsed: boolean
 }
 
-const VALID_VIEWS = new Set<NotesPrimaryView>(["timeline", "tasks", "calendar", "attachments"])
+const VALID_VIEWS = new Set<NotesPrimaryView>([
+  "timeline",
+  "tasks",
+  "calendar",
+  "attachments",
+  "trash",
+])
 const VALID_LAYOUTS = new Set<NotesViewMode>(["single", "2-col", "3-col", "auto"])
 const VALID_TASK_SCOPES = new Set<TaskScope>([
   "agenda",

@@ -23,6 +23,7 @@ export interface MemoFilterable extends SortableMemo {
 export interface MemoFilterOptions {
   onlyPinned?: boolean
   onlyTasks?: boolean
+  onlyDeleted?: boolean
   taskScope?: TaskScope | null
   priority?: TaskPriority | null
   hasGeo?: boolean
@@ -119,6 +120,7 @@ export interface NotesQueryOptions {
   month?: string
   onlyPinned?: boolean
   onlyTasks?: boolean
+  onlyDeleted?: boolean
   taskScope?: TaskScope
   priority?: TaskPriority
   hasGeo?: boolean
@@ -128,7 +130,7 @@ export interface NotesQueryOptions {
 
 const VALID_PRIORITIES = new Set<TaskPriority>(["low", "medium", "high", "urgent"])
 
-export type NotesApiFilterFlag = "pinned" | "tasks" | "geo"
+export type NotesApiFilterFlag = "pinned" | "tasks" | "geo" | "trash"
 
 function parseNotesApiFilterTokens(raw: string | null): Set<string> {
   const tokens = new Set<string>()
@@ -155,6 +157,7 @@ export function buildNotesQueryParams(
   if (filters.onlyPinned) filterTokens.push("pinned")
   if (filters.onlyTasks) filterTokens.push("tasks")
   if (filters.hasGeo) filterTokens.push("geo")
+  if (filters.onlyDeleted) filterTokens.push("trash")
   if (filterTokens.length > 0) params.set("filter", filterTokens.join(","))
   if (filters.taskScope) params.set("taskScope", filters.taskScope)
   if (filters.priority) params.set("priority", filters.priority)
@@ -179,6 +182,7 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
   const onlyPinned = filterTokens.has("pinned")
   const onlyTasks = filterTokens.has("tasks")
   const hasGeo = filterTokens.has("geo")
+  const onlyDeleted = filterTokens.has("trash")
 
   const rawTaskScope = searchParams.get("taskScope") as TaskScope | null
   const taskScope = rawTaskScope && VALID_TASK_SCOPES.has(rawTaskScope) ? rawTaskScope : undefined
@@ -203,6 +207,7 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
     month,
     onlyPinned,
     onlyTasks,
+    onlyDeleted,
     taskScope,
     priority,
     hasGeo,
@@ -319,6 +324,7 @@ export interface SidebarStats {
   total: number
   pinnedCount: number
   tasksCount: number
+  trashCount?: number
   tags: Array<{ name: string; count: number }>
   spaces: SidebarSpaceStat[]
 }
@@ -438,7 +444,7 @@ function syncSidebarSpacesWithKnown(
 
 /** Resolve which SidebarStats to display for the active primary view without leaking timeline tags into other views. */
 export function resolveActiveSidebarStats(options: {
-  activeView: "timeline" | "tasks" | "calendar" | "attachments"
+  activeView: "timeline" | "tasks" | "calendar" | "attachments" | "trash"
   timelineStats: SidebarStats
   tasksStats?: SidebarStats | null
   calendarStats: SidebarStats | null

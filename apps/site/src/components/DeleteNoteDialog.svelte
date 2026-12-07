@@ -48,12 +48,14 @@
 
 <style>
   .delete-note-dialog {
+    margin: auto;
     max-width: min(28rem, calc(100vw - 2rem));
     padding: 1.25rem;
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 0.75rem;
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
+    box-shadow: var(--shadow-modal, 0 20px 25px -5px rgb(0 0 0 / 0.15));
   }
   .delete-note-dialog::backdrop {
     background: rgb(0 0 0 / 0.4);

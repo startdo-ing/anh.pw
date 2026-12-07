@@ -358,6 +358,7 @@ export const memos = pgTable(
     }>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
     index("memos_created_at_idx").on(t.createdAt),
@@ -365,6 +366,7 @@ export const memos = pgTable(
     index("memos_is_pinned_idx").on(t.isPinned),
     index("memos_is_archived_idx").on(t.isArchived),
     index("memos_space_idx").on(t.space),
+    index("memos_deleted_at_idx").on(t.deletedAt),
   ],
 )
 

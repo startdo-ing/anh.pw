@@ -184,6 +184,7 @@ describe("notes listing helpers", () => {
       month: undefined,
       onlyPinned: true,
       onlyTasks: true,
+      onlyDeleted: false,
       taskScope: undefined,
       priority: undefined,
       hasGeo: false,
@@ -198,6 +199,10 @@ describe("notes listing helpers", () => {
     const tasksQuery = parseNotesQueryParams(
       new URLSearchParams("taskScope=today&priority=high&filter=geo&limit=500"),
     )
+    expect(tasksQuery.onlyDeleted).toBe(false)
+
+    const trashQuery = parseNotesQueryParams(new URLSearchParams("filter=trash&limit=50"))
+    expect(trashQuery.onlyDeleted).toBe(true)
     expect(tasksQuery.taskScope).toBe("today")
     expect(tasksQuery.priority).toBe("high")
     expect(tasksQuery.hasGeo).toBe(true)

@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
 import { mediaAssets, memos } from "@anh-pw/db/schema"
-import { desc, eq } from "drizzle-orm"
+import { and, desc, eq, isNull } from "drizzle-orm"
 import {
   type AttachmentsCounts,
   classifyAttachmentCategory,
@@ -61,7 +61,7 @@ export async function listMemoAttachments(filters: AttachmentMemoFilters = {}): 
         createdAt: memos.createdAt,
       })
       .from(memos)
-      .where(eq(memos.isArchived, false))
+      .where(and(eq(memos.isArchived, false), isNull(memos.deletedAt)))
       .orderBy(desc(memos.createdAt)),
     getMediaUsageMap(assetIds),
     getRegisteredSpaces(),
