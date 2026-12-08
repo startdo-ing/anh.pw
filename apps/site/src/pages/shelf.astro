@@ -1,0 +1,102 @@
+---
+import KnowledgeGraphOverlay from "../components/KnowledgeGraphOverlay.svelte"
+import PageIntro from "../components/PageIntro.astro"
+import ShelfGallery, { type PublicShelfItem } from "../components/ShelfGallery.svelte"
+import BaseLayout from "../layouts/BaseLayout.astro"
+import { createTranslator } from "../lib/i18n"
+import { resolveKnowledgeRefsMap } from "../lib/models/knowledgeLinks"
+import { listShelfItems } from "../lib/models/shelf"
+
+const i18n = createTranslator(Astro.locals.locale)
+const { t, locale } = i18n
+const isAdmin = Astro.locals.isAdmin === true
+
+const rawItems = await listShelfItems().catch(() => [])
+
+// Batch-resolve all linked notes/articles/quotes across the shelf with visibility enforcement
+const allRefs = rawItems.flatMap((item) =>
+  (item.linkedRefs ?? []).map((r) => ({ targetType: r.type, targetId: r.id })),
+)
+const resolvedMap = await resolveKnowledgeRefsMap(allRefs, { viewerIsAdmin: isAdmin, locale })
+
+const items: PublicShelfItem[] = rawItems.map((item) => {
+  const links = (item.linkedRefs ?? [])
+    .map((r) => resolvedMap.get(`${r.type}:${r.id}`))
+    .filter((res): res is NonNullable<typeof res> => Boolean(res && res.status === "active" && res.href))
+    .map((res) => ({
+      type: res.targetType,
+      id: res.targetId,
+      title: res.title,
+      description: res.description,
+      href: res.href!,
+      maturity: res.maturity,
+      contentType: res.contentType,
+    }))
+
+  return {
+    id: item.id,
+    kind: item.kind,
+    status: item.status,
+    title: item.title,
+    creator: item.creator,
+    url: item.url,
+    rating: item.rating,
+    takeaway: item.takeaway,
+    updatedAt: item.updatedAt.toISOString(),
+    links,
+  }
+})
+---
+
+<BaseLayout
+  title="Shelf — Reading, Watching & Listening — anh.pw"
+  description="Books, papers, videos, podcasts, and courses I'm learning from — linked directly to my public notes and quotes."
+  ogImage="/og/shelf.png"
+  ogType="website"
+>
+  <div class="shell content-page shelf-page">
+    <PageIntro
+      eyebrow="Shelf"
+      title="Reading, Watching & Listening"
+      lede="Books, papers, videos, podcasts, and courses worth keeping — connected directly to my notes and quotes."
+    />
+
+    <div class="shelf-top-links">
+      <a href="/now" class="shelf-top-link">⏱️ /now →</a>
+      <a href="/ask" class="shelf-top-link">✨ Ask anh.pw →</a>
+      {isAdmin && (
+        <a href="/dash/shelf" class="shelf-top-link shelf-top-link--edit">✏️ Manage Shelf</a>
+      )}
+    </div>
+
+    <ShelfGallery client:load items={items} />
+
+    <p class="page-footer-link" style="margin-top: 2rem;">
+      <a href="/">{t("about.back")}</a>
+    </p>
+  </div>
+
+  <KnowledgeGraphOverlay client:load containerSelector=".shelf-page" locale={locale} />
+</BaseLayout>
+
+<style>
+  .shelf-top-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: -12px;
+    margin-bottom: 24px;
+    font-size: 0.82rem;
+  }
+
+  .shelf-top-link {
+    color: var(--color-secondary, #706a60);
+    text-decoration: none;
+    font-weight: 500;
+  }
+
+  .shelf-top-link:hover,
+  .shelf-top-link--edit {
+    color: var(--color-tertiary, #b55c4d);
+  }
+</style>

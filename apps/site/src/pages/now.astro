@@ -1,0 +1,355 @@
+---
+import KnowledgeGraphOverlay from "../components/KnowledgeGraphOverlay.svelte"
+import PageIntro from "../components/PageIntro.astro"
+import BaseLayout from "../layouts/BaseLayout.astro"
+import { serveSitePageMarkdownIfRequested } from "../lib/agent/markdownNegotiation"
+import { createTranslator, localeToDateLocale } from "../lib/i18n"
+import { deriveMemoTitleAndDescription, getMemoMaturityInfo } from "../lib/knowledge/refs"
+import { listPublicMemos } from "../lib/models/memos"
+import { listShelfItems, SHELF_KIND_META } from "../lib/models/shelf"
+import { resolveSitePage } from "../lib/models/sitePages"
+import { sanitizeHttpUrl } from "../lib/notes/linkDetails"
+import { renderMarkdown } from "../lib/renderMarkdown"
+
+const i18n = createTranslator(Astro.locals.locale)
+const { t, locale } = i18n
+const isAdmin = Astro.locals.isAdmin === true
+const dateLocale = localeToDateLocale(locale)
+
+const page = await resolveSitePage("now", locale)
+const mdResponse = serveSitePageMarkdownIfRequested(Astro.request, Astro.url, page)
+if (mdResponse) return mdResponse
+
+const [bodyHtml, nowNotesRes, dailyNotesRes, consumingShelf] = await Promise.all([
+  page.body ? renderMarkdown(page.body, { viewerIsAdmin: isAdmin, locale }) : Promise.resolve(""),
+  listPublicMemos({ tag: "now", limit: 6 }).catch(() => ({ notes: [], total: 0 })),
+  listPublicMemos({ tag: "daily", limit: 5 }).catch(() => ({ notes: [], total: 0 })),
+  listShelfItems({ status: "consuming", limit: 6 }).catch(() => []),
+])
+
+const nowNotes = nowNotesRes.notes.map((n) => ({
+  ...n,
+  derived: deriveMemoTitleAndDescription(n.content),
+  maturityInfo: getMemoMaturityInfo(n.maturity),
+}))
+
+const dailyNotes = dailyNotesRes.notes.map((n) => ({
+  ...n,
+  derived: deriveMemoTitleAndDescription(n.content),
+}))
+
+// Compute most recent update timestamp across page + #now notes + active shelf
+const timestamps: number[] = []
+if (page.updatedAt && page.updatedAt.getTime() > 0) timestamps.push(page.updatedAt.getTime())
+for (const n of nowNotes) timestamps.push(new Date(n.updatedAt).getTime())
+for (const s of consumingShelf) timestamps.push(new Date(s.updatedAt).getTime())
+const lastUpdatedDate = timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null
+const formattedLastUpdated = lastUpdatedDate
+  ? new Intl.DateTimeFormat(dateLocale, { dateStyle: "long" }).format(lastUpdatedDate)
+  : null
+---
+
+<BaseLayout
+  title={`${page.title} — anh.pw`}
+  description={page.lede ?? "What Brian is currently focused on, building, and reading."}
+  ogImage="/og/now.png"
+  ogType="article"
+>
+  <div class="shell content-page now-page">
+    <div class="now-header-bar">
+      <PageIntro
+        eyebrow={page.eyebrow ?? "Now"}
+        title={page.title}
+        lede={page.lede ?? undefined}
+      />
+      <div class="now-meta-row">
+        {formattedLastUpdated && (
+          <span class="now-updated">Updated {formattedLastUpdated}</span>
+        )}
+        <a href="/shelf" class="now-meta-link">📚 Shelf →</a>
+        <a href="/ask" class="now-meta-link">✨ Ask anh.pw →</a>
+        {isAdmin && (
+          <a href="/dash/pages/now/edit" class="now-meta-link now-meta-link--edit">
+            ✏️ Edit /now
+          </a>
+        )}
+      </div>
+    </div>
+
+    <article class="prose page-body">
+      <div set:html={bodyHtml} />
+    </article>
+
+    {nowNotes.length > 0 && (
+      <section class="now-section" aria-label="Pinned focus notes">
+        <header class="now-section__header">
+          <h2 class="now-section__title">Live Notes (#now)</h2>
+          <span class="now-section__count">{nowNotes.length}</span>
+        </header>
+        <div class="now-cards">
+          {nowNotes.map((note) => (
+            <a
+              href={`/notes/${note.id}`}
+              class="now-card"
+              data-knowledge-ref="true"
+              data-ref-type="memo"
+              data-ref-id={note.id}
+              data-ref-status="active"
+              data-ref-title={note.derived.title}
+              data-ref-desc={note.derived.description}
+              data-ref-maturity={note.maturity}
+            >
+              <div class="now-card__meta">
+                <span>{note.maturityInfo.icon} {note.maturityInfo.label}</span>
+                <time datetime={new Date(note.updatedAt).toISOString()}>
+                  {new Intl.DateTimeFormat(dateLocale, { dateStyle: "medium" }).format(new Date(note.updatedAt))}
+                </time>
+              </div>
+              <div class="now-card__title">{note.derived.title}</div>
+              {note.derived.description && (
+                <p class="now-card__desc">{note.derived.description}</p>
+              )}
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    {consumingShelf.length > 0 && (
+      <section class="now-section" aria-label="Currently reading and watching">
+        <header class="now-section__header">
+          <h2 class="now-section__title">Currently on the Shelf</h2>
+          <a href="/shelf" class="now-section__more">View all →</a>
+        </header>
+        <div class="now-cards">
+          {consumingShelf.map((item) => {
+            const meta = SHELF_KIND_META[item.kind]
+            const safeUrl = sanitizeHttpUrl(item.url)
+            return (
+              <article class="now-card">
+                <div class="now-card__meta">
+                  <span>{meta.icon} {meta.label}</span>
+                  {item.creator && <span>{item.creator}</span>}
+                </div>
+                <div class="now-card__title">
+                  {safeUrl ? (
+                    <a href={safeUrl} target="_blank" rel="noopener noreferrer">
+                      {item.title} ↗
+                    </a>
+                  ) : (
+                    item.title
+                  )}
+                </div>
+                {item.takeaway && <p class="now-card__desc">{item.takeaway}</p>}
+              </article>
+            )
+          })}
+        </div>
+      </section>
+    )}
+
+    {dailyNotes.length > 0 && (
+      <section class="now-section" aria-label="Recent daily highlights">
+        <header class="now-section__header">
+          <h2 class="now-section__title">Recent Daily Highlights</h2>
+          <a href="/?view=notes&tag=daily" class="now-section__more">All #daily notes →</a>
+        </header>
+        <ul class="now-daily-list">
+          {dailyNotes.map((note) => (
+            <li>
+              <a
+                href={`/notes/${note.id}`}
+                class="now-daily-item"
+                data-knowledge-ref="true"
+                data-ref-type="memo"
+                data-ref-id={note.id}
+                data-ref-status="active"
+                data-ref-title={note.derived.title}
+                data-ref-desc={note.derived.description}
+                data-ref-maturity={note.maturity}
+              >
+                <time datetime={new Date(note.createdAt).toISOString()} class="now-daily-date">
+                  {new Intl.DateTimeFormat(dateLocale, { month: "short", day: "numeric" }).format(new Date(note.createdAt))}
+                </time>
+                <span class="now-daily-title">{note.derived.title}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <p class="page-footer-link"><a href="/">{t("about.back")}</a></p>
+  </div>
+
+  <KnowledgeGraphOverlay client:load containerSelector=".now-page" locale={locale} />
+</BaseLayout>
+
+<style>
+  .now-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: -12px;
+    margin-bottom: 24px;
+    font-size: 0.82rem;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .now-updated {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--color-neutral, #f7f6f3);
+    border: 1px solid var(--color-border, #e5e2dc);
+    font-weight: 500;
+  }
+
+  .now-meta-link {
+    color: var(--color-secondary, #706a60);
+    text-decoration: none;
+    font-weight: 500;
+  }
+
+  .now-meta-link:hover,
+  .now-meta-link--edit {
+    color: var(--color-tertiary, #b55c4d);
+  }
+
+  .now-section {
+    margin-top: 2.25rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--color-border, #e5e2dc);
+  }
+
+  .now-section__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .now-section__title {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .now-section__count {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border, #e5e2dc);
+    background: var(--color-neutral, #f7f6f3);
+    color: var(--color-secondary, #706a60);
+  }
+
+  .now-section__more {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-tertiary, #b55c4d);
+    text-decoration: none;
+  }
+
+  .now-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 12px;
+  }
+
+  .now-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e2dc);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 140ms ease;
+  }
+
+  .now-card:hover {
+    border-color: var(--color-tertiary, #b55c4d);
+  }
+
+  .now-card__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.74rem;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .now-card__title {
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--color-primary, #191918);
+  }
+
+  .now-card__title a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .now-card__title a:hover {
+    color: var(--color-tertiary, #b55c4d);
+  }
+
+  .now-card__desc {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--color-secondary, #706a60);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .now-daily-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .now-daily-item {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e2dc);
+    text-decoration: none;
+    color: var(--color-primary, #191918);
+  }
+
+  .now-daily-item:hover {
+    border-color: var(--color-tertiary, #b55c4d);
+  }
+
+  .now-daily-date {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--color-secondary, #706a60);
+    white-space: nowrap;
+    min-width: 56px;
+  }
+
+  .now-daily-title {
+    font-size: 0.88rem;
+    font-weight: 500;
+  }
+</style>

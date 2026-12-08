@@ -184,7 +184,9 @@ export async function loadContentPageData({
     renderedTranslations[code] = {
       title: tr.title,
       summary: tr.summary,
-      bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
+      bodyHtml: tr.body
+        ? await renderMarkdown(tr.body, { viewerIsAdmin: isAdmin, locale: code })
+        : "",
       rawBody: tr.body,
       rawQuote: getQuoteExcerpt(tr.body) || tr.summary || "",
       seoTitle: tr.seoTitle,

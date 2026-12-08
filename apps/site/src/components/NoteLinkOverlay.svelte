@@ -37,6 +37,7 @@
       const target = e.target as HTMLElement | null
       const linkEl = target?.closest<HTMLAnchorElement>("a[href]")
       if (!linkEl || !container.contains(linkEl)) return
+      if (linkEl.dataset.knowledgeRef === "true") return
       if (!isMobileLinkInteractionMode()) return
 
       e.preventDefault()

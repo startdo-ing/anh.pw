@@ -1,0 +1,306 @@
+<script lang="ts">
+  import { getMemoMaturityInfo, type KnowledgeEntityType } from "../lib/knowledge/refs"
+  import type { ShelfKind, ShelfStatus } from "../lib/models/shelf"
+  import { sanitizeHttpUrl } from "../lib/notes/linkDetails"
+
+  export interface ResolvedShelfLink {
+    type: KnowledgeEntityType
+    id: string
+    title: string
+    description: string
+    href: string
+    maturity: string | null
+    contentType: string | null
+  }
+
+  export interface PublicShelfItem {
+    id: string
+    kind: ShelfKind
+    status: ShelfStatus
+    title: string
+    creator: string | null
+    url: string | null
+    rating: number | null
+    takeaway: string
+    updatedAt: string
+    links: ResolvedShelfLink[]
+  }
+
+  interface Props {
+    items: PublicShelfItem[]
+  }
+
+  const { items }: Props = $props()
+
+  const KIND_LABELS: Record<ShelfKind, { icon: string; label: string }> = {
+    book: { icon: "📚", label: "Book" },
+    paper: { icon: "📄", label: "Paper" },
+    video: { icon: "🎥", label: "Video" },
+    podcast: { icon: "🎧", label: "Podcast" },
+    course: { icon: "🎓", label: "Course" },
+  }
+
+  const STATUS_TABS: Array<{ value: "all" | ShelfStatus; label: string }> = [
+    { value: "all", label: "All" },
+    { value: "consuming", label: "In Progress" },
+    { value: "finished", label: "Finished" },
+    { value: "queued", label: "Up Next" },
+    { value: "dropped", label: "Shelved" },
+  ]
+
+  let activeStatus = $state<"all" | ShelfStatus>("all")
+  let activeKind = $state<"all" | ShelfKind>("all")
+
+  const filtered = $derived.by(() => {
+    return items.filter((item) => {
+      if (activeStatus !== "all" && item.status !== activeStatus) return false
+      if (activeKind !== "all" && item.kind !== activeKind) return false
+      return true
+    })
+  })
+</script>
+
+<div class="shelf-gallery">
+  <div class="shelf-filters">
+    <div class="shelf-pills" role="group" aria-label="Filter by status">
+      {#each STATUS_TABS as tab (tab.value)}
+        <button
+          type="button"
+          aria-pressed={activeStatus === tab.value}
+          class={["shelf-pill", activeStatus === tab.value && "is-active"]}
+          onclick={() => (activeStatus = tab.value)}
+        >
+          {tab.label}
+        </button>
+      {/each}
+    </div>
+
+    <div class="shelf-pills" role="group" aria-label="Filter by kind">
+      <button
+        type="button"
+        aria-pressed={activeKind === "all"}
+        class={["shelf-pill", activeKind === "all" && "is-active"]}
+        onclick={() => (activeKind = "all")}
+      >
+        All kinds
+      </button>
+      {#each Object.entries(KIND_LABELS) as [k, meta] (k)}
+        <button
+          type="button"
+          aria-pressed={activeKind === k}
+          class={["shelf-pill", activeKind === k && "is-active"]}
+          onclick={() => (activeKind = k as ShelfKind)}
+        >
+          {meta.icon} {meta.label}
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  {#if filtered.length === 0}
+    <div class="shelf-empty">No items match this filter yet.</div>
+  {:else}
+    <div class="shelf-grid">
+      {#each filtered as item (item.id)}
+        {@const kindMeta = KIND_LABELS[item.kind]}
+        {@const safeUrl = sanitizeHttpUrl(item.url)}
+        <article class="shelf-card">
+          <div class="shelf-card__top">
+            <span class="shelf-card__kind">{kindMeta.icon} {kindMeta.label}</span>
+            <span class="shelf-card__status" data-status={item.status}>
+              {STATUS_TABS.find((t) => t.value === item.status)?.label ?? item.status}
+            </span>
+          </div>
+
+          <h2 class="shelf-card__title">
+            {#if safeUrl}
+              <a href={safeUrl} target="_blank" rel="noopener noreferrer">
+                {item.title} ↗
+              </a>
+            {:else}
+              {item.title}
+            {/if}
+          </h2>
+
+          {#if item.creator || item.rating}
+            <div class="shelf-card__sub">
+              {#if item.creator}
+                <span>{item.creator}</span>
+              {/if}
+              {#if item.rating}
+                <span class="shelf-card__rating" aria-label={`Rated ${item.rating} out of 5`}>
+                  {"★".repeat(item.rating)}<span class="shelf-card__rating-dim">{"★".repeat(5 - item.rating)}</span>
+                </span>
+              {/if}
+            </div>
+          {/if}
+
+          {#if item.takeaway}
+            <p class="shelf-card__takeaway">{item.takeaway}</p>
+          {/if}
+
+          {#if item.links.length > 0}
+            <div class="shelf-card__links">
+              {#each item.links as ref (`${ref.type}:${ref.id}`)}
+                {@const icon = ref.type === "memo" ? getMemoMaturityInfo(ref.maturity).icon : "📰"}
+                <a
+                  href={ref.href}
+                  class="knowledge-ref"
+                  data-knowledge-ref="true"
+                  data-ref-type={ref.type}
+                  data-ref-id={ref.id}
+                  data-ref-status="active"
+                  data-ref-title={ref.title}
+                  data-ref-desc={ref.description}
+                  data-ref-maturity={ref.maturity ?? undefined}
+                  data-ref-content-type={ref.contentType ?? undefined}
+                >
+                  <span class="knowledge-ref__icon" aria-hidden="true">{icon}</span>
+                  <span class="knowledge-ref__title">{ref.title}</span>
+                </a>
+              {/each}
+            </div>
+          {/if}
+        </article>
+      {/each}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .shelf-gallery {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .shelf-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .shelf-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .shelf-pill {
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border, #e5e2dc);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #706a60);
+    cursor: pointer;
+    transition: border-color 120ms ease, color 120ms ease;
+  }
+
+  .shelf-pill:hover {
+    border-color: var(--color-tertiary, #b55c4d);
+    color: var(--color-primary, #191918);
+  }
+
+  .shelf-pill.is-active {
+    background: var(--color-tertiary, #b55c4d);
+    border-color: var(--color-tertiary, #b55c4d);
+    color: var(--color-on-primary, #ffffff);
+  }
+
+  .shelf-empty {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--color-secondary, #706a60);
+    border: 1px dashed var(--color-border, #e5e2dc);
+    border-radius: 10px;
+  }
+
+  .shelf-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+  }
+
+  .shelf-card {
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e2dc);
+    border-radius: 10px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .shelf-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.74rem;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .shelf-card__status {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--color-neutral, #f7f6f3);
+    border: 1px solid var(--color-border, #e5e2dc);
+    font-weight: 600;
+  }
+
+  .shelf-card__status[data-status="consuming"] {
+    color: var(--color-tertiary, #b55c4d);
+  }
+
+  .shelf-card__title {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.35;
+    color: var(--color-primary, #191918);
+  }
+
+  .shelf-card__title a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .shelf-card__title a:hover {
+    color: var(--color-tertiary, #b55c4d);
+  }
+
+  .shelf-card__sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .shelf-card__rating {
+    color: var(--color-tertiary, #b55c4d);
+    letter-spacing: 0.04em;
+  }
+
+  .shelf-card__rating-dim {
+    opacity: 0.25;
+  }
+
+  .shelf-card__takeaway {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .shelf-card__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-border, #e5e2dc);
+  }
+</style>

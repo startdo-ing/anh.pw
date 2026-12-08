@@ -89,6 +89,28 @@ export function defaultSitePageFields(pageKey: SitePageKey, locale: Locale): Sit
         lede: t(locale, "about.lede"),
         body: aboutBody(locale),
       }
+    case "now":
+      return {
+        eyebrow: locale === "vi" ? "Hiện tại" : locale === "zh" ? "此刻" : "Now",
+        title:
+          locale === "vi"
+            ? "Mình đang làm gì lúc này"
+            : locale === "zh"
+              ? "我现在在专注什么"
+              : "What I'm doing now",
+        lede:
+          locale === "vi"
+            ? "Tổng quan ngắn về những việc mình đang xây dựng, đọc và suy ngẫm trong thời điểm hiện tại."
+            : locale === "zh"
+              ? "关于我现在正在构建、阅读和思考的内容快照。"
+              : "A living snapshot of what I'm currently building, reading, and thinking about.",
+        body:
+          locale === "vi"
+            ? "## Đang tập trung\n\nCập nhật trang này trong `/dash/pages/now/edit`, hoặc gắn thẻ `#now` cho các ghi chú công khai để chúng tự động hiển thị bên dưới."
+            : locale === "zh"
+              ? "## 当前专注\n\n可在 `/dash/pages/now/edit` 编辑此页面，或为公开笔记添加 `#now` 标签以自动显示在下方。"
+              : "## Current Focus\n\nEdit this page in `/dash/pages/now/edit`, or tag public notes with `#now` to automatically surface them below.",
+      }
     case "affiliate":
       return {
         eyebrow: t(locale, "affiliate.eyebrow"),
@@ -109,6 +131,7 @@ export function defaultSitePageFields(pageKey: SitePageKey, locale: Locale): Sit
 export function backLinkKey(pageKey: SitePageKey): MessageKey {
   switch (pageKey) {
     case "about":
+    case "now":
       return "about.back"
     case "affiliate":
       return "affiliate.back"

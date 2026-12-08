@@ -1,0 +1,65 @@
+---
+import AskBrainWidget from "../components/AskBrainWidget.svelte"
+import KnowledgeGraphOverlay from "../components/KnowledgeGraphOverlay.svelte"
+import BaseLayout from "../layouts/BaseLayout.astro"
+import { createTranslator } from "../lib/i18n"
+
+const i18n = createTranslator(Astro.locals.locale)
+const { locale } = i18n
+---
+
+<BaseLayout
+  title="Ask anh.pw — Semantic Knowledge Q&A"
+  description="Ask questions grounded strictly in Brian's published articles and public notes, with clickable citations."
+  ogImage="/og/ask.png"
+>
+  <div class="shell ask-page">
+    <header class="ask-page__header">
+      <div class="ask-page__eyebrow">Knowledge Hub</div>
+      <h1 class="ask-page__title">Ask anh.pw</h1>
+      <p class="ask-page__lede">
+        Answers are grounded strictly in published articles and public notes. Click any citation to
+        open the source directly in the reader drawer.
+      </p>
+    </header>
+
+    <AskBrainWidget client:load />
+  </div>
+
+  <KnowledgeGraphOverlay client:load containerSelector=".ask-page" locale={locale} />
+</BaseLayout>
+
+<style>
+  .ask-page {
+    max-width: 740px;
+    margin: 0 auto;
+    padding: 40px 20px 72px;
+  }
+
+  .ask-page__header {
+    margin-bottom: 28px;
+  }
+
+  .ask-page__eyebrow {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-tertiary, #b55c4d);
+    margin-bottom: 8px;
+  }
+
+  .ask-page__title {
+    margin: 0 0 10px;
+    font-size: 2rem;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .ask-page__lede {
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    color: var(--color-secondary, #706a60);
+  }
+</style>

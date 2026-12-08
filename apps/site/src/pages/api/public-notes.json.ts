@@ -1,6 +1,8 @@
 import type { APIRoute } from "astro"
 import { markdownResponse, wantsMarkdownResponse } from "../../lib/agent/markdownNegotiation"
 import { CACHE_FEED } from "../../lib/http/cacheControl"
+import { parseUniqueKnowledgeRefs } from "../../lib/knowledge/refs"
+import { resolveKnowledgeRefsMap } from "../../lib/models/knowledgeLinks"
 import { listPublicMemos } from "../../lib/models/memos"
 import { renderMarkdown } from "../../lib/renderMarkdown"
 
@@ -43,9 +45,17 @@ export const GET: APIRoute = async ({ request, url }) => {
     return markdownResponse(lines.join("\n"), CACHE_FEED)
   }
 
+  const allRefs = parseUniqueKnowledgeRefs(...notes.map((n) => n.content))
+  const resolvedRefsMap =
+    allRefs.length > 0
+      ? await resolveKnowledgeRefsMap(allRefs, { viewerIsAdmin: false })
+      : undefined
+
   const enriched = await Promise.all(
     notes.map(async (note) => {
-      const bodyHtml = note.content ? await renderMarkdown(note.content) : ""
+      const bodyHtml = note.content
+        ? await renderMarkdown(note.content, { viewerIsAdmin: false, resolvedRefsMap })
+        : ""
       const firstLine =
         note.content
           .split("\n")
@@ -59,6 +69,7 @@ export const GET: APIRoute = async ({ request, url }) => {
         rawContent: note.content,
         bodyHtml,
         isPinned: note.isPinned,
+        maturity: note.maturity ?? "seedling",
         space: note.space,
         tags: note.metadata?.tags ?? [],
         links: note.metadata?.links ?? [],

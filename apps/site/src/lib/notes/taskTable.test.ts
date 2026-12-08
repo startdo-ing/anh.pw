@@ -25,6 +25,7 @@ function makeEnrichedTask(overrides: {
     id: overrides.id,
     content: overrides.content,
     visibility: "private",
+    maturity: "seedling",
     space: overrides.space ?? null,
     passwordHash: null,
     isPinned: overrides.isPinned ?? false,

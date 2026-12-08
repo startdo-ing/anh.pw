@@ -2,6 +2,9 @@
 import ArticleContent from "../../components/ArticleContent.svelte"
 import CommentSection from "../../components/CommentSection.svelte"
 import ImageGallery from "../../components/ImageGallery.svelte"
+import KnowledgeBacklinks from "../../components/KnowledgeBacklinks.svelte"
+import KnowledgeGraphOverlay from "../../components/KnowledgeGraphOverlay.svelte"
+import RelatedKnowledge from "../../components/RelatedKnowledge.svelte"
 import ShareButton from "../../components/ShareButton.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { formatFrontmatterMarkdown, markdownResponse, wantsMarkdownResponse } from "../../lib/agent/markdownNegotiation"
@@ -10,6 +13,8 @@ import { getSocialProviders } from "../../lib/auth/socialProviders"
 import { loadContentPageData } from "../../lib/contentPage"
 import { CACHE_NO_STORE, CACHE_SHORT } from "../../lib/http/cacheControl"
 import { createTranslator, type Locale, localeToHtmlLang } from "../../lib/i18n"
+import { getRelatedKnowledgeItems } from "../../lib/models/knowledgeEmbeddings"
+import { getBacklinksForEntity } from "../../lib/models/knowledgeLinks"
 
 const i18n = createTranslator(Astro.locals.locale)
 const { t, locale, messages } = i18n
@@ -81,6 +86,12 @@ if (wantsMarkdownResponse(Astro.request, Astro.url) && isUnlocked && !isProtecte
 }
 
 const bodyHtml = activeContent.bodyHtml
+const [backlinks, relatedItems] = isUnlocked
+  ? await Promise.all([
+      getBacklinksForEntity("content", item.id, { viewerIsAdmin: isAdmin, locale: activeLocale }),
+      getRelatedKnowledgeItems("content", item.id, { limit: 4, locale: activeLocale }).catch(() => []),
+    ])
+  : [[], []]
 const readerAuth = Astro.locals.readerAuth
 const viewer = Astro.locals.viewer
 const adminAuth = viewer
@@ -332,6 +343,9 @@ const TYPE_ICONS: Record<string, string> = {
       )}
     </article>
 
+    {isUnlocked && <KnowledgeBacklinks backlinks={backlinks} />}
+    {isUnlocked && <RelatedKnowledge items={relatedItems} />}
+
     <hr class="post-divider" />
 
     <CommentSection
@@ -345,6 +359,8 @@ const TYPE_ICONS: Record<string, string> = {
       client:load
     />
   </div>
+
+  <KnowledgeGraphOverlay client:load containerSelector=".content-page" locale={activeLocale} />
 </BaseLayout>
 
 <style>

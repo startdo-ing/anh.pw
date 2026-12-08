@@ -1,4 +1,7 @@
 ---
+import KnowledgeBacklinks from "../../components/KnowledgeBacklinks.svelte"
+import KnowledgeGraphOverlay from "../../components/KnowledgeGraphOverlay.svelte"
+import RelatedKnowledge from "../../components/RelatedKnowledge.svelte"
 import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
@@ -6,6 +9,8 @@ import { formatFrontmatterMarkdown, markdownResponse, wantsMarkdownResponse } fr
 import { loadContentPageData } from "../../lib/contentPage"
 import { CACHE_NO_STORE, CACHE_SHORT } from "../../lib/http/cacheControl"
 import { createTranslator, type Locale, localeToHtmlLang } from "../../lib/i18n"
+import { getRelatedKnowledgeItems } from "../../lib/models/knowledgeEmbeddings"
+import { getBacklinksForEntity } from "../../lib/models/knowledgeLinks"
 
 const i18n = createTranslator(Astro.locals.locale)
 const { t, messages } = i18n
@@ -44,6 +49,18 @@ const {
   canonicalUrl: quoteUrl,
   jsonLd,
 } = result
+
+const [backlinks, relatedItems] = isUnlocked
+  ? await Promise.all([
+      getBacklinksForEntity("content", item.id, {
+        viewerIsAdmin: Astro.locals.isAdmin === true,
+        locale: activeLocale,
+      }),
+      getRelatedKnowledgeItems("content", item.id, { limit: 4, locale: activeLocale }).catch(
+        () => [],
+      ),
+    ])
+  : [[], []]
 
 if (wantsMarkdownResponse(Astro.request, Astro.url) && isUnlocked && !isProtected) {
   const md = formatFrontmatterMarkdown(
@@ -163,6 +180,9 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
           </div>
         )}
 
+        <KnowledgeBacklinks backlinks={backlinks} />
+        <RelatedKnowledge items={relatedItems} />
+
         <footer class="quote-solo-footer">
           <a href={`/quotes?item=${encodeURIComponent(canonicalSlug)}`} class="quote-solo-origin">
             <span>anh.pw</span>
@@ -172,6 +192,8 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
       </article>
     )}
   </main>
+
+  <KnowledgeGraphOverlay client:load containerSelector=".quote-solo-viewport" locale={activeLocale} />
 </BaseLayout>
 
 <style>

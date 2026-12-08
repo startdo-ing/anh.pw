@@ -18,6 +18,8 @@
   import { getReleaseInfo } from "../lib/release"
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
+  import { isMemoMaturity, MEMO_MATURITY_LIST, type MemoMaturity } from "../lib/knowledge/refs"
+  import KnowledgeRefPickerModal from "./KnowledgeRefPickerModal.svelte"
   import {
     checkRemoteRelease,
     clearAutoReloadGuard,
@@ -435,6 +437,8 @@
   let modalMemoId = $state<string | null>(null)
   let modalContent = $state("")
   let modalVisibility = $state<"PRIVATE" | "PROTECTED" | "PUBLIC">("PRIVATE")
+  let modalMaturity = $state<MemoMaturity>("seedling")
+  let knowledgePickerOpen = $state(false)
   let modalPassword = $state("")
   let modalSpace = $state<string>("")
   let modalIsPinned = $state(false)
@@ -895,6 +899,12 @@
 
     // 6. Escape: Close topmost modal or context menu if open; blur search if focused
     if (e.key === "Escape") {
+      if (knowledgePickerOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        knowledgePickerOpen = false
+        return
+      }
       if (activeLinkMenu) {
         e.preventDefault()
         e.stopImmediatePropagation()
@@ -2121,7 +2131,9 @@
         tasksMemos.find((m) => m.id === modalMemoId) ??
         calendarMemos.find((m) => m.id === modalMemoId) ??
         (drawerMemo?.id === modalMemoId ? drawerMemo : undefined)
-      return original ? modalContent !== original.content : modalContent.trim().length > 0
+      return original
+        ? modalContent !== original.content || modalMaturity !== (original.maturity ?? "seedling")
+        : modalContent.trim().length > 0
     }
     return false
   }
@@ -3201,6 +3213,7 @@
     modalMemoId = null
     modalContent = options.initialContent !== undefined ? options.initialContent : newContent || ""
     modalVisibility = newVisibility ? (newVisibility.toUpperCase() as "PRIVATE" | "PROTECTED" | "PUBLIC") : "PRIVATE"
+    modalMaturity = "seedling"
     modalPassword = ""
     modalSpace = activeSpace && activeSpace !== DEFAULT_UNSPACED_SPACE_ID ? activeSpace : ""
     modalIsPinned = false
@@ -3468,6 +3481,7 @@
     modalMemoId = memo.id
     modalContent = memo.content
     modalVisibility = memo.visibility ? (memo.visibility.toUpperCase() as "PRIVATE" | "PROTECTED" | "PUBLIC") : "PRIVATE"
+    modalMaturity = isMemoMaturity(memo.maturity) ? memo.maturity : "seedling"
     modalPassword = ""
     modalSpace = memo.space || ""
     modalIsPinned = Boolean(memo.isPinned)
@@ -3538,6 +3552,7 @@
           body: JSON.stringify({
             content: modalContent.trim(),
             visibility: modalVisibility.toLowerCase(),
+            maturity: modalMaturity,
             password: modalVisibility === "PROTECTED" ? modalPassword.trim() : null,
             space: modalSpace.trim() || null,
             isPinned: modalIsPinned,
@@ -3582,6 +3597,7 @@
           body: JSON.stringify({
             content: modalContent.trim(),
             visibility: modalVisibility.toLowerCase(),
+            maturity: modalMaturity,
             password: modalVisibility === "PROTECTED" ? (modalPassword.trim() || undefined) : null,
             space: modalSpace.trim() || null,
             isPinned: modalIsPinned,
@@ -5860,6 +5876,33 @@
               </div>
             {/if}
 
+            <!-- Maturity Stage -->
+            <div class="vis-segmented" role="group" aria-label="Note maturity stage">
+              {#each MEMO_MATURITY_LIST as mat (mat.value)}
+                <button
+                  type="button"
+                  class="vis-seg-btn"
+                  class:active={modalMaturity === mat.value}
+                  aria-pressed={modalMaturity === mat.value}
+                  title={mat.description}
+                  onclick={() => (modalMaturity = mat.value)}
+                >
+                  {mat.icon} {mat.label}
+                </button>
+              {/each}
+            </div>
+
+            <!-- Insert Knowledge Link -->
+            <button
+              type="button"
+              class="tool-btn"
+              aria-label="Link note or article"
+              title="Insert stable ID link to another note or article"
+              onclick={() => (knowledgePickerOpen = true)}
+            >
+              🔗 Link
+            </button>
+
             <!-- Pinned Toggle -->
             <button
               type="button"
@@ -5876,6 +5919,20 @@
       </div>
     </div>
   {/if}
+
+  <!-- Knowledge Reference Picker Modal -->
+  <KnowledgeRefPickerModal
+    open={knowledgePickerOpen}
+    excludeId={modalMemoId ?? undefined}
+    onSelect={(token) => {
+      if (modalEditor?.appendMarkdown) {
+        modalEditor.appendMarkdown(token)
+      } else {
+        modalContent = modalContent ? `${modalContent}\n\n${token}` : token
+      }
+    }}
+    onClose={() => (knowledgePickerOpen = false)}
+  />
 
   <!-- Spaces Manager Modal (Add, Rename, Merge, Delete) -->
   {#if isSpaceManagerOpen}

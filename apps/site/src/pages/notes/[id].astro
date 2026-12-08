@@ -1,6 +1,9 @@
 ---
 import CopyButton from "../../components/CopyButton.svelte"
+import KnowledgeBacklinks from "../../components/KnowledgeBacklinks.svelte"
+import KnowledgeGraphOverlay from "../../components/KnowledgeGraphOverlay.svelte"
 import NoteLinkOverlay from "../../components/NoteLinkOverlay.svelte"
+import RelatedKnowledge from "../../components/RelatedKnowledge.svelte"
 import ShareButton from "../../components/ShareButton.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
@@ -13,6 +16,9 @@ import {
 } from "../../lib/auth/postPassword"
 import { CACHE_NO_STORE, CACHE_SHORT } from "../../lib/http/cacheControl"
 import { createTranslator, localeToDateLocale } from "../../lib/i18n"
+import { getMemoMaturityInfo } from "../../lib/knowledge/refs"
+import { getRelatedKnowledgeItems } from "../../lib/models/knowledgeEmbeddings"
+import { getBacklinksForEntity } from "../../lib/models/knowledgeLinks"
 import { getMemoById } from "../../lib/models/memos"
 import {
   buildGeoMapUrl,
@@ -88,7 +94,16 @@ const firstLine = memo.content
   .find((l) => l.length > 0)
 const displayTitle = firstLine ? firstLine.slice(0, 70) : t("note.defaultTitle")
 
-const bodyHtml = isUnlocked ? await renderMarkdown(memo.content) : ""
+const bodyHtml = isUnlocked
+  ? await renderMarkdown(memo.content, { viewerIsAdmin: isAdmin, locale })
+  : ""
+const maturityInfo = getMemoMaturityInfo(memo.maturity)
+const [backlinks, relatedItems] = isUnlocked
+  ? await Promise.all([
+      getBacklinksForEntity("memo", memo.id, { viewerIsAdmin: isAdmin, locale }),
+      getRelatedKnowledgeItems("memo", memo.id, { limit: 4, locale }).catch(() => []),
+    ])
+  : [[], []]
 
 const createdAtDate = new Date(memo.createdAt)
 const formattedDate = new Intl.DateTimeFormat(dateLocale, {
@@ -127,6 +142,7 @@ if (
   noFooter={true}
   title={`${displayTitle} — ${t("nav.notes")}`}
   description={displayTitle}
+  ogImage={!isProtected && memo.visibility === "public" ? `/og/notes/${memo.id}.png` : undefined}
   canonical={noteUrl}
   ogType="article"
 >
@@ -176,6 +192,14 @@ if (
             {memo.visibility === "private" && (
               <span class="vis-chip vis-private">🔒 {t("note.privateBadge")}</span>
             )}
+            <span
+              class="maturity-badge"
+              data-maturity={maturityInfo.value}
+              title={maturityInfo.description}
+            >
+              <span aria-hidden="true">{maturityInfo.icon}</span>
+              <span>{maturityInfo.label}</span>
+            </span>
           </div>
           <div class="note-solo-header__right">
             <time datetime={createdAtDate.toISOString()} class="note-date">
@@ -253,6 +277,9 @@ if (
           </div>
         )}
 
+        <KnowledgeBacklinks backlinks={backlinks} />
+        <RelatedKnowledge items={relatedItems} />
+
         <footer class="note-solo-footer">
           <a href={isAdmin ? "/notes" : "/?view=notes"} class="note-solo-origin">
             <span>{isAdmin ? messages["nav.notes"] : "anh.pw"}</span>
@@ -262,6 +289,8 @@ if (
       </article>
     )}
   </main>
+
+  <KnowledgeGraphOverlay client:load containerSelector=".note-solo-viewport" locale={locale} />
 </BaseLayout>
 
 <style>

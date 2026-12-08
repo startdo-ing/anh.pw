@@ -41,6 +41,14 @@ export const commentStatus = pgEnum("comment_status", ["pending", "approved", "s
 
 export const memoVisibility = pgEnum("memo_visibility", ["private", "protected", "public"])
 
+export const memoMaturity = pgEnum("memo_maturity", ["seedling", "budding", "evergreen"])
+
+export const knowledgeEntityType = pgEnum("knowledge_entity_type", ["content", "memo"])
+
+export const shelfKind = pgEnum("shelf_kind", ["book", "paper", "video", "podcast", "course"])
+
+export const shelfStatus = pgEnum("shelf_status", ["consuming", "finished", "queued", "dropped"])
+
 // ─── Users (admin only — Keycloak-backed) ─────────────────────────────────────
 
 export const users = pgTable(
@@ -321,6 +329,7 @@ export const memos = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     content: text("content").notNull().default(""),
     visibility: memoVisibility("visibility").notNull().default("private"),
+    maturity: memoMaturity("maturity").notNull().default("seedling"),
     passwordHash: text("password_hash"),
     isPinned: boolean("is_pinned").notNull().default(false),
     isArchived: boolean("is_archived").notNull().default(false),
@@ -363,10 +372,96 @@ export const memos = pgTable(
   (t) => [
     index("memos_created_at_idx").on(t.createdAt),
     index("memos_visibility_idx").on(t.visibility),
+    index("memos_maturity_idx").on(t.maturity),
     index("memos_is_pinned_idx").on(t.isPinned),
     index("memos_is_archived_idx").on(t.isArchived),
     index("memos_space_idx").on(t.space),
     index("memos_deleted_at_idx").on(t.deletedAt),
+  ],
+)
+
+// ─── Knowledge Links (Bi-directional Notes ↔ Articles Graph) ─────────────────
+
+export const knowledgeLinks = pgTable(
+  "knowledge_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceType: knowledgeEntityType("source_type").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    targetType: knowledgeEntityType("target_type").notNull(),
+    targetId: uuid("target_id").notNull(),
+    targetSnapshotTitle: text("target_snapshot_title").notNull().default(""),
+    targetSnapshotDescription: text("target_snapshot_description").notNull().default(""),
+    targetSlug: text("target_slug"),
+    isTargetRemoved: boolean("is_target_removed").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("knowledge_links_pair_idx").on(t.sourceType, t.sourceId, t.targetType, t.targetId),
+    index("knowledge_links_source_idx").on(t.sourceType, t.sourceId),
+    index("knowledge_links_target_idx").on(t.targetType, t.targetId),
+  ],
+)
+
+// ─── Knowledge Embeddings (Unified Semantic Index: Public Content & Notes) ───
+
+export const knowledgeEmbeddings = pgTable(
+  "knowledge_embeddings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entityType: knowledgeEntityType("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    locale: text("locale").notNull().default("default"),
+    chunkIndex: integer("chunk_index").notNull().default(0),
+    contentHash: text("content_hash").notNull(),
+    title: text("title").notNull().default(""),
+    href: text("href").notNull().default(""),
+    chunkText: text("chunk_text").notNull(),
+    embedding: jsonb("embedding").$type<number[]>().notNull(),
+    dimensions: integer("dimensions").notNull(),
+    model: text("model").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("knowledge_embeddings_chunk_idx").on(
+      t.entityType,
+      t.entityId,
+      t.locale,
+      t.chunkIndex,
+    ),
+    index("knowledge_embeddings_entity_idx").on(t.entityType, t.entityId),
+    index("knowledge_embeddings_locale_idx").on(t.locale),
+  ],
+)
+
+// ─── Personal OS: Shelf (Books / Papers / Videos / Podcasts / Courses) ───────
+
+export const shelfItems = pgTable(
+  "shelf_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: shelfKind("kind").notNull().default("book"),
+    status: shelfStatus("status").notNull().default("consuming"),
+    title: text("title").notNull(),
+    creator: text("creator"),
+    url: text("url"),
+    coverUrl: text("cover_url"),
+    rating: smallint("rating"),
+    takeaway: text("takeaway").notNull().default(""),
+    linkedRefs: jsonb("linked_refs")
+      .$type<Array<{ type: "content" | "memo"; id: string }>>()
+      .notNull()
+      .default([]),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("shelf_items_status_idx").on(t.status),
+    index("shelf_items_kind_idx").on(t.kind),
+    index("shelf_items_updated_at_idx").on(t.updatedAt),
   ],
 )
 

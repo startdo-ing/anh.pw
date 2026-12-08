@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Resvg } from "@resvg/resvg-js"
@@ -21,6 +21,13 @@ const TYPE_LABELS: Record<string, string> = {
   code: "CODE",
   video: "VIDEO",
   quote: "QUOTE",
+  note: "NOTE",
+  seedling: "SEEDLING",
+  budding: "BUDDING",
+  evergreen: "EVERGREEN",
+  now: "NOW",
+  shelf: "SHELF",
+  ask: "ASK ANH.PW",
 }
 
 let cachedFontDir: string | null = null
@@ -41,7 +48,9 @@ function ensureFontDir(): string {
   for (const f of fonts) {
     const filePath = join(dir, f.name)
     if (!existsSync(filePath)) {
-      writeFileSync(filePath, Buffer.from(f.b64, "base64"))
+      const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
+      writeFileSync(tmpPath, Buffer.from(f.b64, "base64"))
+      renameSync(tmpPath, filePath)
     }
   }
 
@@ -59,36 +68,57 @@ export function escapeXml(str: string): string {
 }
 
 export function wrapText(text: string, maxCharsPerLine: number, maxLines: number): string[] {
-  const words = text.trim().split(/\s+/)
+  const rawWords = text.trim().split(/\s+/).filter(Boolean)
+  if (rawWords.length === 0) return []
+
+  // Split overly long tokens (e.g. CJK or URLs) so they wrap cleanly
+  const words: string[] = []
+  for (const word of rawWords) {
+    if (word.length <= maxCharsPerLine) {
+      words.push(word)
+    } else {
+      for (let i = 0; i < word.length; i += maxCharsPerLine) {
+        words.push(word.slice(i, i + maxCharsPerLine))
+      }
+    }
+  }
+
   const lines: string[] = []
   let currentLine = ""
+  let truncated = false
 
-  for (const word of words) {
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i] ?? ""
     if (!currentLine) {
       currentLine = word
     } else if (currentLine.length + 1 + word.length <= maxCharsPerLine) {
       currentLine += ` ${word}`
     } else {
       lines.push(currentLine)
+      if (lines.length === maxLines) {
+        truncated = true
+        currentLine = ""
+        break
+      }
       currentLine = word
-      if (lines.length === maxLines - 1) break
     }
   }
 
   if (currentLine && lines.length < maxLines) {
     lines.push(currentLine)
+  } else if (currentLine) {
+    truncated = true
   }
 
-  // If text exceeded capacity, append ellipsis to last line
-  const totalWordsInLines = lines.reduce((acc, l) => acc + l.split(/\s+/).length, 0)
-  if (totalWordsInLines < words.length && lines.length > 0) {
-    let lastLine = lines[lines.length - 1]
+  if (truncated && lines.length > 0) {
+    const lastIdx = lines.length - 1
+    let lastLine = lines[lastIdx] ?? ""
     if (lastLine.length + 1 <= maxCharsPerLine) {
       lastLine += "…"
     } else {
-      lastLine = `${lastLine.slice(0, maxCharsPerLine - 1).trimEnd()}…`
+      lastLine = `${lastLine.slice(0, Math.max(1, maxCharsPerLine - 1)).trimEnd()}…`
     }
-    lines[lines.length - 1] = lastLine
+    lines[lastIdx] = lastLine
   }
 
   return lines
@@ -173,10 +203,16 @@ export function buildOgSvg(options: OgImageOptions): string {
   <text x="132" y="${headerY + 18}" font-family="Inter" font-size="16" font-weight="500" fill="#9a9288">anh.pw</text>
 
   <!-- Header: Type Badge -->
-  <g transform="translate(990, ${headerY - 18})">
-    <rect x="0" y="0" width="130" height="36" rx="8" fill="#292825" stroke="#3d3a36" stroke-width="1" />
-    <text x="65" y="23" font-family="Inter" font-size="14" font-weight="700" fill="#d4786a" text-anchor="middle">${escapeXml(badgeText)}</text>
+  <g transform="translate(970, ${headerY - 18})">
+    <rect x="0" y="0" width="150" height="36" rx="8" fill="#292825" stroke="#3d3a36" stroke-width="1" />
+    <text x="75" y="23" font-family="Inter" font-size="14" font-weight="700" fill="#d4786a" text-anchor="middle">${escapeXml(badgeText)}</text>
   </g>
+
+  ${
+    type?.toLowerCase() === "quote"
+      ? `<text x="74" y="${titleStartY - 36}" font-family="Inter" font-size="72" font-weight="700" fill="#b55c4d" opacity="0.55">“</text>`
+      : ""
+  }
 
   <!-- Title -->
   <text x="80" y="${titleStartY}" font-family="Inter" font-size="${titleFontSize}" font-weight="700" fill="#f7f6f3">

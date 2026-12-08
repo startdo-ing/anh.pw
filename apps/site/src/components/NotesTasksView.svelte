@@ -2786,7 +2786,7 @@
     position: relative;
     flex: 1 1 88px;
     min-width: 72px;
-    height: 24px;
+    height: 30px;
     border-radius: 9999px;
     background: var(--color-surface-subtle);
     border: 1px solid var(--color-border);
@@ -2794,7 +2794,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0 0.5rem;
+    padding: 0 0.65rem;
   }
 
   .task-checklist-progress-fill {
@@ -2822,7 +2822,7 @@
   .task-checklist-progress-text {
     position: relative;
     z-index: 1;
-    font-size: 0.72rem;
+    font-size: 1.44rem;
     font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;

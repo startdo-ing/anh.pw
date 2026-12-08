@@ -63,7 +63,9 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
     renderedTranslations[code] = {
       title: tr.title,
       summary: tr.summary,
-      bodyHtml: tr.body ? await renderMarkdown(tr.body) : "",
+      bodyHtml: tr.body
+        ? await renderMarkdown(tr.body, { viewerIsAdmin: false, locale: code })
+        : "",
       rawBody: tr.body,
     }
   }
@@ -76,7 +78,11 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
     item.type === "video" && item.externalUrl ? parseVideoEmbed(item.externalUrl) : null
 
   const cacheControl =
-    langParam || (locals.locale ?? DEFAULT_LOCALE) === DEFAULT_LOCALE ? CACHE_SHORT : CACHE_NO_STORE
+    item.status === "unlisted"
+      ? CACHE_NO_STORE
+      : langParam || (locals.locale ?? DEFAULT_LOCALE) === DEFAULT_LOCALE
+        ? CACHE_SHORT
+        : CACHE_NO_STORE
 
   return Response.json(
     {

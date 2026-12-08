@@ -11,6 +11,13 @@ import { firstMarkdownImage, getBodyExcerpt } from "../contentDisplay"
 import { getQuoteExcerpt } from "../contentExcerpt"
 import { resolveContentLocalization } from "../i18n/content"
 import { listContentMediaForMany } from "./contentMedia"
+import { indexContentEmbeddings, purgeEntityEmbeddings } from "./knowledgeEmbeddings"
+import {
+  markKnowledgeTargetRemoved,
+  removeKnowledgeLinksForSource,
+  syncIncomingTargetMetadata,
+  syncOutgoingKnowledgeLinks,
+} from "./knowledgeLinks"
 
 export type ContentType = "post" | "article" | "image" | "link" | "code" | "video" | "quote"
 export type ContentStatus =
@@ -639,6 +646,12 @@ export async function createContent(data: {
   if (data.tagNames?.length) {
     await syncTags(item.id, data.tagNames)
   }
+  await syncOutgoingKnowledgeLinks("content", item.id, [item.body]).catch((err) => {
+    console.error("[KnowledgeLinks] Failed syncing content outgoing links on create:", err)
+  })
+  void indexContentEmbeddings(item.id).catch((err) => {
+    console.error("[Embeddings] Failed indexing content on create:", err)
+  })
   return { ...item, tagNames: data.tagNames ?? [] } as ContentItem
 }
 
@@ -691,6 +704,26 @@ export async function updateContent(
     await syncTags(id, tagNames)
   }
 
+  const translations = await listTranslations(id)
+  const allBodies = [item.body, ...translations.map((tr) => tr.body)]
+  const description =
+    item.summary?.trim() || item.seoDescription?.trim() || getBodyExcerpt(item.body, 180) || ""
+
+  await Promise.all([
+    syncOutgoingKnowledgeLinks("content", id, allBodies),
+    syncIncomingTargetMetadata("content", id, {
+      title: item.title,
+      description,
+      slug: item.slug,
+      isRemoved: false,
+    }),
+  ]).catch((err) => {
+    console.error("[KnowledgeLinks] Failed syncing content links on update:", err)
+  })
+  void indexContentEmbeddings(id).catch((err) => {
+    console.error("[Embeddings] Failed indexing content on update:", err)
+  })
+
   const [withTags] = await enrichWithTags([item])
   return { ...item, tagNames: withTags?.tagNames ?? [] }
 }
@@ -723,6 +756,9 @@ export async function setContentStatus(
     updateData.passwordHash = passwordHash
   }
   await db.update(contentItems).set(updateData).where(eq(contentItems.id, id))
+  void indexContentEmbeddings(id).catch((err) => {
+    console.error("[Embeddings] Failed syncing embeddings after setContentStatus:", err)
+  })
 }
 
 /**
@@ -757,6 +793,11 @@ export async function claimDueScheduledContent(now = new Date()): Promise<Conten
   })
 
   if (updatedRows.length === 0) return []
+  for (const row of updatedRows) {
+    void indexContentEmbeddings(row.id).catch((err) => {
+      console.error("[Embeddings] Failed indexing claimed scheduled content:", err)
+    })
+  }
   return enrichWithTags(updatedRows)
 }
 
@@ -768,6 +809,13 @@ export async function setPublished(id: string, published: boolean): Promise<void
 /** Delete a content item */
 export async function deleteContent(id: string): Promise<void> {
   await db.delete(contentItems).where(eq(contentItems.id, id))
+  await Promise.all([
+    markKnowledgeTargetRemoved("content", id),
+    removeKnowledgeLinksForSource("content", id),
+    purgeEntityEmbeddings("content", id),
+  ]).catch((err) => {
+    console.error("[KnowledgeLinks] Failed updating links on content delete:", err)
+  })
 }
 
 // ── Internal helpers ────────────────────────────────────────────────────────
@@ -913,7 +961,23 @@ export async function upsertTranslation(data: {
     })
     .returning()
 
-  return rows[0] as ContentTranslation
+  const saved = rows[0] as ContentTranslation
+  const [parent, allTrs] = await Promise.all([
+    getContentById(data.contentItemId),
+    listTranslations(data.contentItemId),
+  ])
+  if (parent) {
+    await syncOutgoingKnowledgeLinks("content", data.contentItemId, [
+      parent.body,
+      ...allTrs.map((t) => t.body),
+    ]).catch((err) => {
+      console.error("[KnowledgeLinks] Failed syncing links after upsertTranslation:", err)
+    })
+    void indexContentEmbeddings(data.contentItemId).catch((err) => {
+      console.error("[Embeddings] Failed indexing embeddings after upsertTranslation:", err)
+    })
+  }
+  return saved
 }
 
 export async function deleteTranslation(contentItemId: string, locale: string): Promise<void> {
@@ -925,4 +989,19 @@ export async function deleteTranslation(contentItemId: string, locale: string): 
         eq(contentTranslations.locale, locale),
       ),
     )
+  const [parent, allTrs] = await Promise.all([
+    getContentById(contentItemId),
+    listTranslations(contentItemId),
+  ])
+  if (parent) {
+    await syncOutgoingKnowledgeLinks("content", contentItemId, [
+      parent.body,
+      ...allTrs.map((t) => t.body),
+    ]).catch((err) => {
+      console.error("[KnowledgeLinks] Failed syncing links after deleteTranslation:", err)
+    })
+    void indexContentEmbeddings(contentItemId).catch((err) => {
+      console.error("[Embeddings] Failed reindexing after deleteTranslation:", err)
+    })
+  }
 }

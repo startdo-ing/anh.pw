@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import { jsonError } from "../../../lib/api/jsonResponse"
+import { isMemoMaturity } from "../../../lib/knowledge/refs"
 import {
   deleteMemoWithOutcome,
   getMemoById,
@@ -35,6 +36,7 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
     const body = (await request.json()) as {
       content?: unknown
       visibility?: unknown
+      maturity?: unknown
       isPinned?: unknown
       isArchived?: unknown
       restore?: unknown
@@ -91,6 +93,9 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       body.visibility === "public"
     ) {
       updates.visibility = body.visibility
+    }
+    if (isMemoMaturity(body.maturity)) {
+      updates.maturity = body.maturity
     }
     if (typeof (body as Record<string, unknown>).password === "string") {
       updates.password = ((body as Record<string, unknown>).password as string).trim() || null

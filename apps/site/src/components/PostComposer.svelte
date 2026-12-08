@@ -10,6 +10,7 @@
   import AiImproveModal from "./AiImproveModal.svelte"
   import CoverImageField from "./CoverImageField.svelte"
   import ImageGalleryField, { type GalleryItem } from "./ImageGalleryField.svelte"
+  import KnowledgeRefPickerModal from "./KnowledgeRefPickerModal.svelte"
   import { MarkdownEditor } from "@startdoing/markdown-editor"
   import {
     editorAttachmentAdapter,
@@ -619,6 +620,35 @@
   const bodyListenForMediaPick = $derived(!usesGallery)
   let primaryEditor = $state<MarkdownEditor | null>(null)
   let translationEditors = $state<Record<string, MarkdownEditor | null>>({})
+  let knowledgePickerOpen = $state(false)
+  let knowledgePickerTarget = $state<"primary" | string>("primary")
+
+  function openKnowledgePicker(target: "primary" | string) {
+    knowledgePickerTarget = target
+    knowledgePickerOpen = true
+  }
+
+  function handleInsertKnowledgeRef(token: string) {
+    if (knowledgePickerTarget === "primary") {
+      if (primaryEditor?.appendMarkdown) {
+        primaryEditor.appendMarkdown(token)
+      } else {
+        body = body ? `${body}\n\n${token}` : token
+      }
+      return
+    }
+    const trEditor = translationEditors[knowledgePickerTarget]
+    if (trEditor?.appendMarkdown) {
+      trEditor.appendMarkdown(token)
+    } else {
+      const idx = translations.findIndex((t) => t.locale === knowledgePickerTarget)
+      if (idx !== -1) {
+        translations[idx].body = translations[idx].body
+          ? `${translations[idx].body}\n\n${token}`
+          : token
+      }
+    }
+  }
 
   function handleWindowMediaPick(event: MessageEvent) {
     if (!bodyListenForMediaPick) return
@@ -1440,6 +1470,18 @@
         {/if}
 
         <div class="form-row">
+          <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+            <button
+              type="button"
+              class="btn"
+              data-variant="secondary"
+              data-size="sm"
+              onclick={() => openKnowledgePicker("primary")}
+              title="Insert a stable ID link to another note or article"
+            >
+              🔗 Link note / article
+            </button>
+          </div>
           <MarkdownEditor
             bind:this={primaryEditor}
             bind:value={body}
@@ -1503,6 +1545,18 @@
             </div>
 
             <div class="form-row">
+              <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+                <button
+                  type="button"
+                  class="btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  onclick={() => openKnowledgePicker(tr.locale)}
+                  title="Insert a stable ID link to another note or article"
+                >
+                  🔗 Link note / article
+                </button>
+              </div>
               <MarkdownEditor
                 bind:this={translationEditors[tr.locale]}
                 bind:value={tr.body}
@@ -1913,6 +1967,13 @@
 {#if deleteAction}
   <form id={deleteFormId} method="post" action={deleteAction} hidden></form>
 {/if}
+
+<KnowledgeRefPickerModal
+  open={knowledgePickerOpen}
+  excludeId={initial?.id}
+  onSelect={(token) => handleInsertKnowledgeRef(token)}
+  onClose={() => (knowledgePickerOpen = false)}
+/>
 
 <AiDraftModal
   open={showAiDraftModal}

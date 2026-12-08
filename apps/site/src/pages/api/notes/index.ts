@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import { jsonError } from "../../../lib/api/jsonResponse"
+import { isMemoMaturity } from "../../../lib/knowledge/refs"
 import {
   countMemos,
   createMemo,
@@ -83,6 +84,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const body = (await request.json()) as {
       content?: unknown
       visibility?: unknown
+      maturity?: unknown
       isPinned?: unknown
       space?: unknown
       metadata?: unknown
@@ -95,6 +97,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const rawVis = typeof body.visibility === "string" ? body.visibility.toLowerCase() : "private"
     const visibility = rawVis === "public" || rawVis === "protected" ? rawVis : "private"
+    const maturity = isMemoMaturity(body.maturity) ? body.maturity : "seedling"
     const password =
       typeof (body as Record<string, unknown>).password === "string"
         ? ((body as Record<string, unknown>).password as string)
@@ -109,6 +112,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const memo = await createMemo({
       content,
       visibility,
+      maturity,
       password,
       isPinned,
       space,

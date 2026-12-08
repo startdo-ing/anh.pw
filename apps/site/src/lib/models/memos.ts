@@ -15,6 +15,7 @@ import {
   or,
   sql,
 } from "drizzle-orm"
+import { deriveMemoTitleAndDescription, isMemoMaturity, type MemoMaturity } from "../knowledge/refs"
 import { parseAndStripLinkDetails } from "../notes/linkDetails"
 import {
   aggregateSidebarStats,
@@ -46,6 +47,19 @@ import {
   reorderMemoTaskContent,
   type TaskDropPosition,
 } from "../notes/taskList"
+import {
+  indexMemoEmbeddings,
+  purgeEntityEmbeddings,
+  purgeManyEntityEmbeddings,
+} from "./knowledgeEmbeddings"
+import {
+  markKnowledgeTargetRemoved,
+  markManyKnowledgeTargetsRemoved,
+  removeKnowledgeLinksForSource,
+  removeManyKnowledgeLinksForSources,
+  syncIncomingTargetMetadata,
+  syncOutgoingKnowledgeLinks,
+} from "./knowledgeLinks"
 import { deleteMemoExclusiveAssets, stampMemoAssetSpace } from "./mediaSpace"
 import { getSetting, setSetting } from "./siteSettings"
 
@@ -255,6 +269,7 @@ export async function countMemos(options: ListMemosOptions = {}): Promise<number
 export interface PublicMemoSummary {
   id: string
   content: string
+  maturity: MemoMaturity
   isPinned: boolean
   space: string | null
   metadata: MemoMetadata | null
@@ -295,6 +310,7 @@ export async function listPublicMemos(options?: {
       .select({
         id: memos.id,
         content: memos.content,
+        maturity: memos.maturity,
         isPinned: memos.isPinned,
         space: memos.space,
         metadata: memos.metadata,
@@ -330,6 +346,7 @@ export async function getMemoById(id: string): Promise<MemoItem | null> {
 export async function createMemo(input: {
   content: string
   visibility?: "private" | "protected" | "public"
+  maturity?: MemoMaturity
   password?: string | null
   isPinned?: boolean
   space?: string | null
@@ -354,12 +371,22 @@ export async function createMemo(input: {
     .values({
       content: input.content,
       visibility: input.visibility ?? "private",
+      maturity: isMemoMaturity(input.maturity) ? input.maturity : "seedling",
       passwordHash,
       isPinned: input.isPinned ?? false,
       space,
       metadata,
     })
     .returning()
+
+  if (row) {
+    await syncOutgoingKnowledgeLinks("memo", row.id, [row.content]).catch((err) => {
+      console.error("[KnowledgeLinks] Failed syncing memo outgoing links on create:", err)
+    })
+    void indexMemoEmbeddings(row.id).catch((err) => {
+      console.error("[Embeddings] Failed indexing memo on create:", err)
+    })
+  }
 
   return row
 }
@@ -369,6 +396,7 @@ export async function updateMemo(
   input: {
     content?: string
     visibility?: "private" | "protected" | "public"
+    maturity?: MemoMaturity
     password?: string | null
     isPinned?: boolean
     isArchived?: boolean
@@ -410,11 +438,17 @@ export async function updateMemo(
   const nextSpace =
     input.space !== undefined ? await ensureSpaceRegistered(input.space) : existing.space
 
+  const nextMaturity =
+    input.maturity !== undefined && isMemoMaturity(input.maturity)
+      ? input.maturity
+      : existing.maturity
+
   const [row] = await db
     .update(memos)
     .set({
       content: newContent,
       visibility: newVisibility,
+      maturity: nextMaturity,
       passwordHash,
       isPinned: input.isPinned !== undefined ? input.isPinned : existing.isPinned,
       isArchived: input.isArchived !== undefined ? input.isArchived : existing.isArchived,
@@ -424,6 +458,23 @@ export async function updateMemo(
     })
     .where(eq(memos.id, id))
     .returning()
+
+  if (row) {
+    const derived = deriveMemoTitleAndDescription(row.content)
+    await Promise.all([
+      syncOutgoingKnowledgeLinks("memo", row.id, [row.content]),
+      syncIncomingTargetMetadata("memo", row.id, {
+        title: derived.title,
+        description: derived.description,
+        isRemoved: Boolean(row.deletedAt),
+      }),
+    ]).catch((err) => {
+      console.error("[KnowledgeLinks] Failed syncing memo links on update:", err)
+    })
+    void indexMemoEmbeddings(row.id).catch((err) => {
+      console.error("[Embeddings] Failed indexing memo on update:", err)
+    })
+  }
 
   return row ?? null
 }
@@ -453,6 +504,14 @@ export async function deleteMemoWithOutcome(
       .set({ deletedAt: now, updatedAt: now })
       .where(eq(memos.id, id))
       .returning()
+    if (row) {
+      await Promise.all([
+        markKnowledgeTargetRemoved("memo", id),
+        purgeEntityEmbeddings("memo", id),
+      ]).catch((err) => {
+        console.error("[KnowledgeLinks] Failed marking soft-deleted memo removed:", err)
+      })
+    }
     return { deleted: Boolean(row), softDeleted: true, memo: row ?? null }
   }
 
@@ -461,6 +520,15 @@ export async function deleteMemoWithOutcome(
   if (options.deleteAttachments) await deleteMemoExclusiveAssets(existing)
   else await stampMemoAssetSpace(existing)
   const result = await db.delete(memos).where(eq(memos.id, id)).returning({ id: memos.id })
+  if (result.length > 0) {
+    await Promise.all([
+      markKnowledgeTargetRemoved("memo", id),
+      removeKnowledgeLinksForSource("memo", id),
+      purgeEntityEmbeddings("memo", id),
+    ]).catch((err) => {
+      console.error("[KnowledgeLinks] Failed updating links on hard-deleted memo:", err)
+    })
+  }
   return { deleted: result.length > 0, softDeleted: false, memo: null }
 }
 
@@ -480,6 +548,19 @@ export async function restoreMemo(id: string): Promise<MemoItem | null> {
     .set({ deletedAt: null, updatedAt: new Date() })
     .where(eq(memos.id, id))
     .returning()
+  if (row) {
+    const derived = deriveMemoTitleAndDescription(row.content)
+    await syncIncomingTargetMetadata("memo", row.id, {
+      title: derived.title,
+      description: derived.description,
+      isRemoved: false,
+    }).catch((err) => {
+      console.error("[KnowledgeLinks] Failed restoring memo target metadata:", err)
+    })
+    void indexMemoEmbeddings(row.id).catch((err) => {
+      console.error("[Embeddings] Failed reindexing restored memo:", err)
+    })
+  }
   return row ?? null
 }
 
@@ -490,6 +571,16 @@ export async function emptyTrash(): Promise<number> {
     .delete(memos)
     .where(isNotNull(memos.deletedAt))
     .returning({ id: memos.id })
+  const deletedIds = deleted.map((m) => m.id)
+  if (deletedIds.length > 0) {
+    await Promise.all([
+      markManyKnowledgeTargetsRemoved("memo", deletedIds),
+      removeManyKnowledgeLinksForSources("memo", deletedIds),
+      purgeManyEntityEmbeddings("memo", deletedIds),
+    ]).catch((err) => {
+      console.error("[KnowledgeLinks] Failed updating links/embeddings on emptyTrash:", err)
+    })
+  }
   return deleted.length
 }
 
@@ -812,7 +903,20 @@ export async function deleteSpace(spaceName: string, deleteNotes = false): Promi
     // Delete all notes in this space (assets stay scoped to the space)
     const spaceMemos = await db.select().from(memos).where(eq(memos.space, trimmed))
     for (const m of spaceMemos) await stampMemoAssetSpace(m)
-    await db.delete(memos).where(eq(memos.space, trimmed))
+    const deleted = await db
+      .delete(memos)
+      .where(eq(memos.space, trimmed))
+      .returning({ id: memos.id })
+    const deletedIds = deleted.map((m) => m.id)
+    if (deletedIds.length > 0) {
+      await Promise.all([
+        markManyKnowledgeTargetsRemoved("memo", deletedIds),
+        removeManyKnowledgeLinksForSources("memo", deletedIds),
+        purgeManyEntityEmbeddings("memo", deletedIds),
+      ]).catch((err) => {
+        console.error("[KnowledgeLinks] Failed cleaning up links/embeddings on deleteSpace:", err)
+      })
+    }
   } else {
     // Unassign space from memos (keep notes intact in All Notes)
     await db

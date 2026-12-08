@@ -476,3 +476,86 @@ a[href][data-link-details="true"] {
   text-decoration-style: dotted;
   text-underline-offset: 3px;
 }
+
+/* ─── Knowledge Graph Reference Chips & Maturity Badges ────────────────────── */
+
+.knowledge-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+  padding: 0.08em 0.45em;
+  margin: 0 0.08em;
+  border-radius: 6px;
+  background: var(--color-neutral);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary);
+  text-decoration: none;
+  font-size: 0.92em;
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: baseline;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.knowledge-ref::before {
+  content: none !important;
+  display: none !important;
+}
+
+a.knowledge-ref:hover {
+  border-color: var(--color-tertiary);
+  color: var(--color-tertiary);
+  text-decoration: none;
+}
+
+.knowledge-ref__icon {
+  font-size: 0.9em;
+  line-height: 1;
+}
+
+.knowledge-ref--removed {
+  opacity: 0.72;
+  border-style: dashed;
+  color: var(--color-secondary);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.knowledge-ref--unavailable {
+  opacity: 0.78;
+  color: var(--color-secondary);
+  cursor: default;
+}
+
+.maturity-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-neutral);
+  color: var(--color-secondary);
+}
+
+.maturity-badge[data-maturity="evergreen"] {
+  color: var(--color-accent-emerald, #2f5e42);
+  border-color: var(--color-accent-emerald, #2f5e42);
+  background: var(--color-accent-emerald-soft, var(--color-neutral));
+}
+
+.maturity-badge[data-maturity="budding"] {
+  color: var(--color-accent-amber, #8a6116);
+  border-color: var(--color-accent-amber, #8a6116);
+  background: var(--color-accent-amber-soft, var(--color-neutral));
+}
+
+.maturity-badge[data-maturity="seedling"] {
+  color: var(--color-secondary);
+  border-color: var(--color-border);
+  background: var(--color-neutral);
+}

@@ -1,0 +1,27 @@
+---
+import ShelfManager from "../../components/ShelfManager.svelte"
+import DashLayout from "../../layouts/DashLayout.astro"
+import { resolveKnowledgeRefsMap } from "../../lib/models/knowledgeLinks"
+import { listShelfItems } from "../../lib/models/shelf"
+
+const items = await listShelfItems()
+const allRefs = items.flatMap((item) =>
+  (item.linkedRefs ?? []).map((r) => ({ targetType: r.type, targetId: r.id })),
+)
+const resolvedMap = await resolveKnowledgeRefsMap(allRefs, { viewerIsAdmin: true })
+const refLabels: Record<string, string> = {}
+for (const [key, val] of resolvedMap) {
+  refLabels[key] = val.title
+}
+---
+
+<DashLayout title="Shelf — Dash — anh.pw">
+  <div class="dash-page-header" style="margin-bottom: 20px;">
+    <h1 style="margin: 0 0 6px; font-size: 1.5rem;">📚 Shelf</h1>
+    <p style="margin: 0; color: var(--color-secondary); font-size: 0.9rem;">
+      Track books, papers, videos, podcasts, and courses — linked directly to your notes and quotes.
+    </p>
+  </div>
+
+  <ShelfManager client:load initialItems={items} initialRefLabels={refLabels} />
+</DashLayout>

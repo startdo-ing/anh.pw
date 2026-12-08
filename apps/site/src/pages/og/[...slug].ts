@@ -8,12 +8,15 @@ import {
   localeToDateLocale,
   resolveContentLocalization,
 } from "../../lib/i18n"
+import { deriveMemoTitleAndDescription, isMemoMaturity } from "../../lib/knowledge/refs"
 import { getPublishedBySlug, listTranslations } from "../../lib/models/content"
+import { getMemoById } from "../../lib/models/memos"
 import { resolveSitePage } from "../../lib/models/sitePages"
 import { generateOgImage } from "../../lib/og/generateOgImage"
 
 const CACHE_HEADER = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
 const CACHE_PRIVATE = "private, max-age=3600"
+const CACHE_NO_STORE = "private, no-store"
 
 export const GET: APIRoute = async ({ params, locals, url }) => {
   const rawSlug = (params.slug ?? "").trim()
@@ -41,13 +44,90 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
     })
   }
 
-  // 2. Static Pages (about, legal, affiliate, tags)
-  if (cleanSlug === "about" || cleanSlug === "legal" || cleanSlug === "affiliate") {
+  // 2. Static & Personal OS Pages (about, now, legal, affiliate, shelf, ask, tags)
+  if (
+    cleanSlug === "about" ||
+    cleanSlug === "now" ||
+    cleanSlug === "legal" ||
+    cleanSlug === "affiliate"
+  ) {
     const page = await resolveSitePage(cleanSlug, locale)
     const png = await generateOgImage({
       title: page.title ? `${page.title} — anh.pw` : `${cleanSlug} — anh.pw`,
       description: page.lede ?? null,
-      type: null,
+      type: cleanSlug === "now" ? "now" : null,
+    })
+    return new Response(new Uint8Array(png), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": cacheControl,
+      },
+    })
+  }
+
+  if (cleanSlug === "shelf") {
+    const png = await generateOgImage({
+      title: "Shelf — Reading, Watching & Listening",
+      description: "Books, papers, videos, podcasts, and courses linked to my notes and quotes.",
+      type: "shelf",
+    })
+    return new Response(new Uint8Array(png), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": cacheControl,
+      },
+    })
+  }
+
+  if (cleanSlug === "ask") {
+    const png = await generateOgImage({
+      title: "Ask anh.pw",
+      description: "Semantic Q&A grounded strictly in published articles and public notes.",
+      type: "ask",
+    })
+    return new Response(new Uint8Array(png), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": cacheControl,
+      },
+    })
+  }
+
+  // 2b. Public Note OG card (/og/notes/<uuid>.png)
+  if (cleanSlug.startsWith("notes/")) {
+    const noteId = cleanSlug.replace(/^notes\//, "").trim()
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    if (!uuidRe.test(noteId)) {
+      return new Response("Not found", {
+        status: 404,
+        headers: { "Cache-Control": CACHE_NO_STORE },
+      })
+    }
+    const memo = await getMemoById(noteId)
+    if (memo?.visibility !== "public" || memo.isArchived || memo.deletedAt) {
+      return new Response("Not found", {
+        status: 404,
+        headers: { "Cache-Control": CACHE_NO_STORE },
+      })
+    }
+    const derived = deriveMemoTitleAndDescription(memo.content)
+    const tags = ((memo.metadata as { tags?: string[] } | null)?.tags ?? []).filter(
+      (t): t is string => typeof t === "string",
+    )
+    const formattedDate = new Date(memo.updatedAt).toLocaleDateString(localeToDateLocale(locale), {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    })
+    const png = await generateOgImage({
+      title: derived.title,
+      description: derived.description || null,
+      type: isMemoMaturity(memo.maturity) ? memo.maturity : "note",
+      tags,
+      date: formattedDate,
     })
     return new Response(new Uint8Array(png), {
       status: 200,
@@ -100,10 +180,26 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
     })
   }
 
-  // 4. Content post / article / quote / note
-  const contentSlug = cleanSlug.replace(/^posts\//, "")
+  // 4. Content post / article / quote
+  const contentSlug = cleanSlug.replace(/^(?:posts|quotes)\//, "")
   const item = await getPublishedBySlug(contentSlug)
   if (item) {
+    // Never leak password-protected post titles, excerpts, or tags via public OG endpoint
+    if (item.status === "protected") {
+      const lockedPng = await generateOgImage({
+        title: "Protected Post — anh.pw",
+        description: "This post is password protected.",
+        type: null,
+      })
+      return new Response(new Uint8Array(lockedPng), {
+        status: 200,
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": CACHE_NO_STORE,
+        },
+      })
+    }
+
     const translations = await listTranslations(item.id)
     const loc = resolveContentLocalization(item, translations, locale)
     const active = loc.activeContent
@@ -135,7 +231,7 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
       status: 200,
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": cacheControl,
+        "Cache-Control": item.status === "unlisted" ? CACHE_NO_STORE : cacheControl,
       },
     })
   }
