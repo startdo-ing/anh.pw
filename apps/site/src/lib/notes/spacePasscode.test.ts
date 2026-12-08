@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, test } from "bun:test"
+import {
+  clearStoredSpacePasscode,
+  decodePasscodeBase64,
+  encodePasscodeBase64,
+  getSpaceUnlockedUntil,
+  getStoredSpacePasscode,
+  hasStoredSpacePasscode,
+  isSpacePasscodeUnlocked,
+  lockSpacePasscodeNow,
+  SPACE_PASSCODE_STORAGE_KEY,
+  SPACE_UNLOCKED_UNTIL_STORAGE_KEY,
+  setStoredSpacePasscode,
+  unlockSpacePasscode,
+  verifySpacePasscode,
+} from "./spacePasscode"
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>()
+  return {
+    get length() {
+      return store.size
+    },
+    clear() {
+      store.clear()
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null
+    },
+    removeItem(key: string) {
+      store.delete(key)
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value)
+    },
+  }
+}
+
+describe("spacePasscode", () => {
+  beforeEach(() => {
+    ;(globalThis as { localStorage?: Storage }).localStorage = createMemoryStorage()
+  })
+
+  test("encodes and decodes ASCII and UTF-8 passcodes in base64", () => {
+    const samples = ["1234", "my-secret!@#", "mật khẩu 🔐"]
+    for (const sample of samples) {
+      const encoded = encodePasscodeBase64(sample)
+      expect(encoded).not.toBe(sample)
+      expect(decodePasscodeBase64(encoded)).toBe(sample)
+    }
+    expect(decodePasscodeBase64("%%%not-base64%%%")).toBeNull()
+    expect(decodePasscodeBase64("")).toBeNull()
+  })
+
+  test("stores passcode as base64 in localStorage and verifies candidates", () => {
+    expect(hasStoredSpacePasscode()).toBe(false)
+    expect(isSpacePasscodeUnlocked(1000)).toBe(true)
+
+    setStoredSpacePasscode("vault-99")
+    expect(hasStoredSpacePasscode()).toBe(true)
+    expect(localStorage.getItem(SPACE_PASSCODE_STORAGE_KEY)).toBe(encodePasscodeBase64("vault-99"))
+    expect(localStorage.getItem(SPACE_PASSCODE_STORAGE_KEY)).not.toBe("vault-99")
+    expect(getStoredSpacePasscode()).toBe("vault-99")
+
+    expect(verifySpacePasscode("wrong")).toBe(false)
+    expect(verifySpacePasscode("vault-99")).toBe(true)
+  })
+
+  test("tracks unlock timeout and manual lock", () => {
+    setStoredSpacePasscode("1234")
+    expect(isSpacePasscodeUnlocked(10_000)).toBe(false)
+
+    const until = unlockSpacePasscode(60_000, 10_000)
+    expect(until).toBe(70_000)
+    expect(localStorage.getItem(SPACE_UNLOCKED_UNTIL_STORAGE_KEY)).toBe("70000")
+    expect(getSpaceUnlockedUntil(10_000)).toBe(70_000)
+    expect(isSpacePasscodeUnlocked(69_999)).toBe(true)
+    expect(isSpacePasscodeUnlocked(70_000)).toBe(false)
+
+    unlockSpacePasscode(60_000, 10_000)
+    lockSpacePasscodeNow()
+    expect(isSpacePasscodeUnlocked(10_001)).toBe(false)
+  })
+
+  test("clears passcode and unlock state", () => {
+    setStoredSpacePasscode("1234")
+    unlockSpacePasscode(60_000, 10_000)
+    clearStoredSpacePasscode()
+
+    expect(hasStoredSpacePasscode()).toBe(false)
+    expect(localStorage.getItem(SPACE_PASSCODE_STORAGE_KEY)).toBeNull()
+    expect(localStorage.getItem(SPACE_UNLOCKED_UNTIL_STORAGE_KEY)).toBeNull()
+    expect(isSpacePasscodeUnlocked(10_000)).toBe(true)
+  })
+})

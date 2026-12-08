@@ -1,5 +1,17 @@
 <script lang="ts">
   import { flushSync, onMount, tick, untrack } from "svelte"
+  import {
+    clearStoredSpacePasscode,
+    DEFAULT_SPACE_UNLOCK_TIMEOUT_MS,
+    getSpaceUnlockedUntil,
+    hasStoredSpacePasscode,
+    lockSpacePasscodeNow,
+    setStoredSpacePasscode,
+    SPACE_PASSCODE_STORAGE_KEY,
+    SPACE_UNLOCKED_UNTIL_STORAGE_KEY,
+    unlockSpacePasscode,
+    verifySpacePasscode,
+  } from "../lib/notes/spacePasscode"
   import type { Attachment } from "svelte/attachments"
   import { SvelteSet } from "svelte/reactivity"
   import { Marked, Renderer, type Tokens } from "marked"
@@ -467,6 +479,43 @@
   const unspacedCount = $derived(getUnspacedNoteCount(stats.total, stats.spaces))
   const lockedSpaces = $derived(stats.spaces.filter((sp) => sp.locked).map((sp) => sp.name))
   const lockedSpaceSet = $derived(new Set(lockedSpaces))
+
+  // Soft Passcode for Locked Spaces (client-side, base64-encoded, multi-tab synced)
+  let hasSpacePasscode = $state(hasStoredSpacePasscode())
+  let spaceUnlockedUntil = $state(getSpaceUnlockedUntil())
+  let passcodeNowTick = $state(Date.now())
+  let spacePasscodeInput = $state("")
+  let spacePasscodeError = $state("")
+  let spaceManagerPasscodeInput = $state("")
+  let spaceManagerUnlockInput = $state("")
+  let isEditingSpacePasscode = $state(false)
+
+  const isSpacePasscodeUnlocked = $derived(
+    !hasSpacePasscode || spaceUnlockedUntil > passcodeNowTick,
+  )
+  const isActiveSpaceLocked = $derived(Boolean(activeSpace && lockedSpaceSet.has(activeSpace)))
+  const isPasscodeGateActive = $derived(isActiveSpaceLocked && !isSpacePasscodeUnlocked)
+  const spacePasscodeRemainingMin = $derived(
+    isSpacePasscodeUnlocked && hasSpacePasscode
+      ? Math.max(1, Math.ceil((spaceUnlockedUntil - passcodeNowTick) / 60_000))
+      : 0,
+  )
+
+  function syncSpacePasscodeState() {
+    const now = Date.now()
+    passcodeNowTick = now
+    hasSpacePasscode = hasStoredSpacePasscode()
+    spaceUnlockedUntil = getSpaceUnlockedUntil(now)
+  }
+
+  $effect(() => {
+    if (!hasSpacePasscode || spaceUnlockedUntil <= passcodeNowTick) return
+    const delay = Math.max(50, spaceUnlockedUntil - Date.now() + 25)
+    const timer = setTimeout(() => {
+      syncSpacePasscodeState()
+    }, delay)
+    return () => clearTimeout(timer)
+  })
 
   // Sidebar state (Responsive & Collapsible on desktop)
   let isMobileSidebarOpen = $state(false)
@@ -3606,7 +3655,64 @@
     }
   }
 
+  function handleUnlockSpacePasscode(candidate: string): boolean {
+    if (!verifySpacePasscode(candidate)) {
+      spacePasscodeError = "Incorrect passcode."
+      toast.error("Incorrect passcode")
+      return false
+    }
+    const now = Date.now()
+    passcodeNowTick = now
+    spaceUnlockedUntil = unlockSpacePasscode(DEFAULT_SPACE_UNLOCK_TIMEOUT_MS, now)
+    spacePasscodeInput = ""
+    spaceManagerUnlockInput = ""
+    spacePasscodeError = ""
+    toast.success("Locked spaces unlocked for 15 minutes")
+    return true
+  }
+
+  function handleLockSpacePasscodeNow() {
+    lockSpacePasscodeNow()
+    syncSpacePasscodeState()
+    spacePasscodeInput = ""
+    spacePasscodeError = ""
+    toast.success("Locked spaces relocked")
+  }
+
+  function handleSaveSpacePasscode() {
+    if (!spaceManagerPasscodeInput.trim()) {
+      toast.error("Passcode cannot be empty")
+      return
+    }
+    setStoredSpacePasscode(spaceManagerPasscodeInput)
+    const now = Date.now()
+    passcodeNowTick = now
+    hasSpacePasscode = true
+    spaceUnlockedUntil = unlockSpacePasscode(DEFAULT_SPACE_UNLOCK_TIMEOUT_MS, now)
+    spaceManagerPasscodeInput = ""
+    isEditingSpacePasscode = false
+    spacePasscodeError = ""
+    toast.success("Soft passcode saved (15 min timeout, synced across tabs)")
+  }
+
+  function handleClearSpacePasscode() {
+    if (hasSpacePasscode && !isSpacePasscodeUnlocked) {
+      toast.error("Unlock with your current passcode first")
+      return
+    }
+    clearStoredSpacePasscode()
+    syncSpacePasscodeState()
+    spaceManagerPasscodeInput = ""
+    isEditingSpacePasscode = false
+    spacePasscodeError = ""
+    toast.success("Soft passcode removed")
+  }
+
   async function handleToggleSpaceLock(spaceName: string, locked: boolean) {
+    if (!locked && hasSpacePasscode && !isSpacePasscodeUnlocked) {
+      toast.error("Unlock with your passcode first")
+      return
+    }
     isSpaceActionLoading = true
     try {
       const res = await fetch("/api/notes/spaces", {
@@ -3635,6 +3741,10 @@
   }
 
   async function handleRenameSpace(oldName: string) {
+    if (lockedSpaceSet.has(oldName) && !isSpacePasscodeUnlocked) {
+      toast.error("Unlock with your passcode first")
+      return
+    }
     const newName = renameSpaceInput.trim()
     if (!newName || newName === oldName) {
       editingSpaceName = null
@@ -3670,6 +3780,10 @@
   }
 
   async function handleMergeSpaces(sourceName: string) {
+    if (lockedSpaceSet.has(sourceName) && !isSpacePasscodeUnlocked) {
+      toast.error("Unlock with your passcode first")
+      return
+    }
     const targetName = mergeTargetSpace.trim()
     if (!targetName || targetName === sourceName) {
       mergingSpaceName = null
@@ -3714,6 +3828,10 @@
   }
 
   async function handleDeleteSpace(spaceName: string, count: number) {
+    if (lockedSpaceSet.has(spaceName) && !isSpacePasscodeUnlocked) {
+      toast.error("Unlock with your passcode first")
+      return
+    }
     let deleteNotes = false
     if (count > 0) {
       const choice = confirm(
@@ -3870,9 +3988,28 @@
     const url = `/dash/posts/new?type=article&memo_source=${memo.id}`
     window.open(url, "_blank")
   }
+  function handleWindowStorage(e: StorageEvent) {
+    if (
+      e.key === null ||
+      e.key === SPACE_PASSCODE_STORAGE_KEY ||
+      e.key === SPACE_UNLOCKED_UNTIL_STORAGE_KEY
+    ) {
+      syncSpacePasscodeState()
+    }
+  }
+
+  function handleWindowFocusOrVisibility() {
+    syncSpacePasscodeState()
+  }
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} onclick={handleWindowClick} />
+<svelte:window
+  onkeydown={handleWindowKeydown}
+  onclick={handleWindowClick}
+  onstorage={handleWindowStorage}
+  onfocus={handleWindowFocusOrVisibility}
+/>
+<svelte:document onvisibilitychange={handleWindowFocusOrVisibility} />
 
 <div class="notes-container">
   {#snippet activeFiltersBar()}
@@ -3931,6 +4068,17 @@
           </span>
           <span class="chip-remove" aria-hidden="true">✕</span>
         </button>
+        {#if isActiveSpaceLocked && hasSpacePasscode && isSpacePasscodeUnlocked}
+          <button
+            type="button"
+            class="filter-chip filter-chip-relock"
+            title="Lock passcode-protected spaces immediately across all tabs"
+            aria-label="Lock spaces now"
+            onclick={handleLockSpacePasscodeNow}
+          >
+            <span class="chip-text">🔒 Lock now ({spacePasscodeRemainingMin}m)</span>
+          </button>
+        {/if}
       {/if}
       {#if activeDate}
         <button
@@ -4720,7 +4868,55 @@
         </div>
       {/if}
 
-      {#if activeView === "tasks"}
+      {#if isPasscodeGateActive}
+        <section class="space-passcode-gate" aria-label="Locked space passcode prompt">
+          <div class="space-passcode-card">
+            <div class="space-passcode-icon" aria-hidden="true">🔒</div>
+            <h2 class="space-passcode-title">Locked Space: {activeSpace}</h2>
+            <p class="space-passcode-desc">
+              Enter your soft passcode to view notes in this space. Unlocks across all open tabs
+              for 15 minutes.
+            </p>
+            <form
+              class="space-passcode-form"
+              onsubmit={(e) => {
+                e.preventDefault()
+                handleUnlockSpacePasscode(spacePasscodeInput)
+              }}
+            >
+              <input
+                type="password"
+                class="space-passcode-input"
+                placeholder="Enter passcode..."
+                aria-label="Locked space passcode"
+                autocomplete="off"
+                bind:value={spacePasscodeInput}
+                oninput={() => {
+                  if (spacePasscodeError) spacePasscodeError = ""
+                }}
+              />
+              <button type="submit" class="space-passcode-submit" disabled={!spacePasscodeInput}>
+                Unlock
+              </button>
+            </form>
+            {#if spacePasscodeError}
+              <p class="space-passcode-error" role="alert">{spacePasscodeError}</p>
+            {/if}
+            <button
+              type="button"
+              class="space-passcode-back"
+              onclick={() => {
+                activeSpace = null
+                spacePasscodeInput = ""
+                spacePasscodeError = ""
+                applyFilterChange()
+              }}
+            >
+              Back to All Spaces
+            </button>
+          </div>
+        </section>
+      {:else if activeView === "tasks"}
         <NotesTasksView
           memos={tasksMemos}
           scope={taskScope}
@@ -5704,6 +5900,116 @@
         </div>
 
         <div class="dialog-body space-manager-body">
+          <!-- Soft Passcode Config & Unlock Bar -->
+          <div class="space-passcode-panel">
+            <div class="space-passcode-panel-header">
+              <div class="space-passcode-panel-title">
+                <span>🔐 Soft Passcode</span>
+                {#if hasSpacePasscode}
+                  <span
+                    class="space-passcode-status"
+                    data-unlocked={isSpacePasscodeUnlocked ? "true" : "false"}
+                  >
+                    {isSpacePasscodeUnlocked
+                      ? `Unlocked (${spacePasscodeRemainingMin}m left)`
+                      : "Locked"}
+                  </span>
+                {:else}
+                  <span class="space-passcode-status" data-unlocked="none">Not set</span>
+                {/if}
+              </div>
+              <div class="space-passcode-panel-actions">
+                {#if hasSpacePasscode && isSpacePasscodeUnlocked}
+                  <button
+                    type="button"
+                    class="space-action-small"
+                    onclick={handleLockSpacePasscodeNow}
+                  >
+                    🔒 Lock Now
+                  </button>
+                  <button
+                    type="button"
+                    class="space-action-small"
+                    onclick={() => {
+                      isEditingSpacePasscode = !isEditingSpacePasscode
+                      spaceManagerPasscodeInput = ""
+                    }}
+                  >
+                    {isEditingSpacePasscode ? "Cancel" : "Change"}
+                  </button>
+                  <button
+                    type="button"
+                    class="space-action-small delete"
+                    onclick={handleClearSpacePasscode}
+                  >
+                    Remove
+                  </button>
+                {:else if !hasSpacePasscode}
+                  <button
+                    type="button"
+                    class="space-action-small"
+                    onclick={() => {
+                      isEditingSpacePasscode = !isEditingSpacePasscode
+                      spaceManagerPasscodeInput = ""
+                    }}
+                  >
+                    {isEditingSpacePasscode ? "Cancel" : "Set Passcode"}
+                  </button>
+                {/if}
+              </div>
+            </div>
+
+            {#if hasSpacePasscode && !isSpacePasscodeUnlocked}
+              <form
+                class="space-passcode-panel-row"
+                onsubmit={(e) => {
+                  e.preventDefault()
+                  handleUnlockSpacePasscode(spaceManagerUnlockInput)
+                }}
+              >
+                <input
+                  type="password"
+                  class="space-name-input"
+                  placeholder="Enter passcode to unlock locked spaces (15m, all tabs)..."
+                  aria-label="Unlock soft passcode"
+                  autocomplete="off"
+                  bind:value={spaceManagerUnlockInput}
+                />
+                <button
+                  type="submit"
+                  class="space-add-btn"
+                  disabled={!spaceManagerUnlockInput}
+                >
+                  🔓 Unlock
+                </button>
+              </form>
+            {:else if isEditingSpacePasscode}
+              <form
+                class="space-passcode-panel-row"
+                onsubmit={(e) => {
+                  e.preventDefault()
+                  handleSaveSpacePasscode()
+                }}
+              >
+                <input
+                  type="password"
+                  class="space-name-input"
+                  placeholder={hasSpacePasscode ? "New soft passcode..." : "Set soft passcode..."}
+                  aria-label="Soft passcode"
+                  autocomplete="new-password"
+                  bind:value={spaceManagerPasscodeInput}
+                />
+                <button
+                  type="submit"
+                  class="space-add-btn"
+                  disabled={!spaceManagerPasscodeInput.trim()}
+                >
+                  Save Passcode
+                </button>
+              </form>
+            {/if}
+          </div>
+
           <!-- Create New Space Input Row -->
           <div class="create-space-row">
             <input
@@ -5876,7 +6182,7 @@
                           : "Lock space (exclude from All Spaces)"}
                         aria-label={sp.locked ? `Unlock space ${sp.name}` : `Lock space ${sp.name}`}
                         aria-pressed={sp.locked}
-                        disabled={isSpaceActionLoading}
+                        disabled={isSpaceActionLoading || (sp.locked && hasSpacePasscode && !isSpacePasscodeUnlocked)}
                         onclick={() => handleToggleSpaceLock(sp.name, !sp.locked)}
                       >
                         {sp.locked ? "🔓 Unlock" : "🔒 Lock"}
@@ -5886,7 +6192,7 @@
                         class="space-btn-action"
                         title="Rename space"
                         aria-label="Rename space"
-                        disabled={isSpaceActionLoading}
+                        disabled={isSpaceActionLoading || (sp.locked && hasSpacePasscode && !isSpacePasscodeUnlocked)}
                         onclick={() => {
                           editingSpaceName = sp.name
                           renameSpaceInput = sp.name
@@ -5900,7 +6206,7 @@
                         class="space-btn-action"
                         title="Merge notes into another space"
                         aria-label="Merge space"
-                        disabled={isSpaceActionLoading}
+                        disabled={isSpaceActionLoading || (sp.locked && hasSpacePasscode && !isSpacePasscodeUnlocked)}
                         onclick={() => {
                           mergingSpaceName = sp.name
                           mergeTargetSpace = ""
@@ -5914,7 +6220,7 @@
                         class="space-btn-action delete"
                         title="Remove space"
                         aria-label="Remove space"
-                        disabled={isSpaceActionLoading}
+                        disabled={isSpaceActionLoading || (sp.locked && hasSpacePasscode && !isSpacePasscodeUnlocked)}
                         onclick={() => handleDeleteSpace(sp.name, sp.count)}
                       >
                         🗑️ Remove
@@ -9097,6 +9403,188 @@
     align-items: center;
     gap: 0.35rem;
     width: 100%;
+  }
+
+  .filter-chip-relock {
+    background: #fef3c7 !important;
+    color: #92400e !important;
+    border-color: #f59e0b !important;
+  }
+  .filter-chip-relock:hover {
+    background: #fde68a !important;
+  }
+  :global(html[data-theme="dark"]) .filter-chip-relock,
+  :global(html.dark) .filter-chip-relock {
+    background: rgba(251, 191, 36, 0.16) !important;
+    color: #fbbf24 !important;
+    border-color: rgba(251, 191, 36, 0.4) !important;
+  }
+
+  .space-passcode-gate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 52vh;
+    padding: 2rem 1rem;
+  }
+  .space-passcode-card {
+    width: 100%;
+    max-width: 380px;
+    padding: 1.75rem 1.5rem;
+    border-radius: 14px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, #ffffff);
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  :global(html[data-theme="dark"]) .space-passcode-card,
+  :global(html.dark) .space-passcode-card {
+    background: #0f172a;
+    border-color: #1e293b;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  }
+  .space-passcode-icon {
+    font-size: 2rem;
+    line-height: 1;
+  }
+  .space-passcode-title {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .space-passcode-desc {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--color-text-muted, #64748b);
+    line-height: 1.45;
+  }
+  .space-passcode-form {
+    display: flex;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.25rem;
+  }
+  .space-passcode-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 8px;
+    background: var(--color-bg, #f8fafc);
+    color: inherit;
+    outline: none;
+  }
+  .space-passcode-input:focus {
+    border-color: #0284c7;
+  }
+  :global(html[data-theme="dark"]) .space-passcode-input,
+  :global(html.dark) .space-passcode-input {
+    background: #1e293b;
+    border-color: #334155;
+  }
+  .space-passcode-submit {
+    padding: 0.5rem 0.95rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    border-radius: 8px;
+    border: none;
+    background: #0284c7;
+    color: #ffffff;
+    cursor: pointer;
+  }
+  .space-passcode-submit:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .space-passcode-error {
+    margin: 0;
+    font-size: 0.8rem;
+    color: #dc2626;
+  }
+  .space-passcode-back {
+    margin-top: 0.25rem;
+    background: transparent;
+    border: none;
+    color: var(--color-text-muted, #64748b);
+    font-size: 0.82rem;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .space-passcode-panel {
+    padding: 0.75rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-bg, #f8fafc);
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-bottom: 0.75rem;
+  }
+  :global(html[data-theme="dark"]) .space-passcode-panel,
+  :global(html.dark) .space-passcode-panel {
+    background: #0f172a;
+    border-color: #1e293b;
+  }
+  .space-passcode-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .space-passcode-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .space-passcode-status {
+    font-size: 0.72rem;
+    font-weight: 500;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #475569;
+  }
+  .space-passcode-status[data-unlocked="true"] {
+    background: #dcfce7;
+    color: #166534;
+  }
+  .space-passcode-status[data-unlocked="false"] {
+    background: #fef3c7;
+    color: #92400e;
+  }
+  :global(html[data-theme="dark"]) .space-passcode-status,
+  :global(html.dark) .space-passcode-status {
+    background: #1e293b;
+    color: #94a3b8;
+  }
+  :global(html[data-theme="dark"]) .space-passcode-status[data-unlocked="true"],
+  :global(html.dark) .space-passcode-status[data-unlocked="true"] {
+    background: rgba(34, 197, 94, 0.18);
+    color: #86efac;
+  }
+  :global(html[data-theme="dark"]) .space-passcode-status[data-unlocked="false"],
+  :global(html.dark) .space-passcode-status[data-unlocked="false"] {
+    background: rgba(251, 191, 36, 0.18);
+    color: #fbbf24;
+  }
+  .space-passcode-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .space-passcode-panel-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
   .space-rename-input,
   .merge-select {
