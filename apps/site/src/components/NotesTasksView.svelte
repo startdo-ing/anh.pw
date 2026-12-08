@@ -29,10 +29,11 @@
   } from "../lib/notes/taskCompletion"
   import {
     analyzeTaskContent,
-    type TaskContentAnalysis,
     type TaskDropPosition,
   } from "../lib/notes/taskList"
+  import type { EnrichedTask, TaskViewDisplayMode } from "../lib/notes/taskTable"
   import { attachTaskReorder } from "../lib/notes/taskReorder"
+  import NotesTasksTable from "./NotesTasksTable.svelte"
   import type { NotesViewMode } from "../lib/notes/urlState"
   import {
     addDaysToDateKey,
@@ -62,6 +63,7 @@
   interface Props {
     memos: MemoItem[]
     scope: TaskScope
+    displayMode?: TaskViewDisplayMode
     priorityFilter: TaskPriority | null
     columnCount?: number
     layoutMode?: NotesViewMode
@@ -69,6 +71,7 @@
     copiedContentNoteId?: string | null
     renderMemoHtml: (content: string) => string
     onScopeChange: (scope: TaskScope) => void
+    onDisplayModeChange?: (mode: TaskViewDisplayMode) => void
     onPriorityFilterChange: (priority: TaskPriority | null) => void
     onNewTask: (defaults?: { dueDate?: string; taskStatus?: TaskStatus }) => void
     onToggleTaskComplete: (memo: MemoItem, nextDone: boolean) => Promise<void> | void
@@ -89,6 +92,7 @@
   const {
     memos,
     scope,
+    displayMode = "blocks",
     priorityFilter,
     columnCount = 1,
     layoutMode = "auto",
@@ -96,6 +100,7 @@
     copiedContentNoteId = null,
     renderMemoHtml,
     onScopeChange,
+    onDisplayModeChange,
     onPriorityFilterChange,
     onNewTask,
     onToggleTaskComplete,
@@ -108,14 +113,12 @@
     onReorderTask,
   }: Props = $props()
 
-  interface EnrichedTask {
-    memo: MemoItem
-    summary: MemoTaskSummary
-    contentAnalysis: TaskContentAnalysis
-    geo: MemoGeoMeta | null
-    geoDisplay: string
-    geoMapUrl: string | null
-    customEntries: Array<{ key: string; value: string | number | boolean | null }>
+  let localDisplayMode = $state<TaskViewDisplayMode>("blocks")
+  const activeDisplayMode = $derived(onDisplayModeChange ? displayMode : localDisplayMode)
+
+  function setDisplayMode(next: TaskViewDisplayMode) {
+    localDisplayMode = next
+    onDisplayModeChange?.(next)
   }
 
   let sortMode = $state<"agenda" | "priority" | "newest">("agenda")
@@ -1175,6 +1178,17 @@
         </Select>
       </div>
 
+      <button
+        type="button"
+        class={["tasks-mobile-table-btn", { active: activeDisplayMode === "table" }]}
+        aria-pressed={activeDisplayMode === "table"}
+        aria-label={activeDisplayMode === "table" ? "Switch to Blocks view" : "Switch to Table view"}
+        title={activeDisplayMode === "table" ? "Switch to Blocks view" : "Switch to Table view"}
+        onclick={() => setDisplayMode(activeDisplayMode === "table" ? "blocks" : "table")}
+      >
+        {activeDisplayMode === "table" ? "🗂️" : "📊"}
+      </button>
+
       <Popover>
         <PopoverTrigger
           class="tasks-config-trigger"
@@ -1244,6 +1258,28 @@
                   <path d="m6 6 12 12" />
                 </svg>
               </PopoverClose>
+            </div>
+          </div>
+
+          <div class="tasks-config-section">
+            <div class="tasks-config-label">Layout</div>
+            <div class="tasks-config-chips" role="group" aria-label="Task display mode">
+              <button
+                type="button"
+                class={["tasks-config-chip", { active: activeDisplayMode === "blocks" }]}
+                aria-pressed={activeDisplayMode === "blocks"}
+                onclick={() => setDisplayMode("blocks")}
+              >
+                🗂️ Blocks
+              </button>
+              <button
+                type="button"
+                class={["tasks-config-chip", { active: activeDisplayMode === "table" }]}
+                aria-pressed={activeDisplayMode === "table"}
+                onclick={() => setDisplayMode("table")}
+              >
+                📊 Table
+              </button>
             </div>
           </div>
 
@@ -1347,51 +1383,74 @@
     </div>
 
     <div class="tasks-toolbar-controls">
-      <select
-        class="tasks-select"
-        aria-label="Filter by priority"
-        value={priorityFilter ?? ""}
-        onchange={(e) => {
-          const val = (e.currentTarget as HTMLSelectElement).value as TaskPriority | ""
-          onPriorityFilterChange(val || null)
-        }}
-      >
-        <option value="">🚩 All Priorities</option>
-        {#each (["urgent", "high", "medium", "low"] as TaskPriority[]) as prio (prio)}
-          <option value={prio}>{TASK_PRIORITY_ICONS[prio]} {TASK_PRIORITY_LABELS[prio]}</option>
-        {/each}
-      </select>
+      <div class="tasks-display-switch" role="group" aria-label="Task display mode">
+        <button
+          type="button"
+          class={["tasks-display-btn", { active: activeDisplayMode === "blocks" }]}
+          aria-pressed={activeDisplayMode === "blocks"}
+          onclick={() => setDisplayMode("blocks")}
+        >
+          <span aria-hidden="true">🗂️</span>
+          <span>Blocks</span>
+        </button>
+        <button
+          type="button"
+          class={["tasks-display-btn", { active: activeDisplayMode === "table" }]}
+          aria-pressed={activeDisplayMode === "table"}
+          onclick={() => setDisplayMode("table")}
+        >
+          <span aria-hidden="true">📊</span>
+          <span>Table</span>
+        </button>
+      </div>
 
-      <button
-        type="button"
-        class={["tasks-geo-filter-btn", { active: smartView }]}
-        aria-pressed={smartView}
-        title="Smart view: hide non-checkbox content when checklists exist"
-        onclick={() => (smartView = !smartView)}
-      >
-        ✨ Smart
-      </button>
-
-      <button
-        type="button"
-        class={["tasks-geo-filter-btn", { active: onlyWithGeo }]}
-        aria-pressed={onlyWithGeo}
-        title="Show only tasks with location metadata"
-        onclick={() => (onlyWithGeo = !onlyWithGeo)}
-      >
-        📍 Geo
-      </button>
-
-      {#if scope !== "completed"}
+      {#if activeDisplayMode === "blocks"}
         <select
           class="tasks-select"
-          aria-label="Sort tasks"
-          bind:value={sortMode}
+          aria-label="Filter by priority"
+          value={priorityFilter ?? ""}
+          onchange={(e) => {
+            const val = (e.currentTarget as HTMLSelectElement).value as TaskPriority | ""
+            onPriorityFilterChange(val || null)
+          }}
         >
-          <option value="agenda">📅 Sort: Due Date</option>
-          <option value="priority">⚡ Sort: Priority</option>
-          <option value="newest">🕒 Sort: Newest</option>
+          <option value="">🚩 All Priorities</option>
+          {#each (["urgent", "high", "medium", "low"] as TaskPriority[]) as prio (prio)}
+            <option value={prio}>{TASK_PRIORITY_ICONS[prio]} {TASK_PRIORITY_LABELS[prio]}</option>
+          {/each}
         </select>
+
+        <button
+          type="button"
+          class={["tasks-geo-filter-btn", { active: smartView }]}
+          aria-pressed={smartView}
+          title="Smart view: hide non-checkbox content when checklists exist"
+          onclick={() => (smartView = !smartView)}
+        >
+          ✨ Smart
+        </button>
+
+        <button
+          type="button"
+          class={["tasks-geo-filter-btn", { active: onlyWithGeo }]}
+          aria-pressed={onlyWithGeo}
+          title="Show only tasks with location metadata"
+          onclick={() => (onlyWithGeo = !onlyWithGeo)}
+        >
+          📍 Geo
+        </button>
+
+        {#if scope !== "completed"}
+          <select
+            class="tasks-select"
+            aria-label="Sort tasks"
+            bind:value={sortMode}
+          >
+            <option value="agenda">📅 Sort: Due Date</option>
+            <option value="priority">⚡ Sort: Priority</option>
+            <option value="newest">🕒 Sort: Newest</option>
+          </select>
+        {/if}
       {/if}
 
       <button
@@ -1410,6 +1469,29 @@
   <div class="tasks-content-area">
     {#if isLoading && enrichedAll.length === 0}
       <div class="tasks-empty">Loading tasks...</div>
+    {:else if activeDisplayMode === "table"}
+      <NotesTasksTable
+        items={scopedItems}
+        {scope}
+        {priorityFilter}
+        {onlyWithGeo}
+        {pendingDoneTasks}
+        copiedId={copiedContentNoteId ?? localCopiedId}
+        {onPriorityFilterChange}
+        onOnlyWithGeoChange={(next) => (onlyWithGeo = next)}
+        onToggleComplete={handleCompleteToggleClick}
+        onCancelPendingDone={cancelPendingDone}
+        onOpenReschedule={openReschedulePopover}
+        {onUpdateTaskMeta}
+        {onViewMemo}
+        {onEditMemo}
+        {onDeleteMemo}
+        onCopyMemo={handleCopy}
+        onNewTask={() =>
+          onNewTask({
+            dueDate: scope === "today" || scope === "agenda" ? todayKey : undefined,
+          })}
+      />
     {:else if scope === "month"}
       {#if monthViewData.overdue.length > 0}
         <div class="tasks-section">
@@ -2196,6 +2278,64 @@
     flex-wrap: wrap;
     flex-shrink: 0;
     max-width: 100%;
+  }
+
+  .tasks-display-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 9px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface-subtle);
+    gap: 2px;
+  }
+
+  .tasks-display-btn {
+    height: 28px;
+    padding: 0 0.6rem;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tasks-display-btn:hover {
+    color: var(--color-primary);
+  }
+
+  .tasks-display-btn.active {
+    background: var(--color-surface);
+    color: var(--color-tertiary);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+
+  .tasks-mobile-table-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    flex-shrink: 0;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 0.95rem;
+  }
+
+  .tasks-mobile-table-btn.active {
+    background: var(--color-tertiary-soft);
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
   }
 
   .tasks-select,

@@ -69,6 +69,7 @@
     type TaskStatus,
     toMemoMetadataPatch,
   } from "../lib/notes/metadata"
+  import type { TaskViewDisplayMode } from "../lib/notes/taskTable"
   import {
     editorAttachmentAdapter,
     fullEditorSanitizer,
@@ -224,6 +225,7 @@
   let tasksStats = $state<SidebarStats | null>(ssrTasks?.viewStats ?? null)
   let isLoadingTasks = $state(false)
   let taskScope = $state<TaskScope>(initialUrlState.taskScope)
+  let taskView = $state<TaskViewDisplayMode>(initialUrlState.taskView)
   let taskPriorityFilter = $state<TaskPriority | null>(initialUrlState.taskPriority)
   let calendarMemos = $state<MemoItem[]>(ssrCalendar ? sortMemos(ssrCalendar.memos) : [])
   let calendarStats = $state<SidebarStats | null>(ssrCalendar?.viewStats ?? null)
@@ -580,6 +582,7 @@
         onlyPinned: filterOnlyPinned,
         onlyTasks: filterOnlyTasks,
         taskScope,
+        taskView,
         taskPriority: taskPriorityFilter,
         space: activeSpace,
         tag: activeTag,
@@ -1377,6 +1380,7 @@
     filterOnlyPinned = next.onlyPinned
     filterOnlyTasks = next.onlyTasks
     taskScope = next.taskScope
+    taskView = next.taskView
     taskPriorityFilter = next.taskPriority
     activeSpace = next.space
     activeTag = next.tag
@@ -4920,6 +4924,7 @@
         <NotesTasksView
           memos={tasksMemos}
           scope={taskScope}
+          displayMode={taskView}
           priorityFilter={taskPriorityFilter}
           {columnCount}
           layoutMode={viewMode}
@@ -4929,6 +4934,10 @@
           onScopeChange={(nextScope) => {
             taskScope = nextScope
             syncUrl("push")
+          }}
+          onDisplayModeChange={(nextMode) => {
+            taskView = nextMode
+            syncUrl("replace")
           }}
           onPriorityFilterChange={(nextPriority) => {
             taskPriorityFilter = nextPriority

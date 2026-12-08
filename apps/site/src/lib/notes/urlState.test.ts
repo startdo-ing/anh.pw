@@ -10,6 +10,7 @@ describe("notes URL view-state helpers", () => {
       onlyPinned: false,
       onlyTasks: false,
       taskScope: "agenda",
+      taskView: "blocks",
       taskPriority: null,
       space: null,
       tag: null,
@@ -37,6 +38,7 @@ describe("notes URL view-state helpers", () => {
       onlyPinned: true,
       onlyTasks: true,
       taskScope: "agenda",
+      taskView: "blocks",
       taskPriority: null,
       space: "Work",
       tag: "roadmap",
@@ -186,9 +188,12 @@ describe("notes URL view-state helpers", () => {
   })
 
   test("parses and serializes tasks view with scope and priority", () => {
-    const parsed = parseNotesUrlState("?view=tasks&taskScope=today&priority=high&space=Work")
+    const parsed = parseNotesUrlState(
+      "?view=tasks&taskScope=today&taskView=table&priority=high&space=Work",
+    )
     expect(parsed.view).toBe("tasks")
     expect(parsed.taskScope).toBe("today")
+    expect(parsed.taskView).toBe("table")
     expect(parsed.taskPriority).toBe("high")
     expect(parsed.space).toBe("Work")
 
@@ -200,6 +205,7 @@ describe("notes URL view-state helpers", () => {
         onlyPinned: false,
         onlyTasks: false,
         taskScope: "week",
+        taskView: "table",
         taskPriority: "urgent",
         space: null,
         tag: null,
@@ -217,6 +223,6 @@ describe("notes URL view-state helpers", () => {
       },
       refDate,
     )
-    expect(serialized.toString()).toBe("view=tasks&taskScope=week&priority=urgent")
+    expect(serialized.toString()).toBe("view=tasks&taskScope=week&taskView=table&priority=urgent")
   })
 })

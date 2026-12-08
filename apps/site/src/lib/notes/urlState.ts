@@ -1,5 +1,6 @@
 import type { AttachmentFilter } from "./attachments"
 import type { TaskPriority, TaskScope } from "./metadata"
+import type { TaskViewDisplayMode } from "./taskTable"
 
 export type NotesPrimaryView = "timeline" | "tasks" | "calendar" | "attachments" | "trash"
 export type NotesViewMode = "single" | "2-col" | "3-col" | "auto"
@@ -12,6 +13,7 @@ export interface NotesUrlState {
   onlyPinned: boolean
   onlyTasks: boolean
   taskScope: TaskScope
+  taskView: TaskViewDisplayMode
   taskPriority: TaskPriority | null
   space: string | null
   tag: string | null
@@ -34,6 +36,7 @@ export interface NotesUrlSerializableState {
   onlyPinned: boolean
   onlyTasks: boolean
   taskScope: TaskScope
+  taskView?: TaskViewDisplayMode
   taskPriority: TaskPriority | null
   space: string | null
   tag: string | null
@@ -66,6 +69,7 @@ const VALID_TASK_SCOPES = new Set<TaskScope>([
   "completed",
   "all",
 ])
+const VALID_TASK_VIEWS = new Set<TaskViewDisplayMode>(["blocks", "table"])
 const VALID_TASK_PRIORITIES = new Set<TaskPriority>(["low", "medium", "high", "urgent"])
 const VALID_ATT_FILTERS = new Set<AttachmentFilter>([
   "all",
@@ -108,6 +112,10 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
   const rawTaskScope = params.get("taskScope") as TaskScope | null
   const taskScope: TaskScope =
     rawTaskScope && VALID_TASK_SCOPES.has(rawTaskScope) ? rawTaskScope : "agenda"
+
+  const rawTaskView = params.get("taskView") as TaskViewDisplayMode | null
+  const taskView: TaskViewDisplayMode =
+    rawTaskView && VALID_TASK_VIEWS.has(rawTaskView) ? rawTaskView : "blocks"
 
   const rawTaskPriority = params.get("priority") as TaskPriority | null
   const taskPriority: TaskPriority | null =
@@ -171,6 +179,7 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     onlyPinned,
     onlyTasks,
     taskScope,
+    taskView,
     taskPriority,
     space,
     tag,
@@ -209,6 +218,9 @@ export function buildNotesUrlSearchParams(
   }
   if (state.view === "tasks" && state.taskScope !== "agenda") {
     params.set("taskScope", state.taskScope)
+  }
+  if (state.view === "tasks" && state.taskView === "table") {
+    params.set("taskView", "table")
   }
   if (state.view === "tasks" && state.taskPriority) {
     params.set("priority", state.taskPriority)
