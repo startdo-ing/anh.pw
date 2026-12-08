@@ -902,13 +902,14 @@
             </div>
           {:else}
             {#if summary.checklistTotal > 0}
+              {@const isChecklistComplete = summary.checklistCompleted >= summary.checklistTotal}
               {@const checklistPct = Math.round(
                 (summary.checklistCompleted / summary.checklistTotal) * 100,
               )}
               <div
                 class={[
                   "task-checklist-progress",
-                  { "is-complete": summary.checklistCompleted >= summary.checklistTotal },
+                  { "is-complete": isChecklistComplete },
                 ]}
                 role="progressbar"
                 aria-label="Inline checklist progress"
@@ -916,11 +917,28 @@
                 aria-valuemin={0}
                 aria-valuemax={summary.checklistTotal}
                 title={`Checklist: ${summary.checklistCompleted}/${summary.checklistTotal} completed`}
-                style:--checklist-progress={`${checklistPct}%`}
               >
-                <span class="task-checklist-progress-fill" aria-hidden="true"></span>
+                {#if summary.checklistTotal <= 20}
+                  <div class="task-checklist-segments" aria-hidden="true">
+                    {#each Array(summary.checklistTotal) as _, segmentIndex (segmentIndex)}
+                      <span
+                        class={[
+                          "task-checklist-segment",
+                          { "is-filled": segmentIndex < summary.checklistCompleted },
+                        ]}
+                      ></span>
+                    {/each}
+                  </div>
+                {:else}
+                  <div class="task-checklist-track" aria-hidden="true">
+                    <span
+                      class="task-checklist-track-fill"
+                      style:width={`${checklistPct}%`}
+                    ></span>
+                  </div>
+                {/if}
                 <span class="task-checklist-progress-text">
-                  {summary.checklistCompleted}&nbsp; &nbsp; /&nbsp; &nbsp; {summary.checklistTotal}
+                  {summary.checklistCompleted}/{summary.checklistTotal}
                 </span>
               </div>
             {/if}
@@ -2786,43 +2804,76 @@
     position: relative;
     flex: 1 1 88px;
     min-width: 72px;
-    height: 30px;
+    height: 26px;
     border-radius: 9999px;
     background: var(--color-surface-subtle);
     border: 1px solid var(--color-border);
-    overflow: hidden;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    padding: 0 0.65rem;
+    gap: 0.5rem;
+    padding: 0 0.6rem;
   }
 
-  .task-checklist-progress-fill {
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: var(--checklist-progress, 0%);
+  .task-checklist-segments {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 10px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .task-checklist-segment {
+    flex: 1 1 0;
+    min-width: 3px;
+    height: 100%;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--color-border) 75%, transparent);
+    transition: background-color 0.2s ease, opacity 0.2s ease;
+  }
+
+  .task-checklist-segment.is-filled {
     background: linear-gradient(
       90deg,
-      color-mix(in oklab, var(--color-accent-cobalt) 26%, transparent),
-      color-mix(in oklab, var(--color-accent-violet) 26%, transparent)
+      color-mix(in oklab, var(--color-accent-cobalt) 82%, transparent),
+      color-mix(in oklab, var(--color-accent-violet) 82%, transparent)
     );
+  }
+
+  .task-checklist-track {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 10px;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--color-border) 75%, transparent);
+    overflow: hidden;
+  }
+
+  .task-checklist-track-fill {
+    display: block;
+    height: 100%;
     border-radius: inherit;
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--color-accent-cobalt) 82%, transparent),
+      color-mix(in oklab, var(--color-accent-violet) 82%, transparent)
+    );
     transition: width 0.22s ease, background-color 0.22s ease;
-    pointer-events: none;
   }
 
   .task-checklist-progress.is-complete {
     border-color: color-mix(in oklab, var(--color-accent-emerald) 45%, transparent);
   }
 
-  .task-checklist-progress.is-complete .task-checklist-progress-fill {
-    background: color-mix(in oklab, var(--color-accent-emerald) 26%, transparent);
+  .task-checklist-progress.is-complete .task-checklist-segment.is-filled,
+  .task-checklist-progress.is-complete .task-checklist-track-fill {
+    background: var(--color-accent-emerald);
   }
 
   .task-checklist-progress-text {
-    position: relative;
-    z-index: 1;
-    font-size: 1.44rem;
+    flex-shrink: 0;
+    font-size: 0.78rem;
     font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;
@@ -2839,12 +2890,21 @@
     border-color: var(--color-border);
   }
 
-  :global(html[data-theme="dark"]) .task-checklist-progress-fill,
-  :global(html.dark) .task-checklist-progress-fill {
+  :global(html[data-theme="dark"]) .task-checklist-segment,
+  :global(html.dark) .task-checklist-segment,
+  :global(html[data-theme="dark"]) .task-checklist-track,
+  :global(html.dark) .task-checklist-track {
+    background: color-mix(in oklab, var(--color-border) 85%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .task-checklist-segment.is-filled,
+  :global(html.dark) .task-checklist-segment.is-filled,
+  :global(html[data-theme="dark"]) .task-checklist-track-fill,
+  :global(html.dark) .task-checklist-track-fill {
     background: linear-gradient(
       90deg,
-      color-mix(in oklab, var(--color-accent-cobalt) 34%, transparent),
-      color-mix(in oklab, var(--color-accent-violet) 34%, transparent)
+      color-mix(in oklab, var(--color-accent-cobalt) 88%, white),
+      color-mix(in oklab, var(--color-accent-violet) 88%, white)
     );
   }
 
@@ -2853,9 +2913,11 @@
     border-color: color-mix(in oklab, var(--color-accent-emerald) 45%, transparent);
   }
 
-  :global(html[data-theme="dark"]) .task-checklist-progress.is-complete .task-checklist-progress-fill,
-  :global(html.dark) .task-checklist-progress.is-complete .task-checklist-progress-fill {
-    background: color-mix(in oklab, var(--color-accent-emerald) 30%, transparent);
+  :global(html[data-theme="dark"]) .task-checklist-progress.is-complete .task-checklist-segment.is-filled,
+  :global(html.dark) .task-checklist-progress.is-complete .task-checklist-segment.is-filled,
+  :global(html[data-theme="dark"]) .task-checklist-progress.is-complete .task-checklist-track-fill,
+  :global(html.dark) .task-checklist-progress.is-complete .task-checklist-track-fill {
+    background: var(--color-accent-emerald);
   }
 
   :global(html[data-theme="dark"]) .task-checklist-progress-text,
