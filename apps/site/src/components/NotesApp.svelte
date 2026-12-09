@@ -5295,11 +5295,13 @@
                       >
                         {#if copiedContentNoteId === memo.id}
                           <span aria-hidden="true">✓</span>
+                          <span>Copied</span>
                         {:else}
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                           </svg>
+                          <span>Copy</span>
                         {/if}
                       </button>
                       <button
@@ -5310,7 +5312,8 @@
                         aria-expanded={activeCardMenuId === memo.id}
                         onclick={(e) => openCardContextMenu(e, memo.id)}
                       >
-                        ⋯
+                        <span aria-hidden="true">⋯</span>
+                        <span>More</span>
                       </button>
                     </div>
                   </div>
@@ -8296,18 +8299,20 @@
   /* Floating Action Toolbar - Does NOT occupy cell layout spacing */
   .memo-menu {
     position: absolute;
-    top: 0.45rem;
-    right: 0.45rem;
+    top: 0;
+    right: 0;
     display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    padding: 0.15rem 0.35rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--color-surface, #ffffff) 94%, transparent);
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    border-left: 1px solid var(--color-border, #e2e8f0);
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 0 11px 0 10px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-surface, #ffffff) 96%, transparent);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    border: 1px solid var(--color-border, #e2e8f0);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: -2px 2px 8px rgba(0, 0, 0, 0.06);
     z-index: 10;
     opacity: 0;
     pointer-events: none;
@@ -8317,9 +8322,9 @@
 
   :global(html[data-theme="dark"]) .memo-menu,
   :global(html.dark) .memo-menu {
-    background: color-mix(in srgb, #1e293b 94%, transparent);
+    background: color-mix(in srgb, #1e293b 96%, transparent);
     border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    box-shadow: -2px 2px 10px rgba(0, 0, 0, 0.35);
   }
 
   /* Desktop hover / keyboard focus, and mobile tap/show-actions */
@@ -8342,17 +8347,35 @@
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
+    min-height: 34px !important;
+    min-width: 36px !important;
     background: transparent !important;
     border: none !important;
+    border-radius: 0 !important;
     cursor: pointer !important;
-    padding: 0.25rem 0.4rem !important;
-    font-size: 0.85rem !important;
-    border-radius: 6px !important;
+    padding: 0.45rem 0.65rem !important;
+    font-size: 0.9rem !important;
+    line-height: 1.2 !important;
     color: inherit !important;
-    transition: background-color 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
+  }
+  .memo-menu > .action-btn + .action-btn,
+  .memo-menu > button.action-btn + button.action-btn {
+    border-left: 1px solid var(--color-border, #e2e8f0) !important;
+  }
+  :global(html[data-theme="dark"]) .memo-menu > .action-btn + .action-btn,
+  :global(html[data-theme="dark"]) .memo-menu > button.action-btn + button.action-btn,
+  :global(html.dark) .memo-menu > .action-btn + .action-btn,
+  :global(html.dark) .memo-menu > button.action-btn + button.action-btn {
+    border-left-color: rgba(255, 255, 255, 0.12) !important;
+  }
+  .action-btn:focus-visible,
+  button.action-btn:focus-visible {
+    outline: 2px solid var(--color-primary, #3b82f6) !important;
+    outline-offset: -2px !important;
   }
   .action-btn:hover,
   button.action-btn:hover,
@@ -8368,12 +8391,12 @@
 
   .article-btn,
   button.article-btn {
-    font-size: 0.75rem !important;
+    font-size: 0.78rem !important;
     font-weight: 600 !important;
     color: #be185d !important;
     background: #fdf2f8 !important;
-    border-radius: 6px !important;
-    padding: 0.2rem 0.45rem !important;
+    border-radius: 0 !important;
+    padding: 0.45rem 0.75rem !important;
   }
   .article-btn:hover,
   button.article-btn:hover {
@@ -10480,14 +10503,12 @@
   .pin-action-btn.active,
   button.pin-action-btn.active {
     background: #e0f2fe !important;
-    box-shadow: inset 0 0 0 1px #7dd3fc !important;
   }
   :global(html[data-theme="dark"]) .pin-action-btn.active,
   :global(html[data-theme="dark"]) button.pin-action-btn.active,
   :global(html.dark) .pin-action-btn.active,
   :global(html.dark) button.pin-action-btn.active {
     background: rgba(2, 132, 199, 0.28) !important;
-    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.55) !important;
   }
 
   :global(html[data-theme="dark"]) .memo-card.pinned,
@@ -10744,10 +10765,21 @@
 
     .mobile-card-actions {
       display: inline-flex !important;
-      align-items: center !important;
-      gap: 0.25rem !important;
-      margin-left: auto !important;
+      align-items: stretch !important;
+      gap: 0 !important;
+      margin: -0.8rem calc(-1 * var(--memo-card-px)) 0 auto !important;
       flex-shrink: 0 !important;
+      border-left: 1px solid var(--color-border, #e2e8f0) !important;
+      border-bottom: 1px solid var(--color-border, #e2e8f0) !important;
+      border-radius: 0 11px 0 10px !important;
+      background: color-mix(in srgb, var(--color-neutral, #f8fafc) 55%, var(--color-surface, #ffffff)) !important;
+      overflow: hidden !important;
+    }
+
+    :global(html[data-theme="dark"]) .mobile-card-actions,
+    :global(html.dark) .mobile-card-actions {
+      border-color: rgba(255, 255, 255, 0.12) !important;
+      background: rgba(255, 255, 255, 0.04) !important;
     }
 
     .mobile-card-copy-btn,
@@ -10757,25 +10789,50 @@
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
-      width: 30px !important;
-      height: 28px !important;
-      padding: 0 !important;
-      border-radius: 6px !important;
-      border: 1px solid var(--color-border, #e2e8f0) !important;
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 8%, transparent) !important;
+      gap: 0.35rem !important;
+      min-height: 36px !important;
+      padding: 0.45rem 0.78rem !important;
+      border-radius: 0 !important;
+      border: none !important;
+      background: transparent !important;
       color: var(--color-secondary, #64748b) !important;
-      font-size: 0.95rem !important;
-      line-height: 1 !important;
+      font-size: 0.78rem !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
+      white-space: nowrap !important;
       cursor: pointer !important;
       flex-shrink: 0 !important;
+      transition: background-color 0.15s ease, color 0.15s ease !important;
+    }
+
+    .mobile-card-actions > button + button {
+      border-left: 1px solid var(--color-border, #e2e8f0) !important;
+    }
+
+    :global(html[data-theme="dark"]) .mobile-card-actions > button + button,
+    :global(html.dark) .mobile-card-actions > button + button {
+      border-left-color: rgba(255, 255, 255, 0.12) !important;
+    }
+
+    .mobile-card-copy-btn:active,
+    button.mobile-card-copy-btn:active,
+    .mobile-card-more-btn:active,
+    button.mobile-card-more-btn:active {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    }
+
+    .mobile-card-copy-btn:focus-visible,
+    button.mobile-card-copy-btn:focus-visible,
+    .mobile-card-more-btn:focus-visible,
+    button.mobile-card-more-btn:focus-visible {
+      outline: 2px solid var(--color-primary, #3b82f6) !important;
+      outline-offset: -2px !important;
     }
 
     .mobile-card-copy-btn.copied,
     button.mobile-card-copy-btn.copied {
-      border-color: #10b981 !important;
       background: rgba(16, 185, 129, 0.14) !important;
       color: #059669 !important;
-      font-size: 0.8rem !important;
       font-weight: 700 !important;
     }
 
