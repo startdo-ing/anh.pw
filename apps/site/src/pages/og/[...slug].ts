@@ -204,13 +204,20 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
     const translations = await listTranslations(item.id)
     const loc = resolveContentLocalization(item, translations, locale)
     const active = loc.activeContent
-    const description =
-      active.seoDescription?.trim() ||
-      active.summary ||
-      (item.type === "quote"
-        ? getQuoteExcerpt(active.body || item.body)
-        : getBodyExcerpt(active.body || item.body, 160)) ||
-      null
+    const isQuote = item.type === "quote"
+    const quoteAuthor = isQuote && active.title && active.title !== "Quote" ? active.title : ""
+    const ogTitle = isQuote
+      ? active.seoTitle?.trim() ||
+        getQuoteExcerpt(active.body || item.body, 140, 3) ||
+        quoteAuthor ||
+        "Quote"
+      : active.seoTitle?.trim() || active.title
+    const description = isQuote
+      ? active.seoDescription?.trim() || (quoteAuthor ? `— ${quoteAuthor}` : null)
+      : active.seoDescription?.trim() ||
+        active.summary ||
+        getBodyExcerpt(active.body || item.body, 160) ||
+        null
 
     const formattedDate = item.publishedAt
       ? new Date(item.publishedAt).toLocaleDateString(localeToDateLocale(locale), {
@@ -221,7 +228,7 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
       : null
 
     const png = await generateOgImage({
-      title: active.seoTitle?.trim() || active.title,
+      title: ogTitle,
       description,
       type: item.type,
       tags: item.tagNames,

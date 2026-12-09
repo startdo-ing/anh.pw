@@ -33,7 +33,13 @@
     availableLocales?: string[]
     translations?: Record<
       string,
-      { title: string; summary: string | null; bodyHtml: string; rawBody: string }
+      {
+        title: string
+        summary: string | null
+        summaryHtml?: string
+        bodyHtml: string
+        rawBody: string
+      }
     >
     coverImage?: {
       url: string
@@ -188,6 +194,15 @@
     return activeTranslation?.summary ?? postDetail?.summary ?? null
   })
 
+  const displaySummaryHtml = $derived.by(() => {
+    if (mode === "note") return ""
+    return activeTranslation?.summaryHtml ?? ""
+  })
+
+  const quoteAuthor = $derived(
+    postDetail?.type === "quote" && displayTitle && displayTitle !== "Quote" ? displayTitle : "",
+  )
+
   const displayBodyHtml = $derived.by(() => {
     if (mode === "note") return noteDetail?.bodyHtml ?? ""
     return activeTranslation?.bodyHtml ?? ""
@@ -279,7 +294,9 @@
       mode === "note"
         ? noteDetail?.rawContent || ""
         : postDetail?.type === "quote"
-          ? `“${activeTranslation?.rawBody || displaySummary || displayTitle}” — ${displayTitle}`
+          ? quoteAuthor
+            ? `“${activeTranslation?.rawBody || displaySummary || quoteAuthor}” — ${quoteAuthor}`
+            : `“${activeTranslation?.rawBody || displaySummary || ""}”`
           : `${displayTitle}\n${getCanonicalShareUrl()}`
     const ok = await copyToClipboard(text)
     if (ok) {
@@ -511,71 +528,110 @@
             </div>
           {/if}
 
-          <h1 id="reader-drawer-title" class="drawer-title">{displayTitle}</h1>
+          {#if postDetail.type === "quote"}
+            <h1 id="reader-drawer-title" class="sr-only">
+              {quoteAuthor ? `${messages["type.quote"]} — ${quoteAuthor}` : messages["type.quote"]}
+            </h1>
 
-          {#if displaySummary && postDetail.type !== "quote"}
-            <p class="drawer-summary">{displaySummary}</p>
-          {/if}
+            <div class="drawer-quote-card">
+              <span class="drawer-quote-watermark" aria-hidden="true">“</span>
+              {#if displayBodyHtml}
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <blockquote
+                  class="drawer-quote-block drawer-prose"
+                  {@attach linkHoverController.attachContainer}
+                  onclick={handleProseClick}
+                >
+                  {@html displayBodyHtml}
+                </blockquote>
+              {/if}
+              {#if quoteAuthor}
+                <p class="drawer-quote-author">— {quoteAuthor}</p>
+              {/if}
+            </div>
 
-          {#if postDetail.externalUrl && postDetail.type === "link"}
-            <div class="drawer-ext-card">
-              <a
-                href={postDetail.externalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="drawer-ext-card__url"
+            {#if displaySummaryHtml}
+              <section class="drawer-quote-notes">
+                <h2 class="drawer-quote-notes__label">{messages["quote.notes"]}</h2>
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <div
+                  class="prose drawer-prose drawer-quote-notes__body"
+                  {@attach linkHoverController.attachContainer}
+                  onclick={handleProseClick}
+                >
+                  {@html displaySummaryHtml}
+                </div>
+              </section>
+            {/if}
+          {:else}
+            <h1 id="reader-drawer-title" class="drawer-title">{displayTitle}</h1>
+
+            {#if displaySummary}
+              <p class="drawer-summary">{displaySummary}</p>
+            {/if}
+
+            {#if postDetail.externalUrl && postDetail.type === "link"}
+              <div class="drawer-ext-card">
+                <a
+                  href={postDetail.externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="drawer-ext-card__url"
+                >
+                  🔗 {postDetail.externalUrl} ↗
+                </a>
+                <button
+                  type="button"
+                  data-variant="secondary"
+                  data-size="sm"
+                  onclick={async () => {
+                    if (postDetail?.externalUrl && (await copyToClipboard(postDetail.externalUrl))) {
+                      toast.success(messages["toast.copiedExternalLink"])
+                    }
+                  }}
+                >
+                  {messages["copy.label"]}
+                </button>
+              </div>
+            {/if}
+
+            {#if postDetail.videoEmbed && (postDetail.videoEmbed.kind === "youtube" || postDetail.videoEmbed.kind === "vimeo") && postDetail.videoEmbed.embedUrl}
+              <div class="drawer-video">
+                <iframe
+                  src={postDetail.videoEmbed.embedUrl}
+                  title={displayTitle}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowfullscreen
+                  loading="lazy"
+                ></iframe>
+              </div>
+            {/if}
+
+            {#if postDetail.coverImage && postDetail.type !== "image"}
+              <figure class="drawer-cover">
+                <img src={postDetail.coverImage.url} alt={postDetail.coverImage.alt || displayTitle} />
+              </figure>
+            {/if}
+
+            {#if postDetail.type === "image" && (postDetail.galleryImages?.length ?? 0) > 0}
+              <div class="drawer-gallery">
+                <ImageGallery images={postDetail.galleryImages ?? []} variant="detail" />
+              </div>
+            {/if}
+
+            {#if displayBodyHtml}
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div
+                class="prose drawer-prose"
+                {@attach linkHoverController.attachContainer}
+                onclick={handleProseClick}
               >
-                🔗 {postDetail.externalUrl} ↗
-              </a>
-              <button
-                type="button"
-                data-variant="secondary"
-                data-size="sm"
-                onclick={async () => {
-                  if (postDetail?.externalUrl && (await copyToClipboard(postDetail.externalUrl))) {
-                    toast.success(messages["toast.copiedExternalLink"])
-                  }
-                }}
-              >
-                {messages["copy.label"]}
-              </button>
-            </div>
-          {/if}
-
-          {#if postDetail.videoEmbed && (postDetail.videoEmbed.kind === "youtube" || postDetail.videoEmbed.kind === "vimeo") && postDetail.videoEmbed.embedUrl}
-            <div class="drawer-video">
-              <iframe
-                src={postDetail.videoEmbed.embedUrl}
-                title={displayTitle}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowfullscreen
-                loading="lazy"
-              ></iframe>
-            </div>
-          {/if}
-
-          {#if postDetail.coverImage && postDetail.type !== "image" && postDetail.type !== "quote"}
-            <figure class="drawer-cover">
-              <img src={postDetail.coverImage.url} alt={postDetail.coverImage.alt || displayTitle} />
-            </figure>
-          {/if}
-
-          {#if postDetail.type === "image" && (postDetail.galleryImages?.length ?? 0) > 0}
-            <div class="drawer-gallery">
-              <ImageGallery images={postDetail.galleryImages ?? []} variant="detail" />
-            </div>
-          {/if}
-
-          {#if displayBodyHtml}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div
-              class="prose drawer-prose"
-              {@attach linkHoverController.attachContainer}
-              onclick={handleProseClick}
-            >
-              {@html displayBodyHtml}
-            </div>
+                {@html displayBodyHtml}
+              </div>
+            {/if}
           {/if}
 
           {#if postDetail.tagNames.length > 0}
@@ -1082,6 +1138,93 @@
 
   .drawer-comments-link:hover {
     color: var(--color-tertiary);
+  }
+
+  .drawer-quote-card {
+    position: relative;
+    padding: 28px 24px 22px;
+    border-radius: var(--radius-lg);
+    background: #f5efe3;
+    border: 1px solid #e2d7c5;
+    margin-bottom: 18px;
+    overflow: hidden;
+  }
+
+  :global([data-theme="dark"]) .drawer-quote-card {
+    background: #24201b;
+    border-color: #3a3229;
+  }
+
+  .drawer-quote-watermark {
+    position: absolute;
+    top: 4px;
+    left: 14px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 4.5rem;
+    line-height: 1;
+    color: color-mix(in srgb, var(--color-tertiary) 18%, transparent);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .drawer-quote-block {
+    position: relative;
+    z-index: 1;
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.3rem;
+    line-height: 1.55;
+    font-style: italic;
+    color: var(--color-primary);
+  }
+
+  .drawer-quote-block :global(p) {
+    margin: 0 0 0.7em;
+  }
+
+  .drawer-quote-block :global(p:last-child) {
+    margin-bottom: 0;
+  }
+
+  .drawer-quote-author {
+    position: relative;
+    z-index: 1;
+    margin: 16px 0 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  .drawer-quote-notes {
+    margin: 0 0 18px;
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--color-surface) 75%, transparent);
+  }
+
+  .drawer-quote-notes__label {
+    margin: 0 0 8px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-secondary);
+  }
+
+  .drawer-quote-notes__body {
+    font-size: 0.92rem;
+    line-height: 1.6;
+  }
+
+  .drawer-quote-notes__body :global(p:first-child) {
+    margin-top: 0;
+  }
+
+  .drawer-quote-notes__body :global(p:last-child) {
+    margin-bottom: 0;
   }
 
   @media (max-width: 640px) {

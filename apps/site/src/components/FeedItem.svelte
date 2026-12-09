@@ -92,7 +92,11 @@
             >{TYPE_ICONS.quote}</span
           >
           <a class="hit-area-stretch" href={href}>
-            <span>— {item.title}</span>
+            {#if item.title && item.title !== "Quote"}
+              <span>— {item.title}</span>
+            {:else}
+              <span class="sr-only">{quoteText || "Quote"}</span>
+            {/if}
           </a>
         </p>
       </div>

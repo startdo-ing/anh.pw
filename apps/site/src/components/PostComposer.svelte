@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte"
   import type { ContentType } from "../lib/models/content"
   import { CONTENT_TYPE_META, getContentTypeMeta } from "../lib/contentTypes"
+  import { getQuoteExcerpt } from "../lib/contentExcerpt"
   import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
   import { toast, toastAction } from "../lib/toast"
   import { fetchAiAction, type AiStreamStage } from "../lib/ai/streamClient"
@@ -609,7 +610,7 @@
   const usesGallery = $derived(meta.usesGallery)
   const showSummary = $derived(type !== "quote")
   const summaryRequired = $derived(meta.requiresSummary)
-  const titleLabel = $derived(type === "quote" ? "Attribution" : "Title")
+  const titleLabel = $derived(type === "quote" ? "Quote author" : "Title")
   const urlLabel = $derived(type === "video" ? "Video URL" : "Link URL")
   const bodyMinHeight = $derived(
     usesGallery
@@ -894,8 +895,16 @@
 
   function onTitleInput() {
     if (mode !== "create") return
-    document.dispatchEvent(new CustomEvent("slug-title-change", { detail: title }))
+    const slugSource =
+      type === "quote" ? getQuoteExcerpt(body, 60, 1) || title : title
+    document.dispatchEvent(new CustomEvent("slug-title-change", { detail: slugSource }))
   }
+
+  $effect(() => {
+    if (mode !== "create" || type !== "quote") return
+    const slugSource = getQuoteExcerpt(body, 60, 1) || title
+    document.dispatchEvent(new CustomEvent("slug-title-change", { detail: slugSource }))
+  })
 
   function onUrlBlur() {
     if (type !== "link") return
@@ -1048,7 +1057,10 @@
           tr.seoTitle?.trim() ||
           tr.seoDescription?.trim(),
       )
-      if (hasContent && !tr.title.trim()) {
+      if (hasContent && type === "quote" && !tr.body.trim()) {
+        return `Quote content is required for the ${tr.locale.toUpperCase()} translation.`
+      }
+      if (hasContent && type !== "quote" && !tr.title.trim()) {
         return `Title is required for the ${tr.locale.toUpperCase()} translation.`
       }
     }
@@ -1449,61 +1461,122 @@
           </div>
         {/if}
 
-        <div class="form-row">
-          <label for="title">{titleLabel}{type === "quote" || type === "link" ? "" : " *"}</label>
-          <input
-            type="text"
-            id="title"
-            name="title"
-            bind:value={title}
-            oninput={onTitleInput}
-            placeholder={type === "quote" ? "Who said it…" : "Post title…"}
-            required={type !== "quote" && type !== "link"}
-          />
-        </div>
-
-        {#if showSummary}
-          {@render summaryField()}
-        {/if}
-
-        {#if usesGallery}
+        {#if type === "quote"}
           <div class="form-row">
-            <ImageGalleryField
-              bind:items={mediaItems}
-              forceEmptyHint={galleryEmptyHint && mediaItems.length === 0}
+            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+              <button
+                type="button"
+                class="btn"
+                data-variant="secondary"
+                data-size="sm"
+                onclick={() => openKnowledgePicker("primary")}
+                title="Insert a stable ID link to another note or article"
+              >
+                🔗 Link note / article
+              </button>
+            </div>
+            <MarkdownEditor
+              bind:this={primaryEditor}
+              bind:value={body}
+              name="body"
+              label={meta.bodyLabel}
+              placeholder={meta.bodyPlaceholder}
+              minHeight="160px"
+              required={bodyRequired}
+              features={FULL_EDITOR_FEATURES}
+              adapter={editorAttachmentAdapter}
+              render={primaryPreviewRenderer}
+              sanitize={fullEditorSanitizer}
+              embedProviders={SITE_EMBED_PROVIDERS}
+              onNotice={notifyEditorNotice}
+            />
+          </div>
+
+          <div class="form-row">
+            <label for="title">{titleLabel} (optional)</label>
+            <input
+              type="text"
+              id="title"
+              name="title"
+              bind:value={title}
+              oninput={onTitleInput}
+              placeholder="Author or speaker…"
+            />
+          </div>
+
+          <div class="form-row">
+            <MarkdownEditor
+              bind:value={summary}
+              name="summary"
+              label="Quote description (optional, Markdown)"
+              placeholder="Context, source/book, or your commentary in Markdown…"
+              minHeight="150px"
+              required={false}
+              features={FULL_EDITOR_FEATURES}
+              adapter={editorAttachmentAdapter}
+              render={primaryPreviewRenderer}
+              sanitize={fullEditorSanitizer}
+              embedProviders={SITE_EMBED_PROVIDERS}
+              onNotice={notifyEditorNotice}
+            />
+          </div>
+        {:else}
+          <div class="form-row">
+            <label for="title">{titleLabel}{type === "link" ? "" : " *"}</label>
+            <input
+              type="text"
+              id="title"
+              name="title"
+              bind:value={title}
+              oninput={onTitleInput}
+              placeholder="Post title…"
+              required={type !== "link"}
+            />
+          </div>
+
+          {#if showSummary}
+            {@render summaryField()}
+          {/if}
+
+          {#if usesGallery}
+            <div class="form-row">
+              <ImageGalleryField
+                bind:items={mediaItems}
+                forceEmptyHint={galleryEmptyHint && mediaItems.length === 0}
+              />
+            </div>
+          {/if}
+
+          <div class="form-row">
+            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+              <button
+                type="button"
+                class="btn"
+                data-variant="secondary"
+                data-size="sm"
+                onclick={() => openKnowledgePicker("primary")}
+                title="Insert a stable ID link to another note or article"
+              >
+                🔗 Link note / article
+              </button>
+            </div>
+            <MarkdownEditor
+              bind:this={primaryEditor}
+              bind:value={body}
+              name="body"
+              label={meta.bodyLabel}
+              placeholder={meta.bodyPlaceholder}
+              minHeight={bodyMinHeight}
+              required={bodyRequired}
+              features={FULL_EDITOR_FEATURES}
+              adapter={editorAttachmentAdapter}
+              render={primaryPreviewRenderer}
+              sanitize={fullEditorSanitizer}
+              embedProviders={SITE_EMBED_PROVIDERS}
+              onNotice={notifyEditorNotice}
             />
           </div>
         {/if}
-
-        <div class="form-row">
-          <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
-            <button
-              type="button"
-              class="btn"
-              data-variant="secondary"
-              data-size="sm"
-              onclick={() => openKnowledgePicker("primary")}
-              title="Insert a stable ID link to another note or article"
-            >
-              🔗 Link note / article
-            </button>
-          </div>
-          <MarkdownEditor
-            bind:this={primaryEditor}
-            bind:value={body}
-            name="body"
-            label={meta.bodyLabel}
-            placeholder={meta.bodyPlaceholder}
-            minHeight={bodyMinHeight}
-            required={bodyRequired}
-            features={FULL_EDITOR_FEATURES}
-            adapter={editorAttachmentAdapter}
-            render={primaryPreviewRenderer}
-            sanitize={fullEditorSanitizer}
-            embedProviders={SITE_EMBED_PROVIDERS}
-            onNotice={notifyEditorNotice}
-          />
-        </div>
 
         <details class="trans-seo-card">
           <summary class="trans-seo-heading">🔍 SEO Metadata ({primaryLanguage.toUpperCase()})</summary>
@@ -1531,54 +1604,111 @@
       {:else}
         {#each translations as tr (tr.locale)}
           {#if tr.locale === activeTab}
-            <div class="form-row">
-              <label for={`trans_title_${tr.locale}`}>Title ({tr.locale.toUpperCase()}) *</label>
-              <input
-                type="text"
-                id={`trans_title_${tr.locale}`}
-                bind:value={tr.title}
-                placeholder={`Title in ${tr.locale.toUpperCase()}…`}
-              />
-            </div>
-
-            <div class="form-row">
-              <label for={`trans_summary_${tr.locale}`}>Summary ({tr.locale.toUpperCase()})</label>
-              <input
-                type="text"
-                id={`trans_summary_${tr.locale}`}
-                bind:value={tr.summary}
-                placeholder={`Short description in ${tr.locale.toUpperCase()}…`}
-              />
-            </div>
-
-            <div class="form-row">
-              <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
-                <button
-                  type="button"
-                  class="btn"
-                  data-variant="secondary"
-                  data-size="sm"
-                  onclick={() => openKnowledgePicker(tr.locale)}
-                  title="Insert a stable ID link to another note or article"
-                >
-                  🔗 Link note / article
-                </button>
+            {#if type === "quote"}
+              <div class="form-row">
+                <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+                  <button
+                    type="button"
+                    class="btn"
+                    data-variant="secondary"
+                    data-size="sm"
+                    onclick={() => openKnowledgePicker(tr.locale)}
+                    title="Insert a stable ID link to another note or article"
+                  >
+                    🔗 Link note / article
+                  </button>
+                </div>
+                <MarkdownEditor
+                  bind:this={translationEditors[tr.locale]}
+                  bind:value={tr.body}
+                  name={`trans_body_${tr.locale}`}
+                  label={`Quote content (${tr.locale.toUpperCase()}) *`}
+                  placeholder={`Quoted text in ${tr.locale.toUpperCase()}…`}
+                  minHeight="160px"
+                  features={FULL_EDITOR_FEATURES}
+                  adapter={editorAttachmentAdapter}
+                  render={translationPreviewRenderer}
+                  sanitize={fullEditorSanitizer}
+                  embedProviders={SITE_EMBED_PROVIDERS}
+                  onNotice={notifyEditorNotice}
+                />
               </div>
-              <MarkdownEditor
-                bind:this={translationEditors[tr.locale]}
-                bind:value={tr.body}
-                name={`trans_body_${tr.locale}`}
-                label={`Content (${tr.locale.toUpperCase()})`}
-                placeholder={`Markdown content in ${tr.locale.toUpperCase()}…`}
-                minHeight={bodyMinHeight}
-                features={FULL_EDITOR_FEATURES}
-                adapter={editorAttachmentAdapter}
-                render={translationPreviewRenderer}
-                sanitize={fullEditorSanitizer}
-                embedProviders={SITE_EMBED_PROVIDERS}
-                onNotice={notifyEditorNotice}
-              />
-            </div>
+
+              <div class="form-row">
+                <label for={`trans_title_${tr.locale}`}>Quote author ({tr.locale.toUpperCase()})</label>
+                <input
+                  type="text"
+                  id={`trans_title_${tr.locale}`}
+                  bind:value={tr.title}
+                  placeholder={`Author in ${tr.locale.toUpperCase()} (optional)…`}
+                />
+              </div>
+
+              <div class="form-row">
+                <MarkdownEditor
+                  bind:value={tr.summary}
+                  name={`trans_summary_${tr.locale}`}
+                  label={`Quote description (${tr.locale.toUpperCase()}, Markdown)`}
+                  placeholder={`Context or commentary in ${tr.locale.toUpperCase()}…`}
+                  minHeight="140px"
+                  features={FULL_EDITOR_FEATURES}
+                  adapter={editorAttachmentAdapter}
+                  render={translationPreviewRenderer}
+                  sanitize={fullEditorSanitizer}
+                  embedProviders={SITE_EMBED_PROVIDERS}
+                  onNotice={notifyEditorNotice}
+                />
+              </div>
+            {:else}
+              <div class="form-row">
+                <label for={`trans_title_${tr.locale}`}>Title ({tr.locale.toUpperCase()}) *</label>
+                <input
+                  type="text"
+                  id={`trans_title_${tr.locale}`}
+                  bind:value={tr.title}
+                  placeholder={`Title in ${tr.locale.toUpperCase()}…`}
+                />
+              </div>
+
+              <div class="form-row">
+                <label for={`trans_summary_${tr.locale}`}>Summary ({tr.locale.toUpperCase()})</label>
+                <input
+                  type="text"
+                  id={`trans_summary_${tr.locale}`}
+                  bind:value={tr.summary}
+                  placeholder={`Short description in ${tr.locale.toUpperCase()}…`}
+                />
+              </div>
+
+              <div class="form-row">
+                <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+                  <button
+                    type="button"
+                    class="btn"
+                    data-variant="secondary"
+                    data-size="sm"
+                    onclick={() => openKnowledgePicker(tr.locale)}
+                    title="Insert a stable ID link to another note or article"
+                  >
+                    🔗 Link note / article
+                  </button>
+                </div>
+                <MarkdownEditor
+                  bind:this={translationEditors[tr.locale]}
+                  bind:value={tr.body}
+                  name={`trans_body_${tr.locale}`}
+                  label={`Content (${tr.locale.toUpperCase()})`}
+                  placeholder={`Markdown content in ${tr.locale.toUpperCase()}…`}
+                  minHeight={bodyMinHeight}
+                  features={FULL_EDITOR_FEATURES}
+                  adapter={editorAttachmentAdapter}
+                  render={translationPreviewRenderer}
+                  sanitize={fullEditorSanitizer}
+                  embedProviders={SITE_EMBED_PROVIDERS}
+                  onNotice={notifyEditorNotice}
+                />
+              </div>
+            {/if}
 
             <details class="trans-seo-card">
               <summary class="trans-seo-heading">🔍 SEO Metadata ({tr.locale.toUpperCase()})</summary>

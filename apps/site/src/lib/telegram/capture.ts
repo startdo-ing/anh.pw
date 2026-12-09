@@ -256,22 +256,14 @@ async function handleTextCapture(msg: TelegramIncomingMessage): Promise<void> {
   }
 
   if (parsed.kind === "quote") {
-    const quoteTitle = parsed.author
-      ? `${parsed.quote.slice(0, 64)}${parsed.quote.length > 64 ? "…" : ""} — ${parsed.author}`
-      : parsed.quote.slice(0, 80)
-    const slug = await generateUniqueSlug(quoteTitle, "quote")
-    const blockquote = parsed.quote
-      .split(/\r?\n/)
-      .map((line) => `> ${line}`)
-      .join("\n")
-    const body = parsed.author ? `${blockquote}\n\n— ${parsed.author}` : blockquote
+    const slugSource = parsed.quote.slice(0, 64) || parsed.author || "quote"
+    const slug = await generateUniqueSlug(slugSource, "quote")
 
     const created = await createContent({
       type: "quote",
       slug,
-      title: quoteTitle.slice(0, 180),
-      summary: parsed.author ? `— ${parsed.author}` : undefined,
-      body,
+      title: parsed.author ? parsed.author.slice(0, 180) : "",
+      body: parsed.quote,
       status: "draft",
     })
 

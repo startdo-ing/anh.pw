@@ -224,6 +224,7 @@ export interface Messages {
   "post.edit": string
   "post.share": string
   "post.shareSuccess": string
+  "quote.notes": string
 
   "note.protectedBadge": string
   "note.privateBadge": string
@@ -559,6 +560,7 @@ const en: Messages = {
   "post.edit": "Edit post",
   "post.share": "Share article",
   "post.shareSuccess": "Copied page link!",
+  "quote.notes": "Notes & context",
 
   "note.protectedBadge": "Protected",
   "note.privateBadge": "Private",
@@ -895,6 +897,7 @@ const zh: Messages = {
   "post.edit": "编辑",
   "post.share": "分享文章",
   "post.shareSuccess": "已复制页面链接！",
+  "quote.notes": "注解与背景",
 
   "note.protectedBadge": "密码保护",
   "note.privateBadge": "私密",
@@ -1230,6 +1233,7 @@ const vi: Messages = {
   "post.edit": "Chỉnh sửa",
   "post.share": "Chia sẻ bài viết",
   "post.shareSuccess": "Đã chép link trang!",
+  "quote.notes": "Ghi chú & bối cảnh",
 
   "note.protectedBadge": "Có mật khẩu",
   "note.privateBadge": "Riêng tư",

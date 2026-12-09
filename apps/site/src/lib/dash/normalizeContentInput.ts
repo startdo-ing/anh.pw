@@ -193,7 +193,7 @@ export function normalizeDashContentInput(form: FormData):
     if (type === "link" && externalUrl) {
       title = hostnameTitle(externalUrl)
     } else if (type === "quote") {
-      title = "Quote"
+      title = ""
     } else {
       return { ok: false, error: { field: "title", message: "Title is required." } }
     }
@@ -258,9 +258,10 @@ export function normalizeDashContentInput(form: FormData):
     }
   }
 
-  // Any translation with title is inherently allowed
+  // Any translation with title (or quote body) is inherently allowed
   for (const tr of translations) {
-    if (tr.locale && tr.title?.trim() && !allowedLanguages.includes(tr.locale)) {
+    const hasTranslationContent = Boolean(tr.title?.trim() || (type === "quote" && tr.body?.trim()))
+    if (tr.locale && hasTranslationContent && !allowedLanguages.includes(tr.locale)) {
       allowedLanguages.push(tr.locale)
     }
   }

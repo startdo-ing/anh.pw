@@ -27,6 +27,7 @@ import { renderMarkdown } from "./renderMarkdown"
 export interface RenderedContentTranslation {
   title: string
   summary: string | null
+  summaryHtml: string
   bodyHtml: string
   rawBody: string
   rawQuote: string
@@ -184,11 +185,15 @@ export async function loadContentPageData({
     renderedTranslations[code] = {
       title: tr.title,
       summary: tr.summary,
+      summaryHtml:
+        item.type === "quote" && tr.summary
+          ? await renderMarkdown(tr.summary, { viewerIsAdmin: isAdmin, locale: code })
+          : "",
       bodyHtml: tr.body
         ? await renderMarkdown(tr.body, { viewerIsAdmin: isAdmin, locale: code })
         : "",
       rawBody: tr.body,
-      rawQuote: getQuoteExcerpt(tr.body) || tr.summary || "",
+      rawQuote: getQuoteExcerpt(tr.body) || "",
       seoTitle: tr.seoTitle,
       seoDescription: tr.seoDescription,
     }
@@ -197,9 +202,10 @@ export async function loadContentPageData({
   const fallbackRendered: RenderedContentTranslation = renderedTranslations[primaryLocale] ?? {
     title: item.title,
     summary: item.summary,
+    summaryHtml: "",
     bodyHtml: "",
     rawBody: item.body,
-    rawQuote: item.summary || "",
+    rawQuote: "",
     seoTitle: item.seoTitle,
     seoDescription: item.seoDescription,
   }
@@ -252,6 +258,8 @@ export async function loadContentPageData({
 
   const inLanguage = localeToHtmlLang(activeLocale as Locale) ?? activeLocale
 
+  const quoteAuthor =
+    item.type === "quote" && activeTitle && activeTitle !== "Quote" ? activeTitle : ""
   const jsonLd =
     item.type === "quote"
       ? {
@@ -259,7 +267,7 @@ export async function loadContentPageData({
           "@type": "Quotation",
           inLanguage,
           text: activeContent.rawQuote,
-          author: activeTitle ? { "@type": "Person", name: activeTitle } : undefined,
+          author: quoteAuthor ? { "@type": "Person", name: quoteAuthor } : undefined,
           url: canonicalUrl,
           datePublished: item.publishedAt ? new Date(item.publishedAt).toISOString() : undefined,
         }

@@ -296,7 +296,11 @@
       {/if}
       <h2 class="quote-cell__attr">
         <a class="hit-area-stretch" href={href} onclick={handleCardClick}>
-          <span>— {item.title}</span>
+          {#if item.title && item.title !== "Quote"}
+            <span>— {item.title}</span>
+          {:else}
+            <span class="sr-only">{quoteText || messages["type.quote"]}</span>
+          {/if}
         </a>
       </h2>
     </div>

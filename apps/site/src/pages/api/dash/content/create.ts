@@ -6,6 +6,7 @@ import {
   FLASH_SLUG_CONFLICT_KEY,
 } from "../../../../lib/auth/constants"
 import { flash, redirectTo } from "../../../../lib/auth/session"
+import { getQuoteExcerpt } from "../../../../lib/contentExcerpt"
 import { normalizeDashContentInput } from "../../../../lib/dash/normalizeContentInput"
 import { createContent } from "../../../../lib/models/content"
 import { setContentMedia } from "../../../../lib/models/contentMedia"
@@ -51,7 +52,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
     scheduledAt,
   } = normalized.data
 
-  const rawSlug = slugInput || slugify(title)
+  const slugSource = type === "quote" ? getQuoteExcerpt(body, 60, 1) || title || "quote" : title
+  const rawSlug = slugInput || slugify(slugSource)
   const slugCheck = await checkSlugAvailability(rawSlug)
 
   if (!slugCheck.ok) {

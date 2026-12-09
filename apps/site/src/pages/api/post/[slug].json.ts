@@ -55,7 +55,13 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
 
   const renderedTranslations: Record<
     string,
-    { title: string; summary: string | null; bodyHtml: string; rawBody: string }
+    {
+      title: string
+      summary: string | null
+      summaryHtml: string
+      bodyHtml: string
+      rawBody: string
+    }
   > = {}
   for (const code of loc.availableLocales) {
     const tr = loc.translationByLocale[code]
@@ -63,6 +69,10 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
     renderedTranslations[code] = {
       title: tr.title,
       summary: tr.summary,
+      summaryHtml:
+        item.type === "quote" && tr.summary
+          ? await renderMarkdown(tr.summary, { viewerIsAdmin: false, locale: code })
+          : "",
       bodyHtml: tr.body
         ? await renderMarkdown(tr.body, { viewerIsAdmin: false, locale: code })
         : "",

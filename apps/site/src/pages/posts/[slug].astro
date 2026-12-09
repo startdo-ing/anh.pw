@@ -208,7 +208,15 @@ const TYPE_ICONS: Record<string, string> = {
               <p>{activeTitle}</p>
             </blockquote>
           )}
-          <figcaption class="quote-attr">— {activeTitle}</figcaption>
+          {activeTitle && activeTitle !== "Quote" && (
+            <figcaption class="quote-attr">— {activeTitle}</figcaption>
+          )}
+          {activeContent.summaryHtml && (
+            <details class="quote-notes">
+              <summary class="quote-notes__toggle">{t("quote.notes")}</summary>
+              <div class="quote-notes__body prose" set:html={activeContent.summaryHtml} />
+            </details>
+          )}
         </figure>
       ) : item.type === "article" || item.type === "post" ? (
         <>
@@ -501,6 +509,47 @@ const TYPE_ICONS: Record<string, string> = {
     margin-top: var(--spacing-sm);
     color: var(--color-secondary);
     font-size: 0.95rem;
+  }
+
+  .quote-notes {
+    margin-top: var(--spacing-md);
+  }
+
+  .quote-notes__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .quote-notes__toggle::-webkit-details-marker {
+    display: none;
+  }
+
+  .quote-notes__toggle::before {
+    content: "▸";
+    display: inline-block;
+    font-size: 0.72rem;
+    transition: transform 150ms var(--ease-out);
+  }
+
+  .quote-notes[open] .quote-notes__toggle::before {
+    transform: rotate(90deg);
+  }
+
+  .quote-notes__toggle:hover {
+    color: var(--color-tertiary);
+  }
+
+  .quote-notes__body {
+    margin-top: 10px;
+    font-size: 0.92rem;
+    color: var(--color-secondary);
   }
 
   .video-block {

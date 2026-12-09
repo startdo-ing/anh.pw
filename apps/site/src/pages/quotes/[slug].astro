@@ -80,22 +80,27 @@ if (wantsMarkdownResponse(Astro.request, Astro.url) && isUnlocked && !isProtecte
 }
 
 const quotePlain = activeContent.rawQuote
+const quoteAuthor = attribution && attribution !== "Quote" ? attribution : ""
 const bodyHtml = activeContent.bodyHtml
+const summaryHtml = activeContent.summaryHtml
 const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
+const pageTitleText = quoteAuthor
+  ? `“${quotePlain.slice(0, 72)}${quotePlain.length > 72 ? "…" : ""}” — ${quoteAuthor}`
+  : `“${quotePlain.slice(0, 84)}${quotePlain.length > 84 ? "…" : ""}”`
 ---
 
 <BaseLayout
   noHeader={true}
   noFooter={true}
-  title={`“${quotePlain.slice(0, 72)}${quotePlain.length > 72 ? "…" : ""}” — ${attribution}`}
-  description={quotePlain || attribution}
+  title={pageTitleText}
+  description={quotePlain || quoteAuthor}
   canonical={quoteUrl}
   ogImage={resolvedOgImage}
   ogType="article"
   publishedTime={item.publishedAt}
   modifiedTime={item.updatedAt}
   tags={item.tagNames}
-  author={attribution}
+  author={quoteAuthor || undefined}
   jsonLd={jsonLd}
 >
   {(isPreview || isUnlisted || isProtected) && <meta slot="head" name="robots" content="noindex, nofollow" />}
@@ -145,8 +150,8 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
           </div>
           <ShareButton
             client:load
-            title={attribution}
-            text={quotePlain || attribution}
+            title={quoteAuthor || quotePlain.slice(0, 72)}
+            text={quotePlain || quoteAuthor}
             url={quoteUrl}
             shareLabel={messages["post.share"]}
             copiedLabel={messages["toast.copiedQuoteLink"]}
@@ -157,14 +162,19 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
           <blockquote class="quote-solo-blockquote" set:html={bodyHtml} />
         ) : (
           <blockquote class="quote-solo-blockquote">
-            <p>{quotePlain || attribution}</p>
+            <p>{quotePlain || quoteAuthor}</p>
           </blockquote>
         )}
 
-        <p class="quote-solo-attribution">— {attribution}</p>
+        {quoteAuthor && (
+          <p class="quote-solo-attribution">— {quoteAuthor}</p>
+        )}
 
-        {activeContent.summary && (
-          <p class="quote-solo-summary">{activeContent.summary}</p>
+        {summaryHtml && (
+          <details class="quote-solo-notes">
+            <summary class="quote-solo-notes__toggle">{t("quote.notes")}</summary>
+            <div class="quote-solo-notes__body prose" set:html={summaryHtml} />
+          </details>
         )}
 
         {item.tagNames.length > 0 && (
@@ -345,13 +355,64 @@ const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
     color: var(--color-primary);
   }
 
-  .quote-solo-summary {
+  .quote-solo-notes {
     position: relative;
     z-index: 1;
-    margin: 0 0 16px;
-    font-size: 0.9rem;
-    line-height: 1.55;
+    margin: 0 0 18px;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);
+    padding-top: 12px;
+  }
+
+  .quote-solo-notes__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
     color: var(--color-secondary);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--color-border) 85%, transparent);
+    background: color-mix(in srgb, var(--color-primary) 4%, transparent);
+    transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+  }
+
+  .quote-solo-notes__toggle::-webkit-details-marker {
+    display: none;
+  }
+
+  .quote-solo-notes__toggle::before {
+    content: "▸";
+    display: inline-block;
+    font-size: 0.72rem;
+    transition: transform 150ms var(--ease-out);
+  }
+
+  .quote-solo-notes[open] .quote-solo-notes__toggle::before {
+    transform: rotate(90deg);
+  }
+
+  .quote-solo-notes__toggle:hover {
+    color: var(--color-tertiary);
+    border-color: var(--color-tertiary);
+  }
+
+  .quote-solo-notes__body {
+    margin-top: 12px;
+    font-size: 0.92rem;
+    line-height: 1.65;
+    color: var(--color-secondary);
+  }
+
+  .quote-solo-notes__body :global(p:first-child) {
+    margin-top: 0;
+  }
+
+  .quote-solo-notes__body :global(p:last-child) {
+    margin-bottom: 0;
   }
 
   .quote-solo-tags {
