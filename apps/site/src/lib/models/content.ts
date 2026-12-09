@@ -378,7 +378,7 @@ export async function getPublicTypeCounts(): Promise<{
   return { total, byType }
 }
 
-/** Heatmap data — count of published items and public notes grouped by date (past 3 months) */
+/** Heatmap data — count of published items and non-archived notes grouped by date (past 3 months) */
 export async function getHeatmapData(): Promise<{ date: string; count: number }[]> {
   const threeMonthsAgo = new Date()
   threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3)
@@ -408,7 +408,6 @@ export async function getHeatmapData(): Promise<{ date: string; count: number }[
       .from(memos)
       .where(
         and(
-          eq(memos.visibility, "public"),
           eq(memos.isArchived, false),
           isNull(memos.deletedAt),
           gt(memos.createdAt, threeMonthsAgo),
