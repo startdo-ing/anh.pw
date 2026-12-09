@@ -13,6 +13,7 @@
   import KnowledgeRefPickerModal from "./KnowledgeRefPickerModal.svelte"
   import { MarkdownEditor } from "@startdoing/markdown-editor"
   import {
+    createSitePreviewRenderer,
     editorAttachmentAdapter,
     fullEditorSanitizer,
     notifyEditorNotice,
@@ -145,6 +146,11 @@
   }: Props = $props()
 
   const deleteFormId = "post-composer-delete-form"
+
+  const primaryPreviewRenderer = createSitePreviewRenderer({ locale: () => primaryLanguage })
+  const translationPreviewRenderer = createSitePreviewRenderer({
+    locale: () => (activeTab === "primary" ? primaryLanguage : activeTab),
+  })
 
   // Seed editable fields once from SSR props (not reactive mirrors).
   let type = $state<ContentType>(untrack(() => initialType))
@@ -1492,6 +1498,7 @@
             required={bodyRequired}
             features={FULL_EDITOR_FEATURES}
             adapter={editorAttachmentAdapter}
+            render={primaryPreviewRenderer}
             sanitize={fullEditorSanitizer}
             embedProviders={SITE_EMBED_PROVIDERS}
             onNotice={notifyEditorNotice}
@@ -1566,6 +1573,7 @@
                 minHeight={bodyMinHeight}
                 features={FULL_EDITOR_FEATURES}
                 adapter={editorAttachmentAdapter}
+                render={translationPreviewRenderer}
                 sanitize={fullEditorSanitizer}
                 embedProviders={SITE_EMBED_PROVIDERS}
                 onNotice={notifyEditorNotice}

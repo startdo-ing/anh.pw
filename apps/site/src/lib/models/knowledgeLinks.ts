@@ -62,15 +62,18 @@ function buildContentHref(type: string, slug: string): string {
   return `/posts/${slug}`
 }
 
-function contentDescription(item: {
-  summary?: string | null
-  seoDescription?: string | null
-  body?: string | null
-}): string {
+function contentDescription(
+  item: {
+    summary?: string | null
+    seoDescription?: string | null
+    body?: string | null
+  },
+  resolvedTitles?: ReadonlyMap<string, string>,
+): string {
   const raw =
     item.summary?.trim() ||
     item.seoDescription?.trim() ||
-    getBodyExcerpt(item.body ?? "", 180) ||
+    getBodyExcerpt(item.body ?? "", 180, resolvedTitles) ||
     ""
   return raw.slice(0, 220)
 }
@@ -581,16 +584,51 @@ export async function getBacklinksForEntity(
   ])
 
   const transByContentId = new Map(foundTranslations.map((t) => [t.contentItemId, t]))
+
+  // Filter visible sources first so we only resolve nested refs for visible backlinks
+  const visibleContents = foundContents.filter(
+    (item) => viewerIsAdmin || isContentPubliclyVisible(item.status),
+  )
+  const visibleMemos = foundMemos.filter((memo) => {
+    if (memo.deletedAt) return false
+    const isPublic = memo.visibility === "public" && !memo.isArchived
+    return viewerIsAdmin || isPublic
+  })
+
+  // Batch-resolve any [[article:...]] / [[note:...]] tokens inside backlink source bodies
+  // so "Referenced by" cards display clean resolved titles instead of raw UUID tokens.
+  const nestedBodies: Array<string | null | undefined> = []
+  for (const item of visibleContents) {
+    const tr = transByContentId.get(item.id)
+    const active = tr ?? item
+    if (!active.summary?.trim() && !active.seoDescription?.trim()) {
+      nestedBodies.push(active.body)
+    }
+  }
+  for (const memo of visibleMemos) {
+    nestedBodies.push(memo.content)
+  }
+
+  const nestedRefs = parseUniqueKnowledgeRefs(...nestedBodies)
+  const resolvedTitles = new Map<string, string>()
+  if (nestedRefs.length > 0) {
+    const resolvedMap = await resolveKnowledgeRefsMap(nestedRefs, { viewerIsAdmin, locale })
+    for (const [key, ref] of resolvedMap) {
+      if (ref.status === "active" && ref.title) {
+        resolvedTitles.set(key, ref.title)
+      }
+    }
+  }
+
   const backlinks: BacklinkItem[] = []
 
-  for (const item of foundContents) {
-    if (!viewerIsAdmin && !isContentPubliclyVisible(item.status)) continue
+  for (const item of visibleContents) {
     const tr = transByContentId.get(item.id)
     backlinks.push({
       sourceType: "content",
       sourceId: item.id,
       title: tr?.title?.trim() || item.title,
-      description: contentDescription(tr ?? item),
+      description: contentDescription(tr ?? item, resolvedTitles),
       href: buildContentHref(item.type, item.slug),
       contentType: item.type,
       maturity: null,
@@ -598,11 +636,8 @@ export async function getBacklinksForEntity(
     })
   }
 
-  for (const memo of foundMemos) {
-    if (memo.deletedAt) continue
-    const isPublic = memo.visibility === "public" && !memo.isArchived
-    if (!viewerIsAdmin && !isPublic) continue
-    const derived = deriveMemoTitleAndDescription(memo.content)
+  for (const memo of visibleMemos) {
+    const derived = deriveMemoTitleAndDescription(memo.content, resolvedTitles)
     backlinks.push({
       sourceType: "memo",
       sourceId: memo.id,

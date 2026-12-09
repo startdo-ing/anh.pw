@@ -23,6 +23,18 @@
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
   import { isMemoMaturity, MEMO_MATURITY_LIST, type MemoMaturity } from "../lib/knowledge/refs"
+  import {
+    getCachedKnowledgeRef,
+    scheduleKnowledgeRefResolve,
+    seedKnowledgeRefCache,
+  } from "../lib/knowledge/clientCache"
+  import {
+    buildKnowledgeRefHtml,
+    buildPendingKnowledgeRefHtml,
+    type ResolvedKnowledgeRefLike,
+    restoreKnowledgeRefPlaceholders,
+    substituteKnowledgeRefPlaceholders,
+  } from "../lib/knowledge/renderRef"
   import KnowledgeRefPickerModal from "./KnowledgeRefPickerModal.svelte"
   import {
     checkRemoteRelease,
@@ -76,12 +88,18 @@
     toMemoMetadataPatch,
   } from "../lib/notes/metadata"
   import type { TaskViewDisplayMode } from "../lib/notes/taskTable"
+  import { finishHtml, prepareMarkdown } from "@startdoing/markdown-editor/render"
   import {
+    createSitePreviewRenderer,
     editorAttachmentAdapter,
     fullEditorSanitizer,
     notifyEditorNotice,
   } from "../lib/markdown/client"
-  import { FULL_EDITOR_FEATURES, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
+  import {
+    FULL_EDITOR_FEATURES,
+    mapLegacyEmbedTags,
+    SITE_EMBED_PROVIDERS,
+  } from "../lib/markdown/config"
   import {
     type AttachmentFilter,
     type AttachmentsCounts,
@@ -171,6 +189,7 @@
       memos: MemoItem[]
       viewStats?: SidebarStats
     }
+    initialResolvedRefs?: Record<string, ResolvedKnowledgeRefLike>
     locale?: string
   }
 
@@ -183,8 +202,19 @@
     initialCalendar,
     initialTasks,
     initialTrash,
+    initialResolvedRefs,
     locale,
   }: Props = $props()
+
+  untrack(() => {
+    seedKnowledgeRefCache(initialResolvedRefs, locale)
+  })
+
+  const memoEditorPreviewRenderer = createSitePreviewRenderer({ locale: () => locale })
+  let knowledgeRefRevision = $state(0)
+  function triggerKnowledgeRefRefresh() {
+    knowledgeRefRevision += 1
+  }
 
   const messages = $derived(getMessages(resolveLocale(locale, undefined)))
 
@@ -1202,14 +1232,35 @@
 
   function renderMemoHtml(content: string): string {
     void codeHighlightRevision
+    void knowledgeRefRevision
     if (!content) return ""
     try {
       const { cleanedMarkdown, detailsList } = parseAndStripLinkDetails(content)
       if (!cleanedMarkdown.trim()) return ""
-      let html = memoMarked.parse(escapeImageSizePipes(cleanedMarkdown)) as string
+      const normalized = mapLegacyEmbedTags(cleanedMarkdown)
+      const prepared = prepareMarkdown(normalized, {
+        features: { embeds: true },
+        embedProviders: SITE_EMBED_PROVIDERS,
+      })
+      const substituted = substituteKnowledgeRefPlaceholders(prepared.markdown, (ref) => {
+        const cached = getCachedKnowledgeRef(ref.targetType, ref.targetId, locale)
+        if (cached) {
+          return buildKnowledgeRefHtml(cached, ref.label)
+        }
+        scheduleKnowledgeRefResolve(
+          ref.targetType,
+          ref.targetId,
+          locale,
+          triggerKnowledgeRefRefresh,
+        )
+        return buildPendingKnowledgeRefHtml(ref)
+      })
+      let html = memoMarked.parse(escapeImageSizePipes(substituted.markdown)) as string
+      html = restoreKnowledgeRefPlaceholders(html, substituted.tokens)
       if (searchQuery.trim()) {
         html = highlightSearchText(html, searchQuery.trim())
       }
+      html = finishHtml(html, prepared)
       return applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList))
     } catch {
       return content
@@ -2749,7 +2800,12 @@
 
     // Mobile link tap -> open link context menu instead of navigating directly
     const linkEl = target.closest<HTMLAnchorElement>("a[href]")
-    if (linkEl && isMobileLinkMenuMode() && isPrimaryUnmodifiedClick(e)) {
+    if (
+      linkEl &&
+      !linkEl.matches('[data-knowledge-ref="true"]') &&
+      isMobileLinkMenuMode() &&
+      isPrimaryUnmodifiedClick(e)
+    ) {
       e.preventDefault()
       e.stopPropagation()
       openLinkContextMenu(e, linkEl)
@@ -5838,6 +5894,7 @@
               minHeight="280px"
               features={FULL_EDITOR_FEATURES}
               adapter={editorAttachmentAdapter}
+              render={memoEditorPreviewRenderer}
               sanitize={fullEditorSanitizer}
               embedProviders={SITE_EMBED_PROVIDERS}
               onNotice={notifyEditorNotice}

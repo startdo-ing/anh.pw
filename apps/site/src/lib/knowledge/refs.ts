@@ -216,14 +216,32 @@ export function replaceKnowledgeRefs(
 }
 
 /**
+ * Replace `[[note:...]]` / `[[article:...]]` tokens with human-readable plain text
+ * (custom label, optional resolved title, or empty string) outside code blocks.
+ */
+export function replaceKnowledgeRefsForPlainText(
+  markdown: string,
+  resolvedTitles?: ReadonlyMap<string, string>,
+): string {
+  if (!markdown?.includes("[[")) return markdown
+  return replaceKnowledgeRefs(markdown, (ref) => {
+    if (ref.label) return ref.label
+    const key = `${ref.targetType}:${ref.targetId}`
+    return resolvedTitles?.get(key)?.trim() ?? ""
+  })
+}
+
+/**
  * Derive a clean title and short description from raw memo markdown content.
  */
-export function deriveMemoTitleAndDescription(content: string): {
+export function deriveMemoTitleAndDescription(
+  content: string,
+  resolvedTitles?: ReadonlyMap<string, string>,
+): {
   title: string
   description: string
 } {
-  const cleaned = content
-    .replace(KNOWLEDGE_REF_REGEX, (_full, _kind, _id, label) => (label ? String(label).trim() : ""))
+  const cleaned = replaceKnowledgeRefsForPlainText(content, resolvedTitles)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")

@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro"
 import { markdownResponse, wantsMarkdownResponse } from "../../lib/agent/markdownNegotiation"
 import { CACHE_FEED } from "../../lib/http/cacheControl"
-import { parseUniqueKnowledgeRefs } from "../../lib/knowledge/refs"
+import { deriveMemoTitleAndDescription, parseUniqueKnowledgeRefs } from "../../lib/knowledge/refs"
 import { resolveKnowledgeRefsMap } from "../../lib/models/knowledgeLinks"
 import { listPublicMemos } from "../../lib/models/memos"
 import { renderMarkdown } from "../../lib/renderMarkdown"
@@ -51,17 +51,22 @@ export const GET: APIRoute = async ({ request, url }) => {
       ? await resolveKnowledgeRefsMap(allRefs, { viewerIsAdmin: false })
       : undefined
 
+  const resolvedTitles = new Map<string, string>()
+  if (resolvedRefsMap) {
+    for (const [key, ref] of resolvedRefsMap) {
+      if (ref.status === "active" && ref.title) resolvedTitles.set(key, ref.title)
+    }
+  }
+
   const enriched = await Promise.all(
     notes.map(async (note) => {
       const bodyHtml = note.content
         ? await renderMarkdown(note.content, { viewerIsAdmin: false, resolvedRefsMap })
         : ""
+      const derived = deriveMemoTitleAndDescription(note.content, resolvedTitles)
       const firstLine =
-        note.content
-          .split("\n")
-          .map((l) => l.replace(/^#+\s*/, "").trim())
-          .find(Boolean) ?? "Public Note"
-      const excerpt = note.content.replace(/\s+/g, " ").trim().slice(0, 180)
+        derived.title && derived.title !== "Untitled note" ? derived.title : "Public Note"
+      const excerpt = derived.description || firstLine
       return {
         id: note.id,
         title: firstLine.length > 72 ? `${firstLine.slice(0, 72)}…` : firstLine,

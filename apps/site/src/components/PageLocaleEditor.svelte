@@ -4,6 +4,7 @@
   import type { Locale } from "../lib/i18n/locale"
   import { MarkdownEditor } from "@startdoing/markdown-editor"
   import {
+    createSitePreviewRenderer,
     editorAttachmentAdapter,
     fullEditorSanitizer,
     notifyEditorNotice,
@@ -37,6 +38,7 @@
     () => $state.snapshot(pagesByLocale) as Record<string, PageLocaleFields>,
   )
   let activeLocale = $state<Locale>(untrack(() => initialLocale))
+  const pagePreviewRenderer = createSitePreviewRenderer({ locale: () => activeLocale })
   let allowingUnload = false
   let titleInput: HTMLInputElement | null = null
 
@@ -172,6 +174,7 @@
                 minHeight="360px"
                 features={FULL_EDITOR_FEATURES}
                 adapter={editorAttachmentAdapter}
+                render={pagePreviewRenderer}
                 sanitize={fullEditorSanitizer}
                 embedProviders={SITE_EMBED_PROVIDERS}
                 onNotice={notifyEditorNotice}

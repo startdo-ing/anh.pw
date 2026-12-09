@@ -1,5 +1,7 @@
 /** Helpers for public content rendering */
 
+import { replaceKnowledgeRefsForPlainText } from "./knowledge/refs"
+
 const MD_IMAGE_RE = /!\[[^\]]*]\((?<url>[^)\s]+)(?:\s+"[^"]*")?\)/g
 
 export function extractMarkdownImages(body: string): string[] {
@@ -16,8 +18,14 @@ export function firstMarkdownImage(body: string): string | null {
 }
 
 /** Plain excerpt for article/post feed cards when summary is empty. */
-export function getBodyExcerpt(body: string, maxChars = 220): string {
-  const plain = body
+export function getBodyExcerpt(
+  body: string,
+  maxChars = 220,
+  resolvedTitles?: ReadonlyMap<string, string>,
+): string {
+  const plain = replaceKnowledgeRefsForPlainText(body, resolvedTitles)
+    .replace(/:::link-details\[[^\]]*\][\s\S]*?:::/g, "")
+    .replace(/^@\[(?:video|vietcotuong|embed)\]\([^)]+\)[ \t]*$/gim, "")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^>\s?/gm, "")
     .replace(/```[\s\S]*?```/g, "")

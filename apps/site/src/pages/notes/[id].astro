@@ -16,9 +16,13 @@ import {
 } from "../../lib/auth/postPassword"
 import { CACHE_NO_STORE, CACHE_SHORT } from "../../lib/http/cacheControl"
 import { createTranslator, localeToDateLocale } from "../../lib/i18n"
-import { getMemoMaturityInfo } from "../../lib/knowledge/refs"
+import {
+  deriveMemoTitleAndDescription,
+  getMemoMaturityInfo,
+  parseUniqueKnowledgeRefs,
+} from "../../lib/knowledge/refs"
 import { getRelatedKnowledgeItems } from "../../lib/models/knowledgeEmbeddings"
-import { getBacklinksForEntity } from "../../lib/models/knowledgeLinks"
+import { getBacklinksForEntity, resolveKnowledgeRefsMap } from "../../lib/models/knowledgeLinks"
 import { getMemoById } from "../../lib/models/memos"
 import {
   buildGeoMapUrl,
@@ -88,14 +92,25 @@ if (isProtected && !isUnlocked && Astro.request.method === "POST") {
   }
 }
 
-const firstLine = memo.content
-  .split("\n")
-  .map((l) => l.trim().replace(/^[#\s\-*]+/, ""))
-  .find((l) => l.length > 0)
-const displayTitle = firstLine ? firstLine.slice(0, 70) : t("note.defaultTitle")
+const memoRefs = parseUniqueKnowledgeRefs(memo.content)
+const resolvedRefsMap =
+  isUnlocked && memoRefs.length > 0
+    ? await resolveKnowledgeRefsMap(memoRefs, { viewerIsAdmin: isAdmin, locale })
+    : undefined
+const resolvedTitles = new Map<string, string>()
+if (resolvedRefsMap) {
+  for (const [key, ref] of resolvedRefsMap) {
+    if (ref.status === "active" && ref.title) resolvedTitles.set(key, ref.title)
+  }
+}
+const derivedNote = deriveMemoTitleAndDescription(memo.content, resolvedTitles)
+const displayTitle =
+  derivedNote.title && derivedNote.title !== "Untitled note"
+    ? derivedNote.title.slice(0, 70)
+    : t("note.defaultTitle")
 
 const bodyHtml = isUnlocked
-  ? await renderMarkdown(memo.content, { viewerIsAdmin: isAdmin, locale })
+  ? await renderMarkdown(memo.content, { viewerIsAdmin: isAdmin, locale, resolvedRefsMap })
   : ""
 const maturityInfo = getMemoMaturityInfo(memo.maturity)
 const [backlinks, relatedItems] = isUnlocked

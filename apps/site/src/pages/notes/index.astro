@@ -1,7 +1,10 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro"
+import KnowledgeGraphOverlay from "../../components/KnowledgeGraphOverlay.svelte"
 import NotesApp from "../../components/NotesApp.svelte"
 import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
+import { parseUniqueKnowledgeRefs } from "../../lib/knowledge/refs"
+import { resolveKnowledgeRefsMap } from "../../lib/models/knowledgeLinks"
 import { listMemoAttachments } from "../../lib/models/memoAttachments"
 import {
   countMemos,
@@ -97,6 +100,24 @@ const [
       }))
     : Promise.resolve(undefined),
 ])
+const initialRefContents = [
+  ...initialMemos.map((m) => m.content),
+  ...(initialTasks?.memos.map((m) => m.content) ?? []),
+  ...(initialCalendar?.memos.map((m) => m.content) ?? []),
+  ...(initialTrash?.memos.map((m) => m.content) ?? []),
+]
+const initialKnowledgeRefs = parseUniqueKnowledgeRefs(...initialRefContents)
+const initialResolvedRefs =
+  initialKnowledgeRefs.length > 0
+    ? Object.fromEntries(
+        (
+          await resolveKnowledgeRefsMap(initialKnowledgeRefs, {
+            viewerIsAdmin: Astro.locals.isAdmin === true,
+            locale: Astro.locals.locale,
+          })
+        ).entries(),
+      )
+    : undefined
 ---
 
 <BaseLayout
@@ -115,7 +136,9 @@ const [
     initialCalendar={initialCalendar}
     initialTasks={initialTasks}
     initialTrash={initialTrash}
+    initialResolvedRefs={initialResolvedRefs}
     locale={Astro.locals.locale}
     client:load
   />
+  <KnowledgeGraphOverlay client:load containerSelector=".notes-container" locale={Astro.locals.locale} />
 </BaseLayout>

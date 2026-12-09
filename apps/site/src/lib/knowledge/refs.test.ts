@@ -1,11 +1,18 @@
 import { describe, expect, it } from "bun:test"
+import { getBodyExcerpt } from "../contentDisplay"
 import {
   deriveMemoTitleAndDescription,
   extractKnowledgeRefMatches,
   formatKnowledgeRefToken,
   parseUniqueKnowledgeRefs,
   replaceKnowledgeRefs,
+  replaceKnowledgeRefsForPlainText,
 } from "./refs"
+import {
+  buildKnowledgeRefHtml,
+  restoreKnowledgeRefPlaceholders,
+  substituteKnowledgeRefPlaceholders,
+} from "./renderRef"
 
 const NOTE_ID = "11111111-2222-3333-4444-555555555555"
 const ARTICLE_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -74,5 +81,50 @@ describe("knowledge refs parser", () => {
     )
     expect(title).toBe("Caching Notes")
     expect(description).toBe("This builds on Redis and TTL strategies.")
+  })
+
+  it("uses resolved titles in deriveMemoTitleAndDescription and getBodyExcerpt instead of raw tokens", () => {
+    const resolvedTitles = new Map<string, string>([
+      [`content:${ARTICLE_ID}`, "Embed games anywhere"],
+      [`memo:${NOTE_ID}`, "My linked note"],
+    ])
+
+    const md = `[[article:${ARTICLE_ID}]] [[note:${NOTE_ID}]] dd`
+    expect(replaceKnowledgeRefsForPlainText(md, resolvedTitles)).toBe(
+      "Embed games anywhere My linked note dd",
+    )
+    expect(getBodyExcerpt(md, 180, resolvedTitles)).toBe("Embed games anywhere My linked note dd")
+    expect(getBodyExcerpt(md, 180)).toBe("dd")
+
+    const noteOnlyRef = deriveMemoTitleAndDescription(`[[article:${ARTICLE_ID}]]`, resolvedTitles)
+    expect(noteOnlyRef.title).toBe("Embed games anywhere")
+  })
+
+  it("substitutes and restores knowledge ref HTML placeholders safely", () => {
+    const md = `Before [[article:${ARTICLE_ID}]] and \`[[note:${NOTE_ID}]]\` after`
+    const { markdown, tokens } = substituteKnowledgeRefPlaceholders(md, (ref) =>
+      buildKnowledgeRefHtml(
+        {
+          targetType: ref.targetType,
+          targetId: ref.targetId,
+          status: "active",
+          title: "Target Article",
+          description: "Summary",
+          href: "/posts/target-article",
+          contentType: "article",
+          maturity: null,
+        },
+        ref.label,
+      ),
+    )
+
+    expect(markdown).not.toContain(`[[article:${ARTICLE_ID}]]`)
+    expect(markdown).toContain(`\`[[note:${NOTE_ID}]]\``)
+
+    const restored = restoreKnowledgeRefPlaceholders(markdown, tokens)
+    expect(restored).toContain('href="/posts/target-article"')
+    expect(restored).toContain('data-knowledge-ref="true"')
+    expect(restored).toContain("Target Article")
+    expect(restored).toContain(`\`[[note:${NOTE_ID}]]\``)
   })
 })

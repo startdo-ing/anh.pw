@@ -5,6 +5,7 @@ import {
   youtubeEmbed,
 } from "@startdoing/markdown-editor/render"
 import DOMPurify from "isomorphic-dompurify"
+import { KNOWLEDGE_REF_SANITIZE_ATTRS } from "../knowledge/renderRef"
 
 /** Full-featured editor configuration used by anh.pw notes and admin editors. */
 export const FULL_EDITOR_FEATURES: EditorFeatureFlags = {
@@ -61,7 +62,7 @@ export function createEditorSanitizer(
     try {
       return DOMPurify.sanitize(html, {
         ADD_TAGS: policy.tags,
-        ADD_ATTR: policy.attrs,
+        ADD_ATTR: [...policy.attrs, ...KNOWLEDGE_REF_SANITIZE_ATTRS],
       })
     } finally {
       DOMPurify.removeHook("afterSanitizeAttributes")

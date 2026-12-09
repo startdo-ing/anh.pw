@@ -1,4 +1,5 @@
 import { formatImageAlt, parseImageAlt } from "../imageSize"
+import { replaceKnowledgeRefsForPlainText } from "../knowledge/refs"
 import type { MemoMetadata } from "../models/memos"
 import { parseAndStripLinkDetails } from "./linkDetails"
 
@@ -222,7 +223,8 @@ export function extractMemoAttachmentRefs(
 export function stripMarkdownForPreview(content: string, maxLength = 120): string {
   if (!content) return ""
   const { cleanedMarkdown } = parseAndStripLinkDetails(content)
-  const text = cleanedMarkdown
+  const text = replaceKnowledgeRefsForPlainText(cleanedMarkdown)
+    .replace(/^@\[(?:video|vietcotuong|embed)\]\([^)]+\)[ \t]*$/gim, "")
     .replace(/```[\s\S]*?```/g, " [code] ")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, (_, alt) => (alt ? `[${alt}]` : "[image]"))
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")

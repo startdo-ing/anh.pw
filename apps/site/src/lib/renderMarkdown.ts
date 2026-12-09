@@ -59,11 +59,13 @@ marked.use({
 
 import { finishHtml, prepareMarkdown } from "@startdoing/markdown-editor/render"
 import DOMPurify from "isomorphic-dompurify"
+import { extractKnowledgeRefMatches } from "./knowledge/refs"
 import {
-  extractKnowledgeRefMatches,
-  getMemoMaturityInfo,
-  replaceKnowledgeRefs,
-} from "./knowledge/refs"
+  buildKnowledgeRefHtml,
+  KNOWLEDGE_REF_SANITIZE_ATTRS,
+  restoreKnowledgeRefPlaceholders,
+  substituteKnowledgeRefPlaceholders,
+} from "./knowledge/renderRef"
 import { FULL_EDITOR_FEATURES, mapLegacyEmbedTags, SITE_EMBED_PROVIDERS } from "./markdown/config"
 import type { ResolvedKnowledgeRef } from "./models/knowledgeLinks"
 
@@ -87,14 +89,7 @@ const RENDER_SANITIZE_CONFIG = {
     "class",
     "width",
     "height",
-    "data-knowledge-ref",
-    "data-ref-type",
-    "data-ref-id",
-    "data-ref-status",
-    "data-ref-title",
-    "data-ref-desc",
-    "data-ref-maturity",
-    "data-ref-content-type",
+    ...KNOWLEDGE_REF_SANITIZE_ATTRS,
     "data-link-title",
     "data-link-description",
     "data-link-image",
@@ -102,57 +97,6 @@ const RENDER_SANITIZE_CONFIG = {
     "data-embed-provider",
     "data-embed-url",
   ],
-}
-
-const CONTENT_TYPE_ICONS: Record<string, string> = {
-  post: "✏️",
-  article: "📰",
-  image: "📸",
-  link: "🔗",
-  code: "💻",
-  video: "🎥",
-  quote: "🗨️",
-}
-
-function buildKnowledgeRefHtml(
-  resolved: {
-    targetType: "content" | "memo"
-    targetId: string
-    status: "active" | "removed" | "unavailable"
-    title: string
-    description: string
-    href: string | null
-    contentType: string | null
-    maturity: string | null
-  },
-  customLabel: string | null,
-): string {
-  const displayTitle = escapeHtml(customLabel || resolved.title)
-  const safeDesc = escapeHtml(resolved.description)
-  const safeId = escapeHtml(resolved.targetId)
-  const safeType = escapeHtml(resolved.targetType)
-
-  if (resolved.status === "removed") {
-    const removedText = customLabel ? `${displayTitle} (removed)` : `Removed: ${displayTitle}`
-    return `<span class="knowledge-ref knowledge-ref--removed" data-knowledge-ref="true" data-ref-type="${safeType}" data-ref-id="${safeId}" data-ref-status="removed" title="Referenced ${resolved.targetType === "memo" ? "note" : "article"} was removed"><span class="knowledge-ref__icon" aria-hidden="true">✕</span><span class="knowledge-ref__title">${removedText}</span></span>`
-  }
-
-  if (resolved.status === "unavailable" || !resolved.href) {
-    return `<span class="knowledge-ref knowledge-ref--unavailable" data-knowledge-ref="true" data-ref-type="${safeType}" data-ref-id="${safeId}" data-ref-status="unavailable" title="Private or unpublished reference"><span class="knowledge-ref__icon" aria-hidden="true">🔒</span><span class="knowledge-ref__title">${displayTitle}</span></span>`
-  }
-
-  const icon =
-    resolved.targetType === "memo"
-      ? getMemoMaturityInfo(resolved.maturity).icon
-      : (CONTENT_TYPE_ICONS[resolved.contentType ?? "article"] ?? "📰")
-  const maturityAttr = resolved.maturity
-    ? ` data-ref-maturity="${escapeHtml(resolved.maturity)}"`
-    : ""
-  const contentTypeAttr = resolved.contentType
-    ? ` data-ref-content-type="${escapeHtml(resolved.contentType)}"`
-    : ""
-
-  return `<a href="${escapeHtml(resolved.href)}" class="knowledge-ref" data-knowledge-ref="true" data-ref-type="${safeType}" data-ref-id="${safeId}" data-ref-status="active" data-ref-title="${displayTitle}" data-ref-desc="${safeDesc}"${maturityAttr}${contentTypeAttr}><span class="knowledge-ref__icon" aria-hidden="true">${icon}</span><span class="knowledge-ref__title">${displayTitle}</span></a>`
 }
 
 /** Render Markdown to HTML with Shiki dual-theme code highlighting, embeds, knowledge backlink chips, and hidden link details metadata. */
@@ -169,7 +113,7 @@ export async function renderMarkdown(
   if (!prepared.markdown.trim()) return ""
 
   let markdownToParse = prepared.markdown
-  const knowledgeTokens = new Map<string, string>()
+  let knowledgeTokens = new Map<string, string>()
   const refMatches = extractKnowledgeRefMatches(markdownToParse)
 
   if (refMatches.length > 0) {
@@ -182,9 +126,7 @@ export async function renderMarkdown(
           refMatches.map((m) => ({ targetType: m.targetType, targetId: m.targetId })),
           { viewerIsAdmin: options.viewerIsAdmin, locale: options.locale },
         ))
-      const nonce = crypto.randomUUID().replaceAll("-", "")
-      let tokenIdx = 0
-      markdownToParse = replaceKnowledgeRefs(markdownToParse, (ref) => {
+      const substituted = substituteKnowledgeRefPlaceholders(markdownToParse, (ref) => {
         const key = `${ref.targetType}:${ref.targetId}`
         const resolved = resolvedMap.get(key) ?? {
           targetType: ref.targetType,
@@ -196,20 +138,20 @@ export async function renderMarkdown(
           contentType: null,
           maturity: null,
         }
-        const placeholder = `KNOWLEDGEREF${nonce}X${tokenIdx++}END`
-        knowledgeTokens.set(placeholder, buildKnowledgeRefHtml(resolved, ref.label))
-        return placeholder
+        return buildKnowledgeRefHtml(resolved, ref.label)
       })
+      markdownToParse = substituted.markdown
+      knowledgeTokens = substituted.tokens
     } catch (err) {
       console.error("[renderMarkdown] Failed to resolve knowledge refs:", err)
     }
   }
 
   const html = await marked.parse(markdownToParse)
-  let htmlStr = typeof html === "string" ? html : String(html)
-  for (const [placeholder, replacement] of knowledgeTokens) {
-    htmlStr = htmlStr.replaceAll(placeholder, replacement)
-  }
+  const htmlStr = restoreKnowledgeRefPlaceholders(
+    typeof html === "string" ? html : String(html),
+    knowledgeTokens,
+  )
   const finished = finishHtml(htmlStr, prepared)
   return DOMPurify.sanitize(finished, RENDER_SANITIZE_CONFIG).replace(
     /\sallowfullscreen=""/g,
