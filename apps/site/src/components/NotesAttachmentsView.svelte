@@ -201,7 +201,9 @@
 <section class="att-view-shell" aria-label="Attachments View">
   <div class="att-view-header">
     <h2 class="att-view-heading">{filterTitle}</h2>
-    <span class="att-view-count">{filteredItems.length}</span>
+    {#if !isLoading || filteredItems.length > 0}
+      <span class="att-view-count">{filteredItems.length}</span>
+    {/if}
   </div>
 
   {#if isLoading}

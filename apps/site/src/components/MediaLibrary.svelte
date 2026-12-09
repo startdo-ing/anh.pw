@@ -758,7 +758,11 @@
     ondragover={onDragOver}
     ondrop={onDrop}
   >
-    {#if isEmpty}
+    {#if loading && isEmpty}
+      <div class="media-placeholder">
+        <p class="meta" aria-live="polite">Loading…</p>
+      </div>
+    {:else if isEmpty}
       <div class="media-placeholder">
         {#if filtersActive}
           <h2>No matches.</h2>

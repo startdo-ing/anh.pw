@@ -128,7 +128,9 @@
 </script>
 
 <section class="comments-section" aria-label={messages["comments.title"]}>
-  <h2 class="comments-title">{messages["comments.title"]} ({comments.length})</h2>
+  <h2 class="comments-title">
+    {messages["comments.title"]}{#if !loading} ({comments.length}){/if}
+  </h2>
 
   {#if loading}
     <div class="skeleton" style="height:60px; margin-bottom:12px;"></div>

@@ -99,7 +99,9 @@
       <h2 class="trash-title">
         <span aria-hidden="true">🗑️</span>
         <span>Recycle Bin</span>
-        <span class="trash-count">{memos.length}</span>
+        {#if !isLoading || memos.length > 0}
+          <span class="trash-count">{memos.length}</span>
+        {/if}
       </h2>
       <p class="trash-subtitle">
         Deleted notes and tasks are moved here. Deleting an item again permanently removes it.

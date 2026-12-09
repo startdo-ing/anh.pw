@@ -4272,7 +4272,9 @@
       >
         <span class="seg-icon">📝</span>
         <span class="seg-label">All</span>
-        <span class="seg-badge">{activeSidebarStats.total}</span>
+        {#if !isSidebarViewStatsPending}
+          <span class="seg-badge">{activeSidebarStats.total}</span>
+        {/if}
       </button>
       <button
         type="button"
@@ -4289,7 +4291,9 @@
       >
         <span class="seg-icon">📌</span>
         <span class="seg-label">Pinned</span>
-        <span class="seg-badge">{activeSidebarStats.pinnedCount}</span>
+        {#if !isSidebarViewStatsPending}
+          <span class="seg-badge">{activeSidebarStats.pinnedCount}</span>
+        {/if}
       </button>
       <button
         type="button"
@@ -4306,7 +4310,9 @@
       >
         <span class="seg-icon">☑️</span>
         <span class="seg-label">Tasks</span>
-        <span class="seg-badge">{activeSidebarStats.tasksCount}</span>
+        {#if !isSidebarViewStatsPending}
+          <span class="seg-badge">{activeSidebarStats.tasksCount}</span>
+        {/if}
       </button>
     </div>
   {/snippet}
@@ -4324,10 +4330,10 @@
         applyFilterChange()
       }}
     >
-      <option value="">All Spaces ({activeSidebarStats.total})</option>
+      <option value="">All Spaces{#if !isSidebarViewStatsPending} ({activeSidebarStats.total}){/if}</option>
       {#each activeSidebarStats.spaces as sp (sp.name)}
-        <option value={sp.name} disabled={sp.count === 0}>
-          {sp.locked ? "🔒 " : ""}{sp.name} ({sp.count})
+        <option value={sp.name} disabled={!isSidebarViewStatsPending && sp.count === 0}>
+          {sp.locked ? "🔒 " : ""}{sp.name}{#if !isSidebarViewStatsPending} ({sp.count}){/if}
         </option>
       {/each}
     </select>

@@ -409,7 +409,9 @@
       </div>
 
       <div class="cal-day-modal-body" {@attach linkHoverController.attachContainer}>
-        {#if selectedDayNotes.length === 0}
+        {#if isLoading && selectedDayNotes.length === 0}
+          <div class="cal-day-empty">Loading notes…</div>
+        {:else if selectedDayNotes.length === 0}
           <div class="cal-day-empty">No loaded notes match this date.</div>
         {:else}
           {#each selectedDayNotes as memo (memo.id)}
