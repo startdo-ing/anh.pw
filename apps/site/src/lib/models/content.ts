@@ -4,9 +4,10 @@ import {
   contentTags,
   contentTranslations,
   mediaAssets,
+  memos,
   tags,
 } from "@anh-pw/db/schema"
-import { and, desc, eq, gt, ilike, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm"
+import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { firstMarkdownImage, getBodyExcerpt } from "../contentDisplay"
 import { getQuoteExcerpt } from "../contentExcerpt"
 import { resolveContentLocalization } from "../i18n/content"
@@ -377,27 +378,53 @@ export async function getPublicTypeCounts(): Promise<{
   return { total, byType }
 }
 
-/** Heatmap data — count of published items grouped by date (past 3 months) */
+/** Heatmap data — count of published items and public notes grouped by date (past 3 months) */
 export async function getHeatmapData(): Promise<{ date: string; count: number }[]> {
   const threeMonthsAgo = new Date()
   threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3)
 
-  const rows = await db
-    .select({
-      date: sql<string>`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`,
-      count: sql<number>`COUNT(*)::int`,
-    })
-    .from(contentItems)
-    .where(
-      and(
-        inArray(contentItems.status, ["public", "published"]),
-        gt(contentItems.publishedAt, threeMonthsAgo),
-      ),
-    )
-    .groupBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
-    .orderBy(sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`)
+  const contentDateExpr = sql<string>`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`
+  const memoDateExpr = sql<string>`DATE(${memos.createdAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`
 
-  return rows.map((r) => ({ date: r.date, count: Number(r.count) }))
+  const [contentRows, memoRows] = await Promise.all([
+    db
+      .select({
+        date: contentDateExpr,
+        count: sql<number>`COUNT(*)::int`,
+      })
+      .from(contentItems)
+      .where(
+        and(
+          inArray(contentItems.status, ["public", "published"]),
+          gt(contentItems.publishedAt, threeMonthsAgo),
+        ),
+      )
+      .groupBy(contentDateExpr),
+    db
+      .select({
+        date: memoDateExpr,
+        count: sql<number>`COUNT(*)::int`,
+      })
+      .from(memos)
+      .where(
+        and(
+          eq(memos.visibility, "public"),
+          eq(memos.isArchived, false),
+          isNull(memos.deletedAt),
+          gt(memos.createdAt, threeMonthsAgo),
+        ),
+      )
+      .groupBy(memoDateExpr),
+  ])
+
+  const byDate = new Map<string, number>()
+  for (const row of [...contentRows, ...memoRows]) {
+    byDate.set(row.date, (byDate.get(row.date) ?? 0) + Number(row.count))
+  }
+
+  return Array.from(byDate.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, count]) => ({ date, count }))
 }
 
 /** All published items on a given calendar date (Asia/Ho_Chi_Minh), any type */
