@@ -422,25 +422,31 @@
             {@const calGeo = formatGeoDisplay((memo.metadata as { geo?: MemoGeoMeta } | null)?.geo)}
             <article class="cal-day-note-card">
               <div class="cal-day-note-meta">
-                <span class="cal-day-note-time">
-                  {new Date(memo.createdAt).toLocaleTimeString("en-US", {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
-                </span>
-                <div class="cal-day-note-badges">
-                  {#if calDue}
-                    <span class="cal-day-chip">📅 {calDue}</span>
+                <div class="cal-day-note-meta-main">
+                  <span class="cal-day-note-time">
+                    {new Date(memo.createdAt).toLocaleTimeString("en-US", {
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                  {#if calDue || calGeo || memo.isPinned || memo.space}
+                    <div class="cal-day-note-badges">
+                      {#if calDue}
+                        <span class="cal-day-chip">📅 {calDue}</span>
+                      {/if}
+                      {#if calGeo}
+                        <span class="cal-day-chip">📍 {calGeo}</span>
+                      {/if}
+                      {#if memo.isPinned}
+                        <span class="cal-day-chip">📌 Pinned</span>
+                      {/if}
+                      {#if memo.space}
+                        <span class="cal-day-chip">{memo.space}</span>
+                      {/if}
+                    </div>
                   {/if}
-                  {#if calGeo}
-                    <span class="cal-day-chip">📍 {calGeo}</span>
-                  {/if}
-                  {#if memo.isPinned}
-                    <span class="cal-day-chip">📌 Pinned</span>
-                  {/if}
-                  {#if memo.space}
-                    <span class="cal-day-chip">{memo.space}</span>
-                  {/if}
+                </div>
+                <div class="cal-day-note-actions" role="group" aria-label="Note actions">
                   <button
                     type="button"
                     class="cal-day-edit-btn"
@@ -941,6 +947,7 @@
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 10px;
     background: color-mix(in srgb, var(--color-neutral, #f8fafc) 50%, transparent);
+    overflow: hidden;
   }
 
   :global(html[data-theme="dark"]) .cal-day-note-card,
@@ -951,10 +958,19 @@
 
   .cal-day-note-meta {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.45rem;
+    gap: 0.65rem;
+    margin-bottom: 0.55rem;
+  }
+
+  .cal-day-note-meta-main {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.5rem;
+    min-width: 0;
+    flex: 1;
   }
 
   .cal-day-note-time {
@@ -966,6 +982,7 @@
   .cal-day-note-badges {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 0.4rem;
   }
 
@@ -977,32 +994,71 @@
     color: var(--color-secondary, #64748b);
   }
 
-  .cal-day-edit-btn {
-    padding: 0.18rem 0.55rem;
-    border-radius: 6px;
-    border: 1px solid var(--color-border, #cbd5e1);
+  .cal-day-note-actions {
+    display: inline-flex;
+    align-items: stretch;
+    flex-shrink: 0;
+    margin: -0.85rem -1rem 0 0;
+    border-left: 1px solid var(--color-border, #e2e8f0);
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    border-bottom-left-radius: 10px;
     background: var(--color-surface, #ffffff);
-    color: inherit;
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
+    overflow: hidden;
   }
 
-  :global(html[data-theme="dark"]) .cal-day-edit-btn,
-  :global(html.dark) .cal-day-edit-btn {
+  :global(html[data-theme="dark"]) .cal-day-note-actions,
+  :global(html.dark) .cal-day-note-actions {
     background: #27272a;
-    border-color: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .cal-day-edit-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0.45rem 0.9rem;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .cal-day-edit-btn + .cal-day-edit-btn {
+    border-left: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  .cal-day-edit-btn:hover {
+    background: color-mix(in srgb, var(--color-neutral, #f1f5f9) 80%, var(--color-border, #cbd5e1));
+  }
+
+  .cal-day-edit-btn:focus-visible {
+    outline: 2px solid var(--color-primary, #3b82f6);
+    outline-offset: -2px;
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-edit-btn + .cal-day-edit-btn,
+  :global(html.dark) .cal-day-edit-btn + .cal-day-edit-btn {
+    border-left-color: rgba(255, 255, 255, 0.08);
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-edit-btn:hover,
+  :global(html.dark) .cal-day-edit-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .cal-day-edit-btn.copied {
-    border-color: #10b981;
     background: rgba(16, 185, 129, 0.14);
     color: #059669;
   }
 
   :global(html[data-theme="dark"]) .cal-day-edit-btn.copied,
   :global(html.dark) .cal-day-edit-btn.copied {
-    border-color: rgba(52, 211, 153, 0.5);
     background: rgba(16, 185, 129, 0.2);
     color: #6ee7b7;
   }
