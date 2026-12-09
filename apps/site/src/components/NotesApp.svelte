@@ -4423,10 +4423,6 @@
 
       <div class="header-pc-filters">
         {@render primaryViewTabsControl()}
-        <div class="header-space-control">
-          {@render spaceSelectControl("space-select-header")}
-          {@render manageSpacesButton()}
-        </div>
       </div>
 
       {#if activeView === "timeline" || activeView === "tasks" || activeView === "trash"}
@@ -6549,34 +6545,6 @@
   .header-pc-filters button.primary-view-tab.active {
     flex: 0 0 auto !important;
     padding: 0 0.65rem !important;
-  }
-
-  .header-space-control {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: nowrap;
-    min-width: 0;
-  }
-
-  .header-space-control .space-dropdown {
-    height: 36px;
-    box-sizing: border-box;
-    width: auto;
-    min-width: 130px;
-    max-width: 200px;
-    padding: 0 0.65rem;
-    font-size: 0.82rem;
-  }
-
-  .header-space-control .manage-spaces-btn,
-  .header-space-control button.manage-spaces-btn {
-    height: 36px !important;
-    box-sizing: border-box !important;
-    padding: 0 0.55rem !important;
-    border-radius: 8px !important;
-    white-space: nowrap !important;
-    flex-shrink: 0 !important;
   }
 
   .mobile-sidebar-toggle {
