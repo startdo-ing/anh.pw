@@ -7,6 +7,7 @@ import {
   readJsonBody,
   requireManagementToken,
 } from "../../../../lib/auth/managementToken"
+import { getQuoteExcerpt } from "../../../../lib/contentExcerpt"
 import { getContentTypeMeta } from "../../../../lib/contentTypes"
 import type { ContentStatus, ContentType } from "../../../../lib/models/content"
 import {
@@ -139,7 +140,12 @@ export const POST: APIRoute = async ({ request }) => {
   summary = enrich.summary
   coverMediaAssetId = enrich.coverMediaAssetId
 
-  if (!title) {
+  const contentBody = typeof data.body === "string" ? data.body : ""
+  if (type === "quote" && !contentBody.trim()) {
+    return jsonError(400, "body (quote content) is required for quote content")
+  }
+
+  if (!title && type !== "quote") {
     return jsonError(
       400,
       typeMeta.usesExternalUrl
@@ -157,7 +163,9 @@ export const POST: APIRoute = async ({ request }) => {
     )
   }
 
-  const rawSlug = data.slug?.trim() || slugify(title)
+  const slugSource =
+    type === "quote" ? getQuoteExcerpt(contentBody, 60, 1) || title || "quote" : title
+  const rawSlug = data.slug?.trim() || slugify(slugSource)
   const slugCheck = await checkSlugAvailability(rawSlug)
   if (!slugCheck.ok) {
     return jsonError(409, "Slug is not available", { conflict: slugCheck.conflict, slug: rawSlug })
@@ -252,7 +260,11 @@ export const POST: APIRoute = async ({ request }) => {
           `translations[${idx}].locale cannot match primaryLanguage ("${primaryLanguage}")`,
         )
       }
-      if (!trTitle) {
+      const trBody = typeof tr.body === "string" ? tr.body : ""
+      if (type === "quote" && !trBody.trim()) {
+        return jsonError(400, `translations[${idx}].body (quote content) is required`)
+      }
+      if (type !== "quote" && !trTitle) {
         return jsonError(400, `translations[${idx}].title is required`)
       }
       translationsInput.push({

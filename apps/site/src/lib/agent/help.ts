@@ -258,11 +258,13 @@ export function buildAgentHelp(baseUrl?: string) {
       scope: "content:write",
       summary: "Create content (draft by default)",
       body: {
-        title: "string — required except link/video when externalUrl is set (auto-fetched)",
+        title:
+          "string — required except quote (optional author) and link/video when externalUrl is set (auto-fetched)",
         type: `optional: ${CONTENT_TYPES.join("|")} (default post)`,
-        slug: "optional; auto-derived from title if omitted",
-        summary: "optional string — for link, auto-fetched from the page if omitted",
-        body: "optional Markdown (default empty)",
+        slug: "optional; auto-derived from quote content (for quote) or title if omitted",
+        summary:
+          "optional string — for quote, optional Markdown description/notes (expandable on /quotes/<slug>, shown by default in Quick Reader); for link, auto-fetched if omitted",
+        body: "optional Markdown (required for quote — the quote content itself; default empty otherwise)",
         seoTitle: "optional string|null",
         seoDescription: "optional string|null",
         externalUrl: "required for link/video; page is fetched for title/summary/cover",
@@ -290,8 +292,8 @@ export function buildAgentHelp(baseUrl?: string) {
       scope: "content:write",
       summary: "Update content fields, gallery media, POSSE channels, status, or translations.",
       body: {
-        title: "optional non-empty string",
-        summary: "optional string|null",
+        title: "optional string (may be empty for quote to clear author)",
+        summary: "optional string|null (Markdown description/notes for quote)",
         body: "optional Markdown",
         seoTitle: "optional string|null",
         seoDescription: "optional string|null",
@@ -338,13 +340,13 @@ export function buildAgentHelp(baseUrl?: string) {
       scope: "content:write",
       summary: "Create or update one translation locale without touching other locales.",
       body: {
-        title: "required non-empty string",
-        summary: "optional string|null",
-        body: "optional Markdown",
+        title: "required non-empty string (optional author for quote)",
+        summary: "optional string|null (Markdown description/notes for quote)",
+        body: "optional Markdown (required quote content for quote)",
         seoTitle: "optional string|null",
         seoDescription: "optional string|null",
       },
-      required: ["title"],
+      required: [],
       response: "{ translation: Translation }",
     },
     {

@@ -536,9 +536,19 @@ function registerTools(server: McpServer, api: AgentClient): void {
 
   const translationSchema = z.object({
     locale: z.string().describe("Locale code, e.g. 'en', 'zh', 'vi'"),
-    title: z.string().min(1).describe("Translated title"),
-    summary: z.string().nullable().optional().describe("Translated summary"),
-    body: z.string().optional().describe("Translated Markdown body"),
+    title: z
+      .string()
+      .optional()
+      .describe("Translated title (for quote: optional author)"),
+    summary: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("Translated summary (for quote: optional Markdown description/notes)"),
+    body: z
+      .string()
+      .optional()
+      .describe("Translated Markdown body (for quote: required quote content)"),
     seoTitle: z.string().nullable().optional(),
     seoDescription: z.string().nullable().optional(),
   })
@@ -553,21 +563,25 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "create_content",
-    "Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. Supports gallery mediaIds, POSSE channels, scheduling, and translations.",
+    "Create anh.pw content. Defaults to draft unless publish=true. Types: post, article, image, link, code, video, quote. For quote: body=quote content (required), title=author (optional), summary=Markdown description/notes (optional). Supports gallery mediaIds, POSSE channels, scheduling, and translations.",
     {
       type: z.enum(["post", "article", "image", "link", "code", "video", "quote"]).optional(),
       title: z
         .string()
-        .min(1)
         .optional()
         .describe(
-          "Required except for link/video when externalUrl is set (auto-fetched from the page).",
+          "Required except for quote (optional author) and link/video when externalUrl is set (auto-fetched from the page).",
         ),
-      body: z.string().optional(),
+      body: z
+        .string()
+        .optional()
+        .describe("Markdown body. Required for quote (the quote content itself)."),
       summary: z
         .string()
         .optional()
-        .describe("Optional. For links, auto-fetched from the page if omitted."),
+        .describe(
+          "Optional. For quote, Markdown description/notes (collapsed on /quotes/<slug>, shown by default in Quick Reader). For links, auto-fetched if omitted.",
+        ),
       seoTitle: z.string().nullable().optional(),
       seoDescription: z.string().nullable().optional(),
       slug: z.string().optional(),
@@ -767,9 +781,16 @@ function registerTools(server: McpServer, api: AgentClient): void {
     {
       id: z.string().uuid(),
       locale: z.string().min(2),
-      title: z.string().min(1),
-      summary: z.string().nullable().optional(),
-      body: z.string().optional(),
+      title: z.string().optional().describe("Translated title (optional author for quote)"),
+      summary: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("Translated summary (Markdown description/notes for quote)"),
+      body: z
+        .string()
+        .optional()
+        .describe("Translated Markdown body (required quote content for quote)"),
       seoTitle: z.string().nullable().optional(),
       seoDescription: z.string().nullable().optional(),
     },

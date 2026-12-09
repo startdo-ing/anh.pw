@@ -125,9 +125,11 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     patch.passwordHash = null
   }
 
+  const effectiveType =
+    data.type !== undefined && isContentType(data.type) ? data.type : existing.type
   if (data.title !== undefined) {
     const title = data.title.trim()
-    if (!title) return jsonError(400, "title cannot be empty")
+    if (!title && effectiveType !== "quote") return jsonError(400, "title cannot be empty")
     patch.title = title
   }
   if (data.summary !== undefined) {

@@ -42,7 +42,13 @@ export const PUT: APIRoute = async ({ params, request }) => {
   if (!body.ok) return body.response
 
   const title = body.data.title?.trim() ?? ""
-  if (!title) return jsonError(400, "title is required")
+  const trBody = typeof body.data.body === "string" ? body.data.body : ""
+  if (existing.type === "quote") {
+    if (!trBody.trim())
+      return jsonError(400, "body (quote content) is required for quote translations")
+  } else if (!title) {
+    return jsonError(400, "title is required")
+  }
 
   const tr = await upsertTranslation({
     contentItemId: id,
@@ -54,7 +60,7 @@ export const PUT: APIRoute = async ({ params, request }) => {
         : typeof body.data.summary === "string"
           ? body.data.summary.trim() || null
           : undefined,
-    body: typeof body.data.body === "string" ? body.data.body : "",
+    body: trBody,
     seoTitle:
       body.data.seoTitle === null
         ? null

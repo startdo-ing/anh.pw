@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import { markdownResponse } from "../lib/agent/markdownNegotiation"
+import { stripMarkdown } from "../lib/contentExcerpt"
 import { CACHE_SHORT } from "../lib/http/cacheControl"
 import { getFeedPage } from "../lib/models/content"
 import { listPublicMemos } from "../lib/models/memos"
@@ -51,8 +52,18 @@ export const GET: APIRoute = async ({ url }) => {
   if (recentItems.length > 0) {
     lines.push("", "## Recent Public Posts", "")
     for (const item of recentItems) {
-      const desc = item.summary ? `: ${item.summary.replace(/\s+/g, " ").slice(0, 140)}` : ""
-      lines.push(`- [${item.title}](${origin}/posts/${item.slug}) (\`${item.type}\`)${desc}`)
+      if (item.type === "quote") {
+        const quoteAuthor = item.title && item.title !== "Quote" ? item.title : ""
+        const quoteText = (item.excerpt || item.title || "Quote").replace(/\s+/g, " ").slice(0, 120)
+        const label = quoteAuthor ? `“${quoteText}” — ${quoteAuthor}` : `“${quoteText}”`
+        const notePreview = item.summary
+          ? `: ${stripMarkdown(item.summary).replace(/\s+/g, " ").slice(0, 140)}`
+          : ""
+        lines.push(`- [${label}](${origin}/quotes/${item.slug}) (\`quote\`)${notePreview}`)
+      } else {
+        const desc = item.summary ? `: ${item.summary.replace(/\s+/g, " ").slice(0, 140)}` : ""
+        lines.push(`- [${item.title}](${origin}/posts/${item.slug}) (\`${item.type}\`)${desc}`)
+      }
     }
   }
 

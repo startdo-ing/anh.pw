@@ -62,25 +62,30 @@ const [backlinks, relatedItems] = isUnlocked
     ])
   : [[], []]
 
+const quoteAuthor = attribution && attribution !== "Quote" ? attribution : ""
+
 if (wantsMarkdownResponse(Astro.request, Astro.url) && isUnlocked && !isProtected) {
+  const rawQuoteBody = (activeContent.rawBody || item.body).trim()
+  const mdBody = activeContent.summary?.trim()
+    ? `${rawQuoteBody}\n\n## ${t("quote.notes")}\n\n${activeContent.summary.trim()}`
+    : rawQuoteBody
   const md = formatFrontmatterMarkdown(
     {
-      title: attribution,
+      title: quoteAuthor || undefined,
+      author: quoteAuthor || undefined,
       type: "quote",
       slug: canonicalSlug,
       url: quoteUrl,
       locale: activeLocale,
-      summary: activeContent.summary,
       tags: item.tagNames,
       publishedAt: item.publishedAt ? new Date(item.publishedAt).toISOString() : null,
     },
-    activeContent.rawBody || item.body,
+    mdBody,
   )
   return markdownResponse(md, isPreview || isUnlisted ? CACHE_NO_STORE : CACHE_SHORT)
 }
 
 const quotePlain = activeContent.rawQuote
-const quoteAuthor = attribution && attribution !== "Quote" ? attribution : ""
 const bodyHtml = activeContent.bodyHtml
 const summaryHtml = activeContent.summaryHtml
 const publishedDate = item.publishedAt ? new Date(item.publishedAt) : null
