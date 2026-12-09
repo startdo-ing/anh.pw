@@ -4357,7 +4357,7 @@
         </div>
       </div>
 
-      {#if activeView === "timeline" || activeView === "tasks"}
+      {#if activeView === "timeline" || activeView === "tasks" || activeView === "trash"}
         <!-- View Switcher Controls -->
         <div class="view-switcher" role="radiogroup" aria-label="View Layout">
           <button
@@ -4877,7 +4877,7 @@
       bind:this={feedScrollEl}
       onscroll={scheduleLoadMoreCheck}
       class="feed-column"
-      class:view-single={(activeView === "timeline" || activeView === "tasks") && viewMode === "single"}
+      class:view-single={(activeView === "timeline" || activeView === "tasks" || activeView === "trash") && viewMode === "single"}
       class:view-calendar={activeView === "calendar"}
     >
 
@@ -5022,6 +5022,8 @@
           memos={trashMemos}
           isLoading={isLoadingTrash}
           isEmptying={isEmptyingTrash}
+          {columnCount}
+          layoutMode={viewMode}
           {renderMemoHtml}
           {formatRelativeDate}
           onRestore={handleRestore}

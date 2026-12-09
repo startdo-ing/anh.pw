@@ -1,11 +1,14 @@
 <script lang="ts">
   import type { MemoItem } from "../lib/models/memos"
   import { isTaskMemo } from "../lib/notes/metadata"
+  import type { NotesViewMode } from "../lib/notes/urlState"
 
   interface Props {
     memos: MemoItem[]
     isLoading: boolean
     isEmptying?: boolean
+    columnCount?: number
+    layoutMode?: NotesViewMode
     renderMemoHtml: (content: string) => string
     formatRelativeDate: (date: Date | string) => string
     onRestore: (memo: MemoItem) => Promise<void> | void
@@ -18,6 +21,8 @@
     memos,
     isLoading,
     isEmptying = false,
+    columnCount = 1,
+    layoutMode = "auto",
     renderMemoHtml,
     formatRelativeDate,
     onRestore,
@@ -25,9 +30,70 @@
     onEmptyTrash,
     onContentClick,
   }: Props = $props()
+
+  const effectiveColumnCount = $derived(Math.max(1, Math.min(4, Math.floor(columnCount))))
+
+  const columnsData = $derived.by(() => {
+    const count = effectiveColumnCount
+    const cols: MemoItem[][] = Array.from({ length: count }, () => [])
+    memos.forEach((memo, index) => {
+      cols[index % count].push(memo)
+    })
+    return cols
+  })
 </script>
 
-<div class="trash-view">
+{#snippet trashCard(memo: MemoItem)}
+  {@const isTask = isTaskMemo(memo)}
+  <article class="trash-card">
+    <div class="trash-card-meta">
+      <div class="trash-card-badges">
+        <span class="trash-type-badge" data-type={isTask ? "task" : "note"}>
+          {isTask ? "☑️ Task" : "📝 Note"}
+        </span>
+        {#if memo.isPinned}
+          <span class="trash-meta-badge">📌 Pinned</span>
+        {/if}
+        {#if memo.space}
+          <span class="trash-meta-badge">📁 {memo.space}</span>
+        {/if}
+      </div>
+      <span class="trash-deleted-at" title={memo.deletedAt ? new Date(memo.deletedAt).toLocaleString() : ""}>
+        Deleted {formatRelativeDate(memo.deletedAt ?? memo.updatedAt)}
+      </span>
+    </div>
+
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="trash-card-content memo-html-content"
+      onclick={(e) => onContentClick?.(e, memo)}
+    >
+      {@html renderMemoHtml(memo.content)}
+    </div>
+
+    <div class="trash-card-actions">
+      <button
+        type="button"
+        class="trash-action-btn restore"
+        onclick={() => void onRestore(memo)}
+      >
+        <span aria-hidden="true">↩️</span>
+        <span>Restore</span>
+      </button>
+      <button
+        type="button"
+        class="trash-action-btn danger"
+        onclick={() => void onHardDelete(memo)}
+      >
+        <span aria-hidden="true">🗑️</span>
+        <span>Delete forever</span>
+      </button>
+    </div>
+  </article>
+{/snippet}
+
+<div class="trash-view" data-layout={layoutMode}>
   <div class="trash-header">
     <div class="trash-header-info">
       <h2 class="trash-title">
@@ -60,56 +126,20 @@
       <div class="trash-empty-title">Recycle Bin is empty</div>
       <div class="trash-empty-desc">Notes and tasks you delete will appear here so you can restore or permanently delete them.</div>
     </div>
-  {:else}
+  {:else if effectiveColumnCount <= 1}
     <div class="trash-list">
       {#each memos as memo (memo.id)}
-        {@const isTask = isTaskMemo(memo)}
-        <article class="trash-card">
-          <div class="trash-card-meta">
-            <div class="trash-card-badges">
-              <span class="trash-type-badge" data-type={isTask ? "task" : "note"}>
-                {isTask ? "☑️ Task" : "📝 Note"}
-              </span>
-              {#if memo.isPinned}
-                <span class="trash-meta-badge">📌 Pinned</span>
-              {/if}
-              {#if memo.space}
-                <span class="trash-meta-badge">📁 {memo.space}</span>
-              {/if}
-            </div>
-            <span class="trash-deleted-at" title={memo.deletedAt ? new Date(memo.deletedAt).toLocaleString() : ""}>
-              Deleted {formatRelativeDate(memo.deletedAt ?? memo.updatedAt)}
-            </span>
-          </div>
-
-          <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div
-            class="trash-card-content memo-html-content"
-            onclick={(e) => onContentClick?.(e, memo)}
-          >
-            {@html renderMemoHtml(memo.content)}
-          </div>
-
-          <div class="trash-card-actions">
-            <button
-              type="button"
-              class="trash-action-btn restore"
-              onclick={() => void onRestore(memo)}
-            >
-              <span aria-hidden="true">↩️</span>
-              <span>Restore</span>
-            </button>
-            <button
-              type="button"
-              class="trash-action-btn danger"
-              onclick={() => void onHardDelete(memo)}
-            >
-              <span aria-hidden="true">🗑️</span>
-              <span>Delete forever</span>
-            </button>
-          </div>
-        </article>
+        {@render trashCard(memo)}
+      {/each}
+    </div>
+  {:else}
+    <div class="trash-masonry-grid">
+      {#each columnsData as colMemos, colIndex (colIndex)}
+        <div class="trash-masonry-col">
+          {#each colMemos as memo (memo.id)}
+            {@render trashCard(memo)}
+          {/each}
+        </div>
       {/each}
     </div>
   {/if}
@@ -121,8 +151,7 @@
     flex-direction: column;
     gap: 1rem;
     width: 100%;
-    max-width: 860px;
-    margin: 0 auto;
+    min-width: 0;
     padding-bottom: 2rem;
   }
 
@@ -231,13 +260,41 @@
   .trash-list {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: var(--notes-listing-gap, 0.75rem);
+  }
+
+  .trash-masonry-grid {
+    display: flex;
+    gap: var(--notes-listing-gap, 1rem);
+    align-items: flex-start;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .trash-masonry-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--notes-listing-gap, 1rem);
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  @media (max-width: 679px) {
+    .trash-masonry-grid {
+      flex-direction: column;
+    }
+
+    .trash-masonry-col {
+      width: 100%;
+    }
   }
 
   .trash-card {
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
+    width: 100%;
+    box-sizing: border-box;
     padding: 0.9rem 1rem 0;
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 12px;
