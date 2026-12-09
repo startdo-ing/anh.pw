@@ -4592,10 +4592,12 @@
         </div>
       </div>
 
-      <!-- Segmented Navigation: All Notes | Pinned | Tasks (Applies to all views) -->
-      <div class="sidebar-section nav-section">
-        {@render categoryFilterControl()}
-      </div>
+      {#if activeView !== "tasks"}
+        <!-- Segmented Navigation: All Notes | Pinned | Tasks -->
+        <div class="sidebar-section nav-section">
+          {@render categoryFilterControl()}
+        </div>
+      {/if}
 
       {#if activeView === "attachments"}
         <!-- Attachments Categories Sidebar -->
