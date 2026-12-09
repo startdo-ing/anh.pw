@@ -5,7 +5,7 @@ import type { Locale } from "../i18n/locale"
 import { LOCALES } from "../i18n/locale"
 import { defaultSitePageFields } from "../sitePages/defaults"
 
-export const SITE_PAGE_KEYS = ["about", "now", "legal", "affiliate"] as const
+export const SITE_PAGE_KEYS = ["about", "now", "features", "legal", "affiliate"] as const
 
 export type SitePageKey = (typeof SITE_PAGE_KEYS)[number]
 

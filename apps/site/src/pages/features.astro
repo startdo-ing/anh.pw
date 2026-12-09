@@ -1,0 +1,90 @@
+---
+import FeaturesShowcase from "../components/FeaturesShowcase.svelte"
+import BaseLayout from "../layouts/BaseLayout.astro"
+import { serveSitePageMarkdownIfRequested } from "../lib/agent/markdownNegotiation"
+import type { FeaturesTelemetry } from "../lib/features/featuresCatalog"
+import { createTranslator } from "../lib/i18n"
+import { getPublicTypeCounts } from "../lib/models/content"
+import { listPublicMemos } from "../lib/models/memos"
+import { listShelfItems } from "../lib/models/shelf"
+import { resolveSitePage } from "../lib/models/sitePages"
+import { getTagsWithCounts } from "../lib/models/tags"
+import { getReleaseInfo } from "../lib/release"
+import { renderMarkdown } from "../lib/renderMarkdown"
+
+const i18n = createTranslator(Astro.locals.locale)
+const { locale } = i18n
+const isAdmin = Astro.locals.isAdmin === true
+const release = getReleaseInfo()
+const origin = (process.env.APP_URL?.trim() || Astro.url.origin).replace(/\/$/, "")
+
+const page = await resolveSitePage("features", locale)
+const mdResponse = serveSitePageMarkdownIfRequested(Astro.request, Astro.url, page)
+if (mdResponse) return mdResponse
+
+const hasCustomBody = page.updatedAt.getTime() > 0 && page.body.trim().length > 0
+
+const [typeCounts, publicNotesRes, tags, shelfItems, customIntroHtml] = await Promise.all([
+  getPublicTypeCounts().catch(() => ({
+    total: 0,
+    byType: { post: 0, article: 0, image: 0, link: 0, code: 0, video: 0, quote: 0 },
+  })),
+  listPublicMemos({ limit: 1 }).catch(() => ({ notes: [], total: 0 })),
+  getTagsWithCounts().catch(() => []),
+  listShelfItems().catch(() => []),
+  hasCustomBody
+    ? renderMarkdown(page.body, { viewerIsAdmin: isAdmin, locale })
+    : Promise.resolve(""),
+])
+
+const telemetry: FeaturesTelemetry = {
+  totalPublished: typeCounts.total,
+  byType: typeCounts.byType,
+  publicNotes: publicNotesRes.total,
+  tagsCount: tags.length,
+  shelfCount: shelfItems.length,
+  releaseVersion: release.version,
+  releaseSha: release.shortSha,
+  origin,
+}
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  name: `${page.title} — anh.pw`,
+  description: page.lede ?? i18n.t("nav.features.desc"),
+  url: `${origin}/features`,
+  isPartOf: {
+    "@type": "WebSite",
+    name: "anh.pw",
+    url: origin,
+  },
+}
+---
+
+<BaseLayout
+  title={`${page.title} — anh.pw`}
+  description={page.lede ?? i18n.t("nav.features.desc")}
+  ogImage="/og/features.png"
+  ogType="website"
+  jsonLd={jsonLd}
+>
+  <div class="shell shell--wide features-page">
+    <FeaturesShowcase
+      client:load
+      locale={locale}
+      eyebrow={page.eyebrow ?? "System Architecture"}
+      title={page.title}
+      lede={page.lede ?? i18n.t("nav.features.desc")}
+      {isAdmin}
+      {telemetry}
+      {customIntroHtml}
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .features-page {
+    padding-top: clamp(28px, 4vw, 48px);
+  }
+</style>

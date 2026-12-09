@@ -44,10 +44,11 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
     })
   }
 
-  // 2. Static & Personal OS Pages (about, now, legal, affiliate, shelf, ask, tags)
+  // 2. Static & Personal OS Pages (about, now, features, legal, affiliate, shelf, ask, tags)
   if (
     cleanSlug === "about" ||
     cleanSlug === "now" ||
+    cleanSlug === "features" ||
     cleanSlug === "legal" ||
     cleanSlug === "affiliate"
   ) {
@@ -55,7 +56,7 @@ export const GET: APIRoute = async ({ params, locals, url }) => {
     const png = await generateOgImage({
       title: page.title ? `${page.title} — anh.pw` : `${cleanSlug} — anh.pw`,
       description: page.lede ?? null,
-      type: cleanSlug === "now" ? "now" : null,
+      type: cleanSlug === "now" ? "now" : cleanSlug === "features" ? "features" : null,
     })
     return new Response(new Uint8Array(png), {
       status: 200,

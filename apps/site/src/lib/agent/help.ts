@@ -4,7 +4,7 @@ export const AGENT_HELP_VERSION = 4
 
 const CONTENT_TYPES = ["post", "article", "image", "link", "code", "video", "quote"] as const
 const CONTENT_STATUSES = ["draft", "scheduled", "public", "unlisted", "protected"] as const
-const PAGE_KEYS = ["about", "legal", "affiliate"] as const
+const PAGE_KEYS = ["about", "now", "features", "legal", "affiliate"] as const
 const LOCALES = ["en", "zh", "vi"] as const
 
 type EndpointGuide = {
@@ -898,7 +898,7 @@ Types: \`${CONTENT_TYPES.join("`, `")}\`. Statuses: \`${CONTENT_STATUSES.join("`
 
 - Media: \`GET|POST ${apiBase}/media\`, \`POST ${apiBase}/media/import-url\`, \`GET|PATCH|DELETE ${apiBase}/media/:id\`.
 - Tags: \`GET|POST ${apiBase}/tags\`, \`PATCH|DELETE ${apiBase}/tags/:id\`.
-- Pages: \`GET ${apiBase}/pages\`, \`GET|PATCH ${apiBase}/pages/:key\` (\`about|legal|affiliate\`).
+- Pages: \`GET ${apiBase}/pages\`, \`GET|PATCH ${apiBase}/pages/:key\` (\`about|now|features|legal|affiliate\`).
 - Comments: \`GET ${apiBase}/comments\`, \`POST ${apiBase}/comments/:id/moderate\`, \`DELETE ${apiBase}/comments/:id\`.
 - Reserved Paths: \`GET|POST ${apiBase}/reserved-paths\`, \`PATCH|DELETE ${apiBase}/reserved-paths/:id\`.
 - Site & AI: \`GET ${apiBase}/overview\`, \`GET ${apiBase}/analytics\`, \`GET|PATCH ${apiBase}/settings\`, \`GET ${apiBase}/prompts\`, \`PATCH ${apiBase}/prompts/:key\`, \`POST ${apiBase}/ai/{generate|improve|translate}\`, \`POST ${apiBase}/unfurl\`, \`GET ${apiBase}/posse/status\`, \`POST ${apiBase}/posse/verify\`.

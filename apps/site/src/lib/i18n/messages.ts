@@ -14,6 +14,8 @@ export interface Messages {
   "nav.tags.desc": string
   "nav.about": string
   "nav.about.desc": string
+  "nav.features": string
+  "nav.features.desc": string
   "nav.affiliate": string
   "nav.affiliate.desc": string
   "nav.legal": string
@@ -332,6 +334,8 @@ const en: Messages = {
   "nav.tags.desc": "Topics across the archive",
   "nav.about": "About",
   "nav.about.desc": "Brian & this digital desk",
+  "nav.features": "Features",
+  "nav.features.desc": "Interactive tour of how anh.pw works",
   "nav.affiliate": "Affiliate",
   "nav.affiliate.desc": "How referral links work",
   "nav.legal": "Legal",
@@ -670,6 +674,8 @@ const zh: Messages = {
   "nav.tags.desc": "按主题浏览归档脉络",
   "nav.about": "关于",
   "nav.about.desc": "关于 Brian 与这座小站",
+  "nav.features": "功能架构",
+  "nav.features.desc": "交互式探索 anh.pw 的系统设计与能力",
   "nav.affiliate": "联盟链接",
   "nav.affiliate.desc": "透明的联盟链接说明",
   "nav.legal": "法律条款",
@@ -999,6 +1005,8 @@ const vi: Messages = {
   "nav.tags.desc": "Chủ đề xuyên suốt",
   "nav.about": "Giới thiệu",
   "nav.about.desc": "Về Brian & góc nhỏ này",
+  "nav.features": "Tính năng",
+  "nav.features.desc": "Khám phá tương tác kiến trúc & tính năng anh.pw",
   "nav.affiliate": "Affiliate",
   "nav.affiliate.desc": "Minh bạch liên kết",
   "nav.legal": "Pháp lý",

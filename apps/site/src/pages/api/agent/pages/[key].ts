@@ -10,6 +10,7 @@ import {
   isSitePageKey,
   listSitePages,
   resolveSitePage,
+  SITE_PAGE_KEYS,
   type SitePage,
   upsertSitePage,
 } from "../../../../lib/models/sitePages"
@@ -33,7 +34,7 @@ export const GET: APIRoute = async ({ request, params, url }) => {
 
   const key = params.key ?? ""
   if (!isSitePageKey(key)) {
-    return jsonError(404, "Unknown page key. Expected one of: about, legal, affiliate")
+    return jsonError(404, `Unknown page key. Expected one of: ${SITE_PAGE_KEYS.join(", ")}`)
   }
 
   const localeParam = url.searchParams.get("locale")
@@ -61,7 +62,7 @@ export const PATCH: APIRoute = async ({ request, params }) => {
 
   const key = params.key ?? ""
   if (!isSitePageKey(key)) {
-    return jsonError(404, "Unknown page key. Expected one of: about, legal, affiliate")
+    return jsonError(404, `Unknown page key. Expected one of: ${SITE_PAGE_KEYS.join(", ")}`)
   }
 
   const body = await readJsonBody<{

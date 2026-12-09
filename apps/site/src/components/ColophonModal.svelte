@@ -91,6 +91,7 @@
       </ul>
 
       <div class="colophon-links">
+        <a href="/features">{messages["nav.features"]}</a>
         <a href="/about">{messages["nav.about"]}</a>
         <a href="/tags">{messages["nav.tags"]}</a>
         <a href="/affiliate">{messages["nav.affiliate"]}</a>

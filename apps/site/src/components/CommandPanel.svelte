@@ -125,6 +125,11 @@
     { href: "/quotes", label: messages["nav.quotes"], keywords: ["quotes"] },
     { href: "/tags", label: messages["nav.tags"], keywords: ["tags"] },
     { href: "/about", label: messages["nav.about"], keywords: ["about"] },
+    {
+      href: "/features",
+      label: messages["nav.features"],
+      keywords: ["features", "architecture", "system", "stack", "tour", "capabilities"],
+    },
     { href: "/affiliate", label: messages["nav.affiliate"], keywords: ["affiliate"] },
     { href: "/legal", label: messages["nav.legal"], keywords: ["legal"] },
   ])
@@ -135,7 +140,11 @@
     { href: "/dash/media", label: "Media library", keywords: ["media", "images", "upload"] },
     { href: "/dash/tags", label: "Manage tags", keywords: ["tags", "manage"] },
     { href: "/dash/comments", label: "Moderate comments", keywords: ["comments", "moderate"] },
-    { href: "/dash/pages", label: "Edit site pages", keywords: ["pages", "about", "legal", "affiliate"] },
+    {
+      href: "/dash/pages",
+      label: "Edit site pages",
+      keywords: ["pages", "about", "now", "features", "legal", "affiliate"],
+    },
     { href: "/dash/prompts", label: "AI & Prompts", keywords: ["ai", "prompts", "llm", "model"] },
     {
       href: "/dash/tokens",

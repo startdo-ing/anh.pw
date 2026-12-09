@@ -10,6 +10,7 @@
     | "quotes"
     | "tags"
     | "about"
+    | "features"
     | "affiliate"
     | "legal"
     | "notes"
@@ -172,6 +173,13 @@
   )
 
   const panelFooterLinks = $derived<NavLink[]>([
+    {
+      href: "/features",
+      label: messages["nav.features"],
+      description: messages["nav.features.desc"],
+      icon: "features",
+      isActive: isNavLinkActive("/features", effectiveLocation.pathname, effectiveLocation.search),
+    },
     {
       href: "/affiliate",
       label: messages["nav.affiliate"],
@@ -399,6 +407,22 @@
     >
       <circle cx="12" cy="12" r="10" />
       <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+    </svg>
+  {:else if kind === "features"}
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <polygon points="12 2 2 7 12 12 22 7 12 2" />
+      <polyline points="2 17 12 22 22 17" />
+      <polyline points="2 12 12 17 22 12" />
     </svg>
   {:else if kind === "affiliate"}
     <svg

@@ -1138,7 +1138,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "list_pages",
-    "List configurable site pages (about, legal, affiliate) and locale status.",
+    "List configurable site pages (about, now, features, legal, affiliate) and locale status.",
     {},
     async () => {
       try {
@@ -1152,9 +1152,9 @@ function registerTools(server: McpServer, api: AgentClient): void {
   registerTool(
     server,
     "get_page",
-    "Get a site page (about|legal|affiliate). Omit locale to get all locales; pass locale for one.",
+    "Get a site page (about|now|features|legal|affiliate). Omit locale to get all locales; pass locale for one.",
     {
-      key: z.enum(["about", "legal", "affiliate"]),
+      key: z.enum(["about", "now", "features", "legal", "affiliate"]),
       locale: z.enum(["en", "zh", "vi"]).optional(),
     },
     async (args) => {
@@ -1173,7 +1173,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
     "update_page",
     "Update a site page locale. Requires locale plus at least one of eyebrow, title, lede, body (Markdown).",
     {
-      key: z.enum(["about", "legal", "affiliate"]),
+      key: z.enum(["about", "now", "features", "legal", "affiliate"]),
       locale: z.enum(["en", "zh", "vi"]),
       eyebrow: z.string().nullable().optional(),
       title: z.string().optional(),

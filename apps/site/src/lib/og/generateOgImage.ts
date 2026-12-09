@@ -26,6 +26,7 @@ const TYPE_LABELS: Record<string, string> = {
   budding: "BUDDING",
   evergreen: "EVERGREEN",
   now: "NOW",
+  features: "FEATURES",
   shelf: "SHELF",
   ask: "ASK ANH.PW",
 }

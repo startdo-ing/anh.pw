@@ -34,7 +34,7 @@ export const GET: APIRoute = async ({ url }) => {
     `- [Ask anh.pw (Grounded Q&A)](${origin}/ask): Grounded RAG Q&A over published articles & public notes (\`POST ${origin}/api/ai/ask\` with \`{ "question": "..." }\`).`,
     `- [Public Notes JSON / Markdown](${origin}/api/public-notes.json): ${publicNotesCount} public notes (\`?tag=&space=&search=&limit=&offset=&format=md\`).`,
     `- [Post JSON](${origin}/api/post/<slug>.json): Full public post payload including raw Markdown and translations.`,
-    `- [About](${origin}/about?format=md) · [Now](${origin}/now?format=md) · [Shelf](${origin}/shelf) · [Affiliate](${origin}/affiliate?format=md) · [Legal](${origin}/legal?format=md): Site & Personal OS pages.`,
+    `- [Features](${origin}/features?format=md) · [About](${origin}/about?format=md) · [Now](${origin}/now?format=md) · [Shelf](${origin}/shelf) · [Affiliate](${origin}/affiliate?format=md) · [Legal](${origin}/legal?format=md): Site & Personal OS pages.`,
     "",
     `## Authenticated Agent Management API`,
     "",

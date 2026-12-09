@@ -16,6 +16,11 @@ const showSeparateSha =
 
 const footerLinks = [
   {
+    href: "/features",
+    label: messages["nav.features"],
+    icon: "features" as const,
+  },
+  {
     href: "/now",
     label: "Now",
     icon: "now" as const,
@@ -81,7 +86,13 @@ function isActive(href: string): boolean {
           data-active={isActive(link.href) ? "true" : undefined}
         >
           <span class="site-footer__icon" aria-hidden="true">
-            {link.icon === "now" ? (
+            {link.icon === "features" ? (
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                <polyline points="2 17 12 22 22 17" />
+                <polyline points="2 12 12 17 22 12" />
+              </svg>
+            ) : link.icon === "now" ? (
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
