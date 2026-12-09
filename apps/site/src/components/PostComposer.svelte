@@ -1970,7 +1970,7 @@
 
 <KnowledgeRefPickerModal
   open={knowledgePickerOpen}
-  excludeId={initial?.id}
+  excludeId={excludeId || undefined}
   onSelect={(token) => handleInsertKnowledgeRef(token)}
   onClose={() => (knowledgePickerOpen = false)}
 />
