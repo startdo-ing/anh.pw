@@ -7025,7 +7025,7 @@
   }
 
   .feed-column.view-calendar {
-    padding: 1rem 1.5rem 1.25rem;
+    padding: var(--notes-listing-gap) var(--notes-listing-gap) 1.25rem;
     gap: 0.9rem;
   }
 
@@ -7166,7 +7166,7 @@
 
     .feed-column.view-calendar {
       overflow: hidden;
-      padding: 0.5rem 0.55rem max(0.65rem, env(safe-area-inset-bottom, 0px));
+      padding: 0.5rem var(--notes-listing-gap) max(0.65rem, env(safe-area-inset-bottom, 0px));
       gap: 0.5rem;
     }
   }
