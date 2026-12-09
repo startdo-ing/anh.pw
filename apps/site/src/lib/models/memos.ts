@@ -688,9 +688,9 @@ export async function getMemosStats(): Promise<MemosStats> {
   }
 }
 
-/** Build view-scoped sidebar counters & tags for a specific month in Calendar view. */
-export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
-  const whereClause = buildMemosWhereClause({ month, includeArchived: false })
+async function getScopedSidebarStats(
+  whereClause: ReturnType<typeof buildMemosWhereClause>,
+): Promise<SidebarStats> {
   const [rows, registered, distinctSpaceRows] = await Promise.all([
     db
       .select({
@@ -726,42 +726,19 @@ export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
   return aggregateSidebarStats(entries, knownSpaces)
 }
 
+/** Build view-scoped sidebar counters & tags for a specific month in Calendar view. */
+export async function getMemosMonthStats(month: string): Promise<SidebarStats> {
+  return getScopedSidebarStats(buildMemosWhereClause({ month, includeArchived: false }))
+}
+
 /** Build view-scoped sidebar counters & tags for the Tasks & Agenda view. */
 export async function getMemosTasksStats(): Promise<SidebarStats> {
-  const whereClause = buildMemosWhereClause({ onlyTasks: true, includeArchived: false })
-  const [rows, registered, distinctSpaceRows] = await Promise.all([
-    db
-      .select({
-        content: memos.content,
-        isPinned: memos.isPinned,
-        space: memos.space,
-        metadata: memos.metadata,
-      })
-      .from(memos)
-      .where(whereClause),
-    getRegisteredSpaces(),
-    db
-      .selectDistinct({ space: memos.space })
-      .from(memos)
-      .where(and(eq(memos.isArchived, false), isNull(memos.deletedAt), isNotNull(memos.space))),
-  ])
+  return getScopedSidebarStats(buildMemosWhereClause({ onlyTasks: true, includeArchived: false }))
+}
 
-  const entries = rows.map((m) => {
-    const meta = (m.metadata || {}) as MemoMetadata
-    return {
-      isPinned: m.isPinned,
-      hasTask: isTaskMemo(m),
-      space: m.space,
-      tags: meta.tags || [],
-    }
-  })
-
-  const knownSpaces = mergeKnownSpaces(
-    registered,
-    distinctSpaceRows.map((r) => r.space),
-  )
-
-  return aggregateSidebarStats(entries, knownSpaces)
+/** Build view-scoped sidebar counters & tags for the Recycle Bin (Trash) view. */
+export async function getMemosTrashStats(): Promise<SidebarStats> {
+  return getScopedSidebarStats(buildMemosWhereClause({ onlyDeleted: true, includeArchived: false }))
 }
 
 // ─── Spaces Management Functions ──────────────────────────────────────────────

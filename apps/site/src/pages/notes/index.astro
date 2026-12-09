@@ -84,11 +84,17 @@ const [
       }))
     : Promise.resolve(undefined),
   urlState.view === "trash"
-    ? listMemos({
-        ...filterOptions,
-        onlyDeleted: true,
-        limit: 200,
-      }).then((memos) => ({ memos }))
+    ? Promise.all([
+        listMemos({
+          ...filterOptions,
+          onlyDeleted: true,
+          limit: 200,
+        }),
+        getMemosTrashStats(),
+      ]).then(([memos, viewStats]) => ({
+        memos,
+        viewStats,
+      }))
     : Promise.resolve(undefined),
 ])
 ---

@@ -8,6 +8,7 @@ import {
   getMemosMonthStats,
   getMemosStats,
   getMemosTasksStats,
+  getMemosTrashStats,
   listMemos,
 } from "../../../lib/models/memos"
 import { parseNotesQueryParams } from "../../../lib/notes/listing"
@@ -58,7 +59,9 @@ export const GET: APIRoute = async ({ url, locals }) => {
         ? getMemosMonthStats(month)
         : isTasksView
           ? getMemosTasksStats()
-          : Promise.resolve(null),
+          : onlyDeleted
+            ? getMemosTrashStats()
+            : Promise.resolve(null),
     ])
 
     return Response.json({

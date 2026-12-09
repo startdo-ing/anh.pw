@@ -165,6 +165,7 @@
     }
     initialTrash?: {
       memos: MemoItem[]
+      viewStats?: SidebarStats
     }
     locale?: string
   }
@@ -249,6 +250,7 @@
   let attachmentPreviewId = $state<string | null>(initialUrlState.preview)
   let isLoadingAttachments = $state(false)
   let trashMemos = $state<MemoItem[]>(ssrTrash ? ssrTrash.memos : [])
+  let trashStats = $state<SidebarStats | null>(ssrTrash?.viewStats ?? null)
   let isLoadingTrash = $state(false)
   let isEmptyingTrash = $state(false)
 
@@ -259,12 +261,14 @@
       tasksStats,
       calendarStats,
       attachmentViewStats,
+      trashStats,
     }),
   )
   const isSidebarViewStatsPending = $derived(
     (activeView === "tasks" && !tasksStats && isLoadingTasks) ||
       (activeView === "calendar" && !calendarStats && isLoadingCalendar) ||
-      (activeView === "attachments" && !attachmentViewStats && isLoadingAttachments),
+      (activeView === "attachments" && !attachmentViewStats && isLoadingAttachments) ||
+      (activeView === "trash" && !trashStats && isLoadingTrash),
   )
   let latestTasksSeq = 0
   let activeTasksController: AbortController | null = null
@@ -1686,6 +1690,7 @@
       const data = await res.json()
       if (seq !== latestTrashSeq) return
       trashMemos = Array.isArray(data.memos) ? data.memos : []
+      if (data.viewStats) trashStats = data.viewStats
       if (data.stats) stats = data.stats
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
@@ -3015,6 +3020,9 @@
           : `${isTask ? "Task" : "Note"} moved to Recycle Bin`,
       )
       fetchStats()
+      if (activeView === "trash") {
+        void fetchTrashMemos()
+      }
     } catch {
       memos = previousMemos
       tasksMemos = previousTasksMemos
@@ -3051,6 +3059,9 @@
       if (!res.ok) throw new Error("Failed to restore")
       toast.success(`${isTask ? "Task" : "Note"} restored`)
       fetchStats()
+      if (activeView === "trash") {
+        void fetchTrashMemos()
+      }
     } catch {
       trashMemos = previousTrash
       stats = previousStats
@@ -3072,6 +3083,13 @@
       const res = await fetch("/api/notes/trash", { method: "DELETE" })
       if (!res.ok) throw new Error("Failed to empty Recycle Bin")
       toast.success("Recycle Bin emptied")
+      trashStats = {
+        total: 0,
+        pinnedCount: 0,
+        tasksCount: 0,
+        tags: [],
+        spaces: stats.spaces.map((sp) => ({ ...sp, count: 0 })),
+      }
       fetchStats()
     } catch {
       trashMemos = previousTrash

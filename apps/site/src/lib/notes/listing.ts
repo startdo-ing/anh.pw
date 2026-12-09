@@ -449,6 +449,7 @@ export function resolveActiveSidebarStats(options: {
   tasksStats?: SidebarStats | null
   calendarStats: SidebarStats | null
   attachmentViewStats: SidebarStats | null
+  trashStats?: SidebarStats | null
 }): SidebarStats {
   if (options.activeView === "tasks") {
     return options.tasksStats
@@ -463,6 +464,11 @@ export function resolveActiveSidebarStats(options: {
   if (options.activeView === "attachments") {
     return options.attachmentViewStats
       ? syncSidebarSpacesWithKnown(options.attachmentViewStats, options.timelineStats.spaces)
+      : createPendingSidebarStats(options.timelineStats.spaces)
+  }
+  if (options.activeView === "trash") {
+    return options.trashStats
+      ? syncSidebarSpacesWithKnown(options.trashStats, options.timelineStats.spaces)
       : createPendingSidebarStats(options.timelineStats.spaces)
   }
   return options.timelineStats

@@ -415,6 +415,34 @@ describe("notes listing helpers", () => {
 
     expect(
       resolveActiveSidebarStats({
+        activeView: "trash",
+        timelineStats,
+        calendarStats: null,
+        attachmentViewStats: null,
+        trashStats: null,
+      }),
+    ).toEqual(createPendingSidebarStats(timelineStats.spaces))
+
+    const trashStats = {
+      total: 1,
+      pinnedCount: 0,
+      tasksCount: 0,
+      tags: [],
+      spaces: [{ name: "work", count: 0, locked: false }],
+    }
+
+    expect(
+      resolveActiveSidebarStats({
+        activeView: "trash",
+        timelineStats,
+        calendarStats: null,
+        attachmentViewStats: null,
+        trashStats,
+      }),
+    ).toBe(trashStats)
+
+    expect(
+      resolveActiveSidebarStats({
         activeView: "timeline",
         timelineStats,
         calendarStats,
