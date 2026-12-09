@@ -1086,7 +1086,9 @@
           <article class="cap-card">
             <h3 class="cap-card__title">
               {pickText(item.title, locale)}
-              <span class="mono-pill cap-card__badge">{ui.categories[item.category]}</span>
+              <span class="mono-pill cap-card__badge" data-category={item.category}>
+                {ui.categories[item.category]}
+              </span>
             </h3>
             <p class="cap-card__summary">{pickText(item.summary, locale)}</p>
             <footer class="cap-card__foot">
@@ -2343,6 +2345,37 @@
     margin-inline-start: 4px;
     vertical-align: middle;
     white-space: nowrap;
+  }
+
+  .cap-card__badge[data-category="publishing"] {
+    --badge-accent: var(--color-accent-cobalt);
+    --badge-bg: var(--color-accent-cobalt-soft);
+  }
+
+  .cap-card__badge[data-category="garden"] {
+    --badge-accent: var(--color-accent-emerald);
+    --badge-bg: var(--color-accent-emerald-soft);
+  }
+
+  .cap-card__badge[data-category="ai"] {
+    --badge-accent: var(--color-accent-violet);
+    --badge-bg: var(--color-accent-violet-soft);
+  }
+
+  .cap-card__badge[data-category="community"] {
+    --badge-accent: var(--color-accent-rose);
+    --badge-bg: var(--color-accent-rose-soft);
+  }
+
+  .cap-card__badge[data-category="infra"] {
+    --badge-accent: var(--color-accent-teal);
+    --badge-bg: var(--color-accent-teal-soft);
+  }
+
+  .cap-card__badge[data-category] {
+    border-color: color-mix(in oklab, var(--badge-accent) 35%, transparent);
+    background: var(--badge-bg);
+    color: var(--badge-accent);
   }
 
   .cap-card__summary {
