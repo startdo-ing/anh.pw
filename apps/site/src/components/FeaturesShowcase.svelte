@@ -1084,10 +1084,10 @@
       <div class="blueprint-grid">
         {#each filteredCapabilities as item (item.id)}
           <article class="cap-card">
-            <div class="cap-card__head">
-              <h3 class="cap-card__title">{pickText(item.title, locale)}</h3>
-              <span class="mono-pill">{ui.categories[item.category]}</span>
-            </div>
+            <h3 class="cap-card__title">
+              {pickText(item.title, locale)}
+              <span class="mono-pill cap-card__badge">{ui.categories[item.category]}</span>
+            </h3>
             <p class="cap-card__summary">{pickText(item.summary, locale)}</p>
             <footer class="cap-card__foot">
               <code class="cap-card__spec">{item.spec}</code>
@@ -2332,18 +2332,17 @@
     contain-intrinsic-size: 160px;
   }
 
-  .cap-card__head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
   .cap-card__title {
     margin: 0;
     font-size: 0.92rem;
     line-height: 1.35;
     color: var(--color-primary);
+  }
+
+  .cap-card__badge {
+    margin-inline-start: 4px;
+    vertical-align: middle;
+    white-space: nowrap;
   }
 
   .cap-card__summary {
