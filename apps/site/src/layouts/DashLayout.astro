@@ -349,6 +349,9 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
           <DashMobileNav client:load path={path} title={title} email={viewer?.email ?? ""} />
           <div class="dash-topbar-title">{title.replace(" — anh.pw", "")}</div>
           <div class="row-actions">
+            {path !== "/dash/posts/new" && (
+              <a href="/dash/posts/new" class="btn" data-size="sm">✏️ New Post</a>
+            )}
             <LanguageSwitcher
               client:load
               locale={i18n.locale}
