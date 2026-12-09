@@ -43,7 +43,10 @@ function getStatusBadgeClass(status: string) {
       <a href={`/dash/posts?status=scheduled${typeFilter ? `&type=${typeFilter}` : ""}`} data-active={statusFilter === "scheduled" ? "true" : undefined}>Scheduled</a>
       <a href={`/dash/posts?status=draft${typeFilter ? `&type=${typeFilter}` : ""}`} data-active={statusFilter === "draft" ? "true" : undefined}>Drafts</a>
     </div>
-    <a href="/dash/posts/new" class="btn">+ New Post</a>
+    <div class="row-actions">
+      <a href="/dash/posts/new?type=article" class="btn" data-variant="secondary">📰 New Article</a>
+      <a href="/dash/posts/new" class="btn">+ New Post</a>
+    </div>
   </div>
 
   <div class="tabs" style="margin-bottom:var(--spacing-md); flex-wrap:wrap;">

@@ -68,6 +68,7 @@ function getStatusBadgeClass(status: string) {
   <!-- Quick actions -->
   <div class="row-actions" style="margin-bottom:var(--spacing-lg);">
     <a href="/dash/posts/new" class="btn">✏️ New Post</a>
+    <a href="/dash/posts/new?type=article" class="btn" data-variant="secondary">📰 New Article</a>
     <a href="/dash/tokens" class="btn" data-variant="secondary">🔑 API Tokens</a>
     {pendingComments.length > 0 && (
       <a href="/dash/comments" class="btn" data-variant="secondary">
