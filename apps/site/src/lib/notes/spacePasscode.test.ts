@@ -7,7 +7,9 @@ import {
   getStoredSpacePasscode,
   hasStoredSpacePasscode,
   isSpacePasscodeUnlocked,
+  isValidSpacePasscode,
   lockSpacePasscodeNow,
+  SPACE_PASSCODE_LENGTH,
   SPACE_PASSCODE_STORAGE_KEY,
   SPACE_UNLOCKED_UNTIL_STORAGE_KEY,
   setStoredSpacePasscode,
@@ -55,18 +57,32 @@ describe("spacePasscode", () => {
     expect(decodePasscodeBase64("")).toBeNull()
   })
 
+  test("validates 4-digit numeric passcodes", () => {
+    expect(SPACE_PASSCODE_LENGTH).toBe(4)
+    expect(isValidSpacePasscode("0000")).toBe(true)
+    expect(isValidSpacePasscode("1234")).toBe(true)
+    expect(isValidSpacePasscode("123")).toBe(false)
+    expect(isValidSpacePasscode("12345")).toBe(false)
+    expect(isValidSpacePasscode("12a4")).toBe(false)
+    expect(isValidSpacePasscode(" 123")).toBe(false)
+    expect(() => setStoredSpacePasscode("")).toThrow()
+    expect(() => setStoredSpacePasscode("123")).toThrow()
+    expect(() => setStoredSpacePasscode("abcd")).toThrow()
+    expect(() => setStoredSpacePasscode("12345")).toThrow()
+  })
+
   test("stores passcode as base64 in localStorage and verifies candidates", () => {
     expect(hasStoredSpacePasscode()).toBe(false)
     expect(isSpacePasscodeUnlocked(1000)).toBe(true)
 
-    setStoredSpacePasscode("vault-99")
+    setStoredSpacePasscode("2580")
     expect(hasStoredSpacePasscode()).toBe(true)
-    expect(localStorage.getItem(SPACE_PASSCODE_STORAGE_KEY)).toBe(encodePasscodeBase64("vault-99"))
-    expect(localStorage.getItem(SPACE_PASSCODE_STORAGE_KEY)).not.toBe("vault-99")
-    expect(getStoredSpacePasscode()).toBe("vault-99")
+    expect(localStorage.getItem(SPACE_PASSCODE_STORAGE_KEY)).toBe(encodePasscodeBase64("2580"))
+    expect(localStorage.getItem(SPACE_PASSCODE_STORAGE_KEY)).not.toBe("2580")
+    expect(getStoredSpacePasscode()).toBe("2580")
 
-    expect(verifySpacePasscode("wrong")).toBe(false)
-    expect(verifySpacePasscode("vault-99")).toBe(true)
+    expect(verifySpacePasscode("0000")).toBe(false)
+    expect(verifySpacePasscode("2580")).toBe(true)
   })
 
   test("tracks unlock timeout and manual lock", () => {

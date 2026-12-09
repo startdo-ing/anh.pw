@@ -1,17 +1,21 @@
 <script lang="ts">
   import { flushSync, onMount, tick, untrack } from "svelte"
+  import { createOTPInputController } from "@ui-sdk/svelte/otp-input"
   import {
     clearStoredSpacePasscode,
     DEFAULT_SPACE_UNLOCK_TIMEOUT_MS,
     getSpaceUnlockedUntil,
     hasStoredSpacePasscode,
+    isValidSpacePasscode,
     lockSpacePasscodeNow,
     setStoredSpacePasscode,
+    SPACE_PASSCODE_LENGTH,
     SPACE_PASSCODE_STORAGE_KEY,
     SPACE_UNLOCKED_UNTIL_STORAGE_KEY,
     unlockSpacePasscode,
     verifySpacePasscode,
   } from "../lib/notes/spacePasscode"
+  import SpacePasscodeInput from "./SpacePasscodeInput.svelte"
   import type { Attachment } from "svelte/attachments"
   import { SvelteSet } from "svelte/reactivity"
   import { Marked, Renderer, type Tokens } from "marked"
@@ -496,9 +500,18 @@
   let passcodeNowTick = $state(Date.now())
   let spacePasscodeInput = $state("")
   let spacePasscodeError = $state("")
+  let spacePasscodeShakeKey = $state(0)
   let spaceManagerPasscodeInput = $state("")
   let spaceManagerUnlockInput = $state("")
+  let spaceManagerUnlockError = $state("")
+  let spaceManagerUnlockShakeKey = $state(0)
   let isEditingSpacePasscode = $state(false)
+  let showManagerNewPasscode = $state(false)
+  const gatePasscodeController = createOTPInputController()
+  const managerUnlockController = createOTPInputController()
+  const managerSetController = createOTPInputController()
+  let gatePasscodeClearTimer: ReturnType<typeof setTimeout> | undefined
+  let managerUnlockClearTimer: ReturnType<typeof setTimeout> | undefined
 
   const isSpacePasscodeUnlocked = $derived(
     !hasSpacePasscode || spaceUnlockedUntil > passcodeNowTick,
@@ -3693,33 +3706,61 @@
     }
   }
 
-  function handleUnlockSpacePasscode(candidate: string): boolean {
+  function handleUnlockSpacePasscode(
+    candidate: string,
+    source: "gate" | "manager" = "gate",
+  ): boolean {
     if (!verifySpacePasscode(candidate)) {
-      spacePasscodeError = "Incorrect passcode."
       toast.error("Incorrect passcode")
+      if (source === "manager") {
+        spaceManagerUnlockError = "Incorrect passcode."
+        spaceManagerUnlockShakeKey += 1
+        clearTimeout(managerUnlockClearTimer)
+        managerUnlockClearTimer = setTimeout(() => {
+          managerUnlockController.clear()
+          spaceManagerUnlockInput = ""
+          managerUnlockController.focus()
+        }, 360)
+      } else {
+        spacePasscodeError = "Incorrect passcode."
+        spacePasscodeShakeKey += 1
+        clearTimeout(gatePasscodeClearTimer)
+        gatePasscodeClearTimer = setTimeout(() => {
+          gatePasscodeController.clear()
+          spacePasscodeInput = ""
+          gatePasscodeController.focus()
+        }, 360)
+      }
       return false
     }
+    clearTimeout(gatePasscodeClearTimer)
+    clearTimeout(managerUnlockClearTimer)
     const now = Date.now()
     passcodeNowTick = now
     spaceUnlockedUntil = unlockSpacePasscode(DEFAULT_SPACE_UNLOCK_TIMEOUT_MS, now)
     spacePasscodeInput = ""
     spaceManagerUnlockInput = ""
     spacePasscodeError = ""
+    spaceManagerUnlockError = ""
     toast.success("Locked spaces unlocked for 15 minutes")
     return true
   }
 
   function handleLockSpacePasscodeNow() {
+    clearTimeout(gatePasscodeClearTimer)
+    clearTimeout(managerUnlockClearTimer)
     lockSpacePasscodeNow()
     syncSpacePasscodeState()
     spacePasscodeInput = ""
+    spaceManagerUnlockInput = ""
     spacePasscodeError = ""
+    spaceManagerUnlockError = ""
     toast.success("Locked spaces relocked")
   }
 
   function handleSaveSpacePasscode() {
-    if (!spaceManagerPasscodeInput.trim()) {
-      toast.error("Passcode cannot be empty")
+    if (!isValidSpacePasscode(spaceManagerPasscodeInput)) {
+      toast.error(`Passcode must be ${SPACE_PASSCODE_LENGTH} digits`)
       return
     }
     setStoredSpacePasscode(spaceManagerPasscodeInput)
@@ -3729,8 +3770,10 @@
     spaceUnlockedUntil = unlockSpacePasscode(DEFAULT_SPACE_UNLOCK_TIMEOUT_MS, now)
     spaceManagerPasscodeInput = ""
     isEditingSpacePasscode = false
+    showManagerNewPasscode = false
     spacePasscodeError = ""
-    toast.success("Soft passcode saved (15 min timeout, synced across tabs)")
+    spaceManagerUnlockError = ""
+    toast.success("4-digit passcode saved (15 min timeout, synced across tabs)")
   }
 
   function handleClearSpacePasscode() {
@@ -3742,7 +3785,9 @@
     syncSpacePasscodeState()
     spaceManagerPasscodeInput = ""
     isEditingSpacePasscode = false
+    showManagerNewPasscode = false
     spacePasscodeError = ""
+    spaceManagerUnlockError = ""
     toast.success("Soft passcode removed")
   }
 
@@ -4326,6 +4371,9 @@
       onchange={(e) => {
         const val = (e.target as HTMLSelectElement).value
         activeSpace = val ? val : null
+        clearTimeout(gatePasscodeClearTimer)
+        spacePasscodeInput = ""
+        spacePasscodeError = ""
         if (isMobileSidebarOpen) isMobileSidebarOpen = false
         applyFilterChange()
       }}
@@ -4915,41 +4963,52 @@
       {#if isPasscodeGateActive}
         <section class="space-passcode-gate" aria-label="Locked space passcode prompt">
           <div class="space-passcode-card">
-            <div class="space-passcode-icon" aria-hidden="true">🔒</div>
-            <h2 class="space-passcode-title">Locked Space: {activeSpace}</h2>
-            <p class="space-passcode-desc">
-              Enter your soft passcode to view notes in this space. Unlocks across all open tabs
-              for 15 minutes.
-            </p>
-            <form
-              class="space-passcode-form"
-              onsubmit={(e) => {
-                e.preventDefault()
-                handleUnlockSpacePasscode(spacePasscodeInput)
+            <div class="space-passcode-badge" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+            </div>
+            <div class="space-passcode-heading">
+              <span class="space-passcode-eyebrow">Locked Space</span>
+              <h2 class="space-passcode-title">{activeSpace}</h2>
+              <p class="space-passcode-desc">
+                Enter your 4-digit passcode to unlock across all tabs for 15 minutes.
+              </p>
+            </div>
+            <SpacePasscodeInput
+              bind:value={spacePasscodeInput}
+              controller={gatePasscodeController}
+              label={`4-digit passcode for ${activeSpace}`}
+              invalid={Boolean(spacePasscodeError)}
+              shakeKey={spacePasscodeShakeKey}
+              showKeypad={true}
+              autoFocus={isPasscodeGateActive && !isSpaceManagerOpen}
+              focusKey={activeSpace}
+              onChange={() => {
+                if (spacePasscodeError) spacePasscodeError = ""
               }}
-            >
-              <input
-                type="password"
-                class="space-passcode-input"
-                placeholder="Enter passcode..."
-                aria-label="Locked space passcode"
-                autocomplete="off"
-                bind:value={spacePasscodeInput}
-                oninput={() => {
-                  if (spacePasscodeError) spacePasscodeError = ""
-                }}
-              />
-              <button type="submit" class="space-passcode-submit" disabled={!spacePasscodeInput}>
-                Unlock
-              </button>
-            </form>
-            {#if spacePasscodeError}
-              <p class="space-passcode-error" role="alert">{spacePasscodeError}</p>
-            {/if}
+              onComplete={(code) => {
+                handleUnlockSpacePasscode(code, "gate")
+              }}
+            />
+            <p class="space-passcode-error" role="alert" aria-live="polite">
+              {spacePasscodeError}
+            </p>
             <button
               type="button"
               class="space-passcode-back"
               onclick={() => {
+                clearTimeout(gatePasscodeClearTimer)
                 activeSpace = null
                 spacePasscodeInput = ""
                 spacePasscodeError = ""
@@ -6055,52 +6114,71 @@
             </div>
 
             {#if hasSpacePasscode && !isSpacePasscodeUnlocked}
-              <form
-                class="space-passcode-panel-row"
-                onsubmit={(e) => {
-                  e.preventDefault()
-                  handleUnlockSpacePasscode(spaceManagerUnlockInput)
-                }}
-              >
-                <input
-                  type="password"
-                  class="space-name-input"
-                  placeholder="Enter passcode to unlock locked spaces (15m, all tabs)..."
-                  aria-label="Unlock soft passcode"
-                  autocomplete="off"
+              <div class="space-passcode-panel-row space-passcode-panel-pin-row">
+                <div class="space-passcode-panel-hint">
+                  <span>Enter 4-digit passcode to unlock (15m, all tabs)</span>
+                  {#if spaceManagerUnlockError}
+                    <span class="space-passcode-inline-error" role="alert">
+                      {spaceManagerUnlockError}
+                    </span>
+                  {/if}
+                </div>
+                <SpacePasscodeInput
                   bind:value={spaceManagerUnlockInput}
+                  controller={managerUnlockController}
+                  label="Unlock 4-digit passcode"
+                  compact={true}
+                  invalid={Boolean(spaceManagerUnlockError)}
+                  shakeKey={spaceManagerUnlockShakeKey}
+                  autoFocus={isSpaceManagerOpen}
+                  focusKey={isSpaceManagerOpen ? "manager-unlock" : null}
+                  onChange={() => {
+                    if (spaceManagerUnlockError) spaceManagerUnlockError = ""
+                  }}
+                  onComplete={(code) => {
+                    handleUnlockSpacePasscode(code, "manager")
+                  }}
                 />
-                <button
-                  type="submit"
-                  class="space-add-btn"
-                  disabled={!spaceManagerUnlockInput}
-                >
-                  🔓 Unlock
-                </button>
-              </form>
+              </div>
             {:else if isEditingSpacePasscode}
               <form
-                class="space-passcode-panel-row"
+                class="space-passcode-panel-row space-passcode-panel-pin-row"
                 onsubmit={(e) => {
                   e.preventDefault()
                   handleSaveSpacePasscode()
                 }}
               >
-                <input
-                  type="password"
-                  class="space-name-input"
-                  placeholder={hasSpacePasscode ? "New soft passcode..." : "Set soft passcode..."}
-                  aria-label="Soft passcode"
-                  autocomplete="new-password"
-                  bind:value={spaceManagerPasscodeInput}
-                />
-                <button
-                  type="submit"
-                  class="space-add-btn"
-                  disabled={!spaceManagerPasscodeInput.trim()}
-                >
-                  Save Passcode
-                </button>
+                <div class="space-passcode-panel-hint">
+                  <span>{hasSpacePasscode ? "New 4-digit passcode" : "Set 4-digit passcode"}</span>
+                </div>
+                <div class="space-passcode-panel-pin-controls">
+                  <SpacePasscodeInput
+                    bind:value={spaceManagerPasscodeInput}
+                    controller={managerSetController}
+                    label={hasSpacePasscode ? "New 4-digit passcode" : "Set 4-digit passcode"}
+                    compact={true}
+                    masked={!showManagerNewPasscode}
+                    autoFocus={isSpaceManagerOpen && isEditingSpacePasscode}
+                    focusKey={isEditingSpacePasscode ? "manager-set" : null}
+                  />
+                  <button
+                    type="button"
+                    class="space-action-small"
+                    aria-label={showManagerNewPasscode ? "Hide passcode digits" : "Show passcode digits"}
+                    onclick={() => {
+                      showManagerNewPasscode = !showManagerNewPasscode
+                    }}
+                  >
+                    {showManagerNewPasscode ? "Hide" : "Show"}
+                  </button>
+                  <button
+                    type="submit"
+                    class="space-add-btn"
+                    disabled={!isValidSpacePasscode(spaceManagerPasscodeInput)}
+                  >
+                    Save
+                  </button>
+                </div>
               </form>
             {/if}
           </div>
@@ -9539,96 +9617,103 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 52vh;
+    min-height: 56vh;
     padding: 2rem 1rem;
   }
   .space-passcode-card {
     width: 100%;
-    max-width: 380px;
-    padding: 1.75rem 1.5rem;
-    border-radius: 14px;
+    max-width: 340px;
+    padding: 2rem 1.75rem 1.5rem;
+    border-radius: 22px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
-    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 12px 36px rgba(28, 25, 23, 0.07);
     text-align: center;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.75rem;
+    gap: 1rem;
   }
   :global(html[data-theme="dark"]) .space-passcode-card,
   :global(html.dark) .space-passcode-card {
     background: #0f172a;
     border-color: #1e293b;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
   }
-  .space-passcode-icon {
-    font-size: 2rem;
-    line-height: 1;
+  .space-passcode-badge {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--color-surface-subtle, #faf8f4);
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.2));
+    color: var(--color-tertiary, #c84b31);
+  }
+  :global(html[data-theme="dark"]) .space-passcode-badge,
+  :global(html.dark) .space-passcode-badge {
+    background: #1e293b;
+    border-color: #334155;
+    color: #e06b50;
+  }
+  .space-passcode-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .space-passcode-eyebrow {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-secondary, #655d53);
+  }
+  :global(html[data-theme="dark"]) .space-passcode-eyebrow,
+  :global(html.dark) .space-passcode-eyebrow {
+    color: #94a3b8;
   }
   .space-passcode-title {
     margin: 0;
-    font-size: 1.1rem;
-    font-weight: 600;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
   .space-passcode-desc {
     margin: 0;
-    font-size: 0.85rem;
+    max-width: 26ch;
+    font-size: 0.82rem;
     color: var(--color-text-muted, #64748b);
     line-height: 1.45;
   }
-  .space-passcode-form {
-    display: flex;
-    gap: 0.5rem;
-    width: 100%;
-    margin-top: 0.25rem;
-  }
-  .space-passcode-input {
-    flex: 1;
-    min-width: 0;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.9rem;
-    border: 1px solid var(--color-border, #cbd5e1);
-    border-radius: 8px;
-    background: var(--color-bg, #f8fafc);
-    color: inherit;
-    outline: none;
-  }
-  .space-passcode-input:focus {
-    border-color: #0284c7;
-  }
-  :global(html[data-theme="dark"]) .space-passcode-input,
-  :global(html.dark) .space-passcode-input {
-    background: #1e293b;
-    border-color: #334155;
-  }
-  .space-passcode-submit {
-    padding: 0.5rem 0.95rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    border-radius: 8px;
-    border: none;
-    background: #0284c7;
-    color: #ffffff;
-    cursor: pointer;
-  }
-  .space-passcode-submit:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
   .space-passcode-error {
-    margin: 0;
+    margin: -0.35rem 0 0;
+    min-height: 1.15rem;
     font-size: 0.8rem;
+    font-weight: 500;
     color: #dc2626;
   }
+  :global(html[data-theme="dark"]) .space-passcode-error,
+  :global(html.dark) .space-passcode-error {
+    color: #f87171;
+  }
   .space-passcode-back {
-    margin-top: 0.25rem;
     background: transparent;
     border: none;
     color: var(--color-text-muted, #64748b);
     font-size: 0.82rem;
+    font-weight: 500;
     cursor: pointer;
-    text-decoration: underline;
+    padding: 0.25rem 0.5rem;
+    border-radius: 6px;
+    transition: color 120ms ease;
+  }
+  .space-passcode-back:hover {
+    color: var(--color-primary, #1c1917);
+  }
+  :global(html[data-theme="dark"]) .space-passcode-back:hover,
+  :global(html.dark) .space-passcode-back:hover {
+    color: #f8fafc;
   }
 
   .space-passcode-panel {
@@ -9700,6 +9785,33 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+  }
+  .space-passcode-panel-pin-row {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding-top: 0.2rem;
+  }
+  .space-passcode-panel-hint {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 0.78rem;
+    color: var(--color-text-muted, #64748b);
+  }
+  .space-passcode-inline-error {
+    color: #dc2626;
+    font-weight: 500;
+  }
+  :global(html[data-theme="dark"]) .space-passcode-inline-error,
+  :global(html.dark) .space-passcode-inline-error {
+    color: #f87171;
+  }
+  .space-passcode-panel-pin-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
   }
   .space-rename-input,
   .merge-select {

@@ -1,6 +1,12 @@
 export const SPACE_PASSCODE_STORAGE_KEY = "notes:locked-space-passcode"
 export const SPACE_UNLOCKED_UNTIL_STORAGE_KEY = "notes:locked-space-unlocked-until"
 export const DEFAULT_SPACE_UNLOCK_TIMEOUT_MS = 15 * 60 * 1000
+export const SPACE_PASSCODE_LENGTH = 4
+export const SPACE_PASSCODE_PATTERN = /^\d{4}$/
+
+export function isValidSpacePasscode(passcode: string): boolean {
+  return SPACE_PASSCODE_PATTERN.test(passcode)
+}
 
 /** Encode a UTF-8 passcode string to Base64 so it is not stored as plain text. */
 export function encodePasscodeBase64(passcode: string): string {
@@ -40,8 +46,8 @@ export function hasStoredSpacePasscode(): boolean {
 }
 
 export function setStoredSpacePasscode(passcode: string): void {
-  if (!passcode.trim()) {
-    throw new Error("Passcode cannot be empty.")
+  if (!isValidSpacePasscode(passcode)) {
+    throw new Error(`Passcode must be exactly ${SPACE_PASSCODE_LENGTH} digits.`)
   }
   const storage = getStorage()
   if (!storage) return
