@@ -85,7 +85,9 @@ export function buildPendingKnowledgeRefHtml(ref: ParsedKnowledgeRef): string {
   const safeType = escapeHtml(ref.targetType)
   const icon = ref.targetType === "memo" ? "📝" : "📰"
   const label = escapeHtml(
-    ref.label || (ref.targetType === "memo" ? "Loading note…" : "Loading article…"),
+    ref.label ||
+      ref.metaTitle ||
+      (ref.targetType === "memo" ? "Loading note…" : "Loading article…"),
   )
   return `<span class="knowledge-ref knowledge-ref--unavailable" data-knowledge-ref="true" data-ref-type="${safeType}" data-ref-id="${safeId}" data-ref-status="unavailable"><span class="knowledge-ref__icon" aria-hidden="true">${icon}</span><span class="knowledge-ref__title">${label}</span></span>`
 }

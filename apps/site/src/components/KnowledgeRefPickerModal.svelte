@@ -21,11 +21,12 @@
   interface Props {
     open: boolean
     excludeId?: string
+    mode?: "insert" | "replace"
     onSelect: (token: string, item: KnowledgePickerItem) => void
     onClose: () => void
   }
 
-  const { open, excludeId, onSelect, onClose }: Props = $props()
+  const { open, excludeId, mode = "insert", onSelect, onClose }: Props = $props()
 
   let query = $state("")
   let items = $state.raw<KnowledgePickerItem[]>([])
@@ -115,7 +116,7 @@
   }
 
   function pickItem(item: KnowledgePickerItem) {
-    const token = formatKnowledgeRefToken(item.type, item.id)
+    const token = formatKnowledgeRefToken(item.type, item.id, { metaTitle: item.title })
     onSelect(token, item)
     onClose()
   }
@@ -171,7 +172,9 @@
       class="kg-picker"
       role="dialog"
       aria-modal="true"
-      aria-label="Insert reference to note or article"
+      aria-label={mode === "replace"
+        ? "Replace reference with another note or article"
+        : "Insert reference to note or article"}
       onclick={(e) => e.stopPropagation()}
       onkeydown={handleKeyDown}
     >
@@ -186,7 +189,9 @@
           aria-activedescendant={activeOptionId}
           aria-autocomplete="list"
           class="kg-picker__input"
-          placeholder="Search notes or articles to link…"
+          placeholder={mode === "replace"
+            ? "Search notes or articles to replace link…"
+            : "Search notes or articles to link…"}
           value={query}
           oninput={(e) => handleQueryInput((e.currentTarget as HTMLInputElement).value)}
         />
@@ -236,8 +241,8 @@
       </div>
 
       <footer class="kg-picker__footer">
-        <span>Inserts stable ID link — title & description auto-sync on update</span>
-        <span>↑↓ navigate · ↵ insert · Esc close</span>
+        <span>Stable ID link with title reference — live title auto-syncs on publish</span>
+        <span>↑↓ navigate · ↵ {mode === "replace" ? "replace" : "insert"} · Esc close</span>
       </footer>
     </div>
   </div>

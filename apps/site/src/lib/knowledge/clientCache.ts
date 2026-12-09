@@ -53,6 +53,46 @@ export function getCachedKnowledgeRef(
   return resolvedCache.get(cacheKey(normalizeLocale(locale), targetType, targetId))
 }
 
+/**
+ * Force-fetch the latest metadata for a single knowledge reference from the server,
+ * bypassing the client cache and updating the cache with the fresh result.
+ */
+export async function refreshKnowledgeRefClient(
+  targetType: KnowledgeEntityType,
+  targetId: string,
+  locale?: string,
+): Promise<ResolvedKnowledgeRefLike | null> {
+  if (typeof fetch !== "function") return null
+  const id = targetId.trim().toLowerCase()
+  const normLocale = normalizeLocale(locale)
+  const entityKey = `${targetType}:${id}`
+  const fullKey = cacheKey(normLocale, targetType, id)
+
+  try {
+    const res = await fetch("/api/knowledge/resolve.json", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        refs: [{ targetType, targetId: id }],
+        locale: locale?.trim() || undefined,
+      }),
+    })
+    if (!res.ok) return null
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean
+      refs?: Record<string, ResolvedKnowledgeRefLike>
+    } | null
+    const found = data?.ok && data.refs ? data.refs[entityKey] : undefined
+    if (found) {
+      resolvedCache.set(fullKey, found)
+      return found
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
 /** Batch-resolve knowledge references via `/api/knowledge/resolve.json` with caching and deduplication. */
 export async function resolveKnowledgeRefsClient(
   refs: RefRequest[],

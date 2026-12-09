@@ -11,7 +11,9 @@
   import AiImproveModal from "./AiImproveModal.svelte"
   import CoverImageField from "./CoverImageField.svelte"
   import ImageGalleryField, { type GalleryItem } from "./ImageGalleryField.svelte"
+  import KnowledgeRefEditorOverlay from "./KnowledgeRefEditorOverlay.svelte"
   import KnowledgeRefPickerModal from "./KnowledgeRefPickerModal.svelte"
+  import { type ParsedKnowledgeRef, replaceKnowledgeRefAt } from "../lib/knowledge/refs"
   import { MarkdownEditor } from "@startdoing/markdown-editor"
   import {
     createSitePreviewRenderer,
@@ -626,16 +628,55 @@
   const bodyRequired = $derived(type === "quote" || (!usesGallery && !usesExternalUrl && meta.requiresBody))
   const bodyListenForMediaPick = $derived(!usesGallery)
   let primaryEditor = $state<MarkdownEditor | null>(null)
+  let primaryEditorHost = $state<HTMLDivElement | null>(null)
+  let primarySummaryEditorHost = $state<HTMLDivElement | null>(null)
   let translationEditors = $state<Record<string, MarkdownEditor | null>>({})
+  let translationEditorHosts = $state<Record<string, HTMLDivElement | null>>({})
+  let translationSummaryEditorHosts = $state<Record<string, HTMLDivElement | null>>({})
   let knowledgePickerOpen = $state(false)
   let knowledgePickerTarget = $state<"primary" | string>("primary")
+  let knowledgePickerField = $state<"body" | "summary">("body")
+  let knowledgePickerReplaceRef = $state<ParsedKnowledgeRef | null>(null)
 
-  function openKnowledgePicker(target: "primary" | string) {
+  function openKnowledgePicker(
+    target: "primary" | string,
+    replaceRef: ParsedKnowledgeRef | null = null,
+    field: "body" | "summary" = "body",
+  ) {
     knowledgePickerTarget = target
+    knowledgePickerField = field
+    knowledgePickerReplaceRef = replaceRef
     knowledgePickerOpen = true
   }
 
   function handleInsertKnowledgeRef(token: string) {
+    const replaceRef = knowledgePickerReplaceRef
+    knowledgePickerReplaceRef = null
+
+    if (replaceRef) {
+      if (knowledgePickerTarget === "primary") {
+        if (knowledgePickerField === "summary") {
+          const updated = replaceKnowledgeRefAt(summary, replaceRef, token)
+          if (updated !== null) summary = updated
+        } else {
+          const updated = replaceKnowledgeRefAt(body, replaceRef, token)
+          if (updated !== null) body = updated
+        }
+        return
+      }
+      const idx = translations.findIndex((t) => t.locale === knowledgePickerTarget)
+      if (idx !== -1) {
+        if (knowledgePickerField === "summary") {
+          const updated = replaceKnowledgeRefAt(translations[idx].summary, replaceRef, token)
+          if (updated !== null) translations[idx].summary = updated
+        } else {
+          const updated = replaceKnowledgeRefAt(translations[idx].body, replaceRef, token)
+          if (updated !== null) translations[idx].body = updated
+        }
+      }
+      return
+    }
+
     if (knowledgePickerTarget === "primary") {
       if (primaryEditor?.appendMarkdown) {
         primaryEditor.appendMarkdown(token)
@@ -1462,7 +1503,7 @@
         {/if}
 
         {#if type === "quote"}
-          <div class="form-row">
+          <div class="form-row" bind:this={primaryEditorHost}>
             <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
               <button
                 type="button"
@@ -1490,6 +1531,14 @@
               embedProviders={SITE_EMBED_PROVIDERS}
               onNotice={notifyEditorNotice}
             />
+            <KnowledgeRefEditorOverlay
+              container={primaryEditorHost}
+              value={body}
+              locale={primaryLanguage}
+              onChange={(next) => (body = next)}
+              onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "body")}
+              onNotice={notifyEditorNotice}
+            />
           </div>
 
           <div class="form-row">
@@ -1504,7 +1553,7 @@
             />
           </div>
 
-          <div class="form-row">
+          <div class="form-row" bind:this={primarySummaryEditorHost}>
             <MarkdownEditor
               bind:value={summary}
               name="summary"
@@ -1517,6 +1566,14 @@
               render={primaryPreviewRenderer}
               sanitize={fullEditorSanitizer}
               embedProviders={SITE_EMBED_PROVIDERS}
+              onNotice={notifyEditorNotice}
+            />
+            <KnowledgeRefEditorOverlay
+              container={primarySummaryEditorHost}
+              value={summary}
+              locale={primaryLanguage}
+              onChange={(next) => (summary = next)}
+              onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "summary")}
               onNotice={notifyEditorNotice}
             />
           </div>
@@ -1547,7 +1604,7 @@
             </div>
           {/if}
 
-          <div class="form-row">
+          <div class="form-row" bind:this={primaryEditorHost}>
             <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
               <button
                 type="button"
@@ -1573,6 +1630,14 @@
               render={primaryPreviewRenderer}
               sanitize={fullEditorSanitizer}
               embedProviders={SITE_EMBED_PROVIDERS}
+              onNotice={notifyEditorNotice}
+            />
+            <KnowledgeRefEditorOverlay
+              container={primaryEditorHost}
+              value={body}
+              locale={primaryLanguage}
+              onChange={(next) => (body = next)}
+              onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "body")}
               onNotice={notifyEditorNotice}
             />
           </div>
@@ -1605,7 +1670,7 @@
         {#each translations as tr (tr.locale)}
           {#if tr.locale === activeTab}
             {#if type === "quote"}
-              <div class="form-row">
+              <div class="form-row" bind:this={translationEditorHosts[tr.locale]}>
                 <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
                   <button
                     type="button"
@@ -1632,6 +1697,14 @@
                   embedProviders={SITE_EMBED_PROVIDERS}
                   onNotice={notifyEditorNotice}
                 />
+                <KnowledgeRefEditorOverlay
+                  container={translationEditorHosts[tr.locale] ?? null}
+                  value={tr.body}
+                  locale={tr.locale}
+                  onChange={(next) => (tr.body = next)}
+                  onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "body")}
+                  onNotice={notifyEditorNotice}
+                />
               </div>
 
               <div class="form-row">
@@ -1644,7 +1717,7 @@
                 />
               </div>
 
-              <div class="form-row">
+              <div class="form-row" bind:this={translationSummaryEditorHosts[tr.locale]}>
                 <MarkdownEditor
                   bind:value={tr.summary}
                   name={`trans_summary_${tr.locale}`}
@@ -1656,6 +1729,14 @@
                   render={translationPreviewRenderer}
                   sanitize={fullEditorSanitizer}
                   embedProviders={SITE_EMBED_PROVIDERS}
+                  onNotice={notifyEditorNotice}
+                />
+                <KnowledgeRefEditorOverlay
+                  container={translationSummaryEditorHosts[tr.locale] ?? null}
+                  value={tr.summary}
+                  locale={tr.locale}
+                  onChange={(next) => (tr.summary = next)}
+                  onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "summary")}
                   onNotice={notifyEditorNotice}
                 />
               </div>
@@ -1680,7 +1761,7 @@
                 />
               </div>
 
-              <div class="form-row">
+              <div class="form-row" bind:this={translationEditorHosts[tr.locale]}>
                 <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
                   <button
                     type="button"
@@ -1705,6 +1786,14 @@
                   render={translationPreviewRenderer}
                   sanitize={fullEditorSanitizer}
                   embedProviders={SITE_EMBED_PROVIDERS}
+                  onNotice={notifyEditorNotice}
+                />
+                <KnowledgeRefEditorOverlay
+                  container={translationEditorHosts[tr.locale] ?? null}
+                  value={tr.body}
+                  locale={tr.locale}
+                  onChange={(next) => (tr.body = next)}
+                  onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "body")}
                   onNotice={notifyEditorNotice}
                 />
               </div>
@@ -2109,8 +2198,12 @@
 <KnowledgeRefPickerModal
   open={knowledgePickerOpen}
   excludeId={excludeId || undefined}
+  mode={knowledgePickerReplaceRef ? "replace" : "insert"}
   onSelect={(token) => handleInsertKnowledgeRef(token)}
-  onClose={() => (knowledgePickerOpen = false)}
+  onClose={() => {
+    knowledgePickerOpen = false
+    knowledgePickerReplaceRef = null
+  }}
 />
 
 <AiDraftModal

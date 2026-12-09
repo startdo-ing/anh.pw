@@ -22,7 +22,13 @@
   import { getReleaseInfo } from "../lib/release"
   import { toast } from "../lib/toast"
   import type { MemoItem, MemosStats } from "../lib/models/memos"
-  import { isMemoMaturity, MEMO_MATURITY_LIST, type MemoMaturity } from "../lib/knowledge/refs"
+  import {
+    isMemoMaturity,
+    MEMO_MATURITY_LIST,
+    type MemoMaturity,
+    type ParsedKnowledgeRef,
+    replaceKnowledgeRefAt,
+  } from "../lib/knowledge/refs"
   import {
     getCachedKnowledgeRef,
     scheduleKnowledgeRefResolve,
@@ -35,6 +41,7 @@
     restoreKnowledgeRefPlaceholders,
     substituteKnowledgeRefPlaceholders,
   } from "../lib/knowledge/renderRef"
+  import KnowledgeRefEditorOverlay from "./KnowledgeRefEditorOverlay.svelte"
   import KnowledgeRefPickerModal from "./KnowledgeRefPickerModal.svelte"
   import {
     checkRemoteRelease,
@@ -477,6 +484,8 @@
   let modalVisibility = $state<"PRIVATE" | "PROTECTED" | "PUBLIC">("PRIVATE")
   let modalMaturity = $state<MemoMaturity>("seedling")
   let knowledgePickerOpen = $state(false)
+  let knowledgePickerReplaceRef = $state<ParsedKnowledgeRef | null>(null)
+  let modalEditorHost = $state<HTMLDivElement | null>(null)
   let modalPassword = $state("")
   let modalSpace = $state<string>("")
   let modalIsPinned = $state(false)
@@ -5885,7 +5894,7 @@
           </div>
         {/if}
 
-        <div class="dialog-body">
+        <div class="dialog-body" bind:this={modalEditorHost}>
           {#if EditorComponent}
             <EditorComponent
               bind:this={modalEditor}
@@ -5899,6 +5908,17 @@
               embedProviders={SITE_EMBED_PROVIDERS}
               onNotice={notifyEditorNotice}
               deferCleanup={true}
+            />
+            <KnowledgeRefEditorOverlay
+              container={modalEditorHost}
+              value={modalContent}
+              {locale}
+              onChange={(next) => (modalContent = next)}
+              onRequestReplace={(ref) => {
+                knowledgePickerReplaceRef = ref
+                knowledgePickerOpen = true
+              }}
+              onNotice={notifyEditorNotice}
             />
           {:else}
             <div style="min-height: 280px"></div>
@@ -6041,7 +6061,10 @@
               class="tool-btn"
               aria-label="Link note or article"
               title="Insert stable ID link to another note or article"
-              onclick={() => (knowledgePickerOpen = true)}
+              onclick={() => {
+                knowledgePickerReplaceRef = null
+                knowledgePickerOpen = true
+              }}
             >
               🔗 Link
             </button>
@@ -6067,14 +6090,26 @@
   <KnowledgeRefPickerModal
     open={knowledgePickerOpen}
     excludeId={modalMemoId ?? undefined}
+    mode={knowledgePickerReplaceRef ? "replace" : "insert"}
     onSelect={(token) => {
+      if (knowledgePickerReplaceRef) {
+        const updated = replaceKnowledgeRefAt(modalContent, knowledgePickerReplaceRef, token)
+        knowledgePickerReplaceRef = null
+        if (updated !== null) {
+          modalContent = updated
+          return
+        }
+      }
       if (modalEditor?.appendMarkdown) {
         modalEditor.appendMarkdown(token)
       } else {
         modalContent = modalContent ? `${modalContent}\n\n${token}` : token
       }
     }}
-    onClose={() => (knowledgePickerOpen = false)}
+    onClose={() => {
+      knowledgePickerOpen = false
+      knowledgePickerReplaceRef = null
+    }}
   />
 
   <!-- Spaces Manager Modal (Add, Rename, Merge, Delete) -->

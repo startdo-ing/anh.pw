@@ -5,6 +5,7 @@ import {
   extractKnowledgeRefMatches,
   formatKnowledgeRefToken,
   parseUniqueKnowledgeRefs,
+  replaceKnowledgeRefAt,
   replaceKnowledgeRefs,
   replaceKnowledgeRefsForPlainText,
 } from "./refs"
@@ -18,19 +19,38 @@ const NOTE_ID = "11111111-2222-3333-4444-555555555555"
 const ARTICLE_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 describe("knowledge refs parser", () => {
-  it("extracts note and article references with optional labels", () => {
-    const md = `See [[note:${NOTE_ID}]] and [[article:${ARTICLE_ID}|My Custom Label]].`
+  it("extracts note and article references with optional metadata titles and labels", () => {
+    const md = [
+      `See [[note:${NOTE_ID}]]`,
+      `and [[article:${ARTICLE_ID} "Target Article"]]`,
+      `and [[article:${ARTICLE_ID}|My Custom Label]]`,
+      `and [[note:${NOTE_ID} "Note Ref Title"|Custom Note Alias]].`,
+    ].join(" ")
     const matches = extractKnowledgeRefMatches(md)
-    expect(matches).toHaveLength(2)
+    expect(matches).toHaveLength(4)
     expect(matches[0]).toMatchObject({
       targetType: "memo",
       targetId: NOTE_ID,
+      metaTitle: null,
       label: null,
     })
     expect(matches[1]).toMatchObject({
       targetType: "content",
       targetId: ARTICLE_ID,
+      metaTitle: "Target Article",
+      label: null,
+    })
+    expect(matches[2]).toMatchObject({
+      targetType: "content",
+      targetId: ARTICLE_ID,
+      metaTitle: null,
       label: "My Custom Label",
+    })
+    expect(matches[3]).toMatchObject({
+      targetType: "memo",
+      targetId: NOTE_ID,
+      metaTitle: "Note Ref Title",
+      label: "Custom Note Alias",
     })
   })
 
@@ -67,6 +87,12 @@ describe("knowledge refs parser", () => {
     expect(formatKnowledgeRefToken("content", ARTICLE_ID, "Hello")).toBe(
       `[[article:${ARTICLE_ID}|Hello]]`,
     )
+    expect(formatKnowledgeRefToken("content", ARTICLE_ID, { metaTitle: 'My "Cool" [Post]' })).toBe(
+      `[[article:${ARTICLE_ID} "My 'Cool' Post"]]`,
+    )
+    expect(
+      formatKnowledgeRefToken("memo", NOTE_ID, { metaTitle: "Cached Title", label: "Alias" }),
+    ).toBe(`[[note:${NOTE_ID} "Cached Title"|Alias]]`)
 
     const replaced = replaceKnowledgeRefs(
       `Code \`[[note:${NOTE_ID}]]\` vs live [[note:${NOTE_ID}]]`,
@@ -126,5 +152,43 @@ describe("knowledge refs parser", () => {
     expect(restored).toContain('data-knowledge-ref="true"')
     expect(restored).toContain("Target Article")
     expect(restored).toContain(`\`[[note:${NOTE_ID}]]\``)
+  })
+
+  it("keeps live resolved title on render when only editor metaTitle is present", () => {
+    const md = `See [[article:${ARTICLE_ID} "Stale Editor Title"]]`
+    const [ref] = extractKnowledgeRefMatches(md)
+    expect(ref?.metaTitle).toBe("Stale Editor Title")
+    expect(ref?.label).toBeNull()
+
+    const html = buildKnowledgeRefHtml(
+      {
+        targetType: "content",
+        targetId: ARTICLE_ID,
+        status: "active",
+        title: "Fresh Live Title",
+        description: "Summary",
+        href: "/posts/fresh-live-title",
+        contentType: "article",
+        maturity: null,
+      },
+      ref?.label ?? null,
+    )
+    expect(html).toContain("Fresh Live Title")
+    expect(html).not.toContain("Stale Editor Title")
+  })
+
+  it("replaces a single knowledge ref occurrence safely by position", () => {
+    const md = `First [[article:${ARTICLE_ID} "Old"]] and second [[article:${ARTICLE_ID} "Old"]]`
+    const matches = extractKnowledgeRefMatches(md)
+    expect(matches).toHaveLength(2)
+    const second = matches[1]
+    expect(second).toBeDefined()
+    if (!second) return
+
+    const updated = replaceKnowledgeRefAt(md, second, `[[note:${NOTE_ID} "New Note"]]`)
+    expect(updated).toBe(
+      `First [[article:${ARTICLE_ID} "Old"]] and second [[note:${NOTE_ID} "New Note"]]`,
+    )
+    expect(replaceKnowledgeRefAt("Changed text", second, `[[note:${NOTE_ID}]]`)).toBeNull()
   })
 })

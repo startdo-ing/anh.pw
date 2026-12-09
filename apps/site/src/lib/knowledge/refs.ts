@@ -5,9 +5,19 @@ export interface ParsedKnowledgeRef {
   raw: string
   targetType: KnowledgeEntityType
   targetId: string
+  /** Editor-only reference title metadata (e.g. `[[article:<uuid> "Title"]]`). */
+  metaTitle: string | null
+  /** Explicit custom display alias (e.g. `[[article:<uuid>|Alias]]`). */
   label: string | null
   start: number
   end: number
+}
+
+export interface FormatKnowledgeRefOptions {
+  /** Custom display alias (`|Alias`) that overrides the live resolved title on render. */
+  label?: string | null
+  /** Editor-only reference title (`"Title"`) shown in markdown for readability. */
+  metaTitle?: string | null
 }
 
 export interface MemoMaturityInfo {
@@ -56,7 +66,7 @@ export function getMemoMaturityInfo(value: unknown): MemoMaturityInfo {
 const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
 const KNOWLEDGE_REF_REGEX = new RegExp(
-  `\\[\\[(note|memo|article|post|content):(${UUID_PATTERN})(?:\\|([^\\]\\r\\n]+))?\\]\\]`,
+  `\\[\\[(note|memo|article|post|content):(${UUID_PATTERN})(?:[ \\t]+"([^"\\]\\r\\n]*)")?(?:\\|([^\\]\\r\\n]+))?\\]\\]`,
   "gi",
 )
 
@@ -144,11 +154,13 @@ export function extractKnowledgeRefMatches(markdown: string): ParsedKnowledgeRef
     const kind = match[1]
     const id = match[2]
     if (!kind || !id) continue
-    const label = match[3]?.trim() || null
+    const metaTitle = match[3]?.trim() || null
+    const label = match[4]?.trim() || null
     matches.push({
       raw: match[0],
       targetType: normalizeKind(kind),
       targetId: id.toLowerCase(),
+      metaTitle,
       label,
       start,
       end: start + match[0].length,
@@ -180,18 +192,40 @@ export function parseUniqueKnowledgeRefs(
   return unique
 }
 
+function sanitizeMetaTitle(metaTitle?: string | null): string {
+  if (!metaTitle) return ""
+  return metaTitle
+    .replace(/[\r\n\t]+/g, " ")
+    .replaceAll('"', "'")
+    .replace(/[[\]]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120)
+}
+
 /**
  * Format a canonical stable-ID reference token for insertion by editors.
  */
 export function formatKnowledgeRefToken(
   type: KnowledgeEntityType,
   id: string,
-  label?: string | null,
+  labelOrOptions?: string | null | FormatKnowledgeRefOptions,
 ): string {
   const prefix = type === "memo" ? "note" : "article"
   const cleanId = id.trim().toLowerCase()
-  const cleanLabel = label?.replace(/[\]\r\n|]/g, " ").trim()
-  return cleanLabel ? `[[${prefix}:${cleanId}|${cleanLabel}]]` : `[[${prefix}:${cleanId}]]`
+  const rawLabel =
+    typeof labelOrOptions === "string" || labelOrOptions == null
+      ? labelOrOptions
+      : labelOrOptions.label
+  const rawMetaTitle =
+    typeof labelOrOptions === "object" && labelOrOptions !== null ? labelOrOptions.metaTitle : null
+
+  const cleanMetaTitle = sanitizeMetaTitle(rawMetaTitle)
+  const cleanLabel = rawLabel?.replace(/[\]\r\n|]/g, " ").trim()
+
+  const metaPart = cleanMetaTitle ? ` "${cleanMetaTitle}"` : ""
+  const labelPart = cleanLabel ? `|${cleanLabel}` : ""
+  return `[[${prefix}:${cleanId}${metaPart}${labelPart}]]`
 }
 
 /**
@@ -216,6 +250,26 @@ export function replaceKnowledgeRefs(
 }
 
 /**
+ * Replace a specific parsed knowledge ref token in `markdown` safely.
+ * Verifies the exact raw token still exists at `[ref.start, ref.end]` (handling `\r\n` normalization),
+ * returning `null` if the document changed and the token is no longer at that position.
+ */
+export function replaceKnowledgeRefAt(
+  markdown: string,
+  ref: Pick<ParsedKnowledgeRef, "raw" | "start" | "end">,
+  replacement: string,
+): string | null {
+  if (markdown.slice(ref.start, ref.end) === ref.raw) {
+    return `${markdown.slice(0, ref.start)}${replacement}${markdown.slice(ref.end)}`
+  }
+  const normalized = markdown.replace(/\r\n/g, "\n")
+  if (normalized.slice(ref.start, ref.end) === ref.raw) {
+    return `${normalized.slice(0, ref.start)}${replacement}${normalized.slice(ref.end)}`
+  }
+  return null
+}
+
+/**
  * Replace `[[note:...]]` / `[[article:...]]` tokens with human-readable plain text
  * (custom label, optional resolved title, or empty string) outside code blocks.
  */
@@ -227,7 +281,7 @@ export function replaceKnowledgeRefsForPlainText(
   return replaceKnowledgeRefs(markdown, (ref) => {
     if (ref.label) return ref.label
     const key = `${ref.targetType}:${ref.targetId}`
-    return resolvedTitles?.get(key)?.trim() ?? ""
+    return resolvedTitles?.get(key)?.trim() || ref.metaTitle || ""
   })
 }
 
