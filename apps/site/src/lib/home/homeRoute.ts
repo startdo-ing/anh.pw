@@ -9,9 +9,16 @@ export interface HomeRouteState {
   initialView: HomeWorkspaceView
   initialType: HomeFilterType
   initialTag: string | undefined
+  initialDate: string | undefined
   initialQuery: string
   initialCols: HomeColumnMode
   hasExplicitCols: boolean
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+export function isIsoDateParam(value: string | null | undefined): value is string {
+  return Boolean(value && ISO_DATE_RE.test(value.trim()))
 }
 
 export const FILTER_TYPE_PATHS: Record<Exclude<HomeFilterType, "all">, string> = {
@@ -66,12 +73,15 @@ export function parseHomeRouteState(opts: {
   const initialCols: HomeColumnMode = hasExplicitCols ? (rawCols as HomeColumnMode) : "auto"
 
   const initialTag = params.get("tag")?.trim() || undefined
+  const rawDate = params.get("date")?.trim()
+  const initialDate = isIsoDateParam(rawDate) ? rawDate : undefined
   const initialQuery = params.get("q") ?? ""
 
   return {
     initialView,
     initialType,
     initialTag,
+    initialDate,
     initialQuery,
     initialCols,
     hasExplicitCols,
@@ -82,6 +92,7 @@ export function buildHomeUrl(opts: {
   activeView: HomeWorkspaceView
   activeType: HomeFilterType
   activeTag?: string
+  activeDate?: string
   columnMode: HomeColumnMode
   searchQuery: string
   drawerOpen?: boolean
@@ -102,6 +113,7 @@ export function buildHomeUrl(opts: {
   }
 
   if (opts.activeTag) params.set("tag", opts.activeTag)
+  if (isIsoDateParam(opts.activeDate)) params.set("date", opts.activeDate.trim())
   if (opts.columnMode !== "auto") params.set("cols", opts.columnMode)
   if (opts.searchQuery.trim()) params.set("q", opts.searchQuery.trim())
 
@@ -119,13 +131,16 @@ export function buildHomeUrl(opts: {
 }
 
 export function shouldFetchFeedOnMount(
-  ssr: { type: HomeFilterType; tag?: string; query: string },
-  client: { type: HomeFilterType; tag?: string; query: string },
+  ssr: { type: HomeFilterType; tag?: string; date?: string; query: string },
+  client: { type: HomeFilterType; tag?: string; date?: string; query: string },
 ): boolean {
   if (client.type === "note") return false
   const ssrQuery = ssr.query.trim().length >= 2 ? ssr.query.trim() : ""
   const clientQuery = client.query.trim().length >= 2 ? client.query.trim() : ""
   return (
-    ssr.type !== client.type || (ssr.tag ?? "") !== (client.tag ?? "") || ssrQuery !== clientQuery
+    ssr.type !== client.type ||
+    (ssr.tag ?? "") !== (client.tag ?? "") ||
+    (ssr.date ?? "") !== (client.date ?? "") ||
+    ssrQuery !== clientQuery
   )
 }

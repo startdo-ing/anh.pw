@@ -10,8 +10,9 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const tag = url.searchParams.get("tag") ?? undefined
   const q = url.searchParams.get("q") ?? undefined
   const cursor = url.searchParams.get("cursor") ?? undefined
-  const dateParam = url.searchParams.get("date")
-  const before = dateParam ? new Date(dateParam) : undefined
+  const rawDate = url.searchParams.get("date")?.trim()
+  const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined
+  const before = rawDate && !date ? new Date(rawDate) : undefined
   const limitParam = Number(url.searchParams.get("limit"))
   const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined
   const langParam = url.searchParams.get("lang")
@@ -21,6 +22,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const { items, nextCursor } = await getFeedPage({
     type,
     tag,
+    date,
     q,
     limit,
     cursor,

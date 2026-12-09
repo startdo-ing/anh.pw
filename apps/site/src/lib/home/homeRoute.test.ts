@@ -26,6 +26,7 @@ describe("parseHomeRouteState", () => {
       initialView: "stream",
       initialType: "all",
       initialTag: undefined,
+      initialDate: undefined,
       initialQuery: "",
       initialCols: "auto",
       hasExplicitCols: false,
@@ -48,16 +49,22 @@ describe("parseHomeRouteState", () => {
 
   it("parses valid query params on /", () => {
     const parsed = parseHomeRouteState({
-      searchParams: "?view=notes&type=code&tag=ts&q=bun&cols=3",
+      searchParams: "?view=notes&type=code&tag=ts&date=2026-12-05&q=bun&cols=3",
     })
     expect(parsed).toEqual({
       initialView: "notes",
       initialType: "code",
       initialTag: "ts",
+      initialDate: "2026-12-05",
       initialQuery: "bun",
       initialCols: "3",
       hasExplicitCols: true,
     })
+  })
+
+  it("ignores invalid date param", () => {
+    const parsed = parseHomeRouteState({ searchParams: "?date=not-a-date" })
+    expect(parsed.initialDate).toBeUndefined()
   })
 
   it("ignores invalid view, type, and cols", () => {

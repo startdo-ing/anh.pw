@@ -15,6 +15,7 @@
   import {
     buildHomeUrl,
     isHomeFilterType,
+    isIsoDateParam,
     shouldFetchFeedOnMount,
     type HomeColumnMode,
     type HomeFilterType,
@@ -46,6 +47,7 @@
     initialView?: WorkspaceView
     initialType?: FilterType
     initialTag?: string
+    initialDate?: string
     initialQuery?: string
     initialCols?: ColumnMode
     releaseLabel: string
@@ -64,6 +66,7 @@
     initialView = "stream",
     initialType = "all",
     initialTag = undefined,
+    initialDate = undefined,
     initialQuery = "",
     initialCols = "auto",
     releaseLabel,
@@ -95,6 +98,7 @@
   let fetchedNextCursor = $state<string | null | undefined>(undefined)
   let typeOverride = $state<FilterType | undefined>(undefined)
   let tagOverride = $state<string | null | undefined>(undefined)
+  let dateOverride = $state<string | null | undefined>(undefined)
   let searchOverride = $state<string | undefined>(undefined)
   const items = $derived(fetchedItems ?? initialItems)
   const nextCursor = $derived(fetchedNextCursor !== undefined ? fetchedNextCursor : initialNextCursor)
@@ -104,10 +108,10 @@
   let feedRequestSeq = 0
   const activeType = $derived(typeOverride ?? initialType)
   const activeTag = $derived(tagOverride === undefined ? initialTag : (tagOverride ?? undefined))
+  const activeDate = $derived(dateOverride === undefined ? initialDate : (dateOverride ?? undefined))
   const searchQuery = $derived(searchOverride ?? initialQuery)
   let tagSearch = $state("")
   let feedError = $state<string | null>(null)
-  let dateJumpTarget = $state<string | null>(null)
 
   // AI Films state
   let selectedFilmPlatform = $state<string>("all")
@@ -211,11 +215,19 @@
     })
   })
 
+  const noteDateFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+  })
+
   const filteredNotes = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase()
     const tagSlug = activeTag?.toLowerCase()
     return sortMemos(
       publicNotes.filter((n) => {
+        if (activeDate) {
+          const noteDate = noteDateFormatter.format(new Date(n.createdAt))
+          if (noteDate !== activeDate) return false
+        }
         if (tagSlug) {
           const matchesTag = n.tags.some(
             (t) => t.toLowerCase().replace(/\s+/g, "-") === tagSlug,
@@ -302,7 +314,7 @@
     | { kind: "feed"; id: string; item: BentoFeedItemData }
 
   const showSpotlight = $derived(
-    spotlightOpen && activeType === "all" && !activeTag && !searchQuery.trim(),
+    spotlightOpen && activeType === "all" && !activeTag && !activeDate && !searchQuery.trim(),
   )
 
   const streamEntries = $derived.by<StreamMasonryEntry[]>(() => {
@@ -430,6 +442,7 @@
       activeView,
       activeType,
       activeTag,
+      activeDate,
       columnMode,
       searchQuery,
       drawerOpen,
@@ -456,13 +469,8 @@
     params.set("lang", locale)
     if (activeType !== "all") params.set("type", activeType)
     if (activeTag) params.set("tag", activeTag)
+    if (activeDate) params.set("date", activeDate)
     if (searchQuery.trim().length >= 2) params.set("q", searchQuery.trim())
-    if (dateJumpTarget) {
-      const d = new Date(dateJumpTarget)
-      d.setDate(d.getDate() + 1)
-      params.set("cursor", d.toISOString())
-      dateJumpTarget = null
-    }
 
     try {
       const res = await fetch(`/api/feed.json?${params}`)
@@ -494,6 +502,7 @@
     params.set("lang", locale)
     if (activeType !== "all") params.set("type", activeType)
     if (activeTag) params.set("tag", activeTag)
+    if (activeDate) params.set("date", activeDate)
     if (searchQuery.trim().length >= 2) params.set("q", searchQuery.trim())
     params.set("cursor", nextCursor)
 
@@ -678,7 +687,7 @@
 
   function onHeatmapDateSelect(date: string) {
     viewOverride = "stream"
-    dateJumpTarget = date
+    dateOverride = activeDate === date ? null : date
     typeOverride = "all"
     tagOverride = null
     syncUrl()
@@ -881,6 +890,9 @@
     const tagParam = params.get("tag")?.trim()
     if (tagParam) tagOverride = tagParam
 
+    const dateParam = params.get("date")?.trim()
+    if (isIsoDateParam(dateParam)) dateOverride = dateParam
+
     const qParam = params.get("q")
     if (qParam !== null) searchOverride = qParam
 
@@ -899,8 +911,8 @@
     // Reload feed only if client URL filter differs from the initial SSR payload
     if (
       shouldFetchFeedOnMount(
-        { type: initialType, tag: initialTag, query: initialQuery },
-        { type: activeType, tag: activeTag, query: searchQuery },
+        { type: initialType, tag: initialTag, date: initialDate, query: initialQuery },
+        { type: activeType, tag: activeTag, date: activeDate, query: searchQuery },
       )
     ) {
       void loadFeed(true)
@@ -1286,11 +1298,14 @@
           {/if}
 
           <!-- Active Filter Pill Bar -->
-          {#if activeTag || searchQuery.trim()}
+          {#if activeTag || activeDate || searchQuery.trim()}
             <div class="active-filter-strip">
               <span class="meta">{messages["feed.filteringBy"]}</span>
               {#if activeTag}
                 <span class="tag" data-active="true">#{activeTag}</span>
+              {/if}
+              {#if activeDate}
+                <span class="tag" data-active="true">📅 {activeDate}</span>
               {/if}
               {#if searchQuery.trim()}
                 <span class="tag" data-active="true">“{searchQuery.trim()}”</span>
@@ -1300,6 +1315,7 @@
                 class="spot-mini-btn"
                 onclick={() => {
                   tagOverride = null
+                  dateOverride = null
                   searchOverride = ""
                   syncUrl()
                   void loadFeed(true)

@@ -72,6 +72,7 @@ export async function loadHomePageData(opts: {
       : getFeedPage({
           type: isContentType(routeState.initialType) ? routeState.initialType : undefined,
           tag: routeState.initialTag,
+          date: routeState.initialDate,
           q: trimmedQuery.length >= 2 ? trimmedQuery : undefined,
           limit: 20,
           locale: opts.locale,

@@ -241,6 +241,7 @@ async function enrichFeedItems(
 export async function getFeedPage(opts: {
   type?: ContentType
   tag?: string
+  date?: string
   q?: string
   limit?: number
   before?: Date
@@ -270,6 +271,12 @@ export async function getFeedPage(opts: {
       )`,
     )
     if (searchCond) conditions.push(searchCond)
+  }
+
+  if (opts.date && /^\d{4}-\d{2}-\d{2}$/.test(opts.date)) {
+    conditions.push(
+      sql`DATE(${contentItems.publishedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh') = ${opts.date}`,
+    )
   }
 
   if (opts.cursor) {
