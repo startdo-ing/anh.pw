@@ -10984,6 +10984,11 @@
     overflow: auto;
   }
 
+  /* Prevent inline-block baseline descender gap under <textarea> from overflowing .carta-input */
+  .note-dialog .dialog-body :global(.markdown-editor .carta-input textarea) {
+    display: block;
+  }
+
   .dialog-size-btn {
     display: inline-flex;
     align-items: center;
