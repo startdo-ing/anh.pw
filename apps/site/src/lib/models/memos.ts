@@ -13,6 +13,7 @@ import {
   lt,
   notInArray,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm"
 import { deriveMemoTitleAndDescription, isMemoMaturity, type MemoMaturity } from "../knowledge/refs"
@@ -20,6 +21,7 @@ import { parseAndStripLinkDetails } from "../notes/linkDetails"
 import {
   aggregateSidebarStats,
   DEFAULT_UNSPACED_SPACE_ID,
+  getMemoCalendarDateKeys,
   getSaigonDayBounds,
   getSaigonMonthBounds,
   isReservedSpaceName,
@@ -89,6 +91,20 @@ export interface ListMemosOptions {
 }
 
 const TASK_CHECKLIST_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[[ xX]\\][ \\t\\r\\n]"
+
+function buildJsonbDateInRangeSql(
+  jsonPath: SQL,
+  dateOrMonthPrefix: string,
+  isExactDate: boolean,
+  bounds: { start: Date; end: Date },
+): SQL {
+  const dateMatch = isExactDate
+    ? sql`${jsonPath} = ${dateOrMonthPrefix}`
+    : sql`(${jsonPath} ~ '^\\d{4}-\\d{2}-\\d{2}$' AND ${jsonPath} LIKE ${`${dateOrMonthPrefix}-%`})`
+  const tsExpr = sql`(CASE WHEN ${jsonPath} ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (${jsonPath})::timestamptz END)`
+  const tsMatch = sql`(${tsExpr} >= ${bounds.start.toISOString()}::timestamptz AND ${tsExpr} < ${bounds.end.toISOString()}::timestamptz)`
+  return sql`(${dateMatch} OR ${tsMatch})`
+}
 
 export function buildMemosWhereClause(options: ListMemosOptions) {
   const {
@@ -167,12 +183,34 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
   if (date) {
     const bounds = getSaigonDayBounds(date)
     if (bounds) {
-      conditions.push(gte(memos.createdAt, bounds.start), lt(memos.createdAt, bounds.end))
+      conditions.push(
+        or(
+          and(gte(memos.createdAt, bounds.start), lt(memos.createdAt, bounds.end)),
+          buildJsonbDateInRangeSql(sql`${memos.metadata}->'task'->>'dueAt'`, date, true, bounds),
+          buildJsonbDateInRangeSql(
+            sql`${memos.metadata}->'task'->>'scheduledAt'`,
+            date,
+            true,
+            bounds,
+          ),
+        ),
+      )
     }
   } else if (month) {
     const bounds = getSaigonMonthBounds(month)
     if (bounds) {
-      conditions.push(gte(memos.createdAt, bounds.start), lt(memos.createdAt, bounds.end))
+      conditions.push(
+        or(
+          and(gte(memos.createdAt, bounds.start), lt(memos.createdAt, bounds.end)),
+          buildJsonbDateInRangeSql(sql`${memos.metadata}->'task'->>'dueAt'`, month, false, bounds),
+          buildJsonbDateInRangeSql(
+            sql`${memos.metadata}->'task'->>'scheduledAt'`,
+            month,
+            false,
+            bounds,
+          ),
+        ),
+      )
     }
   }
 
@@ -665,12 +703,9 @@ export async function getMemosStats(): Promise<MemosStats> {
   const entries = allMemos.map((m) => {
     const meta = (m.metadata || {}) as MemoMetadata
     if (!m.space || !lockedSpaceSet.has(m.space)) {
-      const d = new Date(m.createdAt)
-      const yyyy = d.getFullYear()
-      const mm = String(d.getMonth() + 1).padStart(2, "0")
-      const dd = String(d.getDate()).padStart(2, "0")
-      const dateStr = `${yyyy}-${mm}-${dd}`
-      heatmap[dateStr] = (heatmap[dateStr] || 0) + 1
+      for (const dateStr of getMemoCalendarDateKeys(m, { timeZone: DEFAULT_NOTES_TIMEZONE })) {
+        heatmap[dateStr] = (heatmap[dateStr] || 0) + 1
+      }
     }
 
     return {

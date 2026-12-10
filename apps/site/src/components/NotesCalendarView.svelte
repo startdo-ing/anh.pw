@@ -11,7 +11,7 @@
   import type { ProjectedScheduleOccurrence } from "../lib/relationships/scheduleResolver"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
-  import { sortMemos, toLocalDateKey } from "../lib/notes/listing"
+  import { getMemoCalendarDateKeys, sortMemos } from "../lib/notes/listing"
   import type { TaskDropPosition } from "../lib/notes/taskList"
   import { attachTaskReorder } from "../lib/notes/taskReorder"
   import {
@@ -51,7 +51,7 @@
     onSelectedDateChange?: (dateStr: string | null) => void
     hasUpperModalOpen?: boolean
     onOpenLunarLookup?: (dateStr: string) => void
-    onCreateNoteOnDate?: (dateStr: string) => void
+    onCreateNoteOnDate?: (dateStr: string, prefillMarkdown?: string) => void
     scheduleOccurrences?: ProjectedScheduleOccurrence[]
     onOpenScheduleItem?: (occurrence: ProjectedScheduleOccurrence) => void
     onOpenPerson?: (personId: string) => void
@@ -192,13 +192,20 @@
     const grouped: Record<string, MemoItem[]> = {}
     for (const m of sortMemos(memos)) {
       if (m.isArchived) continue
-      const key = toLocalDateKey(m.createdAt)
-      if (!key) continue
-      if (!grouped[key]) grouped[key] = []
-      grouped[key].push(m)
+      for (const key of getMemoCalendarDateKeys(m)) {
+        if (!grouped[key]) grouped[key] = []
+        grouped[key].push(m)
+      }
     }
     return grouped
   })
+
+  function buildDateNotePrefill(dateStr: string): string {
+    const almanac = getDayLunarAlmanac(dateStr)
+    if (!almanac) return `📅 ${dateStr}\n`
+    const holidaySuffix = almanac.lunarHoliday ? ` · ${almanac.lunarHoliday}` : ""
+    return `📅 ${dateStr} (${almanac.lunarShortLabel} ÂL · ${almanac.canChiYear}${holidaySuffix})\n`
+  }
 
   const scheduleByDate = $derived.by(() => {
     const grouped: Record<string, ProjectedScheduleOccurrence[]> = {}
@@ -544,7 +551,7 @@
               title="Create a scheduled note or reminder for this date"
               onclick={() => {
                 const target = selectedDateStr
-                if (target) onCreateNoteOnDate(target)
+                if (target) onCreateNoteOnDate(target, buildDateNotePrefill(target))
               }}
             >
               + New
@@ -693,7 +700,7 @@
               <button
                 type="button"
                 class="cal-day-empty-cta"
-                onclick={() => onCreateNoteOnDate(selectedDateStr)}
+                onclick={() => onCreateNoteOnDate(selectedDateStr, buildDateNotePrefill(selectedDateStr))}
               >
                 + Create note / reminder for this date
               </button>

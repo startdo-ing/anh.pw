@@ -5086,60 +5086,6 @@
       <div class="header-pc-filters">
         {@render primaryViewTabsControl()}
       </div>
-
-      {#if activeView === "timeline" || activeView === "tasks" || activeView === "trash"}
-        <!-- View Switcher Controls -->
-        <div class="view-switcher" role="radiogroup" aria-label="View Layout">
-          <button
-            type="button"
-            class="view-btn"
-            class:active={viewMode === "single"}
-            title="Single Column (Centered)"
-            aria-label="Single column layout"
-            aria-pressed={viewMode === "single"}
-            onclick={() => changeViewMode("single")}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/></svg>
-            <span>1 Col</span>
-          </button>
-          <button
-            type="button"
-            class="view-btn"
-            class:active={viewMode === "2-col"}
-            title="2 Columns Grid"
-            aria-label="2 columns layout"
-            aria-pressed={viewMode === "2-col"}
-            onclick={() => changeViewMode("2-col")}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="18" rx="2"/><rect x="13" y="3" width="8" height="18" rx="2"/></svg>
-            <span>2 Col</span>
-          </button>
-          <button
-            type="button"
-            class="view-btn"
-            class:active={viewMode === "3-col"}
-            title="3 Columns Grid"
-            aria-label="3 columns layout"
-            aria-pressed={viewMode === "3-col"}
-            onclick={() => changeViewMode("3-col")}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="5.5" height="18" rx="1.5"/><rect x="9.25" y="3" width="5.5" height="18" rx="1.5"/><rect x="16.5" y="3" width="5.5" height="18" rx="1.5"/></svg>
-            <span>3 Col</span>
-          </button>
-          <button
-            type="button"
-            class="view-btn"
-            class:active={viewMode === "auto"}
-            title="Auto Responsive Masonry Grid"
-            aria-label="Auto responsive grid layout"
-            aria-pressed={viewMode === "auto"}
-            onclick={() => changeViewMode("auto")}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            <span>Auto</span>
-          </button>
-        </div>
-      {/if}
     </div>
 
     <div class="header-right">
@@ -5254,6 +5200,62 @@
       <div class="sidebar-section primary-views-section">
         {@render primaryViewTabsControl()}
       </div>
+
+      {#if activeView === "timeline" || activeView === "tasks" || activeView === "trash"}
+        <!-- Column Layout Switcher -->
+        <div class="sidebar-section view-switcher-section">
+          <div class="view-switcher" role="radiogroup" aria-label="View Layout">
+            <button
+              type="button"
+              class="view-btn"
+              class:active={viewMode === "single"}
+              title="Single Column (Centered)"
+              aria-label="Single column layout"
+              aria-pressed={viewMode === "single"}
+              onclick={() => changeViewMode("single")}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/></svg>
+              <span>1 Col</span>
+            </button>
+            <button
+              type="button"
+              class="view-btn"
+              class:active={viewMode === "2-col"}
+              title="2 Columns Grid"
+              aria-label="2 columns layout"
+              aria-pressed={viewMode === "2-col"}
+              onclick={() => changeViewMode("2-col")}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="18" rx="2"/><rect x="13" y="3" width="8" height="18" rx="2"/></svg>
+              <span>2 Col</span>
+            </button>
+            <button
+              type="button"
+              class="view-btn"
+              class:active={viewMode === "3-col"}
+              title="3 Columns Grid"
+              aria-label="3 columns layout"
+              aria-pressed={viewMode === "3-col"}
+              onclick={() => changeViewMode("3-col")}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="5.5" height="18" rx="1.5"/><rect x="9.25" y="3" width="5.5" height="18" rx="1.5"/><rect x="16.5" y="3" width="5.5" height="18" rx="1.5"/></svg>
+              <span>3 Col</span>
+            </button>
+            <button
+              type="button"
+              class="view-btn"
+              class:active={viewMode === "auto"}
+              title="Auto Responsive Masonry Grid"
+              aria-label="Auto responsive grid layout"
+              aria-pressed={viewMode === "auto"}
+              onclick={() => changeViewMode("auto")}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              <span>Auto</span>
+            </button>
+          </div>
+        </div>
+      {/if}
 
       <!-- Spaces Dropdown with Management Trigger -->
       <div class="sidebar-section space-section">
@@ -5827,7 +5829,7 @@
           onNextMonth={nextMonth}
           onGoToday={goToToday}
           onOpenLunarLookup={(d) => openLunarLookup(d)}
-          onCreateNoteOnDate={(d) => createNoteForCalendarDate(d)}
+          onCreateNoteOnDate={(d, prefill) => createNoteForCalendarDate(d, prefill)}
           scheduleOccurrences={calendarScheduleOccurrences}
           onOpenScheduleItem={openScheduleOccurrence}
           onOpenPerson={openPersonFromAnywhere}
@@ -7367,21 +7369,21 @@
     display: flex;
     align-items: center;
     flex: 1 1 0%;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 0.55rem 0.75rem;
     min-width: 0;
   }
 
   .header-pc-filters {
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    flex: 1 1 0%;
     gap: 0.65rem;
-    flex-wrap: wrap;
     min-width: 0;
   }
 
   .header-pc-filters .primary-view-tabs {
-    width: auto;
+    width: 100%;
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
@@ -7395,14 +7397,14 @@
 
   .header-pc-filters .primary-view-tab,
   .header-pc-filters button.primary-view-tab {
-    flex: 0 0 auto !important;
+    flex: 1 0 auto !important;
     height: 100% !important;
     padding: 0 0.55rem !important;
   }
 
   .header-pc-filters .primary-view-tab.active,
   .header-pc-filters button.primary-view-tab.active {
-    flex: 0 0 auto !important;
+    flex: 1 0 auto !important;
     padding: 0 0.55rem !important;
   }
 
@@ -7432,10 +7434,15 @@
     white-space: nowrap;
   }
 
-  /* View Switcher: Same height (36px) as right controls */
+  /* Column View Switcher in Sidebar: Same height (36px) as segmented controls */
+  .view-switcher-section {
+    flex-shrink: 0;
+  }
+
   .view-switcher {
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    width: 100%;
     gap: 3px;
     height: 36px;
     box-sizing: border-box;
@@ -7444,15 +7451,22 @@
     border-radius: 8px;
   }
 
+  :global(html[data-theme="dark"]) .view-switcher,
+  :global(html.dark) .view-switcher {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
   .view-btn,
   button.view-btn {
     position: relative !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
     gap: 0.35rem !important;
     height: 100% !important;
-    padding: 0 0.65rem !important;
+    padding: 0 0.4rem !important;
     font-size: 0.8rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
@@ -8191,6 +8205,7 @@
       font-size: 1.15rem;
     }
 
+    .view-switcher-section,
     .view-switcher {
       display: none;
     }

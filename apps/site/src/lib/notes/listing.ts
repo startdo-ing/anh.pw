@@ -1,4 +1,5 @@
 import {
+  formatDateKey,
   isTaskMemo,
   matchesTaskScope,
   resolveMemoTaskSummary,
@@ -44,6 +45,25 @@ export function toLocalDateKey(dateInput: Date | string): string {
   const mm = String(d.getMonth() + 1).padStart(2, "0")
   const dd = String(d.getDate()).padStart(2, "0")
   return `${yyyy}-${mm}-${dd}`
+}
+
+/**
+ * Return deduplicated YYYY-MM-DD calendar date keys for a memo:
+ * its creation date plus any explicit task dueDate / scheduledDate.
+ */
+export function getMemoCalendarDateKeys(
+  memo: Pick<MemoFilterable, "createdAt" | "content" | "metadata">,
+  options: { timeZone?: string } = {},
+): string[] {
+  const keys = new Set<string>()
+  const createdKey = options.timeZone
+    ? formatDateKey(memo.createdAt, options.timeZone)
+    : toLocalDateKey(memo.createdAt)
+  if (createdKey) keys.add(createdKey)
+  const task = resolveMemoTaskSummary(memo, options)
+  if (task.dueDateKey) keys.add(task.dueDateKey)
+  if (task.scheduledDateKey) keys.add(task.scheduledDateKey)
+  return Array.from(keys)
 }
 
 export const NOTES_PAGE_SIZE = 50
@@ -106,7 +126,7 @@ export function filterAndSortMemos<T extends MemoFilterable>(
     } else if (lockedSpaceSet && m.space && lockedSpaceSet.has(m.space)) {
       return false
     }
-    if (options.date && toLocalDateKey(m.createdAt) !== options.date) return false
+    if (options.date && !getMemoCalendarDateKeys(m).includes(options.date)) return false
     if (normalizedSearch && !m.content.toLowerCase().includes(normalizedSearch)) return false
     return true
   })
@@ -452,6 +472,9 @@ export function resolveActiveSidebarStats(options: {
   attachmentViewStats: SidebarStats | null
   trashStats?: SidebarStats | null
 }): SidebarStats {
+  if (options.activeView === "timeline") {
+    return options.timelineStats
+  }
   if (options.activeView === "tasks") {
     return options.tasksStats
       ? syncSidebarSpacesWithKnown(options.tasksStats, options.timelineStats.spaces)
@@ -472,7 +495,7 @@ export function resolveActiveSidebarStats(options: {
       ? syncSidebarSpacesWithKnown(options.trashStats, options.timelineStats.spaces)
       : createPendingSidebarStats(options.timelineStats.spaces)
   }
-  return options.timelineStats
+  return createPendingSidebarStats(options.timelineStats.spaces)
 }
 
 /** Merge incoming memos by ID (preferring newer entries) and keep canonical pinned-first order. */

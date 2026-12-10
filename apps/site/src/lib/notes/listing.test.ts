@@ -5,6 +5,7 @@ import {
   createPendingSidebarStats,
   DEFAULT_UNSPACED_SPACE_ID,
   filterAndSortMemos,
+  getMemoCalendarDateKeys,
   getSaigonDayBounds,
   getSaigonMonthBounds,
   getUnspacedNoteCount,
@@ -449,6 +450,17 @@ describe("notes listing helpers", () => {
         attachmentViewStats,
       }),
     ).toBe(timelineStats)
+
+    for (const nonMemoView of ["journal", "people", "goals"] as const) {
+      expect(
+        resolveActiveSidebarStats({
+          activeView: nonMemoView,
+          timelineStats,
+          calendarStats,
+          attachmentViewStats,
+        }),
+      ).toEqual(createPendingSidebarStats(timelineStats.spaces))
+    }
   })
 
   test("mergePreservingPagedTail preserves paged notes beyond the refresh window while dropping deleted items inside it", () => {
@@ -605,5 +617,43 @@ describe("notes listing helpers", () => {
         attachmentViewStats: attachmentsWithDifferentOrder,
       }),
     ).toBe(attachmentsWithDifferentOrder)
+  })
+
+  test("getMemoCalendarDateKeys includes createdAt, dueDate, and scheduledDate without duplicates", () => {
+    const reminder = makeMemo({
+      id: "rem-1",
+      createdAt: "2026-12-10T09:00:00.000Z",
+      metadata: {
+        task: {
+          enabled: true,
+          status: "todo",
+          dueAt: "2027-01-30",
+          scheduledAt: "2027-01-29",
+        },
+      },
+    })
+    expect(getMemoCalendarDateKeys(reminder, { timeZone: "Asia/Ho_Chi_Minh" })).toEqual([
+      "2026-12-10",
+      "2027-01-30",
+      "2027-01-29",
+    ])
+
+    const sameDay = makeMemo({
+      id: "rem-2",
+      createdAt: "2026-12-10T09:00:00.000Z",
+      metadata: {
+        task: {
+          enabled: true,
+          status: "todo",
+          dueAt: "2026-12-10",
+        },
+      },
+    })
+    expect(getMemoCalendarDateKeys(sameDay, { timeZone: "Asia/Ho_Chi_Minh" })).toEqual([
+      "2026-12-10",
+    ])
+
+    const filtered = filterAndSortMemos([reminder, sameDay], { date: "2027-01-30" })
+    expect(filtered.map((m) => m.id)).toEqual(["rem-1"])
   })
 })
