@@ -7405,14 +7405,16 @@
 
   .header-pc-filters .primary-view-tab,
   .header-pc-filters button.primary-view-tab {
-    flex: 1 0 auto !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
     height: 100% !important;
     padding: 0 0.55rem !important;
   }
 
   .header-pc-filters .primary-view-tab.active,
   .header-pc-filters button.primary-view-tab.active {
-    flex: 1 0 auto !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
     padding: 0 0.55rem !important;
   }
 
@@ -12282,6 +12284,13 @@
 
   .primary-view-tab svg {
     flex-shrink: 0;
+  }
+
+  .primary-view-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .primary-view-tab:hover,
