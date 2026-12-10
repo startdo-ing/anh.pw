@@ -5763,6 +5763,7 @@
           horizon={journalHorizon}
           periodKey={journalPeriodKey}
           {todayDateStr}
+          {locale}
           initialWorkspace={cachedJournalData?.workspace.period.horizon === journalHorizon &&
           cachedJournalData?.workspace.period.periodKey === journalPeriodKey
             ? cachedJournalData.workspace
@@ -5770,7 +5771,6 @@
           initialRecentEntries={cachedJournalData?.workspace.period.horizon === journalHorizon
             ? cachedJournalData.recentEntries
             : []}
-          {renderMemoHtml}
           onNavigate={handleJournalNavigate}
           onOpenMemo={(id) => void openNoteRightDrawer(id)}
           onOpenPerson={(id) => void openPersonFromAnywhere(id)}

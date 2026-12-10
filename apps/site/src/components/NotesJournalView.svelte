@@ -20,6 +20,13 @@
     stepPeriodKey,
   } from "../lib/journal/periods"
   import { getDayLunarAlmanac } from "../lib/lunar/vietnameseLunar"
+  import {
+    createSitePreviewRenderer,
+    editorAttachmentAdapter,
+    fullEditorSanitizer,
+    notifyEditorNotice,
+  } from "../lib/markdown/client"
+  import { FULL_EDITOR_FEATURES, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
   import type { JournalEntryDto, JournalWorkspaceDto } from "../lib/models/journal"
   import { getInitials, MR_STATUS_META } from "../lib/relationships/peopleHelpers"
   import { toast } from "../lib/toast"
@@ -28,9 +35,9 @@
     horizon: JournalHorizon
     periodKey: string
     todayDateStr: string
+    locale?: string
     initialWorkspace?: JournalWorkspaceDto | null
     initialRecentEntries?: JournalEntryDto[]
-    renderMemoHtml: (markdown: string) => string
     onNavigate: (nextHorizon: JournalHorizon, nextPeriodKey: string) => void
     onOpenMemo: (memoId: string) => void
     onOpenPerson: (personId: string) => void
@@ -47,9 +54,9 @@
     horizon,
     periodKey,
     todayDateStr,
+    locale,
     initialWorkspace = null,
     initialRecentEntries = [],
-    renderMemoHtml,
     onNavigate,
     onOpenMemo,
     onOpenPerson,
@@ -77,7 +84,17 @@
     ),
   )
 
-  let editorTab = $state<"write" | "preview">("write")
+  let EditorComponent = $state.raw<any>(null)
+  let journalEditor = $state<any>(null)
+  const journalPreviewRenderer = createSitePreviewRenderer({ locale: () => locale })
+
+  function loadEditor() {
+    if (EditorComponent) return
+    void import("@startdoing/markdown-editor").then((m) => {
+      EditorComponent = m.MarkdownEditor
+    })
+  }
+
   let showEvidencePane = $state(true)
   let collapsedSections = $state<Record<string, boolean>>({})
   let isLoading = $state(false)
@@ -121,6 +138,10 @@
   function notifyDirtyChange() {
     onDirtyChange?.(isDirty)
   }
+
+  $effect(() => {
+    onDirtyChange?.(isDirty)
+  })
 
   function applyLoadedEntry(entry: JournalEntryDto | null) {
     draftHeadline = entry?.headline ?? ""
@@ -206,6 +227,7 @@
       }
 
       const saved = data.entry
+      await journalEditor?.commitAttachmentChanges?.()
       savedSnapshot = JSON.stringify({
         headline: saved.headline,
         mood: saved.mood,
@@ -286,6 +308,7 @@
   }
 
   onMount(() => {
+    loadEditor()
     try {
       const saved = localStorage.getItem("notes_journal_reference_drawer_collapsed")
       if (saved === "true") {
@@ -336,7 +359,6 @@
     } else {
       draftBody = `${draftBody.trimEnd()}\n\n${template}`
     }
-    editorTab = "write"
     notifyDirtyChange()
   }
 
@@ -347,7 +369,6 @@
     const moodPart = moodMeta ? ` ${moodMeta.icon}` : ""
     const quoteLine = `> **${entry.periodKey}${moodPart}**: ${text}`
     draftBody = draftBody.trim() ? `${draftBody.trimEnd()}\n\n${quoteLine}\n` : `${quoteLine}\n`
-    editorTab = "write"
     notifyDirtyChange()
     toast.success(`Quoted ${entry.periodKey}`)
   }
@@ -355,13 +376,11 @@
   function insertCoachQuestion(question: string) {
     const block = `### ${question}\n`
     draftBody = draftBody.trim() ? `${draftBody.trimEnd()}\n\n${block}` : block
-    editorTab = "write"
     notifyDirtyChange()
   }
 
   function insertGoalToken(slugKey: string) {
     draftBody = draftBody.trim() ? `${draftBody.trimEnd()} ^${slugKey}` : `^${slugKey} `
-    editorTab = "write"
     notifyDirtyChange()
   }
 
@@ -624,28 +643,7 @@
         </div>
 
         <div class="j-editor-toolbar">
-          <div class="j-mode-tabs" role="tablist" aria-label="Editor mode">
-            <button
-              type="button"
-              role="tab"
-              class="j-mode-tab"
-              class:active={editorTab === "write"}
-              aria-selected={editorTab === "write"}
-              onclick={() => (editorTab = "write")}
-            >
-              ✏️ Write
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="j-mode-tab"
-              class:active={editorTab === "preview"}
-              aria-selected={editorTab === "preview"}
-              onclick={() => (editorTab = "preview")}
-            >
-              👁 Preview
-            </button>
-          </div>
+          <span class="j-editor-hint">{horizonMeta.label} Reflection</span>
           <button
             type="button"
             class="j-template-btn"
@@ -658,22 +656,24 @@
 
         {#if isLoading && !workspace}
           <div class="j-loading-box">Loading {horizonMeta.label.toLowerCase()}…</div>
-        {:else if editorTab === "write"}
-          <textarea
-            class="j-textarea"
-            bind:value={draftBody}
-            oninput={notifyDirtyChange}
-            placeholder={horizonMeta.editorPlaceholder}
-            aria-label="{horizonMeta.label} markdown body"
-          ></textarea>
-        {:else}
-          <div class="j-preview memo-html-content">
-            {#if draftBody.trim()}
-              {@html renderMemoHtml(draftBody)}
-            {:else}
-              <p class="j-empty-preview">Nothing written for this period yet.</p>
-            {/if}
+        {:else if EditorComponent}
+          <div class="j-markdown-editor-host">
+            <EditorComponent
+              bind:this={journalEditor}
+              bind:value={draftBody}
+              placeholder={horizonMeta.editorPlaceholder}
+              minHeight="400px"
+              features={FULL_EDITOR_FEATURES}
+              adapter={editorAttachmentAdapter}
+              render={journalPreviewRenderer}
+              sanitize={fullEditorSanitizer}
+              embedProviders={SITE_EMBED_PROVIDERS}
+              onNotice={notifyEditorNotice}
+              deferCleanup={true}
+            />
           </div>
+        {:else}
+          <div class="j-loading-box">Loading editor…</div>
         {/if}
       </div>
 
@@ -1597,68 +1597,35 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    border-bottom: 1px solid var(--color-border);
-    padding-bottom: 0.55rem;
   }
 
-  .j-mode-tabs {
-    display: inline-flex;
-    gap: 0.25rem;
+  .j-editor-hint {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary);
   }
 
-  .j-mode-tab,
   .j-template-btn {
     padding: 0.28rem 0.6rem;
     border-radius: 6px;
-    border: 1px solid transparent;
+    border: 1px solid var(--color-border);
     background: transparent;
-    color: var(--color-secondary);
+    color: var(--color-primary);
     font-size: 0.77rem;
     font-weight: 600;
     cursor: pointer;
-  }
-
-  .j-mode-tab.active {
-    background: var(--color-neutral);
-    color: var(--color-primary);
-    border-color: var(--color-border);
-  }
-
-  .j-template-btn {
-    border-color: var(--color-border);
-    color: var(--color-primary);
   }
 
   .j-template-btn:hover {
     background: var(--color-surface-hover);
   }
 
-  .j-textarea {
-    width: 100%;
-    min-height: 400px;
-    box-sizing: border-box;
-    resize: vertical;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--color-primary);
-    font-size: 0.94rem;
-    line-height: 1.68;
-    font-family: inherit;
+  .j-markdown-editor-host {
+    min-width: 0;
   }
 
-  :global(html[data-theme="dark"]) .j-textarea,
-  :global(html.dark) .j-textarea {
-    color: #f4f4f5;
-  }
-
-  .j-preview {
-    min-height: 400px;
-    font-size: 0.94rem;
-    line-height: 1.68;
-  }
-
-  .j-empty-preview,
   .j-loading-box {
     color: var(--color-secondary);
     font-size: 0.86rem;
