@@ -1,6 +1,11 @@
+import { periodKeyForDate } from "../journal/periods"
+import { resolveNextLunarOccurrences } from "../lunar/vietnameseLunar"
 import { saveUpload } from "../media/storage"
 import { createContent } from "../models/content"
+import { createGoal } from "../models/goals"
+import { appendDailyDiarySnippet } from "../models/journal"
 import { createMemo } from "../models/memos"
+import { createPerson, createScheduleItem, findPeopleByMentions } from "../models/relationships"
 import { checkSlugAvailability } from "../models/slug"
 import { slugify } from "../slug"
 import { unfurlUrl } from "../unfurl"
@@ -270,6 +275,129 @@ async function handleTextCapture(msg: TelegramIncomingMessage): Promise<void> {
     await sendTelegramMessage(
       msg.chat.id,
       `🗨️ <b>Draft quote saved</b>\n<a href="${origin}/dash/posts/${created.id}/edit">Edit in Dash</a>`,
+      { replyToMessageId: msg.message_id, parseMode: "HTML" },
+    )
+    return
+  }
+
+  if (parsed.kind === "person") {
+    const person = await createPerson({
+      name: parsed.name,
+      memoryCue: parsed.memoryCue,
+      tags: parsed.tags,
+    })
+    const cueLine = person.memoryCue
+      ? `\n<i>${escapeHtmlForTelegram(person.memoryCue.slice(0, 140))}</i>`
+      : ""
+    await sendTelegramMessage(
+      msg.chat.id,
+      `👤 <b>Contact saved:</b> ${escapeHtmlForTelegram(person.name)}${cueLine}\n<a href="${origin}/notes?view=people&person=${person.id}">Open in People</a>`,
+      { replyToMessageId: msg.message_id, parseMode: "HTML" },
+    )
+    return
+  }
+
+  if (parsed.kind === "mr") {
+    const dateStr = parsed.dateStr ?? getTodaySaigonDate()
+    const matchedPeople = await findPeopleByMentions(parsed.mentions)
+    const item = await createScheduleItem({
+      kind: "mr",
+      title: parsed.title,
+      mrStatus: "confirmed",
+      dateStr,
+      startTime: parsed.startTime,
+      personIds: matchedPeople.map((p) => p.id),
+    })
+    const timePart = item.startTime ? ` ${item.startTime}` : ""
+    const withPart =
+      matchedPeople.length > 0
+        ? `\n👥 ${escapeHtmlForTelegram(matchedPeople.map((p) => p.name).join(", "))}`
+        : ""
+    await sendTelegramMessage(
+      msg.chat.id,
+      `🤝 <b>Appointment (MR) saved</b>\n${escapeHtmlForTelegram(item.title)}\n📅 ${dateStr}${timePart}${withPart}\n<a href="${origin}/notes?view=calendar&day=${dateStr}">Open in Calendar</a>`,
+      { replyToMessageId: msg.message_id, parseMode: "HTML" },
+    )
+    return
+  }
+
+  if (parsed.kind === "event") {
+    const todayStr = getTodaySaigonDate()
+    const todayYear = Number.parseInt(todayStr.slice(0, 4), 10) || new Date().getFullYear()
+    const matchedPeople = await findPeopleByMentions(parsed.mentions)
+
+    let dateStr = parsed.solarDateStr
+    let recurrence: "none" | "yearly_solar" | "yearly_lunar" = parsed.recurring
+      ? "yearly_solar"
+      : "none"
+    let lunarLabel = ""
+
+    if (parsed.lunarDay && parsed.lunarMonth) {
+      recurrence = parsed.recurring ? "yearly_lunar" : "none"
+      const occurrences = resolveNextLunarOccurrences({
+        lunarMonth: parsed.lunarMonth,
+        lunarDay: parsed.lunarDay,
+        fromSolarYear: todayYear,
+        count: 2,
+      })
+      const nextOcc = occurrences.find((o) => o.solarDateStr >= todayStr) ?? occurrences[0]
+      dateStr = nextOcc?.solarDateStr ?? todayStr
+      lunarLabel = ` (${String(parsed.lunarDay).padStart(2, "0")}/${String(parsed.lunarMonth).padStart(2, "0")} ÂL)`
+    }
+
+    const finalDateStr = dateStr ?? todayStr
+    const item = await createScheduleItem({
+      kind: "event",
+      title: parsed.title,
+      dateStr: finalDateStr,
+      recurrence,
+      lunarMonth: parsed.lunarMonth,
+      lunarDay: parsed.lunarDay,
+      personIds: matchedPeople.map((p) => p.id),
+    })
+
+    const repeatPart = recurrence !== "none" ? " · recurring yearly" : ""
+    await sendTelegramMessage(
+      msg.chat.id,
+      `📅 <b>Event saved</b>\n${escapeHtmlForTelegram(item.title)}\n🗓️ ${finalDateStr}${lunarLabel}${repeatPart}\n<a href="${origin}/notes?view=calendar&day=${finalDateStr}">Open in Calendar</a>`,
+      { replyToMessageId: msg.message_id, parseMode: "HTML" },
+    )
+    return
+  }
+
+  if (parsed.kind === "diary") {
+    const today = getTodaySaigonDate()
+    const timeStr = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date())
+    await appendDailyDiarySnippet(today, `**${timeStr}** — ${parsed.content}`, {
+      headline: parsed.headline,
+      mood: parsed.mood,
+    })
+    const moodPart = parsed.mood ? ` · mood ${parsed.mood}/5` : ""
+    await sendTelegramMessage(
+      msg.chat.id,
+      `📔 <b>Daily Diary updated</b> (${today}${moodPart})\n<a href="${origin}/notes?view=journal&horizon=day&period=${today}">Open Diary</a>`,
+      { replyToMessageId: msg.message_id, parseMode: "HTML" },
+    )
+    return
+  }
+
+  if (parsed.kind === "goal") {
+    const today = getTodaySaigonDate()
+    const periodKey = parsed.periodKey ?? periodKeyForDate(parsed.horizon, today) ?? today.slice(0, 4)
+    const created = await createGoal({
+      title: parsed.title,
+      horizon: parsed.horizon,
+      periodKey,
+      pillar: parsed.pillar,
+    })
+    await sendTelegramMessage(
+      msg.chat.id,
+      `🎯 <b>Goal created</b> (${created.periodKey} · #${created.pillar})\n${escapeHtmlForTelegram(created.title)}\nToken: <code>^${escapeHtmlForTelegram(created.slugKey)}</code>\n<a href="${origin}/notes?view=goals&goal=${created.id}">Open Goal</a>`,
       { replyToMessageId: msg.message_id, parseMode: "HTML" },
     )
   }

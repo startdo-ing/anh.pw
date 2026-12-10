@@ -1,0 +1,1014 @@
+<script lang="ts">
+  import {
+    getVietnameseLunarMonthName,
+    parseIsoDateParts,
+    resolveNextLunarOccurrences,
+    solarToLunar,
+  } from "../lib/lunar/vietnameseLunar"
+  import {
+    MR_STATUS_META,
+    MR_STATUSES,
+    type MrStatus,
+    normalizeSearchFold,
+    type PersonSummaryDto,
+    SCHEDULE_RECURRENCE_META,
+    SCHEDULE_RECURRENCES,
+    type ScheduleItemDto,
+    type ScheduleItemKind,
+    type ScheduleRecurrence,
+  } from "../lib/relationships/peopleHelpers"
+  import { buildMrInviteText } from "../lib/relationships/scheduleResolver"
+  import { toast } from "../lib/toast"
+  import { copyToClipboard } from "../lib/ui/overlay"
+
+  interface Props {
+    open: boolean
+    allPeople: PersonSummaryDto[]
+    todayDateStr: string
+    onClose: () => void
+    onSaved: (item: ScheduleItemDto, isNew: boolean) => void
+    onDeleted: (itemId: string) => void
+  }
+
+  const { open, allPeople, todayDateStr, onClose, onSaved, onDeleted }: Props = $props()
+
+  const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
+
+  let editingItem = $state<ScheduleItemDto | null>(null)
+  let kind = $state<ScheduleItemKind>("mr")
+  let title = $state("")
+  let mrStatus = $state<MrStatus>("confirmed")
+  let dateStr = $state("")
+  let endDateStr = $state("")
+  let startTime = $state("")
+  let endTime = $state("")
+  let recurrence = $state<ScheduleRecurrence>("none")
+  let lunarMonth = $state(1)
+  let lunarDay = $state(1)
+  let originYear = $state("")
+  let location = $state("")
+  let agenda = $state("")
+  let outcome = $state("")
+  let selectedPersonIds = $state<string[]>([])
+  let attendeeSearch = $state("")
+  let createFollowUpTask = $state(false)
+  let followUpTaskText = $state("")
+  let followUpDueDate = $state("")
+
+  let isSaving = $state(false)
+  let isDeleting = $state(false)
+  let errorMsg = $state<string | null>(null)
+
+  function seedLunarFromSolar(solarDate: string) {
+    const parts = parseIsoDateParts(solarDate)
+    if (!parts) return
+    const lunar = solarToLunar(parts.year, parts.month, parts.day)
+    lunarMonth = lunar.lunarMonth
+    lunarDay = lunar.lunarDay
+  }
+
+  export function openCreate(defaults?: {
+    kind?: ScheduleItemKind
+    dateStr?: string
+    personIds?: string[]
+  }) {
+    const initialDate =
+      defaults?.dateStr && parseIsoDateParts(defaults.dateStr) ? defaults.dateStr : todayDateStr
+    editingItem = null
+    kind = defaults?.kind ?? "mr"
+    title = ""
+    mrStatus = "confirmed"
+    dateStr = initialDate
+    endDateStr = ""
+    startTime = kind === "mr" ? "10:00" : ""
+    endTime = kind === "mr" ? "11:00" : ""
+    recurrence = "none"
+    seedLunarFromSolar(initialDate)
+    originYear = ""
+    location = ""
+    agenda = ""
+    outcome = ""
+    selectedPersonIds = defaults?.personIds ? [...defaults.personIds] : []
+    attendeeSearch = ""
+    createFollowUpTask = false
+    followUpTaskText = ""
+    followUpDueDate = ""
+    errorMsg = null
+  }
+
+  export function openEdit(item: ScheduleItemDto) {
+    editingItem = item
+    kind = item.kind
+    title = item.title
+    mrStatus = item.mrStatus
+    dateStr = item.dateStr
+    endDateStr = item.endDateStr ?? ""
+    startTime = item.startTime ?? ""
+    endTime = item.endTime ?? ""
+    recurrence = item.recurrence
+    if (item.lunarMonth && item.lunarDay) {
+      lunarMonth = item.lunarMonth
+      lunarDay = item.lunarDay
+    } else {
+      seedLunarFromSolar(item.dateStr)
+    }
+    originYear = item.originYear ? String(item.originYear) : ""
+    location = item.location ?? ""
+    agenda = item.agenda
+    outcome = item.outcome
+    selectedPersonIds = item.attendees.map((a) => a.id)
+    attendeeSearch = ""
+    createFollowUpTask = false
+    followUpTaskText = ""
+    followUpDueDate = ""
+    errorMsg = null
+  }
+
+  const activePeople = $derived(allPeople.filter((p) => !p.isArchived))
+
+  const filteredAttendeeChoices = $derived.by(() => {
+    const needle = normalizeSearchFold(attendeeSearch)
+    if (!needle) return activePeople.slice(0, 12)
+    return activePeople
+      .filter((p) => {
+        const text = normalizeSearchFold(`${p.name} ${p.nickname ?? ""} ${p.organization ?? ""}`)
+        return text.includes(needle)
+      })
+      .slice(0, 12)
+  })
+
+  const selectedPeopleList = $derived.by(() => {
+    const set = new Set(selectedPersonIds)
+    return activePeople.filter((p) => set.has(p.id))
+  })
+
+  const lunarPreviewOccurrences = $derived.by(() => {
+    if (kind !== "event" || recurrence !== "yearly_lunar") return []
+    const baseYear = Number.parseInt(todayDateStr.slice(0, 4), 10) || 2026
+    return resolveNextLunarOccurrences({
+      lunarMonth,
+      lunarDay,
+      fromSolarYear: baseYear,
+      count: 3,
+      shortMonthFallback: "last_day",
+    })
+  })
+
+  function toggleAttendee(personId: string) {
+    if (selectedPersonIds.includes(personId)) {
+      selectedPersonIds = selectedPersonIds.filter((id) => id !== personId)
+    } else {
+      selectedPersonIds = [...selectedPersonIds, personId]
+    }
+  }
+
+  function focusOnMount(node: HTMLElement) {
+    queueMicrotask(() => node.focus())
+  }
+
+  async function handleCopyInvite() {
+    if (!editingItem) return
+    const liveItem: ScheduleItemDto = {
+      ...editingItem,
+      kind,
+      title: title.trim() || editingItem.title,
+      mrStatus: kind === "mr" ? mrStatus : "confirmed",
+      dateStr: parseIsoDateParts(dateStr) ? dateStr : editingItem.dateStr,
+      endDateStr: kind === "event" && endDateStr ? endDateStr : null,
+      startTime: startTime || null,
+      endTime: endTime || null,
+      location: location.trim() || null,
+      agenda: agenda.trim(),
+      attendees: selectedPeopleList.map((p) => ({
+        id: p.id,
+        name: p.name,
+        nickname: p.nickname,
+        avatarUrl: p.avatarUrl,
+      })),
+    }
+    const text = buildMrInviteText(liveItem)
+    const ok = await copyToClipboard(text)
+    if (ok) {
+      toast.success("Copied appointment invite snippet!")
+    } else {
+      toast.error("Failed to copy invite")
+    }
+  }
+
+  async function handleDelete() {
+    if (!editingItem || isDeleting) return
+    isDeleting = true
+    errorMsg = null
+    try {
+      const res = await fetch(`/api/notes/schedule/${editingItem.id}`, { method: "DELETE" })
+      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string }
+      if (!res.ok || !data.ok) {
+        errorMsg = data.message ?? data.error ?? "Failed to delete item."
+        return
+      }
+      toast.success(`Deleted "${editingItem.title}"`)
+      onDeleted(editingItem.id)
+      onClose()
+    } catch (err: unknown) {
+      errorMsg = err instanceof Error ? err.message : "Network error while deleting."
+    } finally {
+      isDeleting = false
+    }
+  }
+
+  async function handleSubmit(e: SubmitEvent) {
+    e.preventDefault()
+    if (isSaving) return
+    const cleanTitle = title.trim()
+    if (!cleanTitle) {
+      errorMsg = "Title is required."
+      return
+    }
+    if (!parseIsoDateParts(dateStr)) {
+      errorMsg = "Please choose a valid date."
+      return
+    }
+    if (startTime && endTime && !endDateStr && endTime <= startTime) {
+      errorMsg = "End time must be after start time."
+      return
+    }
+
+    isSaving = true
+    errorMsg = null
+    const attendeePrefix =
+      selectedPeopleList.length > 0
+        ? ` (${selectedPeopleList.map((p) => `@${p.name}`).join(", ")})`
+        : ""
+    const followUpMarkdown =
+      kind === "mr" && createFollowUpTask && followUpTaskText.trim()
+        ? `**MR Follow-up: ${cleanTitle}**${attendeePrefix}\n${followUpTaskText.trim()}`
+        : null
+
+    const payload = {
+      kind,
+      title: cleanTitle,
+      mrStatus: kind === "mr" ? mrStatus : "confirmed",
+      dateStr,
+      endDateStr: kind === "event" && endDateStr ? endDateStr : null,
+      startTime: startTime || null,
+      endTime: endTime || null,
+      recurrence: kind === "event" ? recurrence : "none",
+      lunarMonth: kind === "event" && recurrence === "yearly_lunar" ? lunarMonth : null,
+      lunarDay:
+        kind === "event" && (recurrence === "yearly_lunar" || recurrence === "monthly_lunar")
+          ? lunarDay
+          : null,
+      originYear: kind === "event" && originYear ? Number.parseInt(originYear, 10) : null,
+      location: location.trim() || null,
+      agenda: agenda.trim(),
+      outcome: kind === "mr" ? outcome.trim() : "",
+      personIds: selectedPersonIds,
+      followUpTaskMarkdown: followUpMarkdown,
+      followUpDueDate: followUpDueDate || null,
+    }
+
+    try {
+      const isNew = editingItem === null
+      const url = isNew ? "/api/notes/schedule" : `/api/notes/schedule/${editingItem?.id}`
+      const res = await fetch(url, {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+      const data = (await res.json()) as {
+        ok?: boolean
+        item?: ScheduleItemDto
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok || !data.item) {
+        errorMsg = data.message ?? data.error ?? "Failed to save schedule item."
+        return
+      }
+      toast.success(
+        isNew
+          ? kind === "mr"
+            ? "Appointment (MR) created"
+            : "Event created"
+          : "Saved changes",
+      )
+      onSaved(data.item, isNew)
+      onClose()
+    } catch (err: unknown) {
+      errorMsg = err instanceof Error ? err.message : "Network error while saving."
+    } finally {
+      isSaving = false
+    }
+  }
+</script>
+
+<svelte:window
+  onkeydown={(e) => {
+    if (open && e.key === "Escape" && !isSaving) {
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+    }
+  }}
+/>
+
+{#if open}
+  <div
+    class="sm-backdrop"
+    role="presentation"
+    onclick={(e) => {
+      if (e.target === e.currentTarget && !isSaving) onClose()
+    }}
+  >
+    <form
+      class="sm-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="schedule-modal-title"
+      onsubmit={handleSubmit}
+      onkeydown={(e) => {
+        if (e.key === "Escape" && !isSaving) {
+          e.preventDefault()
+          e.stopPropagation()
+          onClose()
+          return
+        }
+        e.stopPropagation()
+      }}
+    >
+      <header class="sm-header">
+        <h2 id="schedule-modal-title" class="sm-title">
+          {#if editingItem}
+            {kind === "mr" ? "🤝 Edit Appointment (MR)" : "📅 Edit Event"}
+          {:else}
+            {kind === "mr" ? "🤝 New Appointment (MR)" : "📅 New Event / Milestone"}
+          {/if}
+        </h2>
+        <button type="button" class="sm-close-btn" aria-label="Close modal" onclick={onClose}>
+          ✕
+        </button>
+      </header>
+
+      <div class="sm-body">
+        {#if errorMsg}
+          <div class="sm-error" role="alert">{errorMsg}</div>
+        {/if}
+
+        <!-- Kind Toggle -->
+        <div class="sm-kind-bar" role="tablist" aria-label="Schedule item type">
+          <button
+            type="button"
+            role="tab"
+            class="sm-kind-tab"
+            class:active={kind === "mr"}
+            aria-selected={kind === "mr"}
+            onclick={() => {
+              kind = "mr"
+              recurrence = "none"
+            }}
+          >
+            🤝 Appointment (MR)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="sm-kind-tab"
+            class:active={kind === "event"}
+            aria-selected={kind === "event"}
+            onclick={() => {
+              kind = "event"
+            }}
+          >
+            📅 Event / Milestone
+          </button>
+        </div>
+
+        <label class="sm-field">
+          <span>Title *</span>
+          <input
+            type="text"
+            required
+            use:focusOnMount
+            bind:value={title}
+            placeholder={kind === "mr"
+              ? "e.g. Coffee catch-up, Q1 Architecture Sync"
+              : "e.g. Giỗ ông nội, Da Nang Trip, Launch Day"}
+          />
+        </label>
+
+        <!-- Date & Time -->
+        <div class="sm-grid-3">
+          <label class="sm-field">
+            <span>{recurrence === "none" ? "Date *" : "Anchor Solar Date *"}</span>
+            <input
+              type="date"
+              required
+              value={dateStr}
+              oninput={(e) => {
+                const val = (e.currentTarget as HTMLInputElement).value
+                dateStr = val
+                if (recurrence === "yearly_lunar" || recurrence === "monthly_lunar") {
+                  seedLunarFromSolar(val)
+                }
+              }}
+            />
+          </label>
+          <label class="sm-field">
+            <span>Start Time</span>
+            <input type="time" bind:value={startTime} />
+          </label>
+          <label class="sm-field">
+            <span>End Time</span>
+            <input type="time" bind:value={endTime} />
+          </label>
+        </div>
+
+        {#if kind === "mr"}
+          <div class="sm-grid-2">
+            <label class="sm-field">
+              <span>MR Status</span>
+              <select bind:value={mrStatus}>
+                {#each MR_STATUSES as st (st)}
+                  <option value={st}>{MR_STATUS_META[st].icon} {MR_STATUS_META[st].label}</option>
+                {/each}
+              </select>
+            </label>
+            <label class="sm-field">
+              <span>Location / Meeting URL</span>
+              <input type="text" bind:value={location} placeholder="Highlands Coffee or meet.google.com/..." />
+            </label>
+          </div>
+        {:else}
+          <div class="sm-grid-2">
+            <label class="sm-field">
+              <span>Recurrence</span>
+              <select
+                value={recurrence}
+                onchange={(e) => {
+                  const next = (e.currentTarget as HTMLSelectElement).value as ScheduleRecurrence
+                  recurrence = next
+                  if ((next === "yearly_lunar" || next === "monthly_lunar") && dateStr) {
+                    seedLunarFromSolar(dateStr)
+                  }
+                }}
+              >
+                {#each SCHEDULE_RECURRENCES as rec (rec)}
+                  <option value={rec}>{SCHEDULE_RECURRENCE_META[rec].label}</option>
+                {/each}
+              </select>
+            </label>
+            {#if recurrence === "none"}
+              <label class="sm-field">
+                <span>End Date (multi-day optional)</span>
+                <input type="date" bind:value={endDateStr} min={dateStr} />
+              </label>
+            {:else}
+              <label class="sm-field">
+                <span>Origin Year (for anniversary count)</span>
+                <input type="number" min="1900" max="2100" bind:value={originYear} placeholder="e.g. 2020" />
+              </label>
+            {/if}
+          </div>
+
+          {#if recurrence === "yearly_lunar" || recurrence === "monthly_lunar"}
+            <div class="sm-lunar-box">
+              <div class="sm-lunar-fields">
+                <label class="sm-field">
+                  <span>Ngày Âm lịch</span>
+                  <select
+                    value={lunarDay}
+                    onchange={(e) => {
+                      lunarDay = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
+                    }}
+                  >
+                    {#each Array.from({ length: 30 }, (_, i) => i + 1) as d (d)}
+                      <option value={d}>Ngày {d} ÂL</option>
+                    {/each}
+                  </select>
+                </label>
+                {#if recurrence === "yearly_lunar"}
+                  <label class="sm-field">
+                    <span>Tháng Âm lịch</span>
+                    <select
+                      value={lunarMonth}
+                      onchange={(e) => {
+                        lunarMonth = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
+                      }}
+                    >
+                      {#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
+                        <option value={m}>{m} · {getVietnameseLunarMonthName(m, false)}</option>
+                      {/each}
+                    </select>
+                  </label>
+                {/if}
+              </div>
+
+              {#if lunarPreviewOccurrences.length > 0}
+                <div class="sm-lunar-preview">
+                  <span class="sm-preview-label">Next 3 Solar dates:</span>
+                  {#each lunarPreviewOccurrences as occ (occ.lunarYear)}
+                    <span class="sm-preview-chip">
+                      {occ.lunarYear}: {WEEKDAY_SHORT[occ.weekdayIndex]} {occ.solarDateStr}
+                      {#if occ.adjustedTo29}
+                        (29 ÂL)
+                      {/if}
+                    </span>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/if}
+
+          <label class="sm-field">
+            <span>Location</span>
+            <input type="text" bind:value={location} placeholder="Optional venue, city, or link" />
+          </label>
+        {/if}
+
+        <!-- Attendees Multi-Picker -->
+        <div class="sm-attendees-box">
+          <div class="sm-attendees-head">
+            <span>👥 People ({selectedPersonIds.length})</span>
+            <input
+              type="text"
+              class="sm-attendee-search"
+              bind:value={attendeeSearch}
+              placeholder="Filter people..."
+            />
+          </div>
+          {#if selectedPeopleList.length > 0}
+            <div class="sm-selected-pills">
+              {#each selectedPeopleList as person (person.id)}
+                <button
+                  type="button"
+                  class="sm-person-pill selected"
+                  onclick={() => toggleAttendee(person.id)}
+                >
+                  <span>@{person.name}</span>
+                  <span aria-hidden="true">✕</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+          {#if activePeople.length > 0}
+            <div class="sm-choices-pills">
+              {#each filteredAttendeeChoices.filter((p) => !selectedPersonIds.includes(p.id)) as person (person.id)}
+                <button
+                  type="button"
+                  class="sm-person-pill"
+                  onclick={() => toggleAttendee(person.id)}
+                >
+                  + {person.name}
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <span class="sm-hint">No contacts added yet — you can still create solo MRs or events.</span>
+          {/if}
+        </div>
+
+        <label class="sm-field">
+          <span>{kind === "mr" ? "Prep / Agenda" : "Event Notes"}</span>
+          <textarea
+            rows="3"
+            bind:value={agenda}
+            placeholder={kind === "mr"
+              ? "Topics to discuss, questions to ask..."
+              : "Gift ideas, preparation notes, reminders..."}
+          ></textarea>
+        </label>
+
+        {#if kind === "mr"}
+          <div class="sm-outcome-section">
+            <label class="sm-field">
+              <span>Post-Meeting Outcome (auto-updates attendee last-met when Done)</span>
+              <textarea
+                rows="2"
+                bind:value={outcome}
+                placeholder="Key takeaways, decisions, next steps..."
+              ></textarea>
+            </label>
+
+            <label class="sm-followup-toggle">
+              <input type="checkbox" bind:checked={createFollowUpTask} />
+              <span>☑️ Create follow-up task note in /notes</span>
+            </label>
+
+            {#if createFollowUpTask}
+              <div class="sm-followup-fields">
+                <textarea
+                  rows="2"
+                  bind:value={followUpTaskText}
+                  placeholder="- [ ] Send recap deck&#10;- [ ] Intro to @Minh"
+                ></textarea>
+                <label class="sm-field">
+                  <span>Follow-up Due Date (optional)</span>
+                  <input type="date" bind:value={followUpDueDate} />
+                </label>
+              </div>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      <footer class="sm-footer">
+        <div class="sm-footer-left">
+          {#if editingItem}
+            <button type="button" class="sm-util-btn" onclick={handleCopyInvite}>
+              📋 Copy Invite
+            </button>
+            <a
+              class="sm-util-btn"
+              href={`/api/notes/schedule/${editingItem.id}/ics?date=${dateStr || editingItem.dateStr}`}
+              download
+            >
+              📅 .ics
+            </a>
+            <button
+              type="button"
+              class="sm-delete-btn"
+              disabled={isDeleting || isSaving}
+              onclick={handleDelete}
+            >
+              {isDeleting ? "Deleting…" : "Delete"}
+            </button>
+          {/if}
+        </div>
+        <div class="sm-footer-right">
+          <button type="button" class="sm-cancel-btn" disabled={isSaving} onclick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" class="sm-save-btn" disabled={isSaving}>
+            {isSaving ? "Saving…" : editingItem ? "Save" : kind === "mr" ? "Create MR" : "Create Event"}
+          </button>
+        </div>
+      </footer>
+    </form>
+  </div>
+{/if}
+
+<style>
+  .sm-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(25, 25, 24, 0.5);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 1265;
+  }
+
+  .sm-modal {
+    width: min(660px, 100%);
+    max-height: min(90vh, 860px);
+    display: flex;
+    flex-direction: column;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+    border: 1px solid var(--color-border-strong);
+    border-radius: 14px;
+    box-shadow: var(--shadow-modal);
+    overflow: hidden;
+  }
+
+  :global(html[data-theme="dark"]) .sm-modal,
+  :global(html.dark) .sm-modal {
+    background: #18181b;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .sm-header,
+  .sm-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.85rem 1.2rem;
+    background: var(--color-surface-subtle, #faf8f4);
+    flex-wrap: wrap;
+  }
+
+  .sm-header {
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .sm-footer {
+    border-top: 1px solid var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .sm-header,
+  :global(html[data-theme="dark"]) .sm-footer,
+  :global(html.dark) .sm-header,
+  :global(html.dark) .sm-footer {
+    background: #1f1f23;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .sm-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .sm-close-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    border: 1px solid var(--color-border);
+    background: transparent;
+    color: var(--color-secondary);
+    cursor: pointer;
+  }
+
+  .sm-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+  }
+
+  .sm-error {
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+
+  .sm-kind-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.3rem;
+    padding: 0.25rem;
+    border-radius: 9px;
+    background: var(--color-neutral, #f5f2eb);
+    border: 1px solid var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .sm-kind-bar,
+  :global(html.dark) .sm-kind-bar {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .sm-kind-tab {
+    border: none;
+    border-radius: 6px;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background: transparent;
+    color: var(--color-secondary);
+    cursor: pointer;
+  }
+
+  .sm-kind-tab.active {
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
+  }
+
+  :global(html[data-theme="dark"]) .sm-kind-tab.active,
+  :global(html.dark) .sm-kind-tab.active {
+    background: #18181b;
+    color: #f8fafc;
+  }
+
+  .sm-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .sm-grid-3 {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr 1fr;
+    gap: 0.65rem;
+  }
+
+  .sm-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.26rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+    min-width: 0;
+  }
+
+  .sm-field input,
+  .sm-field select,
+  .sm-field textarea,
+  .sm-attendee-search,
+  .sm-followup-fields textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.45rem 0.65rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-size: 0.84rem;
+    font-family: inherit;
+  }
+
+  :global(html[data-theme="dark"]) .sm-field input,
+  :global(html[data-theme="dark"]) .sm-field select,
+  :global(html[data-theme="dark"]) .sm-field textarea,
+  :global(html[data-theme="dark"]) .sm-attendee-search,
+  :global(html[data-theme="dark"]) .sm-followup-fields textarea,
+  :global(html.dark) .sm-field input,
+  :global(html.dark) .sm-field select,
+  :global(html.dark) .sm-field textarea,
+  :global(html.dark) .sm-attendee-search,
+  :global(html.dark) .sm-followup-fields textarea {
+    background: #27272a;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  .sm-lunar-box {
+    border: 1px solid color-mix(in srgb, var(--color-tertiary) 30%, var(--color-border));
+    background: var(--color-surface-subtle, #faf8f4);
+    border-radius: 9px;
+    padding: 0.7rem 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  :global(html[data-theme="dark"]) .sm-lunar-box,
+  :global(html.dark) .sm-lunar-box {
+    background: #222226;
+  }
+
+  .sm-lunar-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .sm-lunar-preview {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    font-size: 0.74rem;
+  }
+
+  .sm-preview-label {
+    font-weight: 700;
+    color: var(--color-secondary);
+  }
+
+  .sm-preview-chip {
+    padding: 0.14rem 0.48rem;
+    border-radius: 9999px;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sm-attendees-box {
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    padding: 0.65rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .sm-attendees-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--color-secondary);
+  }
+
+  .sm-attendee-search {
+    max-width: 210px;
+    height: 30px;
+    font-size: 0.78rem !important;
+    padding: 0.2rem 0.5rem !important;
+  }
+
+  .sm-selected-pills,
+  .sm-choices-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .sm-person-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.55rem;
+    border-radius: 9999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .sm-person-pill.selected {
+    background: var(--color-tertiary-soft);
+    border-color: color-mix(in srgb, var(--color-tertiary) 45%, transparent);
+    color: var(--color-tertiary);
+  }
+
+  .sm-hint {
+    font-size: 0.76rem;
+    color: var(--color-secondary);
+  }
+
+  .sm-outcome-section {
+    border-top: 1px solid var(--color-border);
+    padding-top: 0.7rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .sm-followup-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .sm-followup-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .sm-footer-left,
+  .sm-footer-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .sm-util-btn,
+  .sm-delete-btn,
+  .sm-cancel-btn,
+  .sm-save-btn {
+    height: 34px;
+    padding: 0 0.75rem;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sm-util-btn,
+  .sm-cancel-btn {
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-primary);
+  }
+
+  .sm-delete-btn {
+    border: 1px solid color-mix(in srgb, var(--color-accent-rose, #be123c) 35%, transparent);
+    background: transparent;
+    color: var(--color-accent-rose, #be123c);
+  }
+
+  .sm-save-btn {
+    border: none;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary, #ffffff);
+  }
+
+  .sm-save-btn:hover:not(:disabled) {
+    background: var(--color-tertiary-hover);
+  }
+
+  @media (max-width: 640px) {
+    .sm-grid-2,
+    .sm-grid-3,
+    .sm-lunar-fields {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

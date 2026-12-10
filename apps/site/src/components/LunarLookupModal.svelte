@@ -1,0 +1,1369 @@
+<script lang="ts">
+  import { untrack } from "svelte"
+  import {
+    addDaysIso,
+    diffDaysIso,
+    getDayLunarAlmanac,
+    getLeapMonthOfLunarYear,
+    getLunarMonthLength,
+    getUpcomingLunarMilestones,
+    getVietnameseLunarMonthName,
+    LUNAR_MAX_YEAR,
+    LUNAR_MIN_YEAR,
+    lunarToSolar,
+    parseIsoDateParts,
+    resolveNextLunarOccurrences,
+    solarToLunar,
+    weekdayFromJd,
+  } from "../lib/lunar/vietnameseLunar"
+
+  interface Props {
+    open: boolean
+    initialDateStr?: string | null
+    todayDateStr: string
+    onClose: () => void
+    onOpenInCalendar: (dateStr: string) => void
+    onOpenInTimeline: (dateStr: string) => void
+    onCreateNoteForDate: (dateStr: string, prefillMarkdown: string) => void
+  }
+
+  const {
+    open,
+    initialDateStr = null,
+    todayDateStr,
+    onClose,
+    onOpenInCalendar,
+    onOpenInTimeline,
+    onCreateNoteForDate,
+  }: Props = $props()
+
+  type LookupMode = "solar-to-lunar" | "lunar-to-solar"
+
+  const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
+  const WEEKDAY_LONG = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+  ] as const
+  const MONTH_LONG = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ] as const
+
+  const LUNAR_MONTH_OPTIONS = Array.from({ length: 12 }, (_, idx) => {
+    const m = idx + 1
+    return {
+      value: m,
+      label: `${m} · ${getVietnameseLunarMonthName(m, false)}`,
+    }
+  })
+
+  function resolveInitialSolar(): string {
+    const candidate = initialDateStr ?? todayDateStr
+    return parseIsoDateParts(candidate) ? candidate : todayDateStr
+  }
+
+  const initSolar = untrack(() => resolveInitialSolar())
+  const initParts = parseIsoDateParts(initSolar)
+  const initLunar = initParts ? solarToLunar(initParts.year, initParts.month, initParts.day) : null
+
+  let mode = $state<LookupMode>("solar-to-lunar")
+  let solarInput = $state(initSolar)
+  let lunarYearInput = $state(initLunar?.lunarYear ?? 2026)
+  let lunarMonthInput = $state(initLunar?.lunarMonth ?? 1)
+  let lunarDayInput = $state(initLunar?.lunarDay ?? 1)
+  let lunarLeapInput = $state(initLunar?.isLeapMonth ?? false)
+  let showHoangDao = $state(false)
+
+  /** Seed the converter to a specific Gregorian ISO date string ("YYYY-MM-DD"). */
+  export function seedDate(dateStr: string) {
+    const parts = parseIsoDateParts(dateStr)
+    const normalized = parts ? dateStr : todayDateStr
+    const validParts = parseIsoDateParts(normalized)
+    solarInput = normalized
+    if (validParts) {
+      const lunar = solarToLunar(validParts.year, validParts.month, validParts.day)
+      lunarYearInput = lunar.lunarYear
+      lunarMonthInput = lunar.lunarMonth
+      lunarDayInput = lunar.lunarDay
+      lunarLeapInput = lunar.isLeapMonth
+    }
+  }
+
+  const leapMonthForSelectedYear = $derived(getLeapMonthOfLunarYear(lunarYearInput))
+  const canToggleLeapMonth = $derived(leapMonthForSelectedYear === lunarMonthInput)
+  const effectiveLunarLeap = $derived(canToggleLeapMonth && lunarLeapInput)
+
+  const selectedLunarMonthLength = $derived(
+    getLunarMonthLength(lunarYearInput, lunarMonthInput, effectiveLunarLeap),
+  )
+
+  const lunarToSolarResolution = $derived.by(() => {
+    if (mode !== "lunar-to-solar") return null
+    return lunarToSolar(lunarYearInput, lunarMonthInput, lunarDayInput, effectiveLunarLeap)
+  })
+
+  const activeSolarDateStr = $derived.by(() => {
+    if (mode === "solar-to-lunar") {
+      return parseIsoDateParts(solarInput) ? solarInput : null
+    }
+    return lunarToSolarResolution?.dateStr ?? null
+  })
+
+  const almanac = $derived(activeSolarDateStr ? getDayLunarAlmanac(activeSolarDateStr) : null)
+
+  const lunarInputError = $derived.by(() => {
+    if (mode !== "lunar-to-solar") return null
+    if (
+      !Number.isInteger(lunarYearInput) ||
+      lunarYearInput < LUNAR_MIN_YEAR ||
+      lunarYearInput > LUNAR_MAX_YEAR
+    ) {
+      return `Nhập năm âm lịch từ ${LUNAR_MIN_YEAR} đến ${LUNAR_MAX_YEAR}.`
+    }
+    if (selectedLunarMonthLength === 29 && lunarDayInput === 30) {
+      return `${getVietnameseLunarMonthName(lunarMonthInput, effectiveLunarLeap)} năm ${lunarYearInput} là tháng thiếu (chỉ có 29 ngày).`
+    }
+    if (!lunarToSolarResolution) {
+      return "Ngày âm lịch không hợp lệ."
+    }
+    return null
+  })
+
+  const formattedSolarLong = $derived.by(() => {
+    if (!almanac) return ""
+    const weekday = WEEKDAY_LONG[weekdayFromJd(almanac.jd)]
+    const monthName = MONTH_LONG[almanac.solarMonth - 1]
+    return `${weekday}, ${monthName} ${almanac.solarDay}, ${almanac.solarYear}`
+  })
+
+  const relativeDaysLabel = $derived.by(() => {
+    if (!activeSolarDateStr) return ""
+    const diff = diffDaysIso(activeSolarDateStr, todayDateStr)
+    if (diff === null) return ""
+    if (diff === 0) return "Today"
+    if (diff === 1) return "Tomorrow"
+    if (diff === -1) return "Yesterday"
+    return diff > 0 ? `in ${diff} days` : `${Math.abs(diff)} days ago`
+  })
+
+  const upcomingMilestones = $derived(getUpcomingLunarMilestones(todayDateStr, 6))
+
+  const nextFiveYearsOccurrences = $derived.by(() => {
+    const baseParts = parseIsoDateParts(todayDateStr)
+    const fromYear = baseParts?.year ?? 2026
+    const targetMonth = almanac ? almanac.lunarMonth : lunarMonthInput
+    const targetDay = almanac ? almanac.lunarDay : lunarDayInput
+    return resolveNextLunarOccurrences({
+      lunarMonth: targetMonth,
+      lunarDay: targetDay,
+      fromSolarYear: fromYear,
+      count: 5,
+      shortMonthFallback: "last_day",
+    })
+  })
+
+  const recurrenceBadgeLabel = $derived.by(() => {
+    const m = almanac ? almanac.lunarMonth : lunarMonthInput
+    const d = almanac ? almanac.lunarDay : lunarDayInput
+    return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")} ÂL`
+  })
+
+  function switchMode(nextMode: LookupMode) {
+    if (nextMode === mode) return
+    if (nextMode === "lunar-to-solar" && almanac) {
+      lunarYearInput = almanac.lunarYear
+      lunarMonthInput = almanac.lunarMonth
+      lunarDayInput = almanac.lunarDay
+      lunarLeapInput = almanac.isLeapMonth
+    } else if (nextMode === "solar-to-lunar" && activeSolarDateStr) {
+      solarInput = activeSolarDateStr
+    }
+    mode = nextMode
+  }
+
+  function stepSolarDays(delta: number) {
+    const base = parseIsoDateParts(solarInput) ? solarInput : todayDateStr
+    const shifted = addDaysIso(base, delta)
+    if (shifted) {
+      seedDate(shifted)
+    }
+  }
+
+  function selectSolarDate(dateStr: string) {
+    seedDate(dateStr)
+    mode = "solar-to-lunar"
+  }
+
+  function handleLunarMonthChange(nextMonth: number) {
+    lunarMonthInput = nextMonth
+    if (leapMonthForSelectedYear !== nextMonth) {
+      lunarLeapInput = false
+    }
+  }
+
+  function handleLunarYearChange(rawValue: string) {
+    const parsed = Number.parseInt(rawValue, 10)
+    if (!Number.isNaN(parsed)) {
+      lunarYearInput = parsed
+      if (getLeapMonthOfLunarYear(parsed) !== lunarMonthInput) {
+        lunarLeapInput = false
+      }
+    }
+  }
+
+  function handleCreateNoteClick() {
+    if (!activeSolarDateStr || !almanac) return
+    const holidaySuffix = almanac.lunarHoliday ? ` · ${almanac.lunarHoliday}` : ""
+    const prefill = `📅 ${activeSolarDateStr} (${almanac.lunarShortLabel} ÂL · ${almanac.canChiYear}${holidaySuffix})\n`
+    onCreateNoteForDate(activeSolarDateStr, prefill)
+  }
+
+  function formatShortSolar(dateStr: string, weekdayIdx: number): string {
+    return `${WEEKDAY_SHORT[weekdayIdx]}, ${dateStr}`
+  }
+
+  function focusOnMount(node: HTMLElement) {
+    queueMicrotask(() => node.focus())
+  }
+
+  function formatMilestoneCountdown(daysUntil: number): string {
+    if (daysUntil === 0) return "Today"
+    if (daysUntil === 1) return "Tomorrow"
+    return `in ${daysUntil}d`
+  }
+</script>
+
+<svelte:window
+  onkeydown={(e) => {
+    if (open && e.key === "Escape") {
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+    }
+  }}
+/>
+
+{#if open}
+  <div
+    class="lunar-backdrop"
+    role="presentation"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) onClose()
+    }}
+  >
+    <div
+      class="lunar-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="lunar-modal-title"
+      tabindex="-1"
+      use:focusOnMount
+      onkeydown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault()
+          e.stopPropagation()
+          onClose()
+          return
+        }
+        e.stopPropagation()
+      }}
+    >
+      <header class="lunar-header">
+        <div class="lunar-header-title-wrap">
+          <h2 id="lunar-modal-title" class="lunar-title">
+            <span aria-hidden="true">🌙</span>
+            <span>Lunar Calendar & Converter</span>
+          </h2>
+          <span class="lunar-tz-badge">Âm lịch Việt Nam · UTC+7</span>
+        </div>
+        <button
+          type="button"
+          class="lunar-close-btn"
+          aria-label="Close Lunar Calendar lookup"
+          title="Close (Esc)"
+          onclick={onClose}
+        >
+          ✕
+        </button>
+      </header>
+
+      <div class="lunar-body">
+        <!-- Mode Switcher -->
+        <div class="lunar-mode-bar" role="tablist" aria-label="Conversion direction">
+          <button
+            type="button"
+            role="tab"
+            class="lunar-mode-tab"
+            class:active={mode === "solar-to-lunar"}
+            aria-selected={mode === "solar-to-lunar"}
+            onclick={() => switchMode("solar-to-lunar")}
+          >
+            Solar → Lunar (Dương → Âm)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="lunar-mode-tab"
+            class:active={mode === "lunar-to-solar"}
+            aria-selected={mode === "lunar-to-solar"}
+            onclick={() => switchMode("lunar-to-solar")}
+          >
+            Lunar → Solar (Âm → Dương)
+          </button>
+        </div>
+
+        <!-- Input Controls -->
+        {#if mode === "solar-to-lunar"}
+          <div class="lunar-input-row">
+            <label class="lunar-field-label" for="lunar-solar-date-input">
+              <span>Solar date</span>
+              <input
+                id="lunar-solar-date-input"
+                type="date"
+                class="lunar-date-input"
+                value={solarInput}
+                oninput={(e) => {
+                  const val = (e.currentTarget as HTMLInputElement).value
+                  if (val) seedDate(val)
+                }}
+              />
+            </label>
+            <div class="lunar-step-group" role="group" aria-label="Step date">
+              <button
+                type="button"
+                class="lunar-step-btn"
+                title="Previous day"
+                onclick={() => stepSolarDays(-1)}
+              >
+                ‹ Prev
+              </button>
+              <button
+                type="button"
+                class="lunar-step-btn"
+                disabled={solarInput === todayDateStr}
+                onclick={() => seedDate(todayDateStr)}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                class="lunar-step-btn"
+                title="Next day"
+                onclick={() => stepSolarDays(1)}
+              >
+                Next ›
+              </button>
+            </div>
+          </div>
+        {:else}
+          <div class="lunar-reverse-controls">
+            <div class="lunar-reverse-fields">
+              <label class="lunar-field-label" for="lunar-day-select">
+                <span>Ngày ÂL</span>
+                <select
+                  id="lunar-day-select"
+                  class="lunar-select"
+                  value={lunarDayInput}
+                  onchange={(e) => {
+                    lunarDayInput = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
+                  }}
+                >
+                  {#each Array.from({ length: 30 }, (_, i) => i + 1) as d (d)}
+                    <option value={d}>
+                      Ngày {d}{d === 30 && selectedLunarMonthLength === 29 ? " (tháng thiếu)" : ""}
+                    </option>
+                  {/each}
+                </select>
+              </label>
+
+              <label class="lunar-field-label" for="lunar-month-select">
+                <span>Tháng ÂL</span>
+                <select
+                  id="lunar-month-select"
+                  class="lunar-select"
+                  value={lunarMonthInput}
+                  onchange={(e) =>
+                    handleLunarMonthChange(
+                      Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10),
+                    )}
+                >
+                  {#each LUNAR_MONTH_OPTIONS as opt (opt.value)}
+                    <option value={opt.value}>{opt.label}</option>
+                  {/each}
+                </select>
+              </label>
+
+              <label class="lunar-field-label" for="lunar-year-input">
+                <span>Năm ÂL</span>
+                <input
+                  id="lunar-year-input"
+                  type="number"
+                  class="lunar-year-input"
+                  min={LUNAR_MIN_YEAR}
+                  max={LUNAR_MAX_YEAR}
+                  value={lunarYearInput}
+                  oninput={(e) => handleLunarYearChange((e.currentTarget as HTMLInputElement).value)}
+                />
+              </label>
+            </div>
+
+            <div class="lunar-leap-row">
+              <label class="lunar-leap-checkbox" class:disabled={!canToggleLeapMonth}>
+                <input
+                  type="checkbox"
+                  checked={effectiveLunarLeap}
+                  disabled={!canToggleLeapMonth}
+                  onchange={(e) => {
+                    lunarLeapInput = (e.currentTarget as HTMLInputElement).checked
+                  }}
+                />
+                <span>Tháng nhuận</span>
+              </label>
+              <span class="lunar-leap-hint">
+                {#if leapMonthForSelectedYear !== null}
+                  Năm {lunarYearInput} nhuận tháng {leapMonthForSelectedYear}
+                {:else}
+                  Năm {lunarYearInput} không có tháng nhuận
+                {/if}
+              </span>
+            </div>
+
+            {#if lunarInputError}
+              <div class="lunar-error-banner" role="alert">
+                <span>{lunarInputError}</span>
+                {#if selectedLunarMonthLength === 29 && lunarDayInput === 30}
+                  <button
+                    type="button"
+                    class="lunar-fix-btn"
+                    onclick={() => {
+                      lunarDayInput = 29
+                    }}
+                  >
+                    Chọn ngày 29
+                  </button>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        <!-- Day Almanac Card -->
+        {#if almanac}
+          <section class="lunar-almanac-card" aria-label="Day almanac details">
+            <div class="almanac-split">
+              <div class="almanac-col">
+                <span class="almanac-eyebrow">Solar · Dương lịch</span>
+                <div class="almanac-primary">{formattedSolarLong}</div>
+                <div class="almanac-sub-row">
+                  <span class="almanac-iso">{almanac.solarDateStr}</span>
+                  {#if relativeDaysLabel}
+                    <span class="almanac-rel-pill" data-today={relativeDaysLabel === "Today" || undefined}>
+                      {relativeDaysLabel}
+                    </span>
+                  {/if}
+                </div>
+              </div>
+
+              <div class="almanac-col almanac-col-lunar">
+                <span class="almanac-eyebrow">Lunar · Âm lịch</span>
+                <div class="almanac-primary almanac-lunar-primary">
+                  {almanac.lunarShortLabel} ÂL
+                  {#if almanac.isLeapMonth}
+                    <span class="almanac-tag-pill">Nhuận</span>
+                  {/if}
+                  {#if almanac.isMung1}
+                    <span class="almanac-tag-pill accent">Mùng 1</span>
+                  {:else if almanac.isRam}
+                    <span class="almanac-tag-pill accent">Rằm</span>
+                  {/if}
+                </div>
+                <div class="almanac-sub-row">
+                  <span>{almanac.lunarMonthLabel} ({almanac.monthLengthLabel})</span>
+                  <span>·</span>
+                  <span>Năm {almanac.canChiYear}</span>
+                </div>
+              </div>
+            </div>
+
+            {#if almanac.lunarHoliday}
+              <div class="almanac-holiday-bar">
+                <span aria-hidden="true">🏮</span>
+                <span>{almanac.lunarHoliday}</span>
+              </div>
+            {/if}
+
+            <div class="almanac-meta-strip">
+              <span><strong>Ngày:</strong> {almanac.canChiDay}</span>
+              <span><strong>Tháng:</strong> {almanac.canChiMonth}</span>
+              <span><strong>Tiết khí:</strong> {almanac.tietKhi}</span>
+            </div>
+
+            <div class="almanac-hoang-dao">
+              <button
+                type="button"
+                class="hoang-dao-toggle"
+                aria-expanded={showHoangDao}
+                onclick={() => (showHoangDao = !showHoangDao)}
+              >
+                <span class="hoang-dao-chevron" class:open={showHoangDao}>▸</span>
+                <span>Giờ Hoàng Đạo (6 khung giờ)</span>
+              </button>
+              {#if showHoangDao}
+                <div class="hoang-dao-grid">
+                  {#each almanac.hoangDaoHours as slot (slot.chi)}
+                    <span class="hoang-dao-chip">
+                      <strong>{slot.chi}</strong> {slot.timeRange}
+                    </span>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          </section>
+        {/if}
+
+        <!-- Two-Column Reference Grid: Upcoming Milestones & Next 5 Years -->
+        <div class="lunar-ref-grid">
+          <section class="lunar-ref-panel" aria-label="Upcoming Lunar milestones">
+            <h3 class="lunar-ref-heading">Sắp tới · Upcoming Markers</h3>
+            <ul class="lunar-ref-list">
+              {#each upcomingMilestones as item (item.solarDateStr)}
+                <li class="lunar-ref-item">
+                  <button
+                    type="button"
+                    class="lunar-ref-select-btn"
+                    class:selected={activeSolarDateStr === item.solarDateStr}
+                    onclick={() => selectSolarDate(item.solarDateStr)}
+                  >
+                    <span class="ref-main">
+                      <span class="ref-title">
+                        {#if item.kind === "holiday"}
+                          🏮
+                        {:else if item.kind === "mung1"}
+                          🌑
+                        {:else}
+                          🌕
+                        {/if}
+                        {item.title}
+                      </span>
+                      <span class="ref-sub">{item.lunarLabel} → {item.solarDateStr}</span>
+                    </span>
+                    <span class="ref-countdown">{formatMilestoneCountdown(item.daysUntil)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="lunar-ref-jump-btn"
+                    title="Jump to {item.solarDateStr} in Calendar"
+                    aria-label="Open {item.title} in Calendar"
+                    onclick={() => onOpenInCalendar(item.solarDateStr)}
+                  >
+                    Cal ↗
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </section>
+
+          <section class="lunar-ref-panel" aria-label="Next 5 years occurrences">
+            <h3 class="lunar-ref-heading">Tra cứu 5 năm · {recurrenceBadgeLabel}</h3>
+            {#if nextFiveYearsOccurrences.length === 0}
+              <p class="lunar-ref-empty">Select a valid lunar date to see upcoming years.</p>
+            {:else}
+              <ul class="lunar-ref-list">
+                {#each nextFiveYearsOccurrences as occ (occ.lunarYear)}
+                  <li class="lunar-ref-item">
+                    <button
+                      type="button"
+                      class="lunar-ref-select-btn"
+                      class:selected={activeSolarDateStr === occ.solarDateStr}
+                      onclick={() => selectSolarDate(occ.solarDateStr)}
+                    >
+                      <span class="ref-main">
+                        <span class="ref-title">
+                          {occ.lunarYear} · {occ.canChiYear}
+                          {#if occ.adjustedTo29}
+                            <span class="ref-adjusted-tag">29 ÂL</span>
+                          {/if}
+                        </span>
+                        <span class="ref-sub">
+                          {formatShortSolar(occ.solarDateStr, occ.weekdayIndex)}
+                        </span>
+                      </span>
+                      {#if occ.isWeekend}
+                        <span class="ref-weekend-pill">Weekend</span>
+                      {/if}
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        </div>
+      </div>
+
+      <footer class="lunar-footer">
+        <div class="lunar-footer-links">
+          <button
+            type="button"
+            class="lunar-secondary-btn"
+            disabled={!activeSolarDateStr}
+            onclick={() => {
+              if (activeSolarDateStr) onOpenInCalendar(activeSolarDateStr)
+            }}
+          >
+            Open in Calendar
+          </button>
+          <button
+            type="button"
+            class="lunar-secondary-btn"
+            disabled={!activeSolarDateStr}
+            onclick={() => {
+              if (activeSolarDateStr) onOpenInTimeline(activeSolarDateStr)
+            }}
+          >
+            Open in Timeline
+          </button>
+        </div>
+        <button
+          type="button"
+          class="lunar-primary-btn"
+          disabled={!activeSolarDateStr || !almanac}
+          onclick={handleCreateNoteClick}
+        >
+          + Note / Reminder on Date
+        </button>
+      </footer>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .lunar-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(25, 25, 24, 0.48);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 1250;
+  }
+
+  .lunar-modal {
+    width: min(760px, 100%);
+    max-height: min(88vh, 840px);
+    display: flex;
+    flex-direction: column;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+    border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
+    border-radius: var(--radius-xl, 14px);
+    box-shadow: var(--shadow-modal, 0 20px 60px rgba(0, 0, 0, 0.2));
+    overflow: hidden;
+  }
+
+  :global(html[data-theme="dark"]) .lunar-modal,
+  :global(html.dark) .lunar-modal {
+    background: #18181b;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .lunar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 1.2rem;
+    border-bottom: 1px solid var(--color-border, rgba(101, 93, 83, 0.2));
+    background: var(--color-surface-subtle, #faf8f4);
+  }
+
+  :global(html[data-theme="dark"]) .lunar-header,
+  :global(html.dark) .lunar-header {
+    background: #1f1f23;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .lunar-header-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .lunar-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .lunar-tz-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.14rem 0.5rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary, #706a60) 12%, transparent);
+    color: var(--color-secondary, #706a60);
+  }
+
+  .lunar-close-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.22));
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #706a60);
+    font-size: 0.85rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .lunar-close-btn:hover {
+    color: var(--color-primary, #191918);
+    background: var(--color-surface-hover, #f0ebe1);
+  }
+
+  :global(html[data-theme="dark"]) .lunar-close-btn,
+  :global(html.dark) .lunar-close-btn {
+    background: #27272a;
+    color: #d4d4d8;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .lunar-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .lunar-mode-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.3rem;
+    padding: 0.25rem;
+    border-radius: 9px;
+    background: var(--color-neutral, #f5f2eb);
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
+  }
+
+  :global(html[data-theme="dark"]) .lunar-mode-bar,
+  :global(html.dark) .lunar-mode-bar {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .lunar-mode-tab {
+    border: none;
+    border-radius: 6px;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background: transparent;
+    color: var(--color-secondary, #706a60);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .lunar-mode-tab.active {
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
+  }
+
+  :global(html[data-theme="dark"]) .lunar-mode-tab.active,
+  :global(html.dark) .lunar-mode-tab.active {
+    background: #18181b;
+    color: #f8fafc;
+  }
+
+  .lunar-input-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .lunar-field-label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--color-secondary, #706a60);
+    flex: 1;
+    min-width: 140px;
+  }
+
+  .lunar-date-input,
+  .lunar-select,
+  .lunar-year-input {
+    height: 36px;
+    padding: 0 0.65rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+    font-size: 0.86rem;
+    font-family: inherit;
+  }
+
+  :global(html[data-theme="dark"]) .lunar-date-input,
+  :global(html[data-theme="dark"]) .lunar-select,
+  :global(html[data-theme="dark"]) .lunar-year-input,
+  :global(html.dark) .lunar-date-input,
+  :global(html.dark) .lunar-select,
+  :global(html.dark) .lunar-year-input {
+    background: #27272a;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  .lunar-step-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .lunar-step-btn {
+    height: 36px;
+    padding: 0 0.75rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.22));
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .lunar-step-btn:hover:not(:disabled) {
+    background: var(--color-surface-hover, #f0ebe1);
+  }
+
+  .lunar-step-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  :global(html[data-theme="dark"]) .lunar-step-btn,
+  :global(html.dark) .lunar-step-btn {
+    background: #27272a;
+    color: #e4e4e7;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .lunar-reverse-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .lunar-reverse-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .lunar-leap-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+  }
+
+  .lunar-leap-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .lunar-leap-checkbox.disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .lunar-leap-hint {
+    color: var(--color-secondary, #706a60);
+    font-size: 0.76rem;
+  }
+
+  .lunar-error-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-tertiary, #c84b31) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-tertiary, #c84b31) 32%, transparent);
+    color: var(--color-tertiary, #c84b31);
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+
+  .lunar-fix-btn {
+    border: 1px solid var(--color-tertiary, #c84b31);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-tertiary, #c84b31);
+    border-radius: 6px;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* Almanac Card */
+  .lunar-almanac-card {
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.2));
+    border-radius: 10px;
+    background: var(--color-surface-subtle, #faf8f4);
+    padding: 0.85rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  :global(html[data-theme="dark"]) .lunar-almanac-card,
+  :global(html.dark) .lunar-almanac-card {
+    background: #222226;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .almanac-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .almanac-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .almanac-col-lunar {
+    padding-left: 0.85rem;
+    border-left: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
+  }
+
+  .almanac-eyebrow {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .almanac-primary {
+    font-size: 0.98rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .almanac-lunar-primary {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    color: var(--color-tertiary, #c84b31);
+  }
+
+  .almanac-sub-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .almanac-iso {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .almanac-rel-pill,
+  .almanac-tag-pill {
+    font-size: 0.69rem;
+    font-weight: 700;
+    padding: 0.08rem 0.42rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary, #706a60) 14%, transparent);
+    color: var(--color-primary, #191918);
+  }
+
+  .almanac-rel-pill[data-today="true"],
+  .almanac-tag-pill.accent {
+    background: var(--color-tertiary, #c84b31);
+    color: var(--color-on-primary, #ffffff);
+  }
+
+  :global(html[data-theme="dark"]) .almanac-rel-pill,
+  :global(html[data-theme="dark"]) .almanac-tag-pill,
+  :global(html.dark) .almanac-rel-pill,
+  :global(html.dark) .almanac-tag-pill {
+    color: #f4f4f5;
+  }
+
+  .almanac-holiday-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.6rem;
+    border-radius: 6px;
+    background: var(--color-tertiary-soft, rgba(200, 75, 49, 0.1));
+    color: var(--color-tertiary, #c84b31);
+    font-size: 0.8rem;
+    font-weight: 700;
+    align-self: flex-start;
+  }
+
+  .almanac-meta-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+    font-size: 0.79rem;
+    color: var(--color-secondary, #706a60);
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--color-border, rgba(101, 93, 83, 0.14));
+  }
+
+  .almanac-meta-strip strong {
+    color: var(--color-primary, #191918);
+    font-weight: 600;
+  }
+
+  :global(html[data-theme="dark"]) .almanac-meta-strip strong,
+  :global(html.dark) .almanac-meta-strip strong {
+    color: #f4f4f5;
+  }
+
+  .almanac-hoang-dao {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .hoang-dao-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 0.77rem;
+    font-weight: 600;
+    color: var(--color-secondary, #706a60);
+    cursor: pointer;
+    align-self: flex-start;
+  }
+
+  .hoang-dao-toggle:hover {
+    color: var(--color-primary, #191918);
+  }
+
+  .hoang-dao-chevron {
+    display: inline-block;
+    transition: transform 140ms ease;
+  }
+
+  .hoang-dao-chevron.open {
+    transform: rotate(90deg);
+  }
+
+  .hoang-dao-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .hoang-dao-chip {
+    font-size: 0.73rem;
+    padding: 0.18rem 0.5rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #706a60);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hoang-dao-chip strong {
+    color: var(--color-primary, #191918);
+  }
+
+  :global(html[data-theme="dark"]) .hoang-dao-chip,
+  :global(html.dark) .hoang-dao-chip {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #d4d4d8;
+  }
+
+  :global(html[data-theme="dark"]) .hoang-dao-chip strong,
+  :global(html.dark) .hoang-dao-chip strong {
+    color: #f8fafc;
+  }
+
+  /* Two-Column Reference Panels */
+  .lunar-ref-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .lunar-ref-panel {
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
+    border-radius: 10px;
+    padding: 0.7rem 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .lunar-ref-heading {
+    margin: 0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .lunar-ref-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .lunar-ref-item {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .lunar-ref-select-btn {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    text-align: left;
+    padding: 0.38rem 0.5rem;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .lunar-ref-select-btn:hover {
+    background: var(--color-surface-hover, #f0ebe1);
+  }
+
+  .lunar-ref-select-btn.selected {
+    background: var(--color-tertiary-soft, rgba(200, 75, 49, 0.1));
+    border-color: color-mix(in srgb, var(--color-tertiary, #c84b31) 30%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .lunar-ref-select-btn:hover,
+  :global(html.dark) .lunar-ref-select-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .ref-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+    min-width: 0;
+  }
+
+  .ref-title {
+    font-size: 0.79rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ref-sub {
+    font-size: 0.71rem;
+    color: var(--color-secondary, #706a60);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ref-countdown,
+  .ref-weekend-pill,
+  .ref-adjusted-tag {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.1rem 0.4rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-secondary, #706a60) 12%, transparent);
+    color: var(--color-secondary, #706a60);
+    flex-shrink: 0;
+  }
+
+  .ref-weekend-pill {
+    background: var(--color-tertiary-soft, rgba(200, 75, 49, 0.12));
+    color: var(--color-tertiary, #c84b31);
+  }
+
+  .ref-adjusted-tag {
+    margin-left: 0.25rem;
+  }
+
+  .lunar-ref-jump-btn {
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.2));
+    background: transparent;
+    color: var(--color-secondary, #706a60);
+    border-radius: 6px;
+    padding: 0.28rem 0.42rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .lunar-ref-jump-btn:hover {
+    color: var(--color-primary, #191918);
+    background: var(--color-surface-hover, #f0ebe1);
+  }
+
+  .lunar-ref-empty {
+    margin: 0.25rem 0;
+    font-size: 0.78rem;
+    color: var(--color-secondary, #706a60);
+  }
+
+  /* Footer */
+  .lunar-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    padding: 0.8rem 1.2rem;
+    border-top: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
+    background: var(--color-surface-subtle, #faf8f4);
+  }
+
+  :global(html[data-theme="dark"]) .lunar-footer,
+  :global(html.dark) .lunar-footer {
+    background: #1f1f23;
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .lunar-footer-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .lunar-secondary-btn,
+  .lunar-primary-btn {
+    height: 34px;
+    padding: 0 0.85rem;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 140ms ease, opacity 140ms ease;
+  }
+
+  .lunar-secondary-btn {
+    border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.28));
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+  }
+
+  .lunar-secondary-btn:hover:not(:disabled) {
+    background: var(--color-surface-hover, #f0ebe1);
+  }
+
+  :global(html[data-theme="dark"]) .lunar-secondary-btn,
+  :global(html.dark) .lunar-secondary-btn {
+    background: #27272a;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  .lunar-primary-btn {
+    border: none;
+    background: var(--color-tertiary, #c84b31);
+    color: var(--color-on-primary, #ffffff);
+  }
+
+  .lunar-primary-btn:hover:not(:disabled) {
+    background: var(--color-tertiary-hover, #b03e26);
+  }
+
+  .lunar-secondary-btn:disabled,
+  .lunar-primary-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  @media (max-width: 679px) {
+    .almanac-split,
+    .lunar-ref-grid,
+    .lunar-reverse-fields {
+      grid-template-columns: 1fr;
+    }
+
+    .almanac-col-lunar {
+      padding-left: 0;
+      padding-top: 0.65rem;
+      border-left: none;
+      border-top: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
+    }
+
+    .lunar-footer {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .lunar-footer-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

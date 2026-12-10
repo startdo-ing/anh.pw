@@ -1,6 +1,14 @@
 <script lang="ts">
-  import { onDestroy } from "svelte"
+  import { onDestroy, onMount } from "svelte"
   import type { MemoItem } from "../lib/models/memos"
+  import {
+    type CompactLunarCell,
+    formatCompactLunarCell,
+    getDayLunarAlmanac,
+    solarToLunar,
+  } from "../lib/lunar/vietnameseLunar"
+  import { MR_STATUS_META } from "../lib/relationships/peopleHelpers"
+  import type { ProjectedScheduleOccurrence } from "../lib/relationships/scheduleResolver"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
   import { sortMemos, toLocalDateKey } from "../lib/notes/listing"
@@ -42,6 +50,13 @@
     selectedDate?: string | null
     onSelectedDateChange?: (dateStr: string | null) => void
     hasUpperModalOpen?: boolean
+    onOpenLunarLookup?: (dateStr: string) => void
+    onCreateNoteOnDate?: (dateStr: string) => void
+    scheduleOccurrences?: ProjectedScheduleOccurrence[]
+    onOpenScheduleItem?: (occurrence: ProjectedScheduleOccurrence) => void
+    onOpenPerson?: (personId: string) => void
+    onCreateMrOnDate?: (dateStr: string) => void
+    onOpenDiaryOnDate?: (dateStr: string) => void
   }
 
   const {
@@ -65,7 +80,34 @@
     selectedDate = undefined,
     onSelectedDateChange,
     hasUpperModalOpen = false,
+    onOpenLunarLookup,
+    onCreateNoteOnDate,
+    scheduleOccurrences = [],
+    onOpenScheduleItem,
+    onOpenPerson,
+    onCreateMrOnDate,
+    onOpenDiaryOnDate,
   }: Props = $props()
+
+  const SHOW_LUNAR_STORAGE_KEY = "notes_calendar_show_lunar"
+  let showLunar = $state(true)
+  let showDayHoangDao = $state(false)
+
+  onMount(() => {
+    try {
+      const saved = localStorage.getItem(SHOW_LUNAR_STORAGE_KEY)
+      if (saved === "false") {
+        showLunar = false
+      }
+    } catch {}
+  })
+
+  function toggleShowLunar() {
+    showLunar = !showLunar
+    try {
+      localStorage.setItem(SHOW_LUNAR_STORAGE_KEY, String(showLunar))
+    } catch {}
+  }
 
   let localCopiedId = $state<string | null>(null)
   let localCopyTimer: ReturnType<typeof setTimeout> | undefined
@@ -122,6 +164,7 @@
     if (!dateStr) {
       linkHoverController.dismiss()
     }
+    showDayHoangDao = false
     if (selectedDate === undefined) {
       internalSelectedDate = dateStr
     }
@@ -157,13 +200,24 @@
     return grouped
   })
 
+  const scheduleByDate = $derived.by(() => {
+    const grouped: Record<string, ProjectedScheduleOccurrence[]> = {}
+    for (const occ of scheduleOccurrences) {
+      if (!grouped[occ.occurrenceDateStr]) grouped[occ.occurrenceDateStr] = []
+      grouped[occ.occurrenceDateStr]!.push(occ)
+    }
+    return grouped
+  })
+
   interface FullCalendarCell {
     day: number
     dateStr: string
     isCurrentMonth: boolean
     isToday: boolean
     notes: MemoItem[]
+    scheduleItems: ProjectedScheduleOccurrence[]
     count: number
+    lunar: CompactLunarCell
   }
 
   const calendarCells = $derived.by(() => {
@@ -175,14 +229,19 @@
     const buildCell = (y: number, mZero: number, d: number, isCurrentMonth: boolean): FullCalendarCell => {
       const dateStr = `${y}-${String(mZero + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
       const notes = memosByDate[dateStr] ?? []
+      const daySchedule = scheduleByDate[dateStr] ?? []
       const count = hasNonDateFilters ? notes.length : Math.max(notes.length, heatmap[dateStr] ?? 0)
+      const lunarInfo = solarToLunar(y, mZero + 1, d)
+      const lunar = formatCompactLunarCell(lunarInfo, d === 1)
       return {
         day: d,
         dateStr,
         isCurrentMonth,
         isToday: dateStr === todayDateStr,
         notes,
+        scheduleItems: daySchedule,
         count,
+        lunar,
       }
     }
 
@@ -217,6 +276,13 @@
     if (!selectedDateStr) return []
     return memosByDate[selectedDateStr] ?? []
   })
+
+  const selectedDaySchedule = $derived.by(() => {
+    if (!selectedDateStr) return []
+    return scheduleByDate[selectedDateStr] ?? []
+  })
+
+  const selectedDayAlmanac = $derived(selectedDateStr ? getDayLunarAlmanac(selectedDateStr) : null)
 
   const selectedDateLabel = $derived.by(() => {
     if (!selectedDateStr) return ""
@@ -262,6 +328,27 @@
     </div>
 
     <div class="cal-view-controls">
+      <button
+        type="button"
+        class="cal-ctrl-lunar-btn"
+        class:active={showLunar}
+        aria-pressed={showLunar}
+        title="Toggle Vietnamese Lunar dates (Âm lịch)"
+        onclick={toggleShowLunar}
+      >
+        <span aria-hidden="true">🌙</span>
+        <span class="cal-ctrl-lunar-label">Âm lịch</span>
+      </button>
+      {#if onOpenLunarLookup}
+        <button
+          type="button"
+          class="cal-ctrl-today-btn cal-ctrl-converter-btn"
+          title="Open Lunar Calendar Converter & Lookup (Alt+L)"
+          onclick={() => onOpenLunarLookup(selectedDateStr ?? todayDateStr)}
+        >
+          ⇄ Lookup
+        </button>
+      {/if}
       <button
         type="button"
         class="cal-ctrl-icon-btn"
@@ -312,15 +399,11 @@
           class:last-row={idx >= calendarCells.length - 7}
           data-level={getCellHeatLevel(cell.count)}
           role="gridcell"
-          tabindex={cell.count > 0 ? 0 : -1}
-          aria-label="{cell.dateStr}: {cell.count} note{cell.count === 1 ? '' : 's'}"
-          onclick={() => {
-            if (cell.count > 0) {
-              setSelectedDate(cell.dateStr)
-            }
-          }}
+          tabindex="0"
+          aria-label="{cell.dateStr} ({cell.lunar.shortTitle}): {cell.count} note{cell.count === 1 ? '' : 's'}"
+          onclick={() => setSelectedDate(cell.dateStr)}
           onkeydown={(e) => {
-            if ((e.key === "Enter" || e.key === " ") && cell.count > 0) {
+            if (e.key === "Enter" || e.key === " ") {
               e.preventDefault()
               setSelectedDate(cell.dateStr)
             }
@@ -328,13 +411,52 @@
         >
           <div class="cal-cell-top">
             <span class="cal-cell-day" class:today-pill={cell.isToday}>{cell.day}</span>
-            {#if cell.count > 1}
-              <span class="cal-cell-badge" title="{cell.count} notes">{cell.count}</span>
-            {/if}
+            <div class="cal-cell-top-right">
+              {#if showLunar}
+                <span
+                  class="cal-cell-lunar"
+                  data-mung1={cell.lunar.isMung1 || undefined}
+                  data-ram={cell.lunar.isRam || undefined}
+                  title={cell.lunar.shortTitle}
+                >
+                  {cell.lunar.label}{#if cell.lunar.isRam}<span class="cal-ram-dot" aria-hidden="true">●</span>{/if}
+                </span>
+              {/if}
+              {#if cell.count > 1}
+                <span class="cal-cell-badge" title="{cell.count} notes">{cell.count}</span>
+              {/if}
+            </div>
           </div>
 
           <div class="cal-cell-snippets">
-            {#each cell.notes.slice(0, 2) as memo (memo.id)}
+            {#if showLunar && cell.lunar.holiday}
+              <span class="cal-lunar-holiday-pill" title={cell.lunar.holiday}>
+                🏮 {cell.lunar.holiday}
+              </span>
+            {/if}
+            {#each cell.scheduleItems.slice(0, 2) as occ (occ.occurrenceKey)}
+              <button
+                type="button"
+                class="cal-schedule-chip"
+                data-source={occ.source}
+                title={occ.title}
+                onclick={(e) => {
+                  e.stopPropagation()
+                  if (occ.source === "birthday" && occ.personId) {
+                    onOpenPerson?.(occ.personId)
+                  } else {
+                    onOpenScheduleItem?.(occ)
+                  }
+                }}
+              >
+                {occ.source === "birthday" ? "🎂" : occ.source === "mr" ? "🤝" : "📅"}
+                {#if occ.startTime}
+                  <span class="cal-schedule-time">{occ.startTime}</span>
+                {/if}
+                {occ.title}
+              </button>
+            {/each}
+            {#each cell.notes.slice(0, Math.max(0, 2 - Math.min(2, cell.scheduleItems.length))) as memo (memo.id)}
               <button
                 type="button"
                 class="cal-note-snippet"
@@ -347,8 +469,10 @@
                 {stripMarkdownForPreview(memo.content, 72) || "Untitled note"}
               </button>
             {/each}
-            {#if cell.count > 2}
-              <span class="cal-more-indicator">+{cell.count - 2} more</span>
+            {#if cell.count + cell.scheduleItems.length > 2}
+              <span class="cal-more-indicator">
+                +{cell.count + cell.scheduleItems.length - 2} more
+              </span>
             {/if}
           </div>
         </div>
@@ -386,6 +510,46 @@
           </p>
         </div>
         <div class="cal-day-modal-actions">
+          {#if onOpenDiaryOnDate}
+            <button
+              type="button"
+              class="cal-day-mr-btn"
+              title="Open Daily Diary for this date"
+              onclick={() => {
+                const target = selectedDateStr
+                setSelectedDate(null)
+                if (target) onOpenDiaryOnDate(target)
+              }}
+            >
+              📔 Diary
+            </button>
+          {/if}
+          {#if onCreateMrOnDate}
+            <button
+              type="button"
+              class="cal-day-mr-btn"
+              title="Schedule an MR appointment or Event on this date"
+              onclick={() => {
+                const target = selectedDateStr
+                if (target) onCreateMrOnDate(target)
+              }}
+            >
+              + MR / Event
+            </button>
+          {/if}
+          {#if onCreateNoteOnDate}
+            <button
+              type="button"
+              class="cal-day-new-btn"
+              title="Create a scheduled note or reminder for this date"
+              onclick={() => {
+                const target = selectedDateStr
+                if (target) onCreateNoteOnDate(target)
+              }}
+            >
+              + New
+            </button>
+          {/if}
           <button
             type="button"
             class="cal-day-timeline-btn"
@@ -408,11 +572,133 @@
         </div>
       </div>
 
+      {#if selectedDayAlmanac}
+        <div class="cal-day-almanac">
+          <div class="cal-day-almanac-top">
+            <div class="cal-day-almanac-main">
+              <span class="cal-day-almanac-date">
+                🌙 {selectedDayAlmanac.lunarShortLabel} ÂL
+                <span class="cal-day-almanac-muted">
+                  ({selectedDayAlmanac.lunarMonthLabel} {selectedDayAlmanac.monthLengthLabel} · Năm {selectedDayAlmanac.canChiYear})
+                </span>
+              </span>
+              {#if selectedDayAlmanac.isMung1}
+                <span class="cal-day-almanac-tag">Mùng 1</span>
+              {:else if selectedDayAlmanac.isRam}
+                <span class="cal-day-almanac-tag">Rằm</span>
+              {/if}
+              {#if selectedDayAlmanac.lunarHoliday}
+                <span class="cal-day-almanac-tag">🏮 {selectedDayAlmanac.lunarHoliday}</span>
+              {/if}
+            </div>
+            {#if onOpenLunarLookup && selectedDateStr}
+              <button
+                type="button"
+                class="cal-day-almanac-lookup-btn"
+                onclick={() => onOpenLunarLookup(selectedDateStr)}
+              >
+                ⇄ Next Years / Convert
+              </button>
+            {/if}
+          </div>
+
+          <div class="cal-day-almanac-meta">
+            <span>Ngày <strong>{selectedDayAlmanac.canChiDay}</strong></span>
+            <span>·</span>
+            <span>Tháng <strong>{selectedDayAlmanac.canChiMonth}</strong></span>
+            <span>·</span>
+            <span>Tiết <strong>{selectedDayAlmanac.tietKhi}</strong></span>
+            <button
+              type="button"
+              class="cal-day-hoang-dao-btn"
+              aria-expanded={showDayHoangDao}
+              onclick={() => (showDayHoangDao = !showDayHoangDao)}
+            >
+              {showDayHoangDao ? "▾" : "▸"} Giờ Hoàng Đạo
+            </button>
+          </div>
+
+          {#if showDayHoangDao}
+            <div class="cal-day-hoang-dao-chips">
+              {#each selectedDayAlmanac.hoangDaoHours as slot (slot.chi)}
+                <span class="cal-day-hd-chip">
+                  <strong>{slot.chi}</strong> {slot.timeRange}
+                </span>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+
       <div class="cal-day-modal-body" {@attach linkHoverController.attachContainer}>
+        {#if selectedDaySchedule.length > 0}
+          <section class="cal-day-schedule-block" aria-label="Appointments and events on this day">
+            <h4 class="cal-day-schedule-heading">
+              Appointments, Events & Birthdays ({selectedDaySchedule.length})
+            </h4>
+            <div class="cal-day-schedule-list">
+              {#each selectedDaySchedule as occ (occ.occurrenceKey)}
+                <button
+                  type="button"
+                  class="cal-day-schedule-row"
+                  data-source={occ.source}
+                  onclick={() => {
+                    if (occ.source === "birthday" && occ.personId) {
+                      setSelectedDate(null)
+                      onOpenPerson?.(occ.personId)
+                    } else {
+                      onOpenScheduleItem?.(occ)
+                    }
+                  }}
+                >
+                  <span class="cal-day-schedule-icon" aria-hidden="true">
+                    {occ.source === "birthday" ? "🎂" : occ.source === "mr" ? "🤝" : "📅"}
+                  </span>
+                  <span class="cal-day-schedule-info">
+                    <span class="cal-day-schedule-title">
+                      {occ.title}
+                      {#if occ.yearsCount !== null}
+                        <span class="cal-day-schedule-years">({occ.yearsCount})</span>
+                      {/if}
+                    </span>
+                    <span class="cal-day-schedule-meta">
+                      {#if occ.startTime}
+                        {occ.startTime}{occ.endTime ? `–${occ.endTime}` : ""}
+                      {:else}
+                        All day
+                      {/if}
+                      {#if occ.lunarBadge}
+                        · 🌙 {occ.lunarBadge}
+                      {/if}
+                      {#if occ.location}
+                        · 📍 {occ.location}
+                      {/if}
+                      {#if occ.mrStatus && occ.source === "mr"}
+                        · {MR_STATUS_META[occ.mrStatus].label}
+                      {/if}
+                    </span>
+                  </span>
+                </button>
+              {/each}
+            </div>
+          </section>
+        {/if}
+
         {#if isLoading && selectedDayNotes.length === 0}
           <div class="cal-day-empty">Loading notes…</div>
         {:else if selectedDayNotes.length === 0}
-          <div class="cal-day-empty">No loaded notes match this date.</div>
+          <div class="cal-day-empty">
+            <p class="cal-day-empty-text">No notes on this date yet.</p>
+            {#if onCreateNoteOnDate && selectedDateStr}
+              <button
+                type="button"
+                class="cal-day-empty-cta"
+                onclick={() => onCreateNoteOnDate(selectedDateStr)}
+              >
+                + Create note / reminder for this date
+              </button>
+            {/if}
+          </div>
         {:else}
           {#each selectedDayNotes as memo (memo.id)}
             {@const isContentCopied =
@@ -570,7 +856,8 @@
   }
 
   .cal-ctrl-icon-btn,
-  .cal-ctrl-today-btn {
+  .cal-ctrl-today-btn,
+  .cal-ctrl-lunar-btn {
     position: relative;
     height: 30px;
     border-radius: 7px;
@@ -588,6 +875,25 @@
       border-color 150ms ease,
       color 150ms ease,
       transform var(--duration-press) var(--ease-out);
+  }
+
+  .cal-ctrl-lunar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0 0.6rem;
+    font-size: 0.78rem;
+  }
+
+  .cal-ctrl-lunar-btn.active {
+    border-color: color-mix(in srgb, var(--color-tertiary) 45%, transparent);
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+  }
+
+  .cal-ctrl-converter-btn {
+    font-size: 0.78rem;
+    padding: 0 0.6rem;
   }
 
   /* Seamless hit area: extends half the 0.35rem gap beyond the 1px border box */
@@ -625,11 +931,20 @@
 
   :global(html[data-theme="dark"]) .cal-ctrl-icon-btn,
   :global(html[data-theme="dark"]) .cal-ctrl-today-btn,
+  :global(html[data-theme="dark"]) .cal-ctrl-lunar-btn,
   :global(html.dark) .cal-ctrl-icon-btn,
-  :global(html.dark) .cal-ctrl-today-btn {
+  :global(html.dark) .cal-ctrl-today-btn,
+  :global(html.dark) .cal-ctrl-lunar-btn {
     background: #27272a;
     border-color: rgba(255, 255, 255, 0.1);
     color: #e2e8f0;
+  }
+
+  :global(html[data-theme="dark"]) .cal-ctrl-lunar-btn.active,
+  :global(html.dark) .cal-ctrl-lunar-btn.active {
+    background: var(--color-tertiary-soft);
+    border-color: color-mix(in srgb, var(--color-tertiary) 50%, transparent);
+    color: var(--color-tertiary);
   }
 
   .cal-view-board {
@@ -680,6 +995,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    cursor: pointer;
     transition: background 0.15s ease;
   }
 
@@ -714,6 +1030,10 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
+    .cal-view-cell:hover {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 5%, transparent);
+    }
+
     .cal-view-cell.has-notes:hover {
       filter: brightness(0.97);
     }
@@ -746,6 +1066,171 @@
     justify-content: space-between;
     gap: 0.25rem;
     flex-shrink: 0;
+  }
+
+  .cal-cell-top-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    min-width: 0;
+  }
+
+  .cal-cell-lunar {
+    font-size: 0.67rem;
+    font-weight: 500;
+    color: var(--color-secondary, #706a60);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .cal-cell-lunar[data-mung1="true"] {
+    color: var(--color-tertiary);
+    font-weight: 700;
+  }
+
+  .cal-cell-lunar[data-ram="true"] {
+    color: var(--color-primary, #191918);
+    font-weight: 700;
+  }
+
+  :global(html[data-theme="dark"]) .cal-cell-lunar[data-ram="true"],
+  :global(html.dark) .cal-cell-lunar[data-ram="true"] {
+    color: #f4f4f5;
+  }
+
+  .cal-ram-dot {
+    font-size: 0.5rem;
+    color: var(--color-tertiary);
+    margin-left: 0.14rem;
+    vertical-align: middle;
+  }
+
+  .cal-lunar-holiday-pill {
+    display: block;
+    font-size: 0.67rem;
+    font-weight: 600;
+    line-height: 1.25;
+    padding: 0.12rem 0.32rem;
+    border-radius: 4px;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cal-schedule-chip {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: none;
+    border-radius: 4px;
+    padding: 0.12rem 0.3rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    background: var(--color-accent-cobalt-soft, rgba(37, 99, 235, 0.1));
+    color: var(--color-accent-cobalt, #2563eb);
+  }
+
+  .cal-schedule-chip[data-source="birthday"] {
+    background: var(--color-accent-amber-soft, rgba(180, 83, 9, 0.12));
+    color: var(--color-accent-amber, #b45309);
+  }
+
+  .cal-schedule-chip[data-source="event"] {
+    background: var(--color-accent-emerald-soft, rgba(21, 128, 61, 0.12));
+    color: var(--color-accent-emerald, #15803d);
+  }
+
+  .cal-schedule-time {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+  }
+
+  .cal-day-mr-btn {
+    padding: 0.35rem 0.68rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .cal-day-schedule-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .cal-day-schedule-heading {
+    margin: 0;
+    font-size: 0.73rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary);
+  }
+
+  .cal-day-schedule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .cal-day-schedule-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    text-align: left;
+    padding: 0.5rem 0.7rem;
+    border-radius: 9px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle, #faf8f4);
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .cal-day-schedule-row:hover {
+    border-color: var(--color-tertiary);
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-schedule-row,
+  :global(html.dark) .cal-day-schedule-row {
+    background: #222226;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .cal-day-schedule-icon {
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+
+  .cal-day-schedule-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .cal-day-schedule-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+  }
+
+  .cal-day-schedule-years {
+    color: var(--color-tertiary);
+  }
+
+  .cal-day-schedule-meta {
+    font-size: 0.74rem;
+    color: var(--color-secondary);
   }
 
   .cal-cell-day {
@@ -907,6 +1392,21 @@
     gap: 0.5rem;
   }
 
+  .cal-day-new-btn {
+    padding: 0.35rem 0.7rem;
+    border-radius: 7px;
+    border: none;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary, #ffffff);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .cal-day-new-btn:hover {
+    background: var(--color-tertiary-hover, #b03e26);
+  }
+
   .cal-day-timeline-btn {
     padding: 0.35rem 0.7rem;
     border-radius: 7px;
@@ -916,6 +1416,142 @@
     font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
+  }
+
+  .cal-day-almanac {
+    padding: 0.65rem 1.25rem;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface-subtle, #faf8f4);
+    display: flex;
+    flex-direction: column;
+    gap: 0.38rem;
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-almanac,
+  :global(html.dark) .cal-day-almanac {
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .cal-day-almanac-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .cal-day-almanac-main {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    font-size: 0.82rem;
+  }
+
+  .cal-day-almanac-date {
+    font-weight: 700;
+    color: var(--color-tertiary);
+  }
+
+  .cal-day-almanac-muted {
+    font-weight: 500;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .cal-day-almanac-tag {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.1rem 0.45rem;
+    border-radius: 9999px;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+  }
+
+  .cal-day-almanac-lookup-btn {
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #706a60);
+    border-radius: 6px;
+    padding: 0.22rem 0.52rem;
+    font-size: 0.73rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .cal-day-almanac-lookup-btn:hover {
+    color: var(--color-primary, #191918);
+    background: var(--color-surface-hover, #f0ebe1);
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-almanac-lookup-btn,
+  :global(html.dark) .cal-day-almanac-lookup-btn {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #d4d4d8;
+  }
+
+  .cal-day-almanac-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    font-size: 0.75rem;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .cal-day-almanac-meta strong {
+    color: var(--color-primary, #191918);
+    font-weight: 600;
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-almanac-meta strong,
+  :global(html.dark) .cal-day-almanac-meta strong {
+    color: #f4f4f5;
+  }
+
+  .cal-day-hoang-dao-btn {
+    margin-left: 0.25rem;
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--color-tertiary);
+    cursor: pointer;
+  }
+
+  .cal-day-hoang-dao-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding-top: 0.15rem;
+  }
+
+  .cal-day-hd-chip {
+    font-size: 0.71rem;
+    padding: 0.14rem 0.45rem;
+    border-radius: 5px;
+    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, #ffffff);
+    color: var(--color-secondary, #706a60);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cal-day-hd-chip strong {
+    color: var(--color-primary, #191918);
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-hd-chip,
+  :global(html.dark) .cal-day-hd-chip {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #d4d4d8;
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-hd-chip strong,
+  :global(html.dark) .cal-day-hd-chip strong {
+    color: #f8fafc;
   }
 
   .cal-day-close-btn {
@@ -940,6 +1576,29 @@
     text-align: center;
     padding: 2rem 1rem;
     color: var(--color-secondary, #64748b);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .cal-day-empty-text {
+    margin: 0;
+  }
+
+  .cal-day-empty-cta {
+    padding: 0.45rem 0.9rem;
+    border-radius: 7px;
+    border: none;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary, #ffffff);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .cal-day-empty-cta:hover {
+    background: var(--color-tertiary-hover, #b03e26);
   }
 
   .cal-day-note-card {
@@ -1221,6 +1880,14 @@
       width: 34px;
       height: 34px;
       flex-shrink: 0;
+    }
+
+    .cal-day-almanac {
+      padding: 0.55rem 0.85rem;
+    }
+
+    .cal-ctrl-lunar-label {
+      display: none;
     }
 
     .cal-day-modal-body {

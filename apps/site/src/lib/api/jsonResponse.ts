@@ -6,6 +6,13 @@ export function wantsJson(request: Request): boolean {
   return accept.includes("application/json")
 }
 
+export function jsonData<T extends Record<string, unknown>>(payload: T, status = 200): Response {
+  return Response.json(payload, {
+    status,
+    headers: { "Cache-Control": CACHE_NO_STORE },
+  })
+}
+
 export function jsonOk(
   data: { message: string; redirectTo?: string; id?: string },
   status = 200,

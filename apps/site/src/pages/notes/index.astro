@@ -3,7 +3,13 @@ import BaseLayout from "../../layouts/BaseLayout.astro"
 import KnowledgeGraphOverlay from "../../components/KnowledgeGraphOverlay.svelte"
 import NotesApp from "../../components/NotesApp.svelte"
 import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
+import { periodKeyForDate } from "../../lib/journal/periods"
 import { parseUniqueKnowledgeRefs } from "../../lib/knowledge/refs"
+import { listGoals } from "../../lib/models/goals"
+import {
+  getJournalPeriodWorkspace,
+  listRecentJournalEntries,
+} from "../../lib/models/journal"
 import { resolveKnowledgeRefsMap } from "../../lib/models/knowledgeLinks"
 import { listMemoAttachments } from "../../lib/models/memoAttachments"
 import {
@@ -14,6 +20,10 @@ import {
   getMemosTasksStats,
   listMemos,
 } from "../../lib/models/memos"
+import {
+  listPeople,
+  listScheduleItemsWithPeople,
+} from "../../lib/models/relationships"
 import { parseNotesUrlState } from "../../lib/notes/urlState"
 
 Astro.response.headers.set("Cache-Control", CACHE_NO_STORE)
@@ -45,6 +55,9 @@ const [
   initialCalendar,
   initialTasks,
   initialTrash,
+  initialRelationships,
+  initialJournal,
+  initialGoals,
 ] = await Promise.all([
   listMemos({ ...filterOptions, limit: 50 }),
   countMemos(filterOptions),
@@ -99,6 +112,35 @@ const [
         viewStats,
       }))
     : Promise.resolve(undefined),
+  urlState.view === "people" || urlState.view === "calendar"
+    ? Promise.all([
+        listPeople({ includeArchived: false }),
+        listScheduleItemsWithPeople(),
+      ])
+        .then(([people, scheduleItems]) => ({ people, scheduleItems }))
+        .catch(() => undefined)
+    : Promise.resolve(undefined),
+  urlState.view === "journal"
+    ? (() => {
+        const todayStr = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Ho_Chi_Minh",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(now)
+        const periodKey =
+          urlState.journalPeriod ??
+          periodKeyForDate(urlState.journalHorizon, todayStr) ??
+          todayStr
+        return Promise.all([
+          getJournalPeriodWorkspace(urlState.journalHorizon, periodKey),
+          listRecentJournalEntries(urlState.journalHorizon, 14),
+        ])
+          .then(([workspace, recentEntries]) => ({ workspace, recentEntries }))
+          .catch(() => undefined)
+      })()
+    : Promise.resolve(undefined),
+  urlState.view === "goals" ? listGoals().catch(() => undefined) : Promise.resolve(undefined),
 ])
 const initialRefContents = [
   ...initialMemos.map((m) => m.content),
@@ -136,6 +178,9 @@ const initialResolvedRefs =
     initialCalendar={initialCalendar}
     initialTasks={initialTasks}
     initialTrash={initialTrash}
+    initialRelationships={initialRelationships}
+    initialJournal={initialJournal}
+    initialGoals={initialGoals}
     initialResolvedRefs={initialResolvedRefs}
     locale={Astro.locals.locale}
     client:load

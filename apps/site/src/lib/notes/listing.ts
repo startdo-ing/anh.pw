@@ -7,6 +7,7 @@ import {
   type TaskScope,
   VALID_TASK_SCOPES,
 } from "./metadata"
+import type { NotesPrimaryView } from "./urlState"
 
 export interface SortableMemo {
   id: string
@@ -444,7 +445,7 @@ function syncSidebarSpacesWithKnown(
 
 /** Resolve which SidebarStats to display for the active primary view without leaking timeline tags into other views. */
 export function resolveActiveSidebarStats(options: {
-  activeView: "timeline" | "tasks" | "calendar" | "attachments" | "trash"
+  activeView: NotesPrimaryView
   timelineStats: SidebarStats
   tasksStats?: SidebarStats | null
   calendarStats: SidebarStats | null

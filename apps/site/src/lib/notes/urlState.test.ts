@@ -22,6 +22,10 @@ describe("notes URL view-state helpers", () => {
       att: "all",
       preview: null,
       noteId: null,
+      personId: null,
+      goalId: null,
+      journalHorizon: "day",
+      journalPeriod: null,
       dialog: null,
       editId: null,
       sidebarCollapsed: null,
@@ -50,6 +54,10 @@ describe("notes URL view-state helpers", () => {
       att: "all",
       preview: null,
       noteId: null,
+      personId: null,
+      goalId: null,
+      journalHorizon: "day",
+      journalPeriod: null,
       dialog: "edit",
       editId: "memo-42",
       sidebarCollapsed: true,
@@ -224,5 +232,146 @@ describe("notes URL view-state helpers", () => {
       refDate,
     )
     expect(serialized.toString()).toBe("view=tasks&taskScope=week&taskView=table&priority=urgent")
+  })
+
+  test("parses and serializes dialog=lunar", () => {
+    const parsed = parseNotesUrlState("?dialog=lunar")
+    expect(parsed.dialog).toBe("lunar")
+
+    const serialized = buildNotesUrlSearchParams(
+      {
+        view: "timeline",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
+        space: null,
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        dialog: "lunar",
+        editId: null,
+        sidebarCollapsed: false,
+      },
+      new Date("2026-11-30T00:00:00+07:00"),
+    )
+    expect(serialized.toString()).toBe("dialog=lunar")
+  })
+
+  test("parses and serializes people view with selected personId", () => {
+    const parsed = parseNotesUrlState("?view=people&person=person-123")
+    expect(parsed.view).toBe("people")
+    expect(parsed.personId).toBe("person-123")
+
+    const ignoredOutsidePeople = parseNotesUrlState("?view=timeline&person=person-123")
+    expect(ignoredOutsidePeople.personId).toBeNull()
+
+    const serialized = buildNotesUrlSearchParams(
+      {
+        view: "people",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
+        space: null,
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        personId: "person-123",
+        dialog: null,
+        editId: null,
+        sidebarCollapsed: false,
+      },
+      new Date("2026-11-30T00:00:00+07:00"),
+    )
+    expect(serialized.toString()).toBe("view=people&person=person-123")
+  })
+
+  test("parses and serializes journal view with horizon and period", () => {
+    const parsed = parseNotesUrlState("?view=journal&horizon=week&period=2026-W50")
+    expect(parsed.view).toBe("journal")
+    expect(parsed.journalHorizon).toBe("week")
+    expect(parsed.journalPeriod).toBe("2026-W50")
+
+    const badPeriod = parseNotesUrlState("?view=journal&horizon=week&period=2025-W53")
+    expect(badPeriod.journalPeriod).toBeNull()
+
+    const serialized = buildNotesUrlSearchParams(
+      {
+        view: "journal",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
+        space: null,
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        journalHorizon: "quarter",
+        journalPeriod: "2026-Q3",
+        dialog: null,
+        editId: null,
+        sidebarCollapsed: false,
+      },
+      new Date("2026-11-30T00:00:00+07:00"),
+    )
+    expect(serialized.toString()).toBe("view=journal&horizon=quarter&period=2026-Q3")
+  })
+
+  test("parses and serializes goals view with selected goalId", () => {
+    const parsed = parseNotesUrlState("?view=goals&goal=goal-42")
+    expect(parsed.view).toBe("goals")
+    expect(parsed.goalId).toBe("goal-42")
+
+    const ignored = parseNotesUrlState("?view=timeline&goal=goal-42")
+    expect(ignored.goalId).toBeNull()
+
+    const serialized = buildNotesUrlSearchParams(
+      {
+        view: "goals",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
+        space: null,
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        goalId: "goal-42",
+        dialog: null,
+        editId: null,
+        sidebarCollapsed: false,
+      },
+      new Date("2026-11-30T00:00:00+07:00"),
+    )
+    expect(serialized.toString()).toBe("view=goals&goal=goal-42")
   })
 })

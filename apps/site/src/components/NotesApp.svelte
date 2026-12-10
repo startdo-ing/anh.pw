@@ -166,12 +166,45 @@
   import LinkHoverCard from "./LinkHoverCard.svelte"
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
   import DeleteNoteDialog, { type DeleteNoteChoice } from "./DeleteNoteDialog.svelte"
+  import LunarLookupModal from "./LunarLookupModal.svelte"
   import NoteMetadataPanel from "./NoteMetadataPanel.svelte"
+  import type {
+    GoalHorizon,
+    GoalPillar,
+    GoalSummaryDto,
+  } from "../lib/goals/goalHelpers"
+  import {
+    type JournalHorizon,
+    periodKeyForDate,
+  } from "../lib/journal/periods"
+  import {
+    addDaysIso,
+    formatCompactLunarCell,
+    formatIsoDateParts,
+    parseIsoDateParts,
+    solarToLunar,
+  } from "../lib/lunar/vietnameseLunar"
+  import type { JournalEntryDto, JournalWorkspaceDto } from "../lib/models/journal"
+  import type {
+    PersonSummaryDto,
+    ScheduleItemDto,
+    ScheduleItemKind,
+  } from "../lib/relationships/peopleHelpers"
+  import {
+    projectScheduleOccurrences,
+    type ProjectedScheduleOccurrence,
+  } from "../lib/relationships/scheduleResolver"
+  import GoalEditorModal from "./GoalEditorModal.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
   import NotesCalendarView from "./NotesCalendarView.svelte"
+  import NotesGoalsView from "./NotesGoalsView.svelte"
+  import NotesJournalView from "./NotesJournalView.svelte"
+  import NotesPeopleView from "./NotesPeopleView.svelte"
   import NotesTasksView from "./NotesTasksView.svelte"
   import NotesTrashView from "./NotesTrashView.svelte"
+  import PersonEditorModal from "./PersonEditorModal.svelte"
   import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
+  import ScheduleItemModal from "./ScheduleItemModal.svelte"
 
   interface Props {
     initialMemos: MemoItem[]
@@ -196,6 +229,15 @@
       memos: MemoItem[]
       viewStats?: SidebarStats
     }
+    initialRelationships?: {
+      people: PersonSummaryDto[]
+      scheduleItems: ScheduleItemDto[]
+    }
+    initialJournal?: {
+      workspace: JournalWorkspaceDto
+      recentEntries: JournalEntryDto[]
+    }
+    initialGoals?: GoalSummaryDto[]
     initialResolvedRefs?: Record<string, ResolvedKnowledgeRefLike>
     locale?: string
   }
@@ -209,6 +251,9 @@
     initialCalendar,
     initialTasks,
     initialTrash,
+    initialRelationships,
+    initialJournal,
+    initialGoals,
     initialResolvedRefs,
     locale,
   }: Props = $props()
@@ -523,6 +568,47 @@
 
   // Spaces Manager Modal
   let isSpaceManagerOpen = $state(initialUrlState.dialog === "spaces")
+  // Vietnamese Lunar Calendar Lookup & Converter Modal
+  let isLunarModalOpen = $state(initialUrlState.dialog === "lunar")
+  let lunarModalRef = $state<ReturnType<typeof LunarLookupModal> | null>(null)
+
+  // Relationship Management (People, MR Appointments & Events)
+  let peopleList = $state.raw<PersonSummaryDto[]>(untrack(() => initialRelationships?.people ?? []))
+  let scheduleItemsList = $state.raw<ScheduleItemDto[]>(
+    untrack(() => initialRelationships?.scheduleItems ?? []),
+  )
+  let isLoadingRelationships = $state(false)
+  let hasLoadedRelationships = $state(Boolean(untrack(() => initialRelationships)))
+  let selectedPersonId = $state<string | null>(initialUrlState.personId)
+  let isPersonModalOpen = $state(false)
+  let personModalRef = $state<ReturnType<typeof PersonEditorModal> | null>(null)
+  let isScheduleModalOpen = $state(false)
+  let scheduleModalRef = $state<ReturnType<typeof ScheduleItemModal> | null>(null)
+  let dismissTimelinePulse = $state(false)
+
+  // Journal & Multi-Horizon Self-Reflections
+  let journalHorizon = $state<JournalHorizon>(initialUrlState.journalHorizon)
+  let journalPeriodKey = $state<string>(
+    initialUrlState.journalPeriod ??
+      periodKeyForDate(initialUrlState.journalHorizon, formatDateKey(calendarNow)) ??
+      formatDateKey(calendarNow),
+  )
+  let cachedJournalData = $state.raw<{
+    workspace: JournalWorkspaceDto
+    recentEntries: JournalEntryDto[]
+  } | null>(untrack(() => initialJournal ?? null))
+  let isJournalDirty = $state(false)
+  let journalViewRef = $state<ReturnType<typeof NotesJournalView> | null>(null)
+  let peopleViewRef = $state<ReturnType<typeof NotesPeopleView> | null>(null)
+  let goalsViewRef = $state<ReturnType<typeof NotesGoalsView> | null>(null)
+
+  // Personal Goals Compass
+  let goalsList = $state.raw<GoalSummaryDto[]>(untrack(() => initialGoals ?? []))
+  let isLoadingGoals = $state(false)
+  let hasLoadedGoals = $state(Boolean(untrack(() => initialGoals)))
+  let selectedGoalId = $state<string | null>(initialUrlState.goalId)
+  let isGoalModalOpen = $state(false)
+  let goalModalRef = $state<ReturnType<typeof GoalEditorModal> | null>(null)
   let newSpaceInput = $state("")
   let editingSpaceName = $state<string | null>(null)
   let renameSpaceInput = $state("")
@@ -634,7 +720,9 @@
         ? "new"
         : isSpaceManagerOpen
           ? "spaces"
-          : null
+          : isLunarModalOpen
+            ? "lunar"
+            : null
     const params = buildNotesUrlSearchParams(
       {
         view: activeView,
@@ -654,6 +742,10 @@
         att: attachmentFilter,
         preview: attachmentPreviewId,
         noteId: drawerOpen ? (drawerMemoId ?? drawerMemo?.id ?? null) : null,
+        personId: activeView === "people" ? selectedPersonId : null,
+        goalId: activeView === "goals" ? selectedGoalId : null,
+        journalHorizon: activeView === "journal" ? journalHorizon : "day",
+        journalPeriod: activeView === "journal" ? journalPeriodKey : null,
         dialog,
         editId,
         sidebarCollapsed: isSidebarCollapsed,
@@ -676,6 +768,362 @@
     syncUrl()
     if (!open) {
       maybeRunPendingAutoUpdate()
+    }
+  }
+
+  function openLunarLookup(dateStr?: string | null) {
+    const target = dateStr ?? calendarSelectedDate ?? activeDate ?? formatDateKey(new Date())
+    lunarModalRef?.seedDate(target)
+    isLunarModalOpen = true
+    syncUrl()
+  }
+
+  function closeLunarLookup() {
+    isLunarModalOpen = false
+    syncUrl()
+    maybeRunPendingAutoUpdate()
+  }
+
+  function jumpToDateInCalendar(dateStr: string) {
+    const parts = parseIsoDateParts(dateStr)
+    if (!parts) return
+    const needsFetch =
+      activeView !== "calendar" ||
+      calendarYear !== parts.year ||
+      calendarMonth !== parts.month - 1
+    isLunarModalOpen = false
+    calendarYear = parts.year
+    calendarMonth = parts.month - 1
+    activeView = "calendar"
+    calendarSelectedDate = dateStr
+    syncUrl("push")
+    if (needsFetch) {
+      void fetchCalendarMemos()
+    }
+  }
+
+  function createNoteForCalendarDate(dateStr: string, initialContent = "") {
+    isLunarModalOpen = false
+    openNewNoteModal({
+      initialContent,
+      taskDefaults: {
+        taskEnabled: true,
+        dueDate: dateStr,
+        openMetaSection: "task",
+      },
+    })
+  }
+
+  const todayDateStr = $derived(formatDateKey(calendarNow))
+
+  const upcoming14DayOccurrences = $derived.by(() => {
+    if (peopleList.length === 0 && scheduleItemsList.length === 0) return []
+    const endStr = addDaysIso(todayDateStr, 14) ?? todayDateStr
+    return projectScheduleOccurrences({
+      items: scheduleItemsList,
+      people: peopleList,
+      startDateStr: todayDateStr,
+      endDateStr: endStr,
+    })
+  })
+
+  const upcoming7DayOccurrences = $derived.by(() => {
+    const end7 = addDaysIso(todayDateStr, 7) ?? todayDateStr
+    return upcoming14DayOccurrences.filter((o) => o.occurrenceDateStr <= end7)
+  })
+
+  const calendarScheduleOccurrences = $derived.by(() => {
+    if (peopleList.length === 0 && scheduleItemsList.length === 0) return []
+    const firstOfMonth = formatIsoDateParts(calendarYear, calendarMonth + 1, 1)
+    const startStr = addDaysIso(firstOfMonth, -7) ?? firstOfMonth
+    const endStr = addDaysIso(firstOfMonth, 42) ?? firstOfMonth
+    return projectScheduleOccurrences({
+      items: scheduleItemsList,
+      people: peopleList,
+      startDateStr: startStr,
+      endDateStr: endStr,
+    })
+  })
+
+  async function fetchRelationships(options: { silent?: boolean } = {}) {
+    if (!options.silent) isLoadingRelationships = true
+    try {
+      const res = await fetch("/api/notes/people")
+      if (!res.ok) return
+      const data = (await res.json()) as {
+        ok?: boolean
+        people?: PersonSummaryDto[]
+        scheduleItems?: ScheduleItemDto[]
+      }
+      if (data.ok) {
+        peopleList = data.people ?? []
+        scheduleItemsList = data.scheduleItems ?? []
+        hasLoadedRelationships = true
+      }
+    } catch {
+      // Non-fatal: keep existing cached state
+    } finally {
+      if (!options.silent) isLoadingRelationships = false
+    }
+  }
+
+  function setSelectedPersonId(personId: string | null) {
+    selectedPersonId = personId
+    syncUrl("replace")
+  }
+
+  async function openPersonFromAnywhere(personId: string) {
+    if (activeView === "journal" && journalViewRef?.hasUnsavedChanges()) {
+      await journalViewRef.flushPendingSave()
+      isJournalDirty = false
+    }
+    calendarSelectedDate = null
+    activeView = "people"
+    selectedPersonId = personId
+    syncUrl("push")
+    if (!hasLoadedRelationships) {
+      void fetchRelationships()
+    } else {
+      peopleViewRef?.syncSelectedPerson(personId)
+    }
+  }
+
+  function handleJournalNavigate(nextHorizon: JournalHorizon, nextPeriodKey: string) {
+    journalHorizon = nextHorizon
+    journalPeriodKey = nextPeriodKey
+    syncUrl("replace")
+  }
+
+  function openDiaryForDate(dateStr: string) {
+    calendarSelectedDate = null
+    activeView = "journal"
+    journalHorizon = "day"
+    journalPeriodKey = dateStr
+    syncUrl("push")
+    void journalViewRef?.navigateTo("day", dateStr, { skipParentNotify: true })
+  }
+
+  function openReflectionFromGoal(horizon: JournalHorizon, periodKey: string) {
+    selectedGoalId = null
+    activeView = "journal"
+    journalHorizon = horizon
+    journalPeriodKey = periodKey
+    syncUrl("push")
+    void journalViewRef?.navigateTo(horizon, periodKey, { skipParentNotify: true })
+  }
+
+  async function fetchGoals(options: { silent?: boolean } = {}) {
+    if (!options.silent) isLoadingGoals = true
+    try {
+      const res = await fetch("/api/notes/goals")
+      if (!res.ok) return
+      const data = (await res.json()) as { ok?: boolean; goals?: GoalSummaryDto[] }
+      if (data.ok) {
+        goalsList = data.goals ?? []
+        hasLoadedGoals = true
+      }
+    } catch {
+      // Keep existing state
+    } finally {
+      if (!options.silent) isLoadingGoals = false
+    }
+  }
+
+  function setSelectedGoalId(goalId: string | null) {
+    selectedGoalId = goalId
+    syncUrl("replace")
+  }
+
+  async function openGoalFromAnywhere(goalId: string) {
+    if (activeView === "journal" && journalViewRef?.hasUnsavedChanges()) {
+      await journalViewRef.flushPendingSave()
+      isJournalDirty = false
+    }
+    activeView = "goals"
+    selectedGoalId = goalId
+    syncUrl("push")
+    if (!hasLoadedGoals) {
+      void fetchGoals()
+    } else {
+      goalsViewRef?.syncSelectedGoal(goalId)
+    }
+  }
+
+  function openCreateGoalModal(defaults?: {
+    horizon?: GoalHorizon
+    periodKey?: string
+    pillar?: GoalPillar
+  }) {
+    goalModalRef?.openForCreate(defaults)
+    isGoalModalOpen = true
+  }
+
+  function openEditGoalModal(goal: GoalSummaryDto) {
+    goalModalRef?.openForEdit(goal)
+    isGoalModalOpen = true
+  }
+
+  function handleGoalSaved(goal: GoalSummaryDto, isNew: boolean) {
+    if (isNew) {
+      goalsList = [goal, ...goalsList]
+    } else {
+      goalsList = goalsList.map((g) => (g.id === goal.id ? goal : g))
+    }
+  }
+
+  function handleGoalUpdated(goal: GoalSummaryDto) {
+    const exists = goalsList.some((g) => g.id === goal.id)
+    goalsList = exists ? goalsList.map((g) => (g.id === goal.id ? goal : g)) : [goal, ...goalsList]
+  }
+
+  async function handleDeleteGoal(goal: GoalSummaryDto) {
+    if (typeof window !== "undefined" && !window.confirm(`Delete goal "${goal.title}"?`)) {
+      return
+    }
+    try {
+      const res = await fetch(`/api/notes/goals/${goal.id}`, { method: "DELETE" })
+      if (!res.ok) {
+        toast.error("Failed to delete goal")
+        return
+      }
+      goalsList = goalsList.filter((g) => g.id !== goal.id)
+      if (selectedGoalId === goal.id) {
+        setSelectedGoalId(null)
+      }
+      toast.success(`Deleted "${goal.title}"`)
+    } catch {
+      toast.error("Failed to delete goal")
+    }
+  }
+
+  function createTaskForGoal(goal: GoalSummaryDto) {
+    openNewNoteModal({
+      initialContent: `- [ ]  ^${goal.slugKey}\n`,
+      taskDefaults: {
+        taskEnabled: true,
+        openMetaSection: "task",
+      },
+    })
+  }
+
+  function openCreatePersonModal() {
+    personModalRef?.openForCreate()
+    isPersonModalOpen = true
+  }
+
+  function openEditPersonModal(person: PersonSummaryDto) {
+    personModalRef?.openForEdit(person)
+    isPersonModalOpen = true
+  }
+
+  function openCreateScheduleModal(defaults?: {
+    kind?: ScheduleItemKind
+    dateStr?: string
+    personIds?: string[]
+  }) {
+    scheduleModalRef?.openCreate(defaults)
+    isScheduleModalOpen = true
+  }
+
+  function openEditScheduleModal(item: ScheduleItemDto) {
+    scheduleModalRef?.openEdit(item)
+    isScheduleModalOpen = true
+  }
+
+  function openScheduleOccurrence(occ: ProjectedScheduleOccurrence) {
+    if (occ.source === "birthday" && occ.personId) {
+      openPersonFromAnywhere(occ.personId)
+      return
+    }
+    if (!occ.scheduleItemId) return
+    const item = scheduleItemsList.find((i) => i.id === occ.scheduleItemId)
+    if (item) {
+      openEditScheduleModal(item)
+    }
+  }
+
+  function handlePersonSaved(person: PersonSummaryDto, isNew: boolean) {
+    if (isNew) {
+      peopleList = [...peopleList, person].sort((a, b) => a.name.localeCompare(b.name))
+    } else {
+      peopleList = peopleList
+        .map((p) => (p.id === person.id ? person : p))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    }
+  }
+
+  async function handleTouchPersonContact(person: PersonSummaryDto) {
+    try {
+      const res = await fetch(`/api/notes/people/${person.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "touch_contact" }),
+      })
+      const data = (await res.json()) as { ok?: boolean; person?: PersonSummaryDto }
+      if (res.ok && data.ok && data.person) {
+        peopleList = peopleList.map((p) => (p.id === person.id ? data.person! : p))
+        toast.success(`Logged catch-up with ${person.name}`)
+      }
+    } catch {
+      toast.error("Failed to update contact")
+    }
+  }
+
+  async function handleDeletePerson(person: PersonSummaryDto) {
+    if (typeof window !== "undefined" && !window.confirm(`Delete contact "${person.name}"?`)) {
+      return
+    }
+    try {
+      const res = await fetch(`/api/notes/people/${person.id}`, { method: "DELETE" })
+      if (!res.ok) {
+        toast.error("Failed to delete contact")
+        return
+      }
+      peopleList = peopleList.filter((p) => p.id !== person.id)
+      if (selectedPersonId === person.id) {
+        setSelectedPersonId(null)
+      }
+      toast.success(`Deleted ${person.name}`)
+    } catch {
+      toast.error("Failed to delete contact")
+    }
+  }
+
+  function handleScheduleSaved(item: ScheduleItemDto, isNew: boolean) {
+    if (isNew) {
+      scheduleItemsList = [...scheduleItemsList, item]
+    } else {
+      scheduleItemsList = scheduleItemsList.map((existing) =>
+        existing.id === item.id ? item : existing,
+      )
+    }
+    // Refresh relationships silently so auto-touched lastContactedAt stays fresh
+    if (item.kind === "mr" && item.mrStatus === "done") {
+      void fetchRelationships({ silent: true })
+    }
+    if (item.outcomeMemoId) {
+      void fetchMemos({ silent: true })
+    }
+  }
+
+  function handleScheduleDeleted(itemId: string) {
+    scheduleItemsList = scheduleItemsList.filter((item) => item.id !== itemId)
+  }
+
+  async function handleQuickMarkMrDone(item: ScheduleItemDto) {
+    try {
+      const res = await fetch(`/api/notes/schedule/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mrStatus: "done" }),
+      })
+      const data = (await res.json()) as { ok?: boolean; item?: ScheduleItemDto }
+      if (res.ok && data.ok && data.item) {
+        handleScheduleSaved(data.item, false)
+        toast.success(`Marked "${item.title}" done`)
+      }
+    } catch {
+      toast.error("Failed to update MR status")
     }
   }
 
@@ -715,6 +1163,10 @@
     isDisabled: () =>
       isNoteModalOpen ||
       isSpaceManagerOpen ||
+      isLunarModalOpen ||
+      isPersonModalOpen ||
+      isScheduleModalOpen ||
+      isGoalModalOpen ||
       drawerOpen ||
       isPinnedSheetOpen ||
       Boolean(activeLinkMenu) ||
@@ -890,6 +1342,10 @@
       e.key === "/" &&
       !isNoteModalOpen &&
       !isSpaceManagerOpen &&
+      !isLunarModalOpen &&
+      !isPersonModalOpen &&
+      !isScheduleModalOpen &&
+      !isGoalModalOpen &&
       !calendarSelectedDate &&
       !drawerOpen &&
       !isPinnedSheetOpen
@@ -916,6 +1372,35 @@
       return
     }
 
+    // 3b. Alt+L: Toggle Vietnamese Lunar Calendar & Converter modal
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "l") {
+      e.preventDefault()
+      if (isGoalModalOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        isGoalModalOpen = false
+        return
+      }
+      if (isScheduleModalOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        isScheduleModalOpen = false
+        return
+      }
+      if (isPersonModalOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        isPersonModalOpen = false
+        return
+      }
+      if (isLunarModalOpen) {
+        closeLunarLookup()
+      } else {
+        openLunarLookup()
+      }
+      return
+    }
+
     // 4. Shortcut "n" / "N": Create new note (or from clipboard with Shift+N) when not typing in an input/textarea and no modal open
     if (
       (e.key === "n" || e.key === "N") &&
@@ -924,6 +1409,10 @@
       !e.altKey &&
       !isNoteModalOpen &&
       !isSpaceManagerOpen &&
+      !isLunarModalOpen &&
+      !isPersonModalOpen &&
+      !isScheduleModalOpen &&
+      !isGoalModalOpen &&
       !calendarSelectedDate &&
       !drawerOpen &&
       !isPinnedSheetOpen
@@ -977,6 +1466,30 @@
         e.preventDefault()
         e.stopImmediatePropagation()
         closeNoteModal()
+        return
+      }
+      if (isGoalModalOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        isGoalModalOpen = false
+        return
+      }
+      if (isScheduleModalOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        isScheduleModalOpen = false
+        return
+      }
+      if (isPersonModalOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        isPersonModalOpen = false
+        return
+      }
+      if (isLunarModalOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        closeLunarLookup()
         return
       }
       if (isSpaceManagerOpen) {
@@ -1174,6 +1687,7 @@
     isCurrentMonth: boolean
     isToday: boolean
     count: number
+    lunarTitle: string
   }
 
   const calendarDays = $derived.by(() => {
@@ -1186,31 +1700,30 @@
 
     const days: CalendarDay[] = []
 
+    const makeSidebarDay = (y: number, mZero: number, d: number, isCurrentMonth: boolean): CalendarDay => {
+      const dateStr = `${y}-${String(mZero + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+      const lunar = formatCompactLunarCell(solarToLunar(y, mZero + 1, d), d === 1)
+      return {
+        day: d,
+        dateStr,
+        isCurrentMonth,
+        isToday: dateStr === todayStr,
+        count: counts[dateStr] || 0,
+        lunarTitle: lunar.shortTitle,
+      }
+    }
+
     // Previous month padding
     for (let i = firstDayOfWeek - 1; i >= 0; i--) {
       const d = daysInPrevMonth - i
       const prevMonthIdx = calendarMonth === 0 ? 11 : calendarMonth - 1
       const prevYear = calendarMonth === 0 ? calendarYear - 1 : calendarYear
-      const dateStr = `${prevYear}-${String(prevMonthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-      days.push({
-        day: d,
-        dateStr,
-        isCurrentMonth: false,
-        isToday: dateStr === todayStr,
-        count: counts[dateStr] || 0,
-      })
+      days.push(makeSidebarDay(prevYear, prevMonthIdx, d, false))
     }
 
     // Current month days
     for (let d = 1; d <= daysInCurrentMonth; d++) {
-      const dateStr = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-      days.push({
-        day: d,
-        dateStr,
-        isCurrentMonth: true,
-        isToday: dateStr === todayStr,
-        count: counts[dateStr] || 0,
-      })
+      days.push(makeSidebarDay(calendarYear, calendarMonth, d, true))
     }
 
     // Next month padding to fill rows
@@ -1218,14 +1731,7 @@
     for (let d = 1; d <= remaining; d++) {
       const nextMonthIdx = calendarMonth === 11 ? 0 : calendarMonth + 1
       const nextYear = calendarMonth === 11 ? calendarYear + 1 : calendarYear
-      const dateStr = `${nextYear}-${String(nextMonthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-      days.push({
-        day: d,
-        dateStr,
-        isCurrentMonth: false,
-        isToday: dateStr === todayStr,
-        count: counts[dateStr] || 0,
-      })
+      days.push(makeSidebarDay(nextYear, nextMonthIdx, d, false))
     }
 
     return days
@@ -1479,6 +1985,25 @@
     attachmentFilter = next.att
     attachmentPreviewId = next.preview
     isSpaceManagerOpen = next.dialog === "spaces"
+    isLunarModalOpen = next.dialog === "lunar"
+    selectedPersonId = next.personId
+    selectedGoalId = next.goalId
+    if (next.view === "people") {
+      peopleViewRef?.syncSelectedPerson(next.personId)
+    }
+    if (next.view === "goals") {
+      goalsViewRef?.syncSelectedGoal(next.goalId)
+    }
+    if (next.view === "journal") {
+      const nextHorizon = next.journalHorizon
+      const nextPeriod =
+        next.journalPeriod ??
+        periodKeyForDate(nextHorizon, formatDateKey(calendarNow)) ??
+        formatDateKey(calendarNow)
+      journalHorizon = nextHorizon
+      journalPeriodKey = nextPeriod
+      void journalViewRef?.navigateTo(nextHorizon, nextPeriod, { skipParentNotify: true })
+    }
 
     if (next.sidebarCollapsed !== null) {
       isSidebarCollapsed = next.sidebarCollapsed
@@ -1691,6 +2216,7 @@
 
     // Launch may have been served from the SW cache: refresh data silently.
     void fetchMemos({ silent: true })
+    void fetchRelationships({ silent: hasLoadedRelationships })
     const idle = (window as any).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 300))
     idle(loadEditor)
 
@@ -1722,14 +2248,27 @@
     }
   })
 
-  function switchPrimaryView(view: NotesPrimaryView) {
+  async function switchPrimaryView(view: NotesPrimaryView) {
+    if (activeView === "journal" && view !== "journal" && journalViewRef?.hasUnsavedChanges()) {
+      await journalViewRef.flushPendingSave()
+      isJournalDirty = false
+    }
     activeView = view
     if (view !== "calendar") calendarSelectedDate = null
     if (view !== "attachments") attachmentPreviewId = null
+    if (view !== "people") selectedPersonId = null
+    if (view !== "goals") selectedGoalId = null
     isMobileSidebarOpen = false
     syncUrl("push")
-    if (view === "calendar") {
+    if (view === "people") {
+      void fetchRelationships({ silent: hasLoadedRelationships })
+    } else if (view === "goals") {
+      void fetchGoals({ silent: hasLoadedGoals })
+    } else if (view === "journal") {
+      // NotesJournalView loads its own workspace on mount/navigation
+    } else if (view === "calendar") {
       void fetchCalendarMemos()
+      if (!hasLoadedRelationships) void fetchRelationships({ silent: true })
     } else if (view === "tasks") {
       void fetchTasksMemos()
     } else if (view === "attachments") {
@@ -2107,6 +2646,11 @@
     return Boolean(
       isNoteModalOpen ||
         isSpaceManagerOpen ||
+        isLunarModalOpen ||
+        isPersonModalOpen ||
+        isScheduleModalOpen ||
+        isGoalModalOpen ||
+        isJournalDirty ||
         isSubmitting ||
         isSaving ||
         isUploadingImage ||
@@ -4288,6 +4832,59 @@
       <button
         type="button"
         class="primary-view-tab"
+        class:active={activeView === "journal"}
+        role="tab"
+        aria-selected={activeView === "journal"}
+        title="Diary & Self-Reflections (Day · Week · Month · Quarter · Year)"
+        aria-label="Journal and Self-Reflections view"
+        onclick={() => switchPrimaryView("journal")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+        </svg>
+        <span class="primary-view-label">Journal</span>
+      </button>
+
+      <button
+        type="button"
+        class="primary-view-tab"
+        class:active={activeView === "people"}
+        role="tab"
+        aria-selected={activeView === "people"}
+        title="Relationship Management (People, MRs & Events)"
+        aria-label="People and Relationship Management view"
+        onclick={() => switchPrimaryView("people")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        <span class="primary-view-label">People</span>
+      </button>
+
+      <button
+        type="button"
+        class="primary-view-tab"
+        class:active={activeView === "goals"}
+        role="tab"
+        aria-selected={activeView === "goals"}
+        title="Personal Goals Compass"
+        aria-label="Personal Goals view"
+        onclick={() => switchPrimaryView("goals")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <circle cx="12" cy="12" r="6" />
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+        <span class="primary-view-label">Goals</span>
+      </button>
+
+      <button
+        type="button"
+        class="primary-view-tab"
         class:active={activeView === "tasks"}
         role="tab"
         aria-selected={activeView === "tasks"}
@@ -4567,6 +5164,18 @@
           📲 Install App
         </button>
       {/if}
+      <button
+        type="button"
+        class="lunar-header-btn"
+        aria-label="Open Vietnamese Lunar Calendar and Converter"
+        title="Vietnamese Lunar Calendar & Converter (Alt+L)"
+        onclick={() => openLunarLookup()}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+        </svg>
+        <span class="lunar-btn-label">Âm lịch</span>
+      </button>
       <button
         type="button"
         class="clipboard-note-btn"
@@ -4916,8 +5525,8 @@
                       class:selected={activeDate === cd.dateStr}
                       class:has-notes={cd.count > 0}
                       data-level={getHeatLevel(cd.count)}
-                      title="{cd.dateStr}: {cd.count} note{cd.count === 1 ? '' : 's'}"
-                      aria-label="{cd.dateStr}, {cd.count} notes"
+                      title="{cd.dateStr} ({cd.lunarTitle}): {cd.count} note{cd.count === 1 ? '' : 's'}"
+                      aria-label="{cd.dateStr}, {cd.lunarTitle}, {cd.count} notes"
                       aria-pressed={activeDate === cd.dateStr}
                       onclick={() => {
                         activeDate = activeDate === cd.dateStr ? null : cd.dateStr
@@ -5138,6 +5747,68 @@
           onCopyMemo={(memoId, content) => copyNoteContent(memoId, content)}
           onDeleteUnused={handleDeleteUnusedAttachment}
         />
+      {:else if activeView === "journal"}
+        <NotesJournalView
+          bind:this={journalViewRef}
+          horizon={journalHorizon}
+          periodKey={journalPeriodKey}
+          {todayDateStr}
+          initialWorkspace={cachedJournalData?.workspace.period.horizon === journalHorizon &&
+          cachedJournalData?.workspace.period.periodKey === journalPeriodKey
+            ? cachedJournalData.workspace
+            : null}
+          initialRecentEntries={cachedJournalData?.workspace.period.horizon === journalHorizon
+            ? cachedJournalData.recentEntries
+            : []}
+          {renderMemoHtml}
+          onNavigate={handleJournalNavigate}
+          onOpenMemo={(id) => void openNoteRightDrawer(id)}
+          onOpenPerson={(id) => void openPersonFromAnywhere(id)}
+          onOpenGoal={(id) => void openGoalFromAnywhere(id)}
+          onGoalCheckedIn={handleGoalUpdated}
+          onDirtyChange={(dirty) => (isJournalDirty = dirty)}
+          onWorkspaceSynced={(next) => {
+            cachedJournalData = next
+          }}
+        />
+      {:else if activeView === "goals"}
+        <NotesGoalsView
+          bind:this={goalsViewRef}
+          goals={goalsList}
+          {todayDateStr}
+          isLoading={isLoadingGoals}
+          {selectedGoalId}
+          hasUpperModalOpen={isGoalModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen}
+          onSelectGoal={setSelectedGoalId}
+          onCreateGoal={openCreateGoalModal}
+          onEditGoal={openEditGoalModal}
+          onGoalUpdated={handleGoalUpdated}
+          onDeleteGoal={handleDeleteGoal}
+          onCreateLinkedTask={createTaskForGoal}
+          onOpenMemo={(id) => void openNoteRightDrawer(id)}
+          onOpenReflection={openReflectionFromGoal}
+        />
+      {:else if activeView === "people"}
+        <NotesPeopleView
+          bind:this={peopleViewRef}
+          people={peopleList}
+          scheduleItems={scheduleItemsList}
+          upcomingOccurrences={upcoming14DayOccurrences}
+          {todayDateStr}
+          isLoading={isLoadingRelationships}
+          {selectedPersonId}
+          hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen}
+          onSelectPerson={setSelectedPersonId}
+          onCreatePerson={openCreatePersonModal}
+          onEditPerson={openEditPersonModal}
+          onDeletePerson={handleDeletePerson}
+          onTouchContact={handleTouchPersonContact}
+          onCreateMr={(defaults) => openCreateScheduleModal({ kind: "mr", ...defaults })}
+          onCreateEvent={(defaults) => openCreateScheduleModal({ kind: "event", ...defaults })}
+          onEditScheduleItem={openEditScheduleModal}
+          onQuickMarkMrDone={handleQuickMarkMrDone}
+          onOpenMemo={(id) => void openNoteRightDrawer(id)}
+        />
       {:else if activeView === "calendar"}
         <NotesCalendarView
           year={calendarYear}
@@ -5151,10 +5822,17 @@
           {copiedContentNoteId}
           selectedDate={calendarSelectedDate}
           onSelectedDateChange={setCalendarSelectedDate}
-          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || drawerOpen || Boolean(activeLinkMenu) || lightboxOpenIndex !== null}
+          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || isLunarModalOpen || isPersonModalOpen || isScheduleModalOpen || drawerOpen || Boolean(activeLinkMenu) || lightboxOpenIndex !== null}
           onPrevMonth={prevMonth}
           onNextMonth={nextMonth}
           onGoToday={goToToday}
+          onOpenLunarLookup={(d) => openLunarLookup(d)}
+          onCreateNoteOnDate={(d) => createNoteForCalendarDate(d)}
+          scheduleOccurrences={calendarScheduleOccurrences}
+          onOpenScheduleItem={openScheduleOccurrence}
+          onOpenPerson={openPersonFromAnywhere}
+          onCreateMrOnDate={(d) => openCreateScheduleModal({ kind: "mr", dateStr: d })}
+          onOpenDiaryOnDate={openDiaryForDate}
           onViewMemo={(m) => void openNoteRightDrawer(m.id)}
           onEditMemo={(m) => startEdit(m)}
           onCopyMemo={(m) => copyNoteContent(m.id, m.content)}
@@ -5178,6 +5856,45 @@
           onContentClick={handleContentClick}
         />
       {:else}
+        {#if !dismissTimelinePulse && upcoming7DayOccurrences.length > 0 && !hasActiveFilters}
+          <div class="timeline-pulse-strip" role="region" aria-label="Upcoming appointments and events in the next 7 days">
+            <div class="timeline-pulse-left">
+              <span class="timeline-pulse-label">Coming Up (7d):</span>
+              <div class="timeline-pulse-chips">
+                {#each upcoming7DayOccurrences.slice(0, 4) as occ (occ.occurrenceKey)}
+                  <button
+                    type="button"
+                    class="timeline-pulse-chip"
+                    data-source={occ.source}
+                    onclick={() => openScheduleOccurrence(occ)}
+                  >
+                    <span>{occ.source === "birthday" ? "🎂" : occ.source === "mr" ? "🤝" : "📅"}</span>
+                    <span>{occ.occurrenceDateStr.slice(5)}{occ.startTime ? ` ${occ.startTime}` : ""}</span>
+                    <strong>{occ.title}</strong>
+                  </button>
+                {/each}
+                {#if upcoming7DayOccurrences.length > 4}
+                  <button
+                    type="button"
+                    class="timeline-pulse-more"
+                    onclick={() => switchPrimaryView("people")}
+                  >
+                    +{upcoming7DayOccurrences.length - 4} more
+                  </button>
+                {/if}
+              </div>
+            </div>
+            <button
+              type="button"
+              class="timeline-pulse-close"
+              aria-label="Dismiss coming up strip"
+              onclick={() => (dismissTimelinePulse = true)}
+            >
+              ✕
+            </button>
+          </div>
+        {/if}
+
         <!-- Feed List with Left-to-Right Fluid Masonry -->
         {#if isLoading || (isFiltering && filteredMemos.length === 0)}
         <div class="empty-state">Loading notes...</div>
@@ -6512,6 +7229,47 @@
     </div>
   {/if}
 
+  <GoalEditorModal
+    bind:this={goalModalRef}
+    open={isGoalModalOpen}
+    allGoals={goalsList}
+    {todayDateStr}
+    onClose={() => (isGoalModalOpen = false)}
+    onSaved={handleGoalSaved}
+  />
+
+  <PersonEditorModal
+    bind:this={personModalRef}
+    open={isPersonModalOpen}
+    allPeople={peopleList}
+    onClose={() => (isPersonModalOpen = false)}
+    onSaved={handlePersonSaved}
+  />
+
+  <ScheduleItemModal
+    bind:this={scheduleModalRef}
+    open={isScheduleModalOpen}
+    allPeople={peopleList}
+    {todayDateStr}
+    onClose={() => (isScheduleModalOpen = false)}
+    onSaved={handleScheduleSaved}
+    onDeleted={handleScheduleDeleted}
+  />
+
+  <LunarLookupModal
+    bind:this={lunarModalRef}
+    open={isLunarModalOpen}
+    initialDateStr={calendarSelectedDate ?? activeDate}
+    todayDateStr={formatDateKey(calendarNow)}
+    onClose={closeLunarLookup}
+    onOpenInCalendar={jumpToDateInCalendar}
+    onOpenInTimeline={(d) => {
+      isLunarModalOpen = false
+      openDateInTimeline(d)
+    }}
+    onCreateNoteForDate={createNoteForCalendarDate}
+  />
+
   <DeleteNoteDialog
     open={deleteChoiceTarget !== null}
     attachmentCount={deleteChoiceTarget?.attachmentCount ?? 0}
@@ -6624,21 +7382,28 @@
 
   .header-pc-filters .primary-view-tabs {
     width: auto;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
     height: 36px;
     box-sizing: border-box;
+  }
+
+  .header-pc-filters .primary-view-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .header-pc-filters .primary-view-tab,
   .header-pc-filters button.primary-view-tab {
     flex: 0 0 auto !important;
     height: 100% !important;
-    padding: 0 0.65rem !important;
+    padding: 0 0.55rem !important;
   }
 
   .header-pc-filters .primary-view-tab.active,
   .header-pc-filters button.primary-view-tab.active {
     flex: 0 0 auto !important;
-    padding: 0 0.65rem !important;
+    padding: 0 0.55rem !important;
   }
 
   .mobile-sidebar-toggle {
@@ -6795,6 +7560,8 @@
   button.new-note-btn.is-pressed {
     transform: scale(0.97) !important;
   }
+  .lunar-header-btn,
+  button.lunar-header-btn,
   .clipboard-note-btn,
   button.clipboard-note-btn {
     display: inline-flex !important;
@@ -6819,6 +7586,8 @@
       transform var(--duration-press) var(--ease-out) !important;
     white-space: nowrap !important;
   }
+  .lunar-header-btn:hover:not(:disabled),
+  button.lunar-header-btn:hover:not(:disabled),
   .clipboard-note-btn:hover:not(:disabled),
   button.clipboard-note-btn:hover:not(:disabled) {
     background: var(--color-tertiary-soft) !important;
@@ -6830,6 +7599,10 @@
     opacity: 0.55 !important;
     cursor: not-allowed !important;
   }
+  :global(html[data-theme="dark"]) .lunar-header-btn,
+  :global(html.dark) .lunar-header-btn,
+  :global(html[data-theme="dark"]) button.lunar-header-btn,
+  :global(html.dark) button.lunar-header-btn,
   :global(html[data-theme="dark"]) .clipboard-note-btn,
   :global(html.dark) .clipboard-note-btn,
   :global(html[data-theme="dark"]) button.clipboard-note-btn,
@@ -6838,12 +7611,97 @@
     color: var(--color-primary) !important;
     border-color: var(--color-border-strong) !important;
   }
+  :global(html[data-theme="dark"]) .lunar-header-btn:hover:not(:disabled),
+  :global(html.dark) .lunar-header-btn:hover:not(:disabled),
   :global(html[data-theme="dark"]) .clipboard-note-btn:hover:not(:disabled),
   :global(html.dark) .clipboard-note-btn:hover:not(:disabled) {
     background: var(--color-tertiary-soft) !important;
     border-color: var(--color-tertiary) !important;
     color: var(--color-tertiary) !important;
   }
+  .timeline-pulse-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  :global(html[data-theme="dark"]) .timeline-pulse-strip,
+  :global(html.dark) .timeline-pulse-strip {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .timeline-pulse-left {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .timeline-pulse-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-tertiary);
+    white-space: nowrap;
+  }
+
+  .timeline-pulse-chips {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .timeline-pulse-chip,
+  .timeline-pulse-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.55rem;
+    border-radius: 9999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle, #faf8f4);
+    color: var(--color-primary);
+    font-size: 0.75rem;
+    cursor: pointer;
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .timeline-pulse-chip:hover,
+  .timeline-pulse-more:hover {
+    border-color: var(--color-tertiary);
+  }
+
+  :global(html[data-theme="dark"]) .timeline-pulse-chip,
+  :global(html[data-theme="dark"]) .timeline-pulse-more,
+  :global(html.dark) .timeline-pulse-chip,
+  :global(html.dark) .timeline-pulse-more {
+    background: #222226;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .timeline-pulse-close {
+    border: none;
+    background: transparent;
+    color: var(--color-secondary);
+    cursor: pointer;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+  }
+
   .plus-icon {
     font-size: 1.1rem;
     font-weight: 700;
@@ -7359,6 +8217,8 @@
       font-size: 16px;
     }
 
+    .lunar-header-btn,
+    button.lunar-header-btn,
     .clipboard-note-btn,
     button.clipboard-note-btn {
       order: 3;
@@ -7368,6 +8228,7 @@
       padding: 0 !important;
     }
 
+    .lunar-btn-label,
     .clipboard-note-label {
       display: none;
     }
@@ -11291,13 +12152,29 @@
     }
   }
 
-  /* Primary View Mode Switcher (Timeline | Calendar | Attachments) */
+  /* Primary View Mode Switcher (Timeline | Journal | People | Goals | Tasks | Calendar | Attachments | Trash) */
   .primary-views-section {
     flex-shrink: 0;
   }
 
-  .primary-views-section .primary-view-tab:not(.active) .primary-view-label {
-    display: none;
+  .primary-views-section .primary-view-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .primary-views-section .primary-view-tab,
+  .primary-views-section button.primary-view-tab {
+    justify-content: flex-start !important;
+    height: 36px !important;
+    padding: 0 0.6rem !important;
+  }
+
+  .primary-views-section .primary-view-tab .primary-view-label {
+    display: inline;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .primary-view-tabs {

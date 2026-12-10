@@ -1,10 +1,24 @@
+import {
+  isJournalHorizon,
+  type JournalHorizon,
+  periodKeyForDate,
+  resolveJournalPeriod,
+} from "../journal/periods"
 import type { AttachmentFilter } from "./attachments"
 import type { TaskPriority, TaskScope } from "./metadata"
 import type { TaskViewDisplayMode } from "./taskTable"
 
-export type NotesPrimaryView = "timeline" | "tasks" | "calendar" | "attachments" | "trash"
+export type NotesPrimaryView =
+  | "timeline"
+  | "journal"
+  | "people"
+  | "goals"
+  | "tasks"
+  | "calendar"
+  | "attachments"
+  | "trash"
 export type NotesViewMode = "single" | "2-col" | "3-col" | "auto"
-export type NotesDialogType = "new" | "edit" | "spaces"
+export type NotesDialogType = "new" | "edit" | "spaces" | "lunar"
 export type NotesFilterFlag = "pinned" | "tasks"
 
 export interface NotesUrlState {
@@ -25,6 +39,10 @@ export interface NotesUrlState {
   att: AttachmentFilter
   preview: string | null
   noteId: string | null
+  personId: string | null
+  goalId: string | null
+  journalHorizon: JournalHorizon
+  journalPeriod: string | null
   dialog: NotesDialogType | null
   editId: string | null
   sidebarCollapsed: boolean | null
@@ -48,6 +66,10 @@ export interface NotesUrlSerializableState {
   att: AttachmentFilter
   preview: string | null
   noteId: string | null
+  personId?: string | null
+  goalId?: string | null
+  journalHorizon?: JournalHorizon
+  journalPeriod?: string | null
   dialog: NotesDialogType | null
   editId: string | null
   sidebarCollapsed: boolean
@@ -55,6 +77,9 @@ export interface NotesUrlSerializableState {
 
 const VALID_VIEWS = new Set<NotesPrimaryView>([
   "timeline",
+  "journal",
+  "people",
+  "goals",
   "tasks",
   "calendar",
   "attachments",
@@ -154,11 +179,23 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
   const preview = view === "attachments" ? rawPreview : null
 
   const noteId = params.get("note")?.trim() || null
+  const rawPersonId = params.get("person")?.trim() || null
+  const personId = view === "people" ? rawPersonId : null
+  const rawGoalId = params.get("goal")?.trim() || null
+  const goalId = view === "goals" ? rawGoalId : null
+  const rawHorizon = params.get("horizon")?.trim() || null
+  const journalHorizon: JournalHorizon =
+    view === "journal" && isJournalHorizon(rawHorizon) ? rawHorizon : "day"
+  const rawPeriod = params.get("period")?.trim() || null
+  const journalPeriod =
+    view === "journal" && rawPeriod && resolveJournalPeriod(journalHorizon, rawPeriod)
+      ? rawPeriod
+      : null
   const rawDialog = params.get("dialog")?.trim() || null
   const rawEditId = params.get("id")?.trim() || null
   let dialog: NotesDialogType | null = null
   let editId: string | null = null
-  if (rawDialog === "new" || rawDialog === "spaces") {
+  if (rawDialog === "new" || rawDialog === "spaces" || rawDialog === "lunar") {
     dialog = rawDialog
   } else if (rawDialog === "edit" && rawEditId) {
     dialog = "edit"
@@ -191,6 +228,10 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     att,
     preview,
     noteId,
+    personId,
+    goalId,
+    journalHorizon,
+    journalPeriod,
     dialog,
     editId,
     sidebarCollapsed,
@@ -256,10 +297,27 @@ export function buildNotesUrlSearchParams(
   if (state.noteId) {
     params.set("note", state.noteId)
   }
+  if (state.view === "people" && state.personId) {
+    params.set("person", state.personId)
+  }
+  if (state.view === "goals" && state.goalId) {
+    params.set("goal", state.goalId)
+  }
+  if (state.view === "journal") {
+    const horizon = state.journalHorizon ?? "day"
+    if (horizon !== "day") {
+      params.set("horizon", horizon)
+    }
+    const refDateStr = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, "0")}-${String(referenceDate.getDate()).padStart(2, "0")}`
+    const defaultPeriod = periodKeyForDate(horizon, refDateStr)
+    if (state.journalPeriod && state.journalPeriod !== defaultPeriod) {
+      params.set("period", state.journalPeriod)
+    }
+  }
   if (state.dialog === "edit" && state.editId) {
     params.set("dialog", "edit")
     params.set("id", state.editId)
-  } else if (state.dialog === "new" || state.dialog === "spaces") {
+  } else if (state.dialog === "new" || state.dialog === "spaces" || state.dialog === "lunar") {
     params.set("dialog", state.dialog)
   }
   if (state.sidebarCollapsed) {

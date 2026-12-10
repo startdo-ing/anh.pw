@@ -1,4 +1,6 @@
+import { type GoalHorizon, type GoalPillar, isGoalPillar } from "../goals/goalHelpers"
 import type { MemoMaturity } from "../knowledge/refs"
+import { parseIsoDateParts } from "../lunar/vietnameseLunar"
 
 export type TelegramCaptureCommand =
   | { kind: "help" }
@@ -23,6 +25,41 @@ export type TelegramCaptureCommand =
       kind: "quote"
       quote: string
       author: string | null
+    }
+  | {
+      kind: "person"
+      name: string
+      memoryCue: string
+      tags: string[]
+    }
+  | {
+      kind: "mr"
+      dateStr: string | null
+      startTime: string | null
+      title: string
+      mentions: string[]
+    }
+  | {
+      kind: "event"
+      solarDateStr: string | null
+      lunarDay: number | null
+      lunarMonth: number | null
+      recurring: boolean
+      title: string
+      mentions: string[]
+    }
+  | {
+      kind: "diary"
+      content: string
+      headline: string | null
+      mood: number | null
+    }
+  | {
+      kind: "goal"
+      horizon: GoalHorizon
+      periodKey: string | null
+      pillar: GoalPillar
+      title: string
     }
 
 const URL_REGEX = /https?:\/\/[^\s<>()]+/i
@@ -129,6 +166,220 @@ export function parseLinkPayload(raw: string): { url: string | null; commentary:
   return { url, commentary }
 }
 
+function extractMentions(text: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const match of text.matchAll(/(?:^|\s)@([\p{L}\p{N}_.-]+)/gu)) {
+    const token = match[1]?.trim()
+    if (!token) continue
+    const lower = token.toLowerCase()
+    if (seen.has(lower)) continue
+    seen.add(lower)
+    out.push(token)
+  }
+  return out
+}
+
+export function parsePersonPayload(raw: string): {
+  name: string
+  memoryCue: string
+  tags: string[]
+} | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const [rawName, ...restParts] = trimmed.split("|")
+  const name = (rawName ?? "").trim()
+  if (!name) return null
+
+  const restRaw = restParts.join("|").trim()
+  const tags: string[] = []
+  const seenTags = new Set<string>()
+  const cueWithoutTags = restRaw
+    .replace(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu, (_m, tag: string) => {
+      const clean = tag.toLowerCase()
+      if (clean && !seenTags.has(clean)) {
+        seenTags.add(clean)
+        tags.push(clean)
+      }
+      return ""
+    })
+    .replace(/\s{2,}/g, " ")
+    .trim()
+
+  return { name, memoryCue: cueWithoutTags, tags }
+}
+
+export function parseMrPayload(raw: string): {
+  dateStr: string | null
+  startTime: string | null
+  title: string
+  mentions: string[]
+} | null {
+  let rest = raw.trim()
+  if (!rest) return null
+
+  let dateStr: string | null = null
+  let startTime: string | null = null
+
+  const dateMatch = rest.match(/^(\d{4}-\d{2}-\d{2})(?:\s+|$)/)
+  if (dateMatch?.[1]) {
+    if (!parseIsoDateParts(dateMatch[1])) return null
+    dateStr = dateMatch[1]
+    rest = rest.slice(dateMatch[0].length).trim()
+  }
+
+  const timeMatch = rest.match(/^([01]?\d|2[0-3]):([0-5]\d)(?:\s+|$)/)
+  if (timeMatch?.[1] && timeMatch[2]) {
+    startTime = `${timeMatch[1].padStart(2, "0")}:${timeMatch[2]}`
+    rest = rest.slice(timeMatch[0].length).trim()
+  }
+
+  const title = rest.trim()
+  if (!title) return null
+
+  return {
+    dateStr,
+    startTime,
+    title,
+    mentions: extractMentions(title),
+  }
+}
+
+export function parseEventPayload(raw: string): {
+  solarDateStr: string | null
+  lunarDay: number | null
+  lunarMonth: number | null
+  recurring: boolean
+  title: string
+  mentions: string[]
+} | null {
+  let rest = raw.trim()
+  if (!rest) return null
+
+  let recurring = false
+  if (/(?:^|\s)#(?:yearly|annual|repeat)(?=\s|$)/i.test(rest)) {
+    recurring = true
+    rest = rest.replace(/(?:^|\s)#(?:yearly|annual|repeat)(?=\s|$)/gi, " ").trim()
+  }
+
+  let solarDateStr: string | null = null
+  let lunarDay: number | null = null
+  let lunarMonth: number | null = null
+
+  const lunarMatch = rest.match(
+    /^(\d{1,2})\/(\d{1,2})\s*(?:âl|al|âm(?:\s+lịch)?|am(?:\s+lich)?|lunar)(?:\s+|$)/i,
+  )
+  if (lunarMatch?.[1] && lunarMatch[2]) {
+    const d = Number.parseInt(lunarMatch[1], 10)
+    const m = Number.parseInt(lunarMatch[2], 10)
+    if (d >= 1 && d <= 30 && m >= 1 && m <= 12) {
+      lunarDay = d
+      lunarMonth = m
+      rest = rest.slice(lunarMatch[0].length).trim()
+    }
+  } else {
+    const solarMatch = rest.match(/^(\d{4}-\d{2}-\d{2})(?:\s+|$)/)
+    if (solarMatch?.[1]) {
+      if (!parseIsoDateParts(solarMatch[1])) return null
+      solarDateStr = solarMatch[1]
+      rest = rest.slice(solarMatch[0].length).trim()
+    }
+  }
+
+  const title = rest.replace(/\s{2,}/g, " ").trim()
+  if (!title || (!solarDateStr && (!lunarDay || !lunarMonth))) return null
+
+  return {
+    solarDateStr,
+    lunarDay,
+    lunarMonth,
+    recurring,
+    title,
+    mentions: extractMentions(title),
+  }
+}
+
+export function parseDiaryPayload(raw: string): {
+  content: string
+  headline: string | null
+  mood: number | null
+} | null {
+  let rest = raw.trim()
+  if (!rest) return null
+
+  let mood: number | null = null
+  const moodMatch = rest.match(/(?:^|\s)mood:([1-5])(?=\s|$)/i)
+  if (moodMatch?.[1]) {
+    mood = Number.parseInt(moodMatch[1], 10)
+    rest = rest.replace(moodMatch[0], " ").trim()
+  }
+
+  let headline: string | null = null
+  const hlMatch = rest.match(/^hl:\s*([^|\r\n]+)(?:\|\s*([\s\S]*))?$/i)
+  if (hlMatch?.[1]) {
+    headline = hlMatch[1].trim()
+    rest = (hlMatch[2] ?? "").trim()
+  }
+
+  const content = rest.replace(/[ \t]{2,}/g, " ").trim()
+  if (!content && !headline) return null
+
+  return {
+    content: content || headline || "",
+    headline,
+    mood,
+  }
+}
+
+export function parseGoalPayload(raw: string): {
+  horizon: GoalHorizon
+  periodKey: string | null
+  pillar: GoalPillar
+  title: string
+} | null {
+  let rest = raw.trim()
+  if (!rest) return null
+
+  let horizon: GoalHorizon = "quarter"
+  let periodKey: string | null = null
+
+  const quarterMatch = rest.match(/^((?:19|20)\d{2}-Q[1-4])(?:\s+|$)/i)
+  const monthMatch = !quarterMatch
+    ? rest.match(/^((?:19|20)\d{2}-(?:0[1-9]|1[0-2]))(?:\s+|$)/)
+    : null
+  const yearMatch = !quarterMatch && !monthMatch ? rest.match(/^(20[2-9]\d)(?:\s+|$)/) : null
+
+  if (quarterMatch?.[1]) {
+    horizon = "quarter"
+    periodKey = quarterMatch[1].toUpperCase()
+    rest = rest.slice(quarterMatch[0].length).trim()
+  } else if (monthMatch?.[1]) {
+    horizon = "month"
+    periodKey = monthMatch[1]
+    rest = rest.slice(monthMatch[0].length).trim()
+  } else if (yearMatch?.[1]) {
+    horizon = "year"
+    periodKey = yearMatch[1]
+    rest = rest.slice(yearMatch[0].length).trim()
+  }
+
+  let pillar: GoalPillar = "craft"
+  rest = rest
+    .replace(
+      /(?:^|\s)#(health|craft|relationships|finance|mind|play)(?=\s|$)/gi,
+      (_m, tag: string) => {
+        const lower = tag.toLowerCase()
+        if (isGoalPillar(lower)) pillar = lower
+        return " "
+      },
+    )
+    .replace(/\s{2,}/g, " ")
+    .trim()
+
+  if (!rest) return null
+  return { horizon, periodKey, pillar, title: rest }
+}
+
 /**
  * Parse an incoming Telegram text message into a structured capture command.
  */
@@ -175,6 +426,36 @@ export function parseTelegramCaptureText(rawText: string): TelegramCaptureComman
     return { kind: "quote", quote: parsed.quote, author: parsed.author }
   }
 
+  if (cmd === "person" || cmd === "contact") {
+    const parsed = parsePersonPayload(arg)
+    if (!parsed) return null
+    return { kind: "person", ...parsed }
+  }
+
+  if (cmd === "mr" || cmd === "meet" || cmd === "appt") {
+    const parsed = parseMrPayload(arg)
+    if (!parsed) return null
+    return { kind: "mr", ...parsed }
+  }
+
+  if (cmd === "event" || cmd === "ev") {
+    const parsed = parseEventPayload(arg)
+    if (!parsed) return null
+    return { kind: "event", ...parsed }
+  }
+
+  if (cmd === "diary" || cmd === "journal") {
+    const parsed = parseDiaryPayload(arg)
+    if (!parsed) return null
+    return { kind: "diary", ...parsed }
+  }
+
+  if (cmd === "goal") {
+    const parsed = parseGoalPayload(arg)
+    if (!parsed) return null
+    return { kind: "goal", ...parsed }
+  }
+
   // Unknown command: treat whole text as a note if non-empty
   const fallback = extractNoteDirectives(text)
   return fallback.content ? { kind: "note", ...fallback } : null
@@ -191,6 +472,11 @@ export function buildTelegramHelpText(): string {
     "• <code>/daily &lt;text&gt;</code> → save a daily log entry",
     "• <code>/link &lt;url&gt; [note]</code> → unfurl URL and save as a draft link",
     '• <code>/quote "text" — Author</code> → save a draft quote',
+    "• <code>/person Name | memory cue #tag</code> → add a contact",
+    "• <code>/mr [YYYY-MM-DD] [HH:MM] Title @Name</code> → create an appointment (MR)",
+    "• <code>/event YYYY-MM-DD|DD/MM ÂL Title [#yearly]</code> → add a Solar or Lunar event",
+    "• <code>/diary [hl: Highlight |] text [mood:1-5]</code> → append to today's Daily Diary",
+    "• <code>/goal [YYYY-Qq|YYYY] Title [#pillar]</code> → add a personal goal",
     "• <code>/help</code> → show this message",
   ].join("\n")
 }

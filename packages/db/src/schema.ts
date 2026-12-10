@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm"
 import {
+  type AnyPgColumn,
   boolean,
   index,
   integer,
@@ -48,6 +49,54 @@ export const knowledgeEntityType = pgEnum("knowledge_entity_type", ["content", "
 export const shelfKind = pgEnum("shelf_kind", ["book", "paper", "video", "podcast", "course"])
 
 export const shelfStatus = pgEnum("shelf_status", ["consuming", "finished", "queued", "dropped"])
+
+export const personCircle = pgEnum("person_circle", [
+  "inner",
+  "close",
+  "work",
+  "family",
+  "acquaintance",
+])
+
+export const scheduleItemKind = pgEnum("schedule_item_kind", ["mr", "event"])
+
+export const mrStatus = pgEnum("mr_status", [
+  "draft",
+  "requested",
+  "confirmed",
+  "done",
+  "cancelled",
+])
+
+export const scheduleRecurrence = pgEnum("schedule_recurrence", [
+  "none",
+  "yearly_solar",
+  "yearly_lunar",
+  "monthly_lunar",
+])
+
+export const journalHorizon = pgEnum("journal_horizon", ["day", "week", "month", "quarter", "year"])
+
+export const goalPillar = pgEnum("goal_pillar", [
+  "health",
+  "craft",
+  "relationships",
+  "finance",
+  "mind",
+  "play",
+])
+
+export const goalKind = pgEnum("goal_kind", ["outcome", "rhythm"])
+
+export const goalHorizon = pgEnum("goal_horizon", ["month", "quarter", "year"])
+
+export const goalStatus = pgEnum("goal_status", [
+  "on_track",
+  "at_risk",
+  "paused",
+  "achieved",
+  "dropped",
+])
 
 // ─── Users (admin only — Keycloak-backed) ─────────────────────────────────────
 
@@ -465,6 +514,172 @@ export const shelfItems = pgTable(
   ],
 )
 
+// ─── Personal OS: Relationship Management (Admin-Only CRM, MR & Events) ──────
+
+export const people = pgTable(
+  "people",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    nickname: text("nickname"),
+    avatarUrl: text("avatar_url"),
+    circle: personCircle("circle").notNull().default("acquaintance"),
+    cadenceDays: integer("cadence_days"),
+    role: text("role"),
+    organization: text("organization"),
+    location: text("location"),
+    memoryCue: text("memory_cue").notNull().default(""),
+    howWeMet: text("how_we_met").notNull().default(""),
+    introducedByPersonId: uuid("introduced_by_person_id").references((): AnyPgColumn => people.id, {
+      onDelete: "set null",
+    }),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    quickFacts: jsonb("quick_facts")
+      .$type<Array<{ label: string; value: string }>>()
+      .notNull()
+      .default([]),
+    birthdayMonth: smallint("birthday_month"),
+    birthdayDay: smallint("birthday_day"),
+    birthdayYear: smallint("birthday_year"),
+    birthdayIsLunar: boolean("birthday_is_lunar").notNull().default(false),
+    notes: text("notes").notNull().default(""),
+    lastContactedAt: timestamp("last_contacted_at", { withTimezone: true }),
+    isArchived: boolean("is_archived").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("people_name_idx").on(t.name),
+    index("people_circle_idx").on(t.circle),
+    index("people_last_contacted_idx").on(t.lastContactedAt),
+    index("people_is_archived_idx").on(t.isArchived),
+  ],
+)
+
+export const scheduleItems = pgTable(
+  "schedule_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: scheduleItemKind("kind").notNull(),
+    title: text("title").notNull(),
+    mrStatus: mrStatus("mr_status").notNull().default("confirmed"),
+    dateStr: text("date_str").notNull(),
+    endDateStr: text("end_date_str"),
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    recurrence: scheduleRecurrence("recurrence").notNull().default("none"),
+    lunarMonth: smallint("lunar_month"),
+    lunarDay: smallint("lunar_day"),
+    originYear: smallint("origin_year"),
+    location: text("location"),
+    agenda: text("agenda").notNull().default(""),
+    outcome: text("outcome").notNull().default(""),
+    outcomeMemoId: uuid("outcome_memo_id").references(() => memos.id, { onDelete: "set null" }),
+    reminderDays: jsonb("reminder_days").$type<number[]>().notNull().default([7, 1, 0]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("schedule_items_kind_date_idx").on(t.kind, t.dateStr),
+    index("schedule_items_recurrence_idx").on(t.recurrence),
+    index("schedule_items_mr_status_idx").on(t.mrStatus),
+  ],
+)
+
+export const scheduleItemPeople = pgTable(
+  "schedule_item_people",
+  {
+    scheduleItemId: uuid("schedule_item_id")
+      .notNull()
+      .references(() => scheduleItems.id, { onDelete: "cascade" }),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.scheduleItemId, t.personId] }),
+    index("schedule_item_people_person_idx").on(t.personId),
+  ],
+)
+
+// ─── Personal OS: Journal & Multi-Horizon Self-Reflections (Admin-Only) ──────
+
+export const journalEntries = pgTable(
+  "journal_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    horizon: journalHorizon("horizon").notNull(),
+    periodKey: text("period_key").notNull(),
+    startDateStr: text("start_date_str").notNull(),
+    endDateStr: text("end_date_str").notNull(),
+    headline: text("headline").notNull().default(""),
+    mood: smallint("mood"),
+    body: text("body").notNull().default(""),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("journal_entries_horizon_period_idx").on(t.horizon, t.periodKey),
+    index("journal_entries_date_range_idx").on(t.horizon, t.startDateStr, t.endDateStr),
+  ],
+)
+
+// ─── Personal OS: Personal Goals & Check-ins (Admin-Only) ────────────────────
+
+export const goals = pgTable(
+  "goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    slugKey: text("slug_key").notNull(),
+    why: text("why").notNull().default(""),
+    pillar: goalPillar("pillar").notNull().default("craft"),
+    kind: goalKind("kind").notNull().default("outcome"),
+    horizon: goalHorizon("horizon").notNull().default("quarter"),
+    periodKey: text("period_key").notNull(),
+    startDateStr: text("start_date_str").notNull(),
+    endDateStr: text("end_date_str").notNull(),
+    parentGoalId: uuid("parent_goal_id").references((): AnyPgColumn => goals.id, {
+      onDelete: "set null",
+    }),
+    status: goalStatus("status").notNull().default("on_track"),
+    currentValue: integer("current_value").notNull().default(0),
+    targetValue: integer("target_value").notNull().default(100),
+    unit: text("unit").notNull().default("%"),
+    rhythmTarget: text("rhythm_target"),
+    milestones: jsonb("milestones")
+      .$type<Array<{ id: string; title: string; done: boolean }>>()
+      .notNull()
+      .default([]),
+    notes: text("notes").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("goals_horizon_period_idx").on(t.horizon, t.periodKey),
+    index("goals_date_range_idx").on(t.startDateStr, t.endDateStr),
+    index("goals_pillar_status_idx").on(t.pillar, t.status),
+    index("goals_slug_key_idx").on(t.slugKey),
+  ],
+)
+
+export const goalCheckins = pgTable(
+  "goal_checkins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    goalId: uuid("goal_id")
+      .notNull()
+      .references(() => goals.id, { onDelete: "cascade" }),
+    periodKey: text("period_key").notNull(),
+    status: goalStatus("status").notNull(),
+    valueSnapshot: integer("value_snapshot").notNull(),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("goal_checkins_goal_created_idx").on(t.goalId, t.createdAt)],
+)
+
 // ─── API Tokens (Agent / Automation Bearer Auth) ──────────────────────────────
 
 export const apiTokens = pgTable(
@@ -500,6 +715,40 @@ export const apiTokensRelations = relations(apiTokens, ({ one }) => ({
   createdBy: one(users, {
     fields: [apiTokens.createdByUserId],
     references: [users.id],
+  }),
+}))
+
+export const peopleRelations = relations(people, ({ many }) => ({
+  scheduleAssignments: many(scheduleItemPeople),
+}))
+
+export const scheduleItemsRelations = relations(scheduleItems, ({ many, one }) => ({
+  attendees: many(scheduleItemPeople),
+  outcomeMemo: one(memos, {
+    fields: [scheduleItems.outcomeMemoId],
+    references: [memos.id],
+  }),
+}))
+
+export const scheduleItemPeopleRelations = relations(scheduleItemPeople, ({ one }) => ({
+  scheduleItem: one(scheduleItems, {
+    fields: [scheduleItemPeople.scheduleItemId],
+    references: [scheduleItems.id],
+  }),
+  person: one(people, {
+    fields: [scheduleItemPeople.personId],
+    references: [people.id],
+  }),
+}))
+
+export const goalsRelations = relations(goals, ({ many }) => ({
+  checkins: many(goalCheckins),
+}))
+
+export const goalCheckinsRelations = relations(goalCheckins, ({ one }) => ({
+  goal: one(goals, {
+    fields: [goalCheckins.goalId],
+    references: [goals.id],
   }),
 }))
 

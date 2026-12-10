@@ -1,0 +1,1863 @@
+<script lang="ts">
+  import { onDestroy, onMount, untrack } from "svelte"
+  import {
+    computeGoalProgressPercent,
+    GOAL_STATUS_META,
+    GOAL_STATUSES,
+    type GoalStatus,
+    type GoalSummaryDto,
+  } from "../lib/goals/goalHelpers"
+  import {
+    convertHorizonPreservingContext,
+    getMoodMeta,
+    JOURNAL_HORIZON_META,
+    JOURNAL_HORIZONS,
+    JOURNAL_TEMPLATES,
+    type JournalHorizon,
+    MOOD_OPTIONS,
+    periodKeyForDate,
+    resolveJournalPeriod,
+    stepPeriodKey,
+  } from "../lib/journal/periods"
+  import { getDayLunarAlmanac } from "../lib/lunar/vietnameseLunar"
+  import type { JournalEntryDto, JournalWorkspaceDto } from "../lib/models/journal"
+  import { getInitials, MR_STATUS_META } from "../lib/relationships/peopleHelpers"
+  import { toast } from "../lib/toast"
+
+  interface Props {
+    horizon: JournalHorizon
+    periodKey: string
+    todayDateStr: string
+    initialWorkspace?: JournalWorkspaceDto | null
+    initialRecentEntries?: JournalEntryDto[]
+    renderMemoHtml: (markdown: string) => string
+    onNavigate: (nextHorizon: JournalHorizon, nextPeriodKey: string) => void
+    onOpenMemo: (memoId: string) => void
+    onOpenPerson: (personId: string) => void
+    onOpenGoal?: (goalId: string) => void
+    onGoalCheckedIn?: (goal: GoalSummaryDto) => void
+    onDirtyChange?: (dirty: boolean) => void
+    onWorkspaceSynced?: (payload: {
+      workspace: JournalWorkspaceDto
+      recentEntries: JournalEntryDto[]
+    }) => void
+  }
+
+  const {
+    horizon,
+    periodKey,
+    todayDateStr,
+    initialWorkspace = null,
+    initialRecentEntries = [],
+    renderMemoHtml,
+    onNavigate,
+    onOpenMemo,
+    onOpenPerson,
+    onOpenGoal,
+    onGoalCheckedIn,
+    onDirtyChange,
+    onWorkspaceSynced,
+  }: Props = $props()
+
+  let activeHorizon = $state<JournalHorizon>(untrack(() => horizon))
+  let activePeriodKey = $state<string>(untrack(() => periodKey))
+  let workspace = $state.raw<JournalWorkspaceDto | null>(untrack(() => initialWorkspace))
+  let recentEntries = $state.raw<JournalEntryDto[]>(untrack(() => initialRecentEntries))
+
+  let draftHeadline = $state(untrack(() => initialWorkspace?.entry?.headline ?? ""))
+  let draftMood = $state<number | null>(untrack(() => initialWorkspace?.entry?.mood ?? null))
+  let draftBody = $state(untrack(() => initialWorkspace?.entry?.body ?? ""))
+  let savedSnapshot = $state(
+    untrack(() =>
+      JSON.stringify({
+        headline: initialWorkspace?.entry?.headline ?? "",
+        mood: initialWorkspace?.entry?.mood ?? null,
+        body: initialWorkspace?.entry?.body ?? "",
+      }),
+    ),
+  )
+
+  let editorTab = $state<"write" | "preview">("write")
+  let showEvidencePane = $state(true)
+  let isLoading = $state(false)
+  let isSaving = $state(false)
+  let lastSavedLabel = $state<string | null>(null)
+  let loadSeq = 0
+
+  // AI Reflection Coach state
+  let isCoachLoading = $state(false)
+  let coachPatterns = $state.raw<string[]>([])
+  let coachQuestions = $state.raw<string[]>([])
+  let coachError = $state<string | null>(null)
+
+  // Live Goal Check-in Widget state (inside Evidence Pane)
+  let activeCheckinGoalId = $state<string | null>(null)
+  let checkinValue = $state(0)
+  let checkinStatus = $state<GoalStatus>("on_track")
+  let checkinNote = $state("")
+  let isSavingGoalCheckin = $state(false)
+
+  const resolvedPeriod = $derived(
+    workspace?.period ?? resolveJournalPeriod(activeHorizon, activePeriodKey),
+  )
+
+  const currentPeriodKeyForToday = $derived(
+    periodKeyForDate(activeHorizon, todayDateStr) ?? todayDateStr,
+  )
+
+  const isViewingCurrentPeriod = $derived(activePeriodKey === currentPeriodKeyForToday)
+
+  const isDirty = $derived(
+    JSON.stringify({ headline: draftHeadline, mood: draftMood, body: draftBody }) !== savedSnapshot,
+  )
+
+  const dayLunarAlmanac = $derived(
+    activeHorizon === "day" ? getDayLunarAlmanac(activePeriodKey) : null,
+  )
+
+  const horizonMeta = $derived(JOURNAL_HORIZON_META[activeHorizon])
+
+  function notifyDirtyChange() {
+    onDirtyChange?.(isDirty)
+  }
+
+  function applyLoadedEntry(entry: JournalEntryDto | null) {
+    draftHeadline = entry?.headline ?? ""
+    draftMood = entry?.mood ?? null
+    draftBody = entry?.body ?? ""
+    savedSnapshot = JSON.stringify({
+      headline: draftHeadline,
+      mood: draftMood,
+      body: draftBody,
+    })
+    lastSavedLabel = entry?.updatedAt ? `Saved` : null
+    onDirtyChange?.(false)
+  }
+
+  async function loadWorkspace(targetHorizon: JournalHorizon, targetPeriodKey: string) {
+    const seq = ++loadSeq
+    isLoading = true
+    coachPatterns = []
+    coachQuestions = []
+    coachError = null
+
+    try {
+      const qs = new URLSearchParams({ horizon: targetHorizon, period: targetPeriodKey })
+      const res = await fetch(`/api/notes/journal?${qs.toString()}`)
+      const data = (await res.json()) as {
+        ok?: boolean
+        workspace?: JournalWorkspaceDto
+        recentEntries?: JournalEntryDto[]
+        message?: string
+        error?: string
+      }
+      if (seq !== loadSeq) return
+      if (!res.ok || !data.ok || !data.workspace) {
+        toast.error(data.message ?? data.error ?? "Failed to load journal entry")
+        return
+      }
+      activeHorizon = data.workspace.period.horizon
+      activePeriodKey = data.workspace.period.periodKey
+      workspace = data.workspace
+      recentEntries = data.recentEntries ?? []
+      applyLoadedEntry(data.workspace.entry)
+      onWorkspaceSynced?.({ workspace: data.workspace, recentEntries: data.recentEntries ?? [] })
+    } catch {
+      if (seq === loadSeq) {
+        toast.error("Failed to load journal workspace")
+      }
+    } finally {
+      if (seq === loadSeq) {
+        isLoading = false
+      }
+    }
+  }
+
+  async function saveCurrentEntry(options: { silent?: boolean } = {}): Promise<boolean> {
+    if (isSaving) return false
+    const hasContent = Boolean(draftHeadline.trim() || draftBody.trim() || draftMood !== null)
+    if (!hasContent && !workspace?.entry) {
+      return true
+    }
+
+    isSaving = true
+    try {
+      const res = await fetch("/api/notes/journal", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          horizon: activeHorizon,
+          periodKey: activePeriodKey,
+          headline: draftHeadline,
+          mood: draftMood,
+          body: draftBody,
+        }),
+      })
+      const data = (await res.json()) as {
+        ok?: boolean
+        entry?: JournalEntryDto
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok || !data.entry) {
+        if (!options.silent) toast.error(data.message ?? data.error ?? "Failed to save entry")
+        return false
+      }
+
+      const saved = data.entry
+      savedSnapshot = JSON.stringify({
+        headline: saved.headline,
+        mood: saved.mood,
+        body: saved.body,
+      })
+      if (workspace) {
+        workspace = { ...workspace, entry: saved }
+      }
+      const nextRecent = [
+        saved,
+        ...recentEntries.filter(
+          (r) => !(r.horizon === saved.horizon && r.periodKey === saved.periodKey),
+        ),
+      ]
+        .sort((a, b) => b.startDateStr.localeCompare(a.startDateStr))
+        .slice(0, 14)
+      recentEntries = nextRecent
+      lastSavedLabel = "Saved"
+      onDirtyChange?.(false)
+      if (workspace) {
+        onWorkspaceSynced?.({ workspace, recentEntries: nextRecent })
+      }
+      if (!options.silent) {
+        toast.success(`${horizonMeta.label} saved`)
+      }
+      return true
+    } catch {
+      if (!options.silent) toast.error("Network error while saving journal entry")
+      return false
+    } finally {
+      isSaving = false
+    }
+  }
+
+  export function hasUnsavedChanges(): boolean {
+    return isDirty
+  }
+
+  export async function flushPendingSave(): Promise<boolean> {
+    if (!isDirty) return true
+    return saveCurrentEntry({ silent: true })
+  }
+
+  /** Imperative navigation entry point used both internally and from parent NotesApp (popstate / Calendar). */
+  export async function navigateTo(
+    targetHorizon: JournalHorizon,
+    targetPeriodKey: string,
+    options: { skipParentNotify?: boolean } = {},
+  ) {
+    if (targetHorizon === activeHorizon && targetPeriodKey === activePeriodKey && workspace) {
+      return
+    }
+    if (isDirty) {
+      await saveCurrentEntry({ silent: true })
+    }
+    activeHorizon = targetHorizon
+    activePeriodKey = targetPeriodKey
+    if (!options.skipParentNotify) {
+      onNavigate(targetHorizon, targetPeriodKey)
+    }
+    await loadWorkspace(targetHorizon, targetPeriodKey)
+  }
+
+  onMount(() => {
+    const matchesInitial =
+      workspace &&
+      workspace.period.horizon === activeHorizon &&
+      workspace.period.periodKey === activePeriodKey
+    if (!matchesInitial) {
+      void loadWorkspace(activeHorizon, activePeriodKey)
+    }
+  })
+
+  onDestroy(() => {
+    onDirtyChange?.(false)
+  })
+
+  function handleHorizonClick(nextHorizon: JournalHorizon) {
+    if (nextHorizon === activeHorizon) return
+    const current = resolvedPeriod
+    const nextKey = current
+      ? convertHorizonPreservingContext(nextHorizon, current, todayDateStr)
+      : (periodKeyForDate(nextHorizon, todayDateStr) ?? todayDateStr)
+    void navigateTo(nextHorizon, nextKey)
+  }
+
+  function handleStepPeriod(delta: number) {
+    const next = stepPeriodKey(activeHorizon, activePeriodKey, delta)
+    if (next) void navigateTo(activeHorizon, next)
+  }
+
+  function handleJumpCurrent() {
+    void navigateTo(activeHorizon, currentPeriodKeyForToday)
+  }
+
+  function insertGuidedTemplate() {
+    const template = JOURNAL_TEMPLATES[activeHorizon]
+    if (!draftBody.trim()) {
+      draftBody = template
+    } else {
+      draftBody = `${draftBody.trimEnd()}\n\n${template}`
+    }
+    editorTab = "write"
+    notifyDirtyChange()
+  }
+
+  function quoteChildHighlight(entry: JournalEntryDto) {
+    const text = entry.headline.trim() || entry.body.trim().slice(0, 140)
+    if (!text) return
+    const moodMeta = getMoodMeta(entry.mood)
+    const moodPart = moodMeta ? ` ${moodMeta.icon}` : ""
+    const quoteLine = `> **${entry.periodKey}${moodPart}**: ${text}`
+    draftBody = draftBody.trim() ? `${draftBody.trimEnd()}\n\n${quoteLine}\n` : `${quoteLine}\n`
+    editorTab = "write"
+    notifyDirtyChange()
+    toast.success(`Quoted ${entry.periodKey}`)
+  }
+
+  function insertCoachQuestion(question: string) {
+    const block = `### ${question}\n`
+    draftBody = draftBody.trim() ? `${draftBody.trimEnd()}\n\n${block}` : block
+    editorTab = "write"
+    notifyDirtyChange()
+  }
+
+  function insertGoalToken(slugKey: string) {
+    draftBody = draftBody.trim() ? `${draftBody.trimEnd()} ^${slugKey}` : `^${slugKey} `
+    editorTab = "write"
+    notifyDirtyChange()
+  }
+
+  function toggleGoalCheckin(goal: GoalSummaryDto) {
+    if (activeCheckinGoalId === goal.id) {
+      activeCheckinGoalId = null
+      return
+    }
+    activeCheckinGoalId = goal.id
+    checkinValue = goal.currentValue
+    checkinStatus = goal.status
+    checkinNote = ""
+  }
+
+  async function saveReflectionGoalCheckin(goal: GoalSummaryDto) {
+    if (isSavingGoalCheckin) return
+    isSavingGoalCheckin = true
+    try {
+      const res = await fetch(`/api/notes/goals/${goal.id}/checkins`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          periodKey: activePeriodKey,
+          currentValue: checkinValue,
+          status: checkinStatus,
+          note: checkinNote,
+        }),
+      })
+      const data = (await res.json()) as {
+        ok?: boolean
+        goal?: GoalSummaryDto
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok || !data.goal) {
+        toast.error(data.message ?? data.error ?? "Failed to record goal check-in")
+        return
+      }
+      const updated = data.goal
+      if (workspace) {
+        workspace = {
+          ...workspace,
+          activeGoals: workspace.activeGoals.map((g) => (g.id === updated.id ? updated : g)),
+        }
+        onWorkspaceSynced?.({ workspace, recentEntries })
+      }
+      onGoalCheckedIn?.(updated)
+      const noteSuffix = checkinNote.trim() ? ` — ${checkinNote.trim()}` : ""
+      const line = `- 🎯 **${updated.title}** (^${updated.slugKey}): ${updated.currentValue}/${updated.targetValue} ${updated.unit} (${GOAL_STATUS_META[updated.status].label})${noteSuffix}`
+      draftBody = draftBody.trim() ? `${draftBody.trimEnd()}\n${line}` : line
+      notifyDirtyChange()
+      activeCheckinGoalId = null
+      toast.success(`Checked in on "${updated.title}"`)
+    } catch {
+      toast.error("Network error while checking in")
+    } finally {
+      isSavingGoalCheckin = false
+    }
+  }
+
+  async function handleAskCoach() {
+    if (isCoachLoading) return
+    isCoachLoading = true
+    coachError = null
+    try {
+      const res = await fetch("/api/notes/journal/coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          horizon: activeHorizon,
+          periodKey: activePeriodKey,
+          draftHeadline,
+          draftBody,
+        }),
+      })
+      const data = (await res.json()) as {
+        ok?: boolean
+        patterns?: string[]
+        questions?: string[]
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok) {
+        coachError = data.message ?? data.error ?? "AI Reflection Coach is unavailable right now."
+        return
+      }
+      coachPatterns = data.patterns ?? []
+      coachQuestions = data.questions ?? []
+      if (coachPatterns.length === 0 && coachQuestions.length === 0) {
+        coachError = "Not enough context yet — add a few highlights or notes and try again."
+      }
+    } catch {
+      coachError = "Failed to reach AI Reflection Coach."
+    } finally {
+      isCoachLoading = false
+    }
+  }
+
+  function handleWindowKeydown(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault()
+      void saveCurrentEntry()
+    }
+  }
+  function handleBeforeUnload(e: BeforeUnloadEvent) {
+    if (isDirty) {
+      e.preventDefault()
+      e.returnValue = ""
+    }
+  }
+</script>
+
+<svelte:window onkeydown={handleWindowKeydown} onbeforeunload={handleBeforeUnload} />
+
+<section class="journal-shell" aria-label="Diary and Self-Reflection Workspace">
+  <!-- Top Horizon & Period Header -->
+  <header class="journal-topbar">
+    <div class="journal-horizons" role="tablist" aria-label="Reflection horizon">
+      {#each JOURNAL_HORIZONS as h (h)}
+        <button
+          type="button"
+          role="tab"
+          class="j-horizon-btn"
+          class:active={activeHorizon === h}
+          aria-selected={activeHorizon === h}
+          onclick={() => handleHorizonClick(h)}
+        >
+          {JOURNAL_HORIZON_META[h].shortLabel}
+        </button>
+      {/each}
+    </div>
+
+    <div class="journal-period-nav">
+      <button
+        type="button"
+        class="j-nav-icon-btn"
+        aria-label="Previous {activeHorizon}"
+        title="Previous {activeHorizon}"
+        onclick={() => handleStepPeriod(-1)}
+      >
+        ‹
+      </button>
+      <div class="j-period-title-block">
+        <span class="j-period-title">{resolvedPeriod?.title ?? activePeriodKey}</span>
+        {#if resolvedPeriod?.subtitle}
+          <span class="j-period-sub">{resolvedPeriod.subtitle}</span>
+        {/if}
+      </div>
+      <button
+        type="button"
+        class="j-nav-icon-btn"
+        aria-label="Next {activeHorizon}"
+        title="Next {activeHorizon}"
+        onclick={() => handleStepPeriod(1)}
+      >
+        ›
+      </button>
+      <button
+        type="button"
+        class="j-nav-pill-btn"
+        disabled={isViewingCurrentPeriod}
+        onclick={handleJumpCurrent}
+      >
+        {activeHorizon === "day" ? "Today" : "Current"}
+      </button>
+      {#if resolvedPeriod?.parentHorizon && resolvedPeriod.parentPeriodKey}
+        <button
+          type="button"
+          class="j-nav-pill-btn zoom-out"
+          title="Zoom out to {resolvedPeriod.parentHorizon} reflection ({resolvedPeriod.parentPeriodKey})"
+          onclick={() =>
+            void navigateTo(resolvedPeriod.parentHorizon!, resolvedPeriod.parentPeriodKey!)}
+        >
+          ↗ {resolvedPeriod.parentShortLabel}
+        </button>
+      {/if}
+    </div>
+
+    <div class="journal-actions">
+      <span class="j-save-state" data-dirty={isDirty || undefined}>
+        {#if isSaving}
+          Saving…
+        {:else if isDirty}
+          Unsaved
+        {:else if lastSavedLabel}
+          ✓ {lastSavedLabel}
+        {/if}
+      </span>
+      <button
+        type="button"
+        class="j-sec-btn"
+        title="Toggle Period Evidence side panel"
+        onclick={() => (showEvidencePane = !showEvidencePane)}
+      >
+        {showEvidencePane ? "Hide Evidence" : "Show Evidence"}
+      </button>
+      <button
+        type="button"
+        class="j-primary-btn"
+        disabled={isSaving || (!isDirty && Boolean(workspace?.entry))}
+        title="Save entry (Ctrl+S / ⌘S)"
+        onclick={() => void saveCurrentEntry()}
+      >
+        {isSaving ? "Saving…" : "Save"}
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Split Layout: Document Editor + Telescoping Evidence -->
+  <div class="journal-grid" class:single-pane={!showEvidencePane}>
+    <!-- Left Pane: Editorial Writing Space -->
+    <div class="journal-editor-col">
+      <div class="journal-editor-card">
+        {#if dayLunarAlmanac}
+          <div class="j-lunar-strip">
+            <span>
+              🌙 <strong>{dayLunarAlmanac.lunarShortLabel} ÂL</strong> · {dayLunarAlmanac.lunarMonthLabel} ({dayLunarAlmanac.monthLengthLabel}) · Năm {dayLunarAlmanac.canChiYear} · Ngày {dayLunarAlmanac.canChiDay} · Tiết {dayLunarAlmanac.tietKhi}
+            </span>
+            {#if dayLunarAlmanac.lunarHoliday}
+              <span class="j-lunar-holiday">🏮 {dayLunarAlmanac.lunarHoliday}</span>
+            {/if}
+          </div>
+        {/if}
+
+        <div class="j-meta-row">
+          <input
+            type="text"
+            class="j-headline-input"
+            bind:value={draftHeadline}
+            oninput={notifyDirtyChange}
+            placeholder={horizonMeta.headlinePlaceholder}
+            aria-label="Period headline or highlight"
+          />
+
+          <div class="j-mood-picker" role="group" aria-label="Energy and mood level">
+            {#each MOOD_OPTIONS as m (m.value)}
+              <button
+                type="button"
+                class="j-mood-btn"
+                class:active={draftMood === m.value}
+                aria-pressed={draftMood === m.value}
+                title="{m.label} ({m.value}/5)"
+                onclick={() => {
+                  draftMood = draftMood === m.value ? null : m.value
+                  notifyDirtyChange()
+                }}
+              >
+                {m.icon}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="j-editor-toolbar">
+          <div class="j-mode-tabs" role="tablist" aria-label="Editor mode">
+            <button
+              type="button"
+              role="tab"
+              class="j-mode-tab"
+              class:active={editorTab === "write"}
+              aria-selected={editorTab === "write"}
+              onclick={() => (editorTab = "write")}
+            >
+              ✏️ Write
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="j-mode-tab"
+              class:active={editorTab === "preview"}
+              aria-selected={editorTab === "preview"}
+              onclick={() => (editorTab = "preview")}
+            >
+              👁 Preview
+            </button>
+          </div>
+          <button
+            type="button"
+            class="j-template-btn"
+            title="Insert guided reflection prompts for {horizonMeta.label}"
+            onclick={insertGuidedTemplate}
+          >
+            + Guided Prompts
+          </button>
+        </div>
+
+        {#if isLoading && !workspace}
+          <div class="j-loading-box">Loading {horizonMeta.label.toLowerCase()}…</div>
+        {:else if editorTab === "write"}
+          <textarea
+            class="j-textarea"
+            bind:value={draftBody}
+            oninput={notifyDirtyChange}
+            placeholder={horizonMeta.editorPlaceholder}
+            aria-label="{horizonMeta.label} markdown body"
+          ></textarea>
+        {:else}
+          <div class="j-preview memo-html-content">
+            {#if draftBody.trim()}
+              {@html renderMemoHtml(draftBody)}
+            {:else}
+              <p class="j-empty-preview">Nothing written for this period yet.</p>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      <!-- Recent Entries Archive Bar -->
+      {#if recentEntries.length > 0}
+        <section class="j-recent-card" aria-label="Recent {horizonMeta.label} entries">
+          <h3 class="j-section-eyebrow">Recent {horizonMeta.label} Entries</h3>
+          <div class="j-recent-chips">
+            {#each recentEntries as item (item.id)}
+              {@const moodMeta = getMoodMeta(item.mood)}
+              <button
+                type="button"
+                class="j-recent-chip"
+                class:active={item.periodKey === activePeriodKey && item.horizon === activeHorizon}
+                onclick={() => void navigateTo(item.horizon, item.periodKey)}
+              >
+                <span class="j-recent-key">{item.periodKey}</span>
+                {#if moodMeta}
+                  <span aria-hidden="true">{moodMeta.icon}</span>
+                {/if}
+                {#if item.headline}
+                  <span class="j-recent-hl">{item.headline}</span>
+                {/if}
+              </button>
+            {/each}
+          </div>
+        </section>
+      {/if}
+    </div>
+
+    <!-- Right Pane: Telescoping Period Evidence & Rollup -->
+    {#if showEvidencePane}
+      <aside class="journal-evidence-col" aria-label="Period evidence and rollup">
+        <!-- Past Echoes ("On This Period") -->
+        {#if workspace && workspace.pastEchoes.length > 0}
+          <section class="ev-card ev-echo-card">
+            <h3 class="j-section-eyebrow">🕰️ On This Period</h3>
+            {#each workspace.pastEchoes as echo (echo.entry.id)}
+              <div class="ev-echo-item">
+                <div class="ev-echo-head">
+                  <span class="ev-echo-label">{echo.label} · {echo.entry.periodKey}</span>
+                  <button
+                    type="button"
+                    class="ev-mini-link"
+                    onclick={() => void navigateTo(echo.entry.horizon, echo.entry.periodKey)}
+                  >
+                    Open ↗
+                  </button>
+                </div>
+                {#if echo.entry.headline}
+                  <div class="ev-echo-hl">“{echo.entry.headline}”</div>
+                {/if}
+                {#if echo.entry.body}
+                  <p class="ev-echo-snippet">{echo.entry.body.slice(0, 160)}{echo.entry.body.length > 160 ? "…" : ""}</p>
+                {/if}
+              </div>
+            {/each}
+          </section>
+        {/if}
+
+        <!-- Child Reflections Rollup (Telescoping) -->
+        {#if resolvedPeriod?.childHorizon}
+          <section class="ev-card">
+            <div class="ev-card-head">
+              <h3 class="j-section-eyebrow">
+                {JOURNAL_HORIZON_META[resolvedPeriod.childHorizon].label} Rollup
+                ({workspace?.childEntries.length ?? 0})
+              </h3>
+              {#if workspace && workspace.moodSummary.averageMood !== null}
+                <span class="ev-mood-avg">
+                  Avg Energy: {workspace.moodSummary.averageMood}/5 ({workspace.moodSummary.count}d)
+                </span>
+              {/if}
+            </div>
+
+            {#if !workspace || workspace.childEntries.length === 0}
+              <p class="ev-empty">
+                No {JOURNAL_HORIZON_META[resolvedPeriod.childHorizon].label.toLowerCase()} entries recorded in this period yet.
+              </p>
+            {:else}
+              <div class="ev-list">
+                {#each workspace.childEntries as child (child.id)}
+                  {@const moodMeta = getMoodMeta(child.mood)}
+                  <div class="ev-child-row">
+                    <button
+                      type="button"
+                      class="ev-child-main"
+                      onclick={() => void navigateTo(child.horizon, child.periodKey)}
+                    >
+                      <span class="ev-child-top">
+                        <strong>{child.periodKey}</strong>
+                        {#if moodMeta}
+                          <span title={moodMeta.label}>{moodMeta.icon}</span>
+                        {/if}
+                      </span>
+                      <span class="ev-child-text">
+                        {child.headline || child.body.slice(0, 100) || "(empty)"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="ev-quote-btn"
+                      title="Quote highlight into current reflection"
+                      onclick={() => quoteChildHighlight(child)}
+                    >
+                      + Quote
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+
+            {#if workspace && workspace.secondaryChildEntries.length > 0}
+              <div class="ev-secondary-block">
+                <span class="ev-sub-heading">
+                  {activeHorizon === "month" ? "Daily Highlights" : "Monthly Highlights"} ({workspace.secondaryChildEntries.length})
+                </span>
+                <div class="ev-secondary-chips">
+                  {#each workspace.secondaryChildEntries.slice(0, 12) as sec (sec.id)}
+                    <button
+                      type="button"
+                      class="ev-sec-chip"
+                      onclick={() => void navigateTo(sec.horizon, sec.periodKey)}
+                    >
+                      <strong>{sec.periodKey.slice(5)}</strong>
+                      {#if sec.headline}
+                        <span>{sec.headline}</span>
+                      {/if}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+          </section>
+        {/if}
+
+        <!-- Active Goals Check-in Compass -->
+        {#if workspace && workspace.activeGoals.length > 0}
+          <section class="ev-card">
+            <h3 class="j-section-eyebrow">
+              🎯 Active Goals Check-in ({workspace.activeGoals.length})
+            </h3>
+            <div class="ev-list">
+              {#each workspace.activeGoals as goal (goal.id)}
+                {@const pct = computeGoalProgressPercent(goal)}
+                <div class="ev-goal-card">
+                  <div class="ev-goal-top">
+                    <button
+                      type="button"
+                      class="ev-goal-title"
+                      onclick={() => onOpenGoal?.(goal.id)}
+                    >
+                      {goal.title}
+                    </button>
+                    <span class="ev-goal-pct">{pct}%</span>
+                  </div>
+                  <div class="ev-goal-bar">
+                    <div class="ev-goal-bar-fill" style:width={`${pct}%`}></div>
+                  </div>
+                  <div class="ev-goal-bottom">
+                    <span class="ev-plain-sub">
+                      {goal.currentValue}/{goal.targetValue} {goal.unit} · {GOAL_STATUS_META[goal.status].label}
+                    </span>
+                    <div class="ev-goal-btns">
+                      <button
+                        type="button"
+                        class="ev-quote-btn"
+                        onclick={() => insertGoalToken(goal.slugKey)}
+                      >
+                        + ^{goal.slugKey}
+                      </button>
+                      <button
+                        type="button"
+                        class="ev-quote-btn accent"
+                        onclick={() => toggleGoalCheckin(goal)}
+                      >
+                        Check-in
+                      </button>
+                    </div>
+                  </div>
+
+                  {#if activeCheckinGoalId === goal.id}
+                    <div class="ev-goal-checkin-form">
+                      <div class="ev-gc-row">
+                        <input type="number" min="0" class="ev-gc-num" bind:value={checkinValue} />
+                        <span class="ev-plain-sub">/ {goal.targetValue} {goal.unit}</span>
+                        <select class="ev-gc-select" bind:value={checkinStatus}>
+                          {#each GOAL_STATUSES as st (st)}
+                            <option value={st}>{GOAL_STATUS_META[st].label}</option>
+                          {/each}
+                        </select>
+                      </div>
+                      <input
+                        type="text"
+                        class="ev-gc-note"
+                        bind:value={checkinNote}
+                        placeholder="1-line progress note (also logs into this reflection)"
+                      />
+                      <div class="ev-gc-actions">
+                        <button
+                          type="button"
+                          class="ev-quote-btn"
+                          onclick={() => (activeCheckinGoalId = null)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          class="ev-coach-btn"
+                          disabled={isSavingGoalCheckin}
+                          onclick={() => void saveReflectionGoalCheckin(goal)}
+                        >
+                          {isSavingGoalCheckin ? "Saving…" : "Save Check-in"}
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        <!-- Relationships & Meetings -->
+        <section class="ev-card">
+          <h3 class="j-section-eyebrow">
+            👥 People & Schedule ({workspace?.relationshipsSummary.mrs.length ?? 0} MRs · {workspace?.relationshipsSummary.events.length ?? 0} Events)
+          </h3>
+
+          {#if workspace && workspace.relationshipsSummary.peopleMet.length > 0}
+            <div class="ev-people-pills">
+              {#each workspace.relationshipsSummary.peopleMet as person (person.id)}
+                <button
+                  type="button"
+                  class="ev-person-pill"
+                  onclick={() => onOpenPerson(person.id)}
+                >
+                  <span class="ev-avatar-xs">
+                    {#if person.avatarUrl}
+                      <img src={person.avatarUrl} alt={person.name} />
+                    {:else}
+                      {getInitials(person.name)}
+                    {/if}
+                  </span>
+                  <span>{person.name}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+
+          {#if workspace && (workspace.relationshipsSummary.mrs.length > 0 || workspace.relationshipsSummary.events.length > 0)}
+            <div class="ev-list">
+              {#each workspace.relationshipsSummary.mrs.slice(0, 8) as mr (mr.id)}
+                <div class="ev-plain-row">
+                  <span>🤝</span>
+                  <span class="ev-plain-text">
+                    <strong>{mr.title}</strong>
+                    <span class="ev-plain-sub">
+                      {mr.dateStr}{mr.startTime ? ` · ${mr.startTime}` : ""} · {MR_STATUS_META[mr.mrStatus].label}
+                    </span>
+                  </span>
+                </div>
+              {/each}
+              {#each workspace.relationshipsSummary.events.slice(0, 6) as ev (`${ev.source}-${ev.dateStr}-${ev.title}`)}
+                <div class="ev-plain-row">
+                  <span>{ev.source === "birthday" ? "🎂" : "📅"}</span>
+                  <span class="ev-plain-text">
+                    <strong>{ev.title}</strong>
+                    <span class="ev-plain-sub">
+                      {ev.dateStr}{ev.lunarBadge ? ` · 🌙 ${ev.lunarBadge}` : ""}
+                    </span>
+                  </span>
+                </div>
+              {/each}
+            </div>
+          {:else}
+            <p class="ev-empty">No MRs, events, or birthdays logged in this period.</p>
+          {/if}
+        </section>
+
+        <!-- Completed Tasks & Notes Captured -->
+        <section class="ev-card">
+          <h3 class="j-section-eyebrow">
+            ☑️ Tasks & Notes ({workspace?.notesSummary.completedTasksCount ?? 0} done · {workspace?.notesSummary.capturedNotes.length ?? 0} notes)
+          </h3>
+
+          {#if workspace && workspace.notesSummary.completedTasks.length > 0}
+            <div class="ev-sub-heading">Completed Tasks</div>
+            <div class="ev-list">
+              {#each workspace.notesSummary.completedTasks.slice(0, 8) as task (task.id)}
+                <button type="button" class="ev-memo-row" onclick={() => onOpenMemo(task.id)}>
+                  <span>✓</span>
+                  <span class="ev-memo-text">{task.preview}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+
+          {#if workspace && workspace.notesSummary.capturedNotes.length > 0}
+            <div class="ev-sub-heading">Notes Captured</div>
+            <div class="ev-list">
+              {#each workspace.notesSummary.capturedNotes.slice(0, 8) as note (note.id)}
+                <button type="button" class="ev-memo-row" onclick={() => onOpenMemo(note.id)}>
+                  <span>{note.isPinned ? "📌" : "📝"}</span>
+                  <span class="ev-memo-text">{note.preview}</span>
+                </button>
+              {/each}
+            </div>
+          {:else if !workspace || workspace.notesSummary.completedTasks.length === 0}
+            <p class="ev-empty">No notes or completed tasks in this window.</p>
+          {/if}
+        </section>
+
+        <!-- AI Reflection Coach -->
+        <section class="ev-card ev-coach-card">
+          <div class="ev-card-head">
+            <h3 class="j-section-eyebrow">✨ AI Reflection Coach</h3>
+            <button
+              type="button"
+              class="ev-coach-btn"
+              disabled={isCoachLoading}
+              onclick={() => void handleAskCoach()}
+            >
+              {isCoachLoading ? "Thinking…" : "Ask 3 Questions"}
+            </button>
+          </div>
+
+          {#if coachError}
+            <p class="ev-coach-error">{coachError}</p>
+          {:else if coachPatterns.length > 0 || coachQuestions.length > 0}
+            {#if coachPatterns.length > 0}
+              <ul class="ev-coach-patterns">
+                {#each coachPatterns as pat (pat)}
+                  <li>{pat}</li>
+                {/each}
+              </ul>
+            {/if}
+            {#if coachQuestions.length > 0}
+              <div class="ev-coach-questions">
+                {#each coachQuestions as q (q)}
+                  <div class="ev-coach-q-row">
+                    <span>{q}</span>
+                    <button
+                      type="button"
+                      class="ev-quote-btn"
+                      onclick={() => insertCoachQuestion(q)}
+                    >
+                      + Answer
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          {:else}
+            <p class="ev-empty">
+              Spots patterns across your highlights, meetings, and tasks — and suggests 3 reflection questions without writing for you.
+            </p>
+          {/if}
+        </section>
+      </aside>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .journal-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    width: 100%;
+    max-width: 1320px;
+    margin: 0 auto;
+    padding-bottom: 2rem;
+  }
+
+  .journal-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  :global(html[data-theme="dark"]) .journal-topbar,
+  :global(html.dark) .journal-topbar {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .journal-horizons {
+    display: inline-flex;
+    padding: 0.2rem;
+    border-radius: 8px;
+    background: var(--color-neutral);
+    border: 1px solid var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .journal-horizons,
+  :global(html.dark) .journal-horizons {
+    background: #27272a;
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .j-horizon-btn {
+    border: none;
+    border-radius: 6px;
+    padding: 0.34rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: transparent;
+    color: var(--color-secondary);
+    cursor: pointer;
+  }
+
+  .j-horizon-btn.active {
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  :global(html[data-theme="dark"]) .j-horizon-btn.active,
+  :global(html.dark) .j-horizon-btn.active {
+    background: #18181b;
+    color: #f8fafc;
+  }
+
+  .journal-period-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .j-period-title-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 170px;
+    text-align: center;
+  }
+
+  .j-period-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .j-period-sub {
+    font-size: 0.72rem;
+    color: var(--color-secondary);
+  }
+
+  .j-nav-icon-btn,
+  .j-nav-pill-btn,
+  .j-sec-btn,
+  .j-primary-btn {
+    height: 32px;
+    border-radius: 7px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .j-nav-icon-btn {
+    width: 32px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-size: 1.05rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .j-nav-pill-btn,
+  .j-sec-btn {
+    padding: 0 0.65rem;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-primary);
+  }
+
+  .j-nav-pill-btn.zoom-out {
+    border-color: color-mix(in srgb, var(--color-tertiary) 40%, transparent);
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+  }
+
+  .j-nav-pill-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  :global(html[data-theme="dark"]) .j-nav-icon-btn,
+  :global(html[data-theme="dark"]) .j-nav-pill-btn,
+  :global(html[data-theme="dark"]) .j-sec-btn,
+  :global(html.dark) .j-nav-icon-btn,
+  :global(html.dark) .j-nav-pill-btn,
+  :global(html.dark) .j-sec-btn {
+    background: #27272a;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .j-primary-btn {
+    padding: 0 0.9rem;
+    border: none;
+    background: var(--color-tertiary);
+    color: var(--color-on-primary, #ffffff);
+  }
+
+  .j-primary-btn:hover:not(:disabled) {
+    background: var(--color-tertiary-hover);
+  }
+
+  .j-primary-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .journal-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .j-save-state {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+  }
+
+  .j-save-state[data-dirty="true"] {
+    color: var(--color-tertiary);
+  }
+
+  /* Split Grid */
+  .journal-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+    gap: 0.95rem;
+    align-items: start;
+  }
+
+  .journal-grid.single-pane {
+    grid-template-columns: minmax(0, 860px);
+    justify-content: center;
+  }
+
+  .journal-editor-col,
+  .journal-evidence-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-width: 0;
+  }
+
+  .journal-editor-card,
+  .j-recent-card,
+  .ev-card {
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-surface);
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  :global(html[data-theme="dark"]) .journal-editor-card,
+  :global(html[data-theme="dark"]) .j-recent-card,
+  :global(html[data-theme="dark"]) .ev-card,
+  :global(html.dark) .journal-editor-card,
+  :global(html.dark) .j-recent-card,
+  :global(html.dark) .ev-card {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .j-lunar-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.76rem;
+    color: var(--color-secondary);
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    background: var(--color-surface-subtle, #faf8f4);
+  }
+
+  :global(html[data-theme="dark"]) .j-lunar-strip,
+  :global(html.dark) .j-lunar-strip {
+    background: #222226;
+  }
+
+  .j-lunar-holiday {
+    font-weight: 700;
+    color: var(--color-tertiary);
+  }
+
+  .j-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .j-headline-input {
+    flex: 1;
+    min-width: 220px;
+    height: 40px;
+    padding: 0 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface-subtle, #faf8f4);
+    color: var(--color-primary);
+    font-size: 0.94rem;
+    font-weight: 600;
+    font-family: inherit;
+  }
+
+  :global(html[data-theme="dark"]) .j-headline-input,
+  :global(html.dark) .j-headline-input {
+    background: #222226;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  .j-mood-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .j-mood-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    font-size: 1rem;
+    cursor: pointer;
+    opacity: 0.65;
+    transition: transform 120ms ease, opacity 120ms ease, border-color 120ms ease;
+  }
+
+  .j-mood-btn:hover {
+    opacity: 1;
+  }
+
+  .j-mood-btn.active {
+    opacity: 1;
+    border-color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
+    transform: scale(1.06);
+  }
+
+  .j-editor-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-bottom: 1px solid var(--color-border);
+    padding-bottom: 0.55rem;
+  }
+
+  .j-mode-tabs {
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+
+  .j-mode-tab,
+  .j-template-btn {
+    padding: 0.28rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.77rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .j-mode-tab.active {
+    background: var(--color-neutral);
+    color: var(--color-primary);
+    border-color: var(--color-border);
+  }
+
+  .j-template-btn {
+    border-color: var(--color-border);
+    color: var(--color-primary);
+  }
+
+  .j-template-btn:hover {
+    background: var(--color-surface-hover);
+  }
+
+  .j-textarea {
+    width: 100%;
+    min-height: 400px;
+    box-sizing: border-box;
+    resize: vertical;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 0.94rem;
+    line-height: 1.68;
+    font-family: inherit;
+  }
+
+  :global(html[data-theme="dark"]) .j-textarea,
+  :global(html.dark) .j-textarea {
+    color: #f4f4f5;
+  }
+
+  .j-preview {
+    min-height: 400px;
+    font-size: 0.94rem;
+    line-height: 1.68;
+  }
+
+  .j-empty-preview,
+  .j-loading-box {
+    color: var(--color-secondary);
+    font-size: 0.86rem;
+    padding: 1rem 0;
+  }
+
+  /* Recent Entries */
+  .j-section-eyebrow {
+    margin: 0;
+    font-size: 0.73rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-secondary);
+  }
+
+  .j-recent-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .j-recent-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    max-width: 240px;
+    padding: 0.28rem 0.6rem;
+    border-radius: 9999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle, #faf8f4);
+    color: var(--color-primary);
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
+  .j-recent-chip.active {
+    border-color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+  }
+
+  :global(html[data-theme="dark"]) .j-recent-chip,
+  :global(html.dark) .j-recent-chip {
+    background: #222226;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .j-recent-key {
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .j-recent-hl {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.85;
+  }
+
+  /* Evidence Cards */
+  .ev-card {
+    padding: 0.85rem 0.95rem;
+    gap: 0.55rem;
+  }
+
+  .ev-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .ev-mood-avg {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.1rem 0.48rem;
+    border-radius: 9999px;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+  }
+
+  .ev-empty {
+    margin: 0;
+    font-size: 0.79rem;
+    color: var(--color-secondary);
+    line-height: 1.45;
+  }
+
+  .ev-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .ev-child-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding: 0.45rem 0.55rem;
+    border-radius: 8px;
+    background: var(--color-surface-subtle, #faf8f4);
+    border: 1px solid var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .ev-child-row,
+  :global(html.dark) .ev-child-row {
+    background: #222226;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .ev-child-main {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    padding: 0;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .ev-child-top {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+  }
+
+  .ev-child-text {
+    font-size: 0.79rem;
+    color: var(--color-secondary);
+    line-height: 1.35;
+  }
+
+  .ev-quote-btn {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-secondary);
+    border-radius: 6px;
+    padding: 0.18rem 0.45rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .ev-quote-btn:hover,
+  .ev-quote-btn.accent {
+    color: var(--color-tertiary);
+    border-color: var(--color-tertiary);
+  }
+
+  .ev-goal-card {
+    padding: 0.5rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle, #faf8f4);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  :global(html[data-theme="dark"]) .ev-goal-card,
+  :global(html.dark) .ev-goal-card {
+    background: #222226;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .ev-goal-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .ev-goal-title {
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--color-primary);
+    font-size: 0.81rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ev-goal-title:hover {
+    color: var(--color-tertiary);
+  }
+
+  .ev-goal-pct {
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--color-tertiary);
+    flex-shrink: 0;
+  }
+
+  .ev-goal-bar {
+    height: 5px;
+    border-radius: 9999px;
+    background: var(--color-neutral);
+    overflow: hidden;
+  }
+
+  .ev-goal-bar-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background: var(--color-tertiary);
+  }
+
+  .ev-goal-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .ev-goal-btns {
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+
+  .ev-goal-checkin-form {
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .ev-gc-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .ev-gc-num,
+  .ev-gc-select,
+  .ev-gc-note {
+    padding: 0.24rem 0.45rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-size: 0.76rem;
+    font-family: inherit;
+  }
+
+  .ev-gc-num {
+    width: 68px;
+  }
+
+  .ev-gc-note {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .ev-gc-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.35rem;
+  }
+
+  .ev-secondary-block {
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .ev-sub-heading {
+    font-size: 0.71rem;
+    font-weight: 700;
+    color: var(--color-secondary);
+  }
+
+  .ev-secondary-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  .ev-sec-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 100%;
+    padding: 0.18rem 0.45rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 0.72rem;
+    cursor: pointer;
+  }
+
+  .ev-sec-chip span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 160px;
+  }
+
+  .ev-echo-card {
+    border-color: color-mix(in srgb, var(--color-tertiary) 32%, var(--color-border));
+    background: color-mix(in srgb, var(--color-tertiary) 4%, var(--color-surface));
+  }
+
+  .ev-echo-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .ev-echo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--color-tertiary);
+  }
+
+  .ev-mini-link {
+    border: none;
+    background: transparent;
+    color: var(--color-tertiary);
+    font-size: 0.73rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .ev-echo-hl {
+    font-size: 0.84rem;
+    font-weight: 700;
+  }
+
+  .ev-echo-snippet {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--color-secondary);
+    line-height: 1.4;
+  }
+
+  .ev-people-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .ev-person-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.55rem 0.2rem 0.25rem;
+    border-radius: 9999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle, #faf8f4);
+    color: var(--color-primary);
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ev-avatar-xs {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.62rem;
+    font-weight: 700;
+    background: var(--color-neutral);
+    color: var(--color-secondary);
+  }
+
+  .ev-avatar-xs img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .ev-plain-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    font-size: 0.78rem;
+  }
+
+  .ev-plain-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .ev-plain-sub {
+    font-size: 0.71rem;
+    color: var(--color-secondary);
+  }
+
+  .ev-memo-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.35rem 0.45rem;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  .ev-memo-row:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-border);
+  }
+
+  .ev-memo-text {
+    line-height: 1.35;
+  }
+
+  .ev-coach-btn {
+    padding: 0.28rem 0.65rem;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--color-tertiary) 45%, transparent);
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .ev-coach-error {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--color-tertiary);
+  }
+
+  .ev-coach-patterns {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.79rem;
+    color: var(--color-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .ev-coach-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .ev-coach-q-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.55rem;
+    border-radius: 8px;
+    background: var(--color-surface-subtle, #faf8f4);
+    border: 1px solid var(--color-border);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  :global(html[data-theme="dark"]) .ev-coach-q-row,
+  :global(html.dark) .ev-coach-q-row {
+    background: #222226;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  @media (max-width: 960px) {
+    .journal-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
