@@ -1805,6 +1805,13 @@
     }
   }
 
+  function getTimelineFilterOptions() {
+    return {
+      ...getActiveFilterOptions(),
+      excludeCompleted: true,
+    }
+  }
+
   function applyFilterChange(options: { historyMode?: "replace" | "push"; skipUrlSync?: boolean } = {}) {
     if (searchDebounceTimer) {
       clearTimeout(searchDebounceTimer)
@@ -1857,7 +1864,7 @@
   }
 
   // Filtered memos derived (always kept in pinned-first, newest-first order)
-  const filteredMemos = $derived.by(() => filterAndSortMemos(memos, getActiveFilterOptions()))
+  const filteredMemos = $derived.by(() => filterAndSortMemos(memos, getTimelineFilterOptions()))
   let isPinnedSheetOpen = $state(false)
   const mobilePinnedPartition = $derived.by(() =>
     partitionMobilePinnedMemos({
@@ -2868,7 +2875,7 @@
       const refreshLimit = options.resetPagination
         ? NOTES_PAGE_SIZE
         : Math.min(Math.max(memos.length, NOTES_PAGE_SIZE), 200)
-      const params = buildNotesQueryParams(getActiveFilterOptions(), { limit: refreshLimit })
+      const params = buildNotesQueryParams(getTimelineFilterOptions(), { limit: refreshLimit })
 
       const res = await fetch(`/api/notes?${params.toString()}`, {
         signal: controller.signal,
@@ -2918,7 +2925,7 @@
     loadMoreError = false
 
     try {
-      const params = buildNotesQueryParams(getActiveFilterOptions(), {
+      const params = buildNotesQueryParams(getTimelineFilterOptions(), {
         limit: NOTES_PAGE_SIZE,
         offset: filteredMemos.length,
       })
@@ -2981,7 +2988,7 @@
         tasksCount: isTaskMemo(created) ? stats.tasksCount + 1 : stats.tasksCount,
       }
     }
-    if (filterAndSortMemos([created], getActiveFilterOptions()).length > 0) {
+    if (filterAndSortMemos([created], getTimelineFilterOptions()).length > 0) {
       filteredTotal += 1
     }
   }
@@ -5625,6 +5632,7 @@
       class="feed-column"
       class:view-single={(activeView === "timeline" || activeView === "tasks" || activeView === "trash") && viewMode === "single"}
       class:view-calendar={activeView === "calendar"}
+      class:view-journal={activeView === "journal"}
     >
 
       <!-- Active Filters Bar (Hidden on mobile where filters live inside the sidebar) -->
@@ -8044,6 +8052,12 @@
     gap: 0.9rem;
   }
 
+  .feed-column.view-journal {
+    padding: 0;
+    overflow: hidden;
+    gap: 0;
+  }
+
   .feed-column.view-single .composer-card,
   .feed-column.view-single .feed-active-filters,
   .feed-column.view-single .active-filters,
@@ -8183,6 +8197,12 @@
       overflow: hidden;
       padding: 0.5rem var(--notes-listing-gap) max(0.65rem, env(safe-area-inset-bottom, 0px));
       gap: 0.5rem;
+    }
+
+    .feed-column.view-journal {
+      overflow: hidden;
+      padding: 0;
+      gap: 0;
     }
   }
 

@@ -82,6 +82,7 @@ export interface ListMemosOptions {
   onlyPinned?: boolean
   onlyTasks?: boolean
   onlyDeleted?: boolean
+  excludeCompleted?: boolean
   taskScope?: TaskScope
   priority?: TaskPriority
   hasGeo?: boolean
@@ -91,6 +92,8 @@ export interface ListMemosOptions {
 }
 
 const TASK_CHECKLIST_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[[ xX]\\][ \\t\\r\\n]"
+const TASK_CHECKED_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[[xX]\\]([ \\t\\r\\n]|$)"
+const TASK_UNCHECKED_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[ \\]([ \\t\\r\\n]|$)"
 
 function buildJsonbDateInRangeSql(
   jsonPath: SQL,
@@ -118,6 +121,7 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     onlyPinned,
     onlyTasks,
     onlyDeleted,
+    excludeCompleted,
     taskScope,
     priority,
     hasGeo,
@@ -152,6 +156,15 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
         sql`${memos.metadata}->'task'->>'dueAt' IS NOT NULL`,
         sql`${memos.metadata}->'task'->>'scheduledAt' IS NOT NULL`,
       ),
+    )
+  }
+
+  if (excludeCompleted) {
+    conditions.push(
+      sql`COALESCE(${memos.metadata}->'task'->>'status', '') NOT IN ('done', 'cancelled')`,
+    )
+    conditions.push(
+      sql`NOT (${memos.metadata}->'task'->>'status' IS NULL AND ${memos.content} ~ ${TASK_CHECKED_SQL_REGEX} AND NOT (${memos.content} ~ ${TASK_UNCHECKED_SQL_REGEX}))`,
     )
   }
 

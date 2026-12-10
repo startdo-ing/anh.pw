@@ -168,6 +168,10 @@ describe("notes listing helpers", () => {
 
     const minimal = buildNotesQueryParams({ searchQuery: "   " }, { limit: 50, offset: 0 })
     expect(minimal.toString()).toBe("limit=50")
+
+    const timelineParams = buildNotesQueryParams({ excludeCompleted: true }, { limit: 50 })
+    expect(timelineParams.get("excludeCompleted")).toBe("1")
+    expect(parseNotesQueryParams(timelineParams).excludeCompleted).toBe(true)
   })
 
   test("parseNotesQueryParams parses filter list and clamps pagination bounds", () => {
@@ -186,6 +190,7 @@ describe("notes listing helpers", () => {
       onlyPinned: true,
       onlyTasks: true,
       onlyDeleted: false,
+      excludeCompleted: false,
       taskScope: undefined,
       priority: undefined,
       hasGeo: false,
@@ -655,5 +660,62 @@ describe("notes listing helpers", () => {
 
     const filtered = filterAndSortMemos([reminder, sameDay], { date: "2027-01-30" })
     expect(filtered.map((m) => m.id)).toEqual(["rem-1"])
+  })
+
+  test("filterAndSortMemos excludes completed tasks when excludeCompleted is true", () => {
+    const items = [
+      {
+        id: "note-1",
+        isPinned: false,
+        createdAt: "2026-11-29T10:00:00.000Z",
+        content: "Regular note without tasks",
+        space: null,
+        metadata: null,
+      },
+      {
+        id: "task-open",
+        isPinned: false,
+        createdAt: "2026-11-29T09:00:00.000Z",
+        content: "- [ ] Open item",
+        space: null,
+        metadata: { task: { enabled: true, status: "todo" } },
+      },
+      {
+        id: "task-done-meta",
+        isPinned: false,
+        createdAt: "2026-11-29T08:00:00.000Z",
+        content: "- [ ] Unchecked item but explicitly done",
+        space: null,
+        metadata: { task: { enabled: true, status: "done" } },
+      },
+      {
+        id: "task-cancelled-meta",
+        isPinned: false,
+        createdAt: "2026-11-29T07:00:00.000Z",
+        content: "Cancelled task",
+        space: null,
+        metadata: { task: { enabled: true, status: "cancelled" } },
+      },
+      {
+        id: "task-done-checklist",
+        isPinned: false,
+        createdAt: "2026-11-29T06:00:00.000Z",
+        content: "- [x] All checked",
+        space: null,
+        metadata: null,
+      },
+    ]
+
+    expect(filterAndSortMemos(items, { excludeCompleted: true }).map((m) => m.id)).toEqual([
+      "note-1",
+      "task-open",
+    ])
+    expect(filterAndSortMemos(items, {}).map((m) => m.id)).toEqual([
+      "note-1",
+      "task-open",
+      "task-done-meta",
+      "task-cancelled-meta",
+      "task-done-checklist",
+    ])
   })
 })

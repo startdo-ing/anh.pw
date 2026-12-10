@@ -59,8 +59,8 @@ const [
   initialJournal,
   initialGoals,
 ] = await Promise.all([
-  listMemos({ ...filterOptions, limit: 50 }),
-  countMemos(filterOptions),
+  listMemos({ ...filterOptions, excludeCompleted: true, limit: 50 }),
+  countMemos({ ...filterOptions, excludeCompleted: true }),
   getMemosStats(),
   urlState.view === "attachments"
     ? listMemoAttachments({

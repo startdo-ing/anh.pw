@@ -26,6 +26,7 @@ export interface MemoFilterOptions {
   onlyPinned?: boolean
   onlyTasks?: boolean
   onlyDeleted?: boolean
+  excludeCompleted?: boolean
   taskScope?: TaskScope | null
   priority?: TaskPriority | null
   hasGeo?: boolean
@@ -106,6 +107,9 @@ export function filterAndSortMemos<T extends MemoFilterable>(
     if (options.onlyTasks && !isTaskMemo(m)) {
       return false
     }
+    if (options.excludeCompleted && resolveMemoTaskSummary(m).isCompleted) {
+      return false
+    }
     if (options.taskScope) {
       const summary = resolveMemoTaskSummary(m)
       if (!matchesTaskScope(summary, options.taskScope)) return false
@@ -142,6 +146,7 @@ export interface NotesQueryOptions {
   onlyPinned?: boolean
   onlyTasks?: boolean
   onlyDeleted?: boolean
+  excludeCompleted?: boolean
   taskScope?: TaskScope
   priority?: TaskPriority
   hasGeo?: boolean
@@ -180,6 +185,7 @@ export function buildNotesQueryParams(
   if (filters.hasGeo) filterTokens.push("geo")
   if (filters.onlyDeleted) filterTokens.push("trash")
   if (filterTokens.length > 0) params.set("filter", filterTokens.join(","))
+  if (filters.excludeCompleted) params.set("excludeCompleted", "1")
   if (filters.taskScope) params.set("taskScope", filters.taskScope)
   if (filters.priority) params.set("priority", filters.priority)
   if (filters.tag) params.set("tag", filters.tag)
@@ -204,6 +210,8 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
   const onlyTasks = filterTokens.has("tasks")
   const hasGeo = filterTokens.has("geo")
   const onlyDeleted = filterTokens.has("trash")
+  const rawExcludeCompleted = searchParams.get("excludeCompleted")
+  const excludeCompleted = rawExcludeCompleted === "1" || rawExcludeCompleted === "true"
 
   const rawTaskScope = searchParams.get("taskScope") as TaskScope | null
   const taskScope = rawTaskScope && VALID_TASK_SCOPES.has(rawTaskScope) ? rawTaskScope : undefined
@@ -229,6 +237,7 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
     onlyPinned,
     onlyTasks,
     onlyDeleted,
+    excludeCompleted,
     taskScope,
     priority,
     hasGeo,
