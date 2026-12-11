@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { applyTheme, THEME_CHANGE_EVENT, toggleTheme } from "./theme"
+import {
+  applyTheme,
+  nextTheme,
+  resolveTheme,
+  THEME_CHANGE_EVENT,
+  toggleTheme,
+} from "./theme"
 
 interface FakeAnimationCall {
   keyframes: Keyframe[] | PropertyIndexedKeyframes
@@ -39,6 +45,7 @@ describe("theme circular view transition", () => {
   let animateCalls: FakeAnimationCall[]
   let dispatchedEvents: Array<CustomEvent<string>>
   let reducedMotion: boolean
+  let systemDark: boolean
   let pendingTransitions: Array<{
     resolveReady: () => void
     rejectReady: (reason?: unknown) => void
@@ -51,6 +58,7 @@ describe("theme circular view transition", () => {
     animateCalls = []
     dispatchedEvents = []
     reducedMotion = false
+    systemDark = false
     pendingTransitions = []
 
     const baseRoot = createFakeElement()
@@ -82,7 +90,8 @@ describe("theme circular view transition", () => {
         innerWidth: 1000,
         innerHeight: 800,
         matchMedia: (query: string) => ({
-          matches: query === "(prefers-reduced-motion: reduce)" ? reducedMotion : false,
+          matches:
+            query === "(prefers-reduced-motion: reduce)" ? reducedMotion : systemDark,
         }),
         dispatchEvent: (event: Event) => {
           dispatchedEvents.push(event as CustomEvent<string>)
@@ -243,7 +252,36 @@ describe("theme circular view transition", () => {
   test("applyTheme updates meta tags and attribute cleanly", () => {
     applyTheme("dark")
     expect(rootEl.getAttribute("data-theme")).toBe("dark")
+    expect(rootEl.getAttribute("data-theme-mode")).toBe("dark")
     expect(colorSchemeMeta.getAttribute("content")).toBe("dark")
     expect(themeColorMetas.map((m) => m.getAttribute("content"))).toEqual(["#242320", "#242320"])
+  })
+
+  test("system preference resolves from prefers-color-scheme", () => {
+    systemDark = false
+    expect(resolveTheme("system")).toBe("light")
+    systemDark = true
+    expect(resolveTheme("system")).toBe("dark")
+  })
+
+  test("applying system stores the preference but resolves the visible theme", () => {
+    systemDark = true
+    applyTheme("system")
+    expect(rootEl.getAttribute("data-theme")).toBe("dark")
+    expect(rootEl.getAttribute("data-theme-mode")).toBe("system")
+    expect(storage.get("theme")).toBe("system")
+    expect(dispatchedEvents.at(-1)?.detail).toBe("system")
+  })
+
+  test("cycles light → dark → system → light", () => {
+    expect(nextTheme("light")).toBe("dark")
+    expect(nextTheme("dark")).toBe("system")
+    expect(nextTheme("system")).toBe("light")
+
+    reducedMotion = true
+    applyTheme("light")
+    expect(toggleTheme()).toBe("dark")
+    expect(toggleTheme()).toBe("system")
+    expect(toggleTheme()).toBe("light")
   })
 })

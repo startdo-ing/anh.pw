@@ -1,4 +1,6 @@
-export type Theme = "light" | "dark"
+export type Theme = "light" | "dark" | "system"
+
+export type ResolvedTheme = "light" | "dark"
 
 export interface ThemeTransitionOrigin {
   x: number
@@ -7,16 +9,23 @@ export interface ThemeTransitionOrigin {
 
 export const THEME_CHANGE_EVENT = "themechange"
 
+const THEME_STORAGE_KEY = "theme"
+const THEME_MODE_ATTR = "data-theme-mode"
 const THEME_TRANSITION_ATTR = "data-theme-transition"
 const THEME_TRANSITION_DURATION_MS = 420
 const THEME_TRANSITION_EASING = "cubic-bezier(0.22, 1, 0.36, 1)"
 
 let activeTransition: ViewTransition | null = null
+let systemListenerBound = false
+
+function isTheme(value: unknown): value is Theme {
+  return value === "light" || value === "dark" || value === "system"
+}
 
 function readStoredTheme(): Theme | null {
   try {
-    const saved = localStorage.getItem("theme")
-    return saved === "light" || saved === "dark" ? saved : null
+    const saved = localStorage.getItem(THEME_STORAGE_KEY)
+    return isTheme(saved) ? saved : null
   } catch {
     return null
   }
@@ -24,38 +33,90 @@ function readStoredTheme(): Theme | null {
 
 function saveStoredTheme(theme: Theme): void {
   try {
-    localStorage.setItem("theme", theme)
+    localStorage.setItem(THEME_STORAGE_KEY, theme)
   } catch {
     // Ignore storage errors when site data is restricted.
   }
 }
 
-export function readTheme(): Theme {
-  if (typeof document === "undefined") return "light"
-
-  const attr = document.documentElement.getAttribute("data-theme")
-  if (attr === "light" || attr === "dark") return attr
-
-  const saved = readStoredTheme()
-  if (saved) return saved
-
+function systemTheme(): ResolvedTheme {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "light"
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
 }
 
-export function applyTheme(theme: Theme): void {
-  document.documentElement.setAttribute("data-theme", theme)
-  saveStoredTheme(theme)
+/** Resolve the user's preference to the theme currently shown on the page. */
+export function resolveTheme(theme: Theme): ResolvedTheme {
+  return theme === "system" ? systemTheme() : theme
+}
 
+/** Next preference in the light → dark → system → light cycle. */
+export function nextTheme(theme: Theme): Theme {
+  if (theme === "light") return "dark"
+  if (theme === "dark") return "system"
+  return "light"
+}
+
+/** Read the stored theme preference (not the resolved light/dark value). */
+export function readTheme(): Theme {
+  if (typeof document === "undefined") return "system"
+
+  const mode = document.documentElement.getAttribute(THEME_MODE_ATTR)
+  if (isTheme(mode)) return mode
+
+  const stored = readStoredTheme()
+  if (stored) return stored
+
+  // Backward compatibility when only the resolved `data-theme` attribute exists.
+  const resolved = document.documentElement.getAttribute("data-theme")
+  return resolved === "light" || resolved === "dark" ? resolved : "system"
+}
+
+function updateThemeMeta(resolved: ResolvedTheme): void {
   const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]')
   if (colorSchemeMeta) {
-    colorSchemeMeta.setAttribute("content", theme)
+    colorSchemeMeta.setAttribute("content", resolved)
   }
 
-  const themeColor = theme === "dark" ? "#211f1c" : "#ffffff"
+  const themeColor = resolved === "dark" ? "#242320" : "#ffffff"
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
     meta.setAttribute("content", themeColor)
   })
-  window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: theme }))
+}
+
+/** Apply a theme preference, persist it, and notify listeners. */
+export function applyTheme(theme: Theme): ResolvedTheme {
+  if (typeof document === "undefined") return resolveTheme(theme)
+
+  const resolved = resolveTheme(theme)
+  document.documentElement.setAttribute("data-theme", resolved)
+  document.documentElement.setAttribute(THEME_MODE_ATTR, theme)
+  saveStoredTheme(theme)
+  updateThemeMeta(resolved)
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: theme }))
+  }
+  return resolved
+}
+
+/**
+ * Keep `data-theme` in sync with the OS preference while the user chose
+ * "system", and mirror preference changes made in other tabs.
+ */
+export function bindSystemThemeListener(): void {
+  if (typeof window === "undefined" || systemListenerBound) return
+  systemListenerBound = true
+
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (readTheme() === "system") {
+      applyTheme("system")
+    }
+  })
+
+  window.addEventListener("storage", (event) => {
+    if (event.key !== THEME_STORAGE_KEY) return
+    applyTheme(readStoredTheme() ?? "system")
+  })
 }
 
 function resolveOrigin(origin?: ThemeTransitionOrigin | HTMLElement | null): ThemeTransitionOrigin {
@@ -78,7 +139,7 @@ function resolveOrigin(origin?: ThemeTransitionOrigin | HTMLElement | null): The
 }
 
 export function toggleTheme(origin?: ThemeTransitionOrigin | HTMLElement | null): Theme {
-  const next: Theme = readTheme() === "light" ? "dark" : "light"
+  const next = nextTheme(readTheme())
 
   if (typeof document === "undefined" || typeof window === "undefined") {
     return next

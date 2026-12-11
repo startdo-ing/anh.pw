@@ -92,6 +92,7 @@ export interface Messages {
   "search.viewSite": string
   "search.themeToLight": string
   "search.themeToDark": string
+  "search.themeToSystem": string
 
   "me.eyebrow": string
   "me.title": string
@@ -128,6 +129,7 @@ export interface Messages {
   "theme.toggle": string
   "theme.light": string
   "theme.dark": string
+  "theme.system": string
 
   "copy.label": string
   "copy.copied": string
@@ -413,6 +415,7 @@ const en: Messages = {
   "search.viewSite": "View site",
   "search.themeToLight": "Switch to light theme",
   "search.themeToDark": "Switch to dark theme",
+  "search.themeToSystem": "Follow system theme",
 
   "me.eyebrow": "You",
   "me.title": "My activity",
@@ -449,6 +452,7 @@ const en: Messages = {
   "theme.toggle": "Toggle theme",
   "theme.light": "light",
   "theme.dark": "dark",
+  "theme.system": "system",
 
   "copy.label": "Copy link",
   "copy.copied": "Copied",
@@ -754,6 +758,7 @@ const zh: Messages = {
   "search.viewSite": "查看网站",
   "search.themeToLight": "切换到浅色主题",
   "search.themeToDark": "切换到深色主题",
+  "search.themeToSystem": "跟随系统主题",
 
   "me.eyebrow": "你",
   "me.title": "我的动态",
@@ -790,6 +795,7 @@ const zh: Messages = {
   "theme.toggle": "切换主题",
   "theme.light": "浅色",
   "theme.dark": "深色",
+  "theme.system": "跟随系统",
 
   "copy.label": "复制链接",
   "copy.copied": "已复制",
@@ -1086,6 +1092,7 @@ const vi: Messages = {
   "search.viewSite": "Xem trang",
   "search.themeToLight": "Chuyển sang giao diện sáng",
   "search.themeToDark": "Chuyển sang giao diện tối",
+  "search.themeToSystem": "Theo giao diện hệ thống",
 
   "me.eyebrow": "Bạn",
   "me.title": "Hoạt động của tôi",
@@ -1122,6 +1129,7 @@ const vi: Messages = {
   "theme.toggle": "Đổi giao diện",
   "theme.light": "sáng",
   "theme.dark": "tối",
+  "theme.system": "hệ thống",
 
   "copy.label": "Sao chép liên kết",
   "copy.copied": "Đã sao chép",

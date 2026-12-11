@@ -46,10 +46,20 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
     />
     <script is:inline>
       ;(function () {
-        const saved = localStorage.getItem("theme")
+        let saved = null
+        try {
+          saved = localStorage.getItem("theme")
+        } catch {}
+        const mode =
+          saved === "light" || saved === "dark" || saved === "system" ? saved : "system"
         const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
-        const theme = saved ?? (prefersDark ? "dark" : "light")
+        const theme = mode === "system" ? (prefersDark ? "dark" : "light") : mode
         document.documentElement.setAttribute("data-theme", theme)
+        document.documentElement.setAttribute("data-theme-mode", mode)
+        const color = theme === "dark" ? "#242320" : "#ffffff"
+        document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+          m.setAttribute("content", color)
+        })
 
         try {
           const rawWidth = localStorage.getItem("dash_sidebar_width")

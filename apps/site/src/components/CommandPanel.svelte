@@ -15,7 +15,7 @@
     type Locale,
     type Messages,
   } from "../lib/i18n"
-  import { readTheme, THEME_CHANGE_EVENT, toggleTheme, type Theme } from "../lib/theme"
+  import { nextTheme, readTheme, THEME_CHANGE_EVENT, toggleTheme, type Theme } from "../lib/theme"
   import { toast } from "../lib/toast"
   import {
     type ClipboardCaptureMode,
@@ -298,11 +298,16 @@
   }
 
   const preferenceActions = $derived.by((): PanelAction[] => {
+    const nextThemePreference = nextTheme(theme)
     const themeAction: PanelAction = {
       id: "theme-toggle",
       label:
-        theme === "light" ? messages["search.themeToDark"] : messages["search.themeToLight"],
-      keywords: ["theme", "dark", "light", "mode", "appearance"],
+        nextThemePreference === "dark"
+          ? messages["search.themeToDark"]
+          : nextThemePreference === "light"
+            ? messages["search.themeToLight"]
+            : messages["search.themeToSystem"],
+      keywords: ["theme", "dark", "light", "system", "auto", "mode", "appearance"],
       run: () => {
         toggleTheme()
       },
@@ -581,7 +586,7 @@
 
     const onThemeChange = (event: Event) => {
       const next = (event as CustomEvent<Theme>).detail
-      if (next === "light" || next === "dark") theme = next
+      if (next === "light" || next === "dark" || next === "system") theme = next
     }
 
     const onOpenPanel = () => {
