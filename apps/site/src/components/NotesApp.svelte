@@ -2474,12 +2474,14 @@
     }
   }
 
-  async function fetchAttachments() {
+  async function fetchAttachments(options: { silent?: boolean } = {}) {
     const seq = ++latestAttachmentsSeq
     activeAttachmentsController?.abort()
     const controller = new AbortController()
     activeAttachmentsController = controller
-    isLoadingAttachments = true
+    if (!options.silent) {
+      isLoadingAttachments = true
+    }
 
     try {
       const params = buildNotesQueryParams(
@@ -2506,7 +2508,9 @@
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
       if (seq !== latestAttachmentsSeq) return
-      toast.error("Could not load attachments")
+      if (!options.silent) {
+        toast.error("Could not load attachments")
+      }
     } finally {
       if (seq === latestAttachmentsSeq) {
         isLoadingAttachments = false
@@ -2615,10 +2619,40 @@
       if (!res.ok) {
         throw new Error(data?.error || "Failed to delete unused file")
       }
+      removeAttachmentFromState(item)
       toast.success("Unused file deleted")
-      await fetchAttachments()
+      void fetchAttachments({ silent: true })
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to delete unused file")
+    }
+  }
+
+  /** Drop a deleted attachment card immediately, then let the silent refresh reconcile counts. */
+  function removeAttachmentFromState(item: NoteAttachmentItem) {
+    attachmentItems = attachmentItems.filter((entry) => entry.id !== item.id)
+    const isLinkPreview = Boolean(item.isLinkPreview)
+    attachmentCounts = {
+      ...attachmentCounts,
+      all: isLinkPreview ? attachmentCounts.all : Math.max(0, attachmentCounts.all - 1),
+      media:
+        !isLinkPreview && item.category === "media"
+          ? Math.max(0, attachmentCounts.media - 1)
+          : attachmentCounts.media,
+      audio:
+        !isLinkPreview && item.category === "audio"
+          ? Math.max(0, attachmentCounts.audio - 1)
+          : attachmentCounts.audio,
+      documents:
+        !isLinkPreview && item.category === "documents"
+          ? Math.max(0, attachmentCounts.documents - 1)
+          : attachmentCounts.documents,
+      linkPreviews: isLinkPreview
+        ? Math.max(0, attachmentCounts.linkPreviews - 1)
+        : attachmentCounts.linkPreviews,
+      unused: item.isUnused ? Math.max(0, attachmentCounts.unused - 1) : attachmentCounts.unused,
+    }
+    if (attachmentPreviewId === item.id) {
+      setAttachmentPreviewId(null)
     }
   }
 

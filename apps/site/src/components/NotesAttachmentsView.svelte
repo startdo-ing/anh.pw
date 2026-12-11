@@ -206,7 +206,7 @@
     {/if}
   </div>
 
-  {#if isLoading}
+  {#if isLoading && filteredItems.length === 0}
     <div class="att-empty-state">Loading attachments…</div>
   {:else if filteredItems.length === 0}
     <div class="att-empty-state">
