@@ -74,23 +74,6 @@
     onPreviewChange?.(id)
   }
 
-  const filterTitle = $derived.by(() => {
-    switch (filter) {
-      case "media":
-        return "Media"
-      case "audio":
-        return "Audio"
-      case "documents":
-        return "Documents"
-      case "link-previews":
-        return "Link Previews"
-      case "unused":
-        return "Unused"
-      default:
-        return "All Attachments"
-    }
-  })
-
   const filteredItems = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase()
     return items.filter((item) => {
@@ -199,13 +182,6 @@
 />
 
 <section class="att-view-shell" aria-label="Attachments View">
-  <div class="att-view-header">
-    <h2 class="att-view-heading">{filterTitle}</h2>
-    {#if !isLoading || filteredItems.length > 0}
-      <span class="att-view-count">{filteredItems.length}</span>
-    {/if}
-  </div>
-
   {#if isLoading && filteredItems.length === 0}
     <div class="att-empty-state">Loading attachments…</div>
   {:else if filteredItems.length === 0}
@@ -488,40 +464,6 @@
     flex-direction: column;
     gap: 1.25rem;
     flex: 1;
-  }
-
-  .att-view-header {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding-bottom: 0.6rem;
-    border-bottom: 1px solid var(--color-border, #e2e8f0);
-  }
-
-  :global(html[data-theme="dark"]) .att-view-header,
-  :global(html.dark) .att-view-header {
-    border-bottom-color: rgba(255, 255, 255, 0.08);
-  }
-
-  .att-view-heading {
-    margin: 0;
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: var(--color-primary, #0f172a);
-  }
-
-  :global(html[data-theme="dark"]) .att-view-heading,
-  :global(html.dark) .att-view-heading {
-    color: #f8fafc;
-  }
-
-  .att-view-count {
-    font-size: 0.78rem;
-    font-weight: 700;
-    padding: 0.14rem 0.5rem;
-    border-radius: 9999px;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
-    color: var(--color-secondary, #64748b);
   }
 
   .att-empty-state {
