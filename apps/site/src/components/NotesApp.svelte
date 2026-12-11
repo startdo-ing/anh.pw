@@ -4855,6 +4855,7 @@
     <div class="primary-view-tabs" role="tablist" aria-label="Notes view mode">
       <button
         type="button"
+        data-view="timeline"
         class="primary-view-tab"
         class:active={activeView === "timeline"}
         role="tab"
@@ -4874,6 +4875,7 @@
 
       <button
         type="button"
+        data-view="journal"
         class="primary-view-tab"
         class:active={activeView === "journal"}
         role="tab"
@@ -4890,6 +4892,7 @@
 
       <button
         type="button"
+        data-view="people"
         class="primary-view-tab"
         class:active={activeView === "people"}
         role="tab"
@@ -4909,6 +4912,7 @@
 
       <button
         type="button"
+        data-view="goals"
         class="primary-view-tab"
         class:active={activeView === "goals"}
         role="tab"
@@ -4927,6 +4931,7 @@
 
       <button
         type="button"
+        data-view="tasks"
         class="primary-view-tab"
         class:active={activeView === "tasks"}
         role="tab"
@@ -4947,6 +4952,7 @@
 
       <button
         type="button"
+        data-view="calendar"
         class="primary-view-tab"
         class:active={activeView === "calendar"}
         role="tab"
@@ -4966,6 +4972,7 @@
 
       <button
         type="button"
+        data-view="attachments"
         class="primary-view-tab"
         class:active={activeView === "attachments"}
         role="tab"
@@ -4982,6 +4989,7 @@
 
       <button
         type="button"
+        data-view="trash"
         class="primary-view-tab"
         class:active={activeView === "trash"}
         role="tab"
@@ -4996,7 +5004,10 @@
           <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
         </svg>
         <span class="primary-view-label">
-          Trash{#if (stats.trashCount ?? 0) > 0} ({stats.trashCount}){/if}
+          Trash
+          {#if (stats.trashCount ?? 0) > 0}
+            <span class="primary-view-count">{stats.trashCount}</span>
+          {/if}
         </span>
       </button>
     </div>
@@ -12322,7 +12333,7 @@
     border-radius: 6px !important;
     border: none !important;
     background: transparent !important;
-    color: var(--color-secondary, #64748b) !important;
+    color: color-mix(in srgb, var(--pv-accent) 48%, var(--color-secondary, #64748b)) !important;
     font-size: 0.78rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
@@ -12335,6 +12346,34 @@
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
+    --pv-accent: #0284c7;
+    --pv-soft: color-mix(in srgb, var(--pv-accent) 12%, transparent);
+    --pv-active-bg: color-mix(in srgb, var(--pv-accent) 13%, var(--color-surface, #fff));
+  }
+
+  .primary-view-tab[data-view="timeline"] {
+    --pv-accent: #2563eb;
+  }
+  .primary-view-tab[data-view="journal"] {
+    --pv-accent: #7c3aed;
+  }
+  .primary-view-tab[data-view="people"] {
+    --pv-accent: #0f766e;
+  }
+  .primary-view-tab[data-view="goals"] {
+    --pv-accent: #b45309;
+  }
+  .primary-view-tab[data-view="tasks"] {
+    --pv-accent: #15803d;
+  }
+  .primary-view-tab[data-view="calendar"] {
+    --pv-accent: #0891b2;
+  }
+  .primary-view-tab[data-view="attachments"] {
+    --pv-accent: #4f46e5;
+  }
+  .primary-view-tab[data-view="trash"] {
+    --pv-accent: #9f1239;
   }
 
   /* Seamless hit area: eliminate 3px gap and 3px track padding */
@@ -12357,6 +12396,18 @@
 
   .primary-view-tab svg {
     flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    padding: 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    background: var(--pv-soft);
+    color: var(--pv-accent);
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease,
+      transform 0.18s ease,
+      box-shadow 0.18s ease;
   }
 
   .primary-view-label {
@@ -12366,39 +12417,121 @@
     white-space: nowrap;
   }
 
+  .primary-view-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.05rem;
+    height: 1.05rem;
+    margin-left: 0.28rem;
+    padding: 0 0.24rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, #9f1239 16%, transparent);
+    color: #9f1239;
+    font-size: 0.64rem;
+    font-weight: 800;
+    line-height: 1;
+    vertical-align: middle;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-count,
+  :global(html.dark) .primary-view-count {
+    background: color-mix(in srgb, #fb7185 20%, transparent);
+    color: #fda4af;
+  }
+
   .primary-view-tab:hover,
   button.primary-view-tab:hover,
   .primary-view-tab:active,
   button.primary-view-tab:active,
   .primary-view-tab.is-pressed,
   button.primary-view-tab.is-pressed {
-    background: rgba(0, 0, 0, 0.04) !important;
-    color: var(--color-primary, #0f172a) !important;
+    background: var(--pv-soft) !important;
+    color: var(--pv-accent) !important;
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
   }
 
+  .primary-view-tab:hover svg,
+  .primary-view-tab:active svg {
+    transform: translateY(-1px) scale(1.06);
+    background: color-mix(in srgb, var(--pv-accent) 18%, transparent);
+  }
+
   .primary-view-tab.active,
   button.primary-view-tab.active {
     flex: 1.5 1 0 !important;
-    background: var(--color-surface, #ffffff) !important;
-    color: #0284c7 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+    background: linear-gradient(180deg, var(--color-surface, #ffffff), var(--pv-active-bg)) !important;
+    color: var(--pv-accent) !important;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--pv-accent) 32%, transparent),
+      0 2px 9px color-mix(in srgb, var(--pv-accent) 24%, transparent) !important;
     padding: 0 0.65rem !important;
+  }
+
+  .primary-view-tab.active svg {
+    background: var(--pv-accent);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px color-mix(in srgb, var(--pv-accent) 35%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="timeline"],
+  :global(html.dark) .primary-view-tab[data-view="timeline"] {
+    --pv-accent: #60a5fa;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="journal"],
+  :global(html.dark) .primary-view-tab[data-view="journal"] {
+    --pv-accent: #a78bfa;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="people"],
+  :global(html.dark) .primary-view-tab[data-view="people"] {
+    --pv-accent: #2dd4bf;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="goals"],
+  :global(html.dark) .primary-view-tab[data-view="goals"] {
+    --pv-accent: #fbbf24;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="tasks"],
+  :global(html.dark) .primary-view-tab[data-view="tasks"] {
+    --pv-accent: #4ade80;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="calendar"],
+  :global(html.dark) .primary-view-tab[data-view="calendar"] {
+    --pv-accent: #22d3ee;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="attachments"],
+  :global(html.dark) .primary-view-tab[data-view="attachments"] {
+    --pv-accent: #818cf8;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="trash"],
+  :global(html.dark) .primary-view-tab[data-view="trash"] {
+    --pv-accent: #fb7185;
   }
 
   :global(html[data-theme="dark"]) .primary-view-tab:hover,
   :global(html.dark) .primary-view-tab:hover {
-    color: #f8fafc !important;
-    background: rgba(255, 255, 255, 0.06) !important;
+    color: var(--pv-accent) !important;
+    background: var(--pv-soft) !important;
   }
 
   :global(html[data-theme="dark"]) .primary-view-tab.active,
   :global(html.dark) .primary-view-tab.active {
-    background: #1e293b !important;
-    color: #38bdf8 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25) !important;
+    background: linear-gradient(
+      180deg,
+      #1e293b,
+      color-mix(in srgb, var(--pv-accent) 18%, #18181b)
+    ) !important;
+    color: var(--pv-accent) !important;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--pv-accent) 45%, transparent),
+      0 2px 10px color-mix(in srgb, var(--pv-accent) 30%, transparent) !important;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tab.active svg,
+  :global(html.dark) .primary-view-tab.active svg {
+    color: #111827;
   }
 
   /* Attachments Sidebar Category List */
