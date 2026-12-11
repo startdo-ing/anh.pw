@@ -1360,17 +1360,29 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: auto -1rem 0;
     border-top: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--color-secondary) 5%, var(--color-surface));
+    overflow: hidden;
   }
 
   .g-card-action {
+    appearance: none;
+    min-width: 0;
+    margin: 0;
     border: none;
     border-right: 1px solid var(--color-border);
+    border-radius: 0;
     background: transparent;
     color: var(--color-secondary);
     padding: 0.48rem 0.3rem;
+    font-family: inherit;
     font-size: 0.74rem;
     font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
   }
 
   .g-card-action:last-child {
@@ -1381,8 +1393,23 @@
     color: var(--color-tertiary);
   }
 
-  .g-card-action:hover {
-    background: var(--color-surface-hover);
+  .g-card-action:hover,
+  .g-card-action:active,
+  button.g-card-action:hover,
+  button.g-card-action:active {
+    transform: none;
+    filter: none;
+    opacity: 1;
+    background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
+    color: var(--color-primary);
+  }
+
+  .g-card-action.accent:hover,
+  .g-card-action.accent:active,
+  button.g-card-action.accent:hover,
+  button.g-card-action.accent:active {
+    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
+    color: var(--color-tertiary);
   }
 
   .goals-empty {
