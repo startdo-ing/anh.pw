@@ -378,8 +378,11 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
     <Toaster client:load flashNotice={flashNotice} flashError={flashError} />
 
     <script>
+      import { initMermaidDiagrams } from "../scripts/mermaid"
       import { initPressable } from "../scripts/pressable"
+
       initPressable()
+      initMermaidDiagrams()
 
       const STORAGE_KEY = "dash_sidebar_width"
       const DEFAULT_WIDTH = 220

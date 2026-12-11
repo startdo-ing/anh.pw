@@ -260,8 +260,11 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
     <Toaster client:load />
 
     <script>
+      import { initMermaidDiagrams } from "../scripts/mermaid"
       import { initPressable } from "../scripts/pressable"
+
       initPressable()
+      initMermaidDiagrams()
     </script>
   </body>
 </html>

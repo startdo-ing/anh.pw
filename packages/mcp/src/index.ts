@@ -536,10 +536,7 @@ function registerTools(server: McpServer, api: AgentClient): void {
 
   const translationSchema = z.object({
     locale: z.string().describe("Locale code, e.g. 'en', 'zh', 'vi'"),
-    title: z
-      .string()
-      .optional()
-      .describe("Translated title (for quote: optional author)"),
+    title: z.string().optional().describe("Translated title (for quote: optional author)"),
     summary: z
       .string()
       .nullable()

@@ -48,10 +48,12 @@ marked.use({
   async walkTokens(token) {
     if (token.type !== "code") return
     const code = token as CodeToken
+    if (isMermaidLang(code.lang)) return
     code.highlighted = await highlightCode(code.text, code.lang)
   },
   renderer: {
     code({ text, lang, highlighted }: CodeToken) {
+      if (isMermaidLang(lang)) return renderMermaidBlock(text)
       return highlighted ?? fallbackCodeHtml(text, lang)
     },
   },
@@ -67,6 +69,7 @@ import {
   substituteKnowledgeRefPlaceholders,
 } from "./knowledge/renderRef"
 import { FULL_EDITOR_FEATURES, mapLegacyEmbedTags, SITE_EMBED_PROVIDERS } from "./markdown/config"
+import { isMermaidLang, renderMermaidBlock } from "./markdown/mermaid"
 import type { ResolvedKnowledgeRef } from "./models/knowledgeLinks"
 
 export interface RenderMarkdownOptions {

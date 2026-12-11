@@ -15,6 +15,7 @@ import {
   mapLegacyEmbedTags,
   SITE_EMBED_PROVIDERS,
 } from "./config"
+import { isMermaidLang, renderMermaidBlock } from "./mermaid"
 
 export const editorAttachmentAdapter = createFetchAdapter("/api/md-attachments")
 
@@ -27,6 +28,15 @@ export const fullEditorSanitizer = createEditorSanitizer(FULL_EDITOR_FEATURES)
 const previewMarked = new Marked({
   gfm: true,
   breaks: false,
+})
+
+previewMarked.use({
+  renderer: {
+    code({ text, lang }) {
+      if (isMermaidLang(lang)) return renderMermaidBlock(text)
+      return false
+    },
+  },
 })
 
 /**

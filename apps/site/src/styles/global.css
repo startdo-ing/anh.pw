@@ -1195,6 +1195,42 @@ label {
   background: none;
   padding: 0;
 }
+/* ── Mermaid diagrams (source-preserving placeholder → client-rendered SVG) ── */
+.mermaid-diagram {
+  margin: 1.5em 0;
+  padding: var(--spacing-md);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  text-align: center;
+}
+.mermaid-diagram .mermaid-source {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 0.8125rem;
+}
+.mermaid-diagram[data-mermaid-state="done"] .mermaid-source {
+  display: none;
+}
+.mermaid-canvas:empty {
+  display: none;
+}
+.mermaid-canvas svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.mermaid-error {
+  margin: var(--spacing-sm) 0 0;
+  color: var(--color-accent-rose);
+  font-size: 0.8125rem;
+  text-align: left;
+}
 /* Shiki dual-theme tokens (light inline; dark via CSS vars) */
 .prose pre.shiki {
   background: var(--shiki-light-bg, var(--color-surface));

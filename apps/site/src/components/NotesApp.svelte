@@ -107,6 +107,7 @@
     mapLegacyEmbedTags,
     SITE_EMBED_PROVIDERS,
   } from "../lib/markdown/config"
+  import { isMermaidLang, renderMermaidBlock } from "../lib/markdown/mermaid"
   import {
     type AttachmentFilter,
     type AttachmentsCounts,
@@ -1582,6 +1583,7 @@
       },
       code({ text, lang, escaped }: { text: string; lang?: string; escaped?: boolean }) {
         const normalizedLang = normalizeCodeLang(lang)
+        if (isMermaidLang(normalizedLang)) return renderMermaidBlock(text)
         const cleanLang = lang ? escapeHtml(normalizedLang || lang.trim()) : ""
         const langLabel = cleanLang ? `<span class="code-lang">${cleanLang}</span>` : ""
         const copyBtnHtml = `<button type="button" class="copy-code-btn" aria-label="Copy code" title="Copy code to clipboard"><svg class="copy-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-text">Copy</span></button>`
@@ -10082,6 +10084,20 @@
   :global(.memo-html-content pre:not(.code-block-wrapper pre) code) {
     background: transparent;
     padding: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+
+  :global(.memo-html-content .mermaid-diagram pre.mermaid-source) {
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.8125rem;
+  }
+
+  :global(.memo-html-content .mermaid-diagram pre.mermaid-source code) {
     color: inherit;
     font-size: inherit;
   }

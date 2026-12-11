@@ -388,7 +388,8 @@ async function handleTextCapture(msg: TelegramIncomingMessage): Promise<void> {
 
   if (parsed.kind === "goal") {
     const today = getTodaySaigonDate()
-    const periodKey = parsed.periodKey ?? periodKeyForDate(parsed.horizon, today) ?? today.slice(0, 4)
+    const periodKey =
+      parsed.periodKey ?? periodKeyForDate(parsed.horizon, today) ?? today.slice(0, 4)
     const created = await createGoal({
       title: parsed.title,
       horizon: parsed.horizon,

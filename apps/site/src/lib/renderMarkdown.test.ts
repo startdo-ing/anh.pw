@@ -65,4 +65,14 @@ describe("renderMarkdown", () => {
     expect(html).toContain('<img width="240" src="u.png" alt="cat">')
     expect(html).toContain('<img width="300" src="v.png" alt="">')
   })
+
+  it("turns mermaid fences into source-preserving diagram placeholders", async () => {
+    const md = ["```mermaid", "graph TD;", "  A-->B;", "```"].join("\n")
+
+    const html = await renderMarkdown(md)
+    expect(html).toContain('class="mermaid-diagram"')
+    expect(html).toContain('data-mermaid-state="pending"')
+    expect(html).toContain('<pre class="mermaid-source"><code>graph TD;\n  A--&gt;B;</code></pre>')
+    expect(html).not.toContain("shiki")
+  })
 })
