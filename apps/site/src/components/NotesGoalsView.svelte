@@ -1384,6 +1384,9 @@
 
   .g-card-action {
     appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 0;
     margin: 0;
     border: none;
@@ -1396,6 +1399,7 @@
     font-size: 0.74rem;
     font-weight: 600;
     line-height: 1.2;
+    text-align: center;
     white-space: nowrap;
     cursor: pointer;
     transition:

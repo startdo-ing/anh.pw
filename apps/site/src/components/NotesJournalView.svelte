@@ -1479,6 +1479,7 @@
     justify-content: center;
     width: 28px;
     height: 28px;
+    padding: 0;
     border-radius: 7px;
     border: 1px solid var(--color-border);
     background: transparent;

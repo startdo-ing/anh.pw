@@ -814,11 +814,13 @@
     display: flex;
     flex-direction: column;
     gap: 0.28rem;
+    margin: 0;
     font-size: 0.74rem;
     font-weight: 600;
     color: var(--color-secondary, #706a60);
     flex: 1;
     min-width: 140px;
+    align-self: flex-end;
   }
 
   .lunar-date-input,

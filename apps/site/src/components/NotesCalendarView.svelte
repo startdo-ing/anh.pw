@@ -1641,6 +1641,7 @@
   }
 
   .cal-day-note-card {
+    flex: 0 0 auto;
     padding: 0.85rem 1rem;
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 10px;
