@@ -5,7 +5,7 @@
  * Directory layout on the VPS:
  *   /srv/startdoing/anh.pw/
  *     releases/<sha>/
- *       dist/              ← Astro SSR build (self-contained; postgres/drizzle/marked/shiki bundled)
+ *       dist/              ← Astro SSR build + generated runtime package.json (self-contained)
  *       deploy-meta.json   ← audit trail
  *     current -> releases/<sha>   ← atomic symlink, what systemd points to
  *
@@ -101,6 +101,16 @@ if (!existsSync(serverEntry)) {
     `SSR server entry not found at ${serverEntry}.\n` +
       `Expected Astro Node standalone build output with vite.ssr.noExternal.\n` +
       `Hint: ensure astro.config.mjs has vite.ssr.noExternal: ["postgres", "drizzle-orm", "@anh-pw/db"] then rebuild.`,
+  )
+}
+
+// The build pins every external server import (and its closure) in dist/package.json.
+// Without it, Bun auto-installs the latest versions at runtime on the VPS.
+const runtimePackage = path.join(sourcePath, "package.json")
+if (!existsSync(runtimePackage)) {
+  fail(
+    `Runtime package.json not found at ${runtimePackage}.\n` +
+      `Run 'bun run build' so scripts/generate-runtime-package.mjs can pin server dependencies.`,
   )
 }
 
