@@ -1,6 +1,12 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte"
   import {
+    Popover,
+    PopoverContent,
+    PopoverTitle,
+    PopoverTrigger,
+  } from "@ui-sdk/svelte/popover"
+  import {
     computeGoalProgressPercent,
     GOAL_STATUS_META,
     GOAL_STATUSES,
@@ -73,6 +79,8 @@
 
   let draftHeadline = $state(untrack(() => initialWorkspace?.entry?.headline ?? ""))
   let draftMood = $state<number | null>(untrack(() => initialWorkspace?.entry?.mood ?? null))
+  let moodPickerOpen = $state(false)
+  const selectedMood = $derived(MOOD_OPTIONS.find((m) => m.value === draftMood) ?? null)
   let draftBody = $state(untrack(() => initialWorkspace?.entry?.body ?? ""))
   let savedSnapshot = $state(
     untrack(() =>
@@ -623,23 +631,64 @@
             aria-label="Period headline or highlight"
           />
 
-          <div class="j-mood-picker" role="group" aria-label="Energy and mood level">
-            {#each MOOD_OPTIONS as m (m.value)}
-              <button
-                type="button"
-                class="j-mood-btn"
-                class:active={draftMood === m.value}
-                aria-pressed={draftMood === m.value}
-                title="{m.label} ({m.value}/5)"
-                onclick={() => {
-                  draftMood = draftMood === m.value ? null : m.value
-                  notifyDirtyChange()
-                }}
-              >
-                {m.icon}
-              </button>
-            {/each}
-          </div>
+          <Popover bind:open={moodPickerOpen}>
+            <PopoverTrigger
+              class="j-mood-trigger"
+              aria-label={selectedMood
+                ? `Energy and mood: ${selectedMood.label}. Change mood`
+                : "Select energy and mood"}
+              title={selectedMood
+                ? `${selectedMood.label} (${selectedMood.value}/5)`
+                : "Select energy and mood"}
+            >
+              {#if selectedMood}
+                <span aria-hidden="true">{selectedMood.icon}</span>
+              {:else}
+                <span class="j-mood-placeholder" aria-hidden="true">＋</span>
+              {/if}
+            </PopoverTrigger>
+            <PopoverContent
+              class="j-mood-popover"
+              side="bottom"
+              align="end"
+              sideOffset={6}
+              collisionPadding={12}
+            >
+              <PopoverTitle class="j-mood-popover-title">Energy &amp; mood</PopoverTitle>
+              <div class="j-mood-options" role="group" aria-label="Energy and mood level">
+                {#each MOOD_OPTIONS as m (m.value)}
+                  <button
+                    type="button"
+                    class="j-mood-option"
+                    class:active={draftMood === m.value}
+                    aria-pressed={draftMood === m.value}
+                    aria-label="{m.label} ({m.value}/5)"
+                    title="{m.label} ({m.value}/5)"
+                    onclick={() => {
+                      draftMood = m.value
+                      moodPickerOpen = false
+                      notifyDirtyChange()
+                    }}
+                  >
+                    <span aria-hidden="true">{m.icon}</span>
+                  </button>
+                {/each}
+              </div>
+              {#if draftMood !== null}
+                <button
+                  type="button"
+                  class="j-mood-clear"
+                  onclick={() => {
+                    draftMood = null
+                    moodPickerOpen = false
+                    notifyDirtyChange()
+                  }}
+                >
+                  Clear mood
+                </button>
+              {/if}
+            </PopoverContent>
+          </Popover>
         </div>
 
         <div class="j-editor-toolbar">
@@ -1558,13 +1607,7 @@
     border-color: rgba(255, 255, 255, 0.14);
   }
 
-  .j-mood-picker {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  .j-mood-btn {
+  :global(.j-mood-trigger) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1574,22 +1617,108 @@
     border-radius: 8px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
+    color: var(--color-primary);
     font-size: 1rem;
     line-height: 1;
     cursor: pointer;
-    opacity: 0.65;
-    transition: transform 120ms ease, opacity 120ms ease, border-color 120ms ease;
   }
 
-  .j-mood-btn:hover {
+  :global(.j-mood-trigger:hover),
+  :global(.j-mood-trigger:active) {
+    transform: none;
+    filter: none;
     opacity: 1;
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-hover);
   }
 
-  .j-mood-btn.active {
-    opacity: 1;
+  :global(.j-mood-trigger[aria-expanded="true"]) {
     border-color: var(--color-tertiary);
     background: var(--color-tertiary-soft);
-    transform: scale(1.06);
+  }
+
+  .j-mood-placeholder {
+    color: var(--color-secondary);
+    font-size: 1.1rem;
+  }
+
+  :global(.j-mood-popover) {
+    width: max-content;
+    padding: 0.65rem;
+    border-radius: 12px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: var(--shadow-modal);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  :global(.j-mood-popover-title) {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .j-mood-options {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .j-mood-option {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle);
+    color: var(--color-primary);
+    font-size: 1.05rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .j-mood-option:hover,
+  .j-mood-option:active,
+  button.j-mood-option:hover,
+  button.j-mood-option:active {
+    transform: none;
+    filter: none;
+    opacity: 1;
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-hover);
+  }
+
+  .j-mood-option.active {
+    border-color: var(--color-tertiary);
+    background: var(--color-tertiary-soft);
+  }
+
+  .j-mood-clear {
+    align-self: flex-start;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--color-secondary);
+    font-size: 0.72rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .j-mood-clear:hover,
+  .j-mood-clear:active,
+  button.j-mood-clear:hover,
+  button.j-mood-clear:active {
+    transform: none;
+    filter: none;
+    opacity: 1;
+    color: var(--color-primary);
+    background: none;
   }
 
   .j-editor-toolbar {
