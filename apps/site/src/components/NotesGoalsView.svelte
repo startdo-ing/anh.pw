@@ -436,6 +436,7 @@
     </div>
   </header>
 
+  <div class="goals-body">
   <!-- Pillar Filter Pills & Scorecard -->
   <div class="goals-subbar">
     <div class="pillar-pills" role="tablist" aria-label="Filter by life pillar">
@@ -664,6 +665,7 @@
       {/each}
     </div>
   {/if}
+  </div>
 </section>
 
 <!-- Right-Side Goal Story & Backlinks Drawer -->
@@ -879,12 +881,26 @@
 <style>
   .goals-shell {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 0;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .goals-body {
+    flex: 1;
+    min-height: 0;
     width: 100%;
     max-width: 1280px;
     margin: 0 auto;
-    padding-bottom: 2rem;
+    padding: 0.9rem 1.25rem 3rem;
+    box-sizing: border-box;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
   }
 
   .goals-topbar {
@@ -893,9 +909,11 @@
     justify-content: space-between;
     gap: 0.7rem;
     flex-wrap: wrap;
-    padding: 0.65rem 0.9rem;
-    border-radius: 12px;
-    border: 1px solid var(--color-border);
+    flex-shrink: 0;
+    padding: 0.65rem 1rem;
+    border: none;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
     background: var(--color-surface);
   }
 

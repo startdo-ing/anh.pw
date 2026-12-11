@@ -358,6 +358,7 @@
     </div>
   </div>
 
+  <div class="people-body">
   <!-- Coming Up (14 Days) & Keep-in-Touch Pulse -->
   {#if upcomingOccurrences.length > 0 || driftingPeople.length > 0}
     <section class="pulse-card" aria-label="Upcoming schedule and keep-in-touch nudges">
@@ -841,6 +842,7 @@
       {/each}
     </div>
   {/if}
+  </div>
 </section>
 
 <!-- Right-Side Person Dossier Drawer -->
@@ -1097,12 +1099,26 @@
 <style>
   .people-shell {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 0;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .people-body {
+    flex: 1;
+    min-height: 0;
     width: 100%;
     max-width: 1280px;
     margin: 0 auto;
-    padding-bottom: 2rem;
+    padding: 0.9rem 1.25rem 3rem;
+    box-sizing: border-box;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
   }
 
   .people-toolbar {
@@ -1111,6 +1127,16 @@
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
+    flex-shrink: 0;
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  :global(html[data-theme="dark"]) .people-toolbar,
+  :global(html.dark) .people-toolbar {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
   }
 
   .people-search-wrap {

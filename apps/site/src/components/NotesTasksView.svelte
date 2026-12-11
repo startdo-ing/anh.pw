@@ -1775,10 +1775,12 @@
 <style>
   .tasks-view-shell {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 0.9rem;
-    flex: 1 0 auto;
+    gap: 0;
     min-width: 0;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .tasks-toolbar {
@@ -1787,11 +1789,18 @@
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
-    padding: 0.65rem 0.85rem;
-    border-radius: 12px;
+    flex-shrink: 0;
+    padding: 0.65rem 1rem;
+    border: none;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    box-shadow: var(--shadow-card);
+  }
+
+  :global(html[data-theme="dark"]) .tasks-toolbar,
+  :global(html.dark) .tasks-toolbar {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
   }
 
   .tasks-mobile-toolbar {
@@ -2435,9 +2444,14 @@
 
   .tasks-content-area {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 1rem;
     min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1rem 1.25rem 3rem;
+    box-sizing: border-box;
   }
 
   .tasks-sections-stack {
@@ -3984,10 +3998,11 @@
     .tasks-toolbar,
     :global(html[data-theme="dark"]) .tasks-toolbar,
     :global(html.dark) .tasks-toolbar {
-      padding: 0;
+      padding: 0.55rem 0.75rem;
       border: none;
+      border-bottom: 1px solid var(--color-border);
       border-radius: 0;
-      background: transparent;
+      background: var(--color-surface);
     }
 
     .tasks-mobile-toolbar {

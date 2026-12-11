@@ -120,6 +120,7 @@
     {/if}
   </div>
 
+  <div class="trash-body">
   {#if isLoading && memos.length === 0}
     <div class="trash-empty-state">Loading Recycle Bin...</div>
   {:else if memos.length === 0}
@@ -145,16 +146,30 @@
       {/each}
     </div>
   {/if}
+  </div>
 </div>
 
 <style>
   .trash-view {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0;
     width: 100%;
     min-width: 0;
-    padding-bottom: 2rem;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .trash-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1rem 1.25rem 3rem;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
   }
 
   .trash-header {
@@ -163,9 +178,11 @@
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
+    flex-shrink: 0;
     padding: 0.85rem 1rem;
-    border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 12px;
+    border: none;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 0;
     background: var(--color-surface, #ffffff);
   }
 

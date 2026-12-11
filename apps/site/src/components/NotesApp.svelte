@@ -5669,6 +5669,10 @@
       class:view-single={(activeView === "timeline" || activeView === "tasks" || activeView === "trash") && viewMode === "single"}
       class:view-calendar={activeView === "calendar"}
       class:view-journal={activeView === "journal"}
+      class:view-goals={activeView === "goals"}
+      class:view-people={activeView === "people"}
+      class:view-tasks={activeView === "tasks"}
+      class:view-trash={activeView === "trash"}
     >
 
       <!-- Active Filters Bar (Hidden on mobile where filters live inside the sidebar) -->
@@ -8094,6 +8098,25 @@
     padding: 0;
     overflow: hidden;
     gap: 0;
+  }
+
+  .feed-column.view-goals,
+  .feed-column.view-people,
+  .feed-column.view-tasks,
+  .feed-column.view-trash {
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  .feed-column.view-goals > .feed-active-filters,
+  .feed-column.view-people > .feed-active-filters,
+  .feed-column.view-tasks > .feed-active-filters,
+  .feed-column.view-trash > .feed-active-filters {
+    flex-shrink: 0;
+    padding: 0.6rem 1rem;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
   }
 
   .feed-column.view-single .composer-card,
