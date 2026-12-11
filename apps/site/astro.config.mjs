@@ -48,4 +48,7 @@ export default defineConfig({
       ],
     },
   },
+  server: {
+    allowedHosts: ["anh.go"],
+  },
 })
