@@ -1572,11 +1572,43 @@
   }
 
   .cal-day-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 1rem 1.25rem;
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
+    background: var(--color-neutral, #f5f2eb);
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-secondary) 45%, transparent) transparent;
+    scrollbar-gutter: stable;
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-modal-body,
+  :global(html.dark) .cal-day-modal-body {
+    background: var(--color-surface-subtle, #1b1a17);
+  }
+
+  .cal-day-modal-body::-webkit-scrollbar {
+    width: 10px;
+  }
+
+  .cal-day-modal-body::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .cal-day-modal-body::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--color-secondary) 36%, transparent);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 9999px;
+  }
+
+  .cal-day-modal-body::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--color-secondary) 58%, transparent);
+    background-clip: padding-box;
   }
 
   .cal-day-empty {
@@ -1612,14 +1644,14 @@
     padding: 0.85rem 1rem;
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 10px;
-    background: color-mix(in srgb, var(--color-neutral, #f8fafc) 50%, transparent);
+    background: var(--color-surface, #ffffff);
     overflow: hidden;
   }
 
   :global(html[data-theme="dark"]) .cal-day-note-card,
   :global(html.dark) .cal-day-note-card {
     border-color: rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--color-surface);
   }
 
   .cal-day-note-meta {
