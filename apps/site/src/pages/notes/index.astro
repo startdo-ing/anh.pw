@@ -167,6 +167,7 @@ const initialResolvedRefs =
   title="Notes — anh.pw"
   description="Personal fleeting notes & micro-publishing"
   ogType="website"
+  noHeader={true}
   noFooter={true}
   fullHeight={true}
 >
@@ -184,6 +185,8 @@ const initialResolvedRefs =
     initialGoals={initialGoals}
     initialResolvedRefs={initialResolvedRefs}
     locale={Astro.locals.locale}
+    isAdmin={Astro.locals.isAdmin === true}
+    initialPath={Astro.url.pathname}
     client:load
   />
   <KnowledgeGraphOverlay client:load containerSelector=".notes-container" locale={Astro.locals.locale} />

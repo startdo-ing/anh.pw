@@ -214,6 +214,7 @@
   import PersonMentionOverlay from "./PersonMentionOverlay.svelte"
   import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
   import ScheduleItemModal from "./ScheduleItemModal.svelte"
+  import NotesAppUtilities from "./NotesAppUtilities.svelte"
 
   interface Props {
     initialMemos: MemoItem[]
@@ -249,6 +250,8 @@
     initialGoals?: GoalSummaryDto[]
     initialResolvedRefs?: Record<string, ResolvedKnowledgeRefLike>
     locale?: string
+    isAdmin?: boolean
+    initialPath?: string
   }
 
   const {
@@ -265,6 +268,8 @@
     initialGoals,
     initialResolvedRefs,
     locale,
+    isAdmin = false,
+    initialPath = "/notes",
   }: Props = $props()
 
   untrack(() => {
@@ -280,7 +285,8 @@
     knowledgeRefRevision += 1
   }
 
-  const messages = $derived(getMessages(resolveLocale(locale, undefined)))
+  const resolvedLocale = $derived(resolveLocale(locale, undefined))
+  const messages = $derived(getMessages(resolvedLocale))
 
   const calendarNow = new Date()
   const initialUrlState = parseNotesUrlState(
@@ -5185,7 +5191,7 @@
         title="Toggle sidebar (Ctrl+B / ⌘B)"
         onclick={toggleSidebar}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
           <line x1="9" y1="3" x2="9" y2="21"></line>
         </svg>
@@ -5194,7 +5200,19 @@
         {/if}
       </button>
 
-      <h1 class="header-title">Notes</h1>
+      <div class="header-brand">
+        <span class="header-brand__mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z" />
+            <path d="M15 3v4a2 2 0 0 0 2 2h4" />
+            <path d="M8 13h8" />
+            <path d="M8 17h5" />
+          </svg>
+        </span>
+        <h1 class="header-title">Notes</h1>
+      </div>
+
+      <span class="header-divider header-divider--brand" aria-hidden="true"></span>
 
       <div class="header-pc-filters">
         {@render primaryViewTabsControl()}
@@ -5223,48 +5241,29 @@
           📲 Install App
         </button>
       {/if}
-      <button
-        type="button"
-        class="lunar-header-btn"
-        aria-label="Open Vietnamese Lunar Calendar and Converter"
-        title="Vietnamese Lunar Calendar & Converter (Alt+L)"
-        onclick={() => openLunarLookup()}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-        </svg>
-        <span class="lunar-btn-label">Âm lịch</span>
-      </button>
-      <button
-        type="button"
-        class="clipboard-note-btn"
-        disabled={isReadingClipboard || isSubmitting}
-        aria-label="Create note from clipboard"
-        title="New note from clipboard (Shift+N · Shift+Click to quick-save)"
-        onclick={(e) => void createNoteFromClipboard(e.shiftKey ? "quick" : "modal")}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-        </svg>
-        <span class="clipboard-note-label">{isReadingClipboard ? "Reading..." : "Clipboard"}</span>
-      </button>
-      <button
-        type="button"
-        class="new-note-btn"
-        aria-label={isMobileTasksNew ? "Create new task" : "Create new note"}
-        title={isMobileTasksNew ? "Create new task (N)" : "Create new note (N)"}
-        onclick={openHeaderNewNoteModal}
-      >
-        <span class="plus-icon">+</span> New
-      </button>
+
       <div class="search-box">
+        <svg
+          class="search-box__icon"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
         <input
           bind:this={searchInputEl}
           type="text"
           placeholder={activeView === "attachments"
-            ? "Filter attachments... ( / or ⌘F )"
-            : "Search notes... ( / or ⌘F )"}
+            ? "Filter attachments..."
+            : "Search notes..."}
           aria-label={activeView === "attachments" ? "Filter attachments" : "Search notes"}
           bind:value={searchQuery}
           oninput={handleSearchInput}
@@ -5280,7 +5279,61 @@
           >
             ✕
           </button>
+        {:else}
+          <kbd class="search-box__kbd" aria-hidden="true">/</kbd>
         {/if}
+      </div>
+
+      <div class="header-quick-tools">
+        <button
+          type="button"
+          class="lunar-header-btn"
+          aria-label="Open Vietnamese Lunar Calendar and Converter"
+          title="Vietnamese Lunar Calendar & Converter (Alt+L)"
+          onclick={() => openLunarLookup()}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <span class="lunar-btn-label">Âm lịch</span>
+        </button>
+        <button
+          type="button"
+          class="clipboard-note-btn"
+          disabled={isReadingClipboard || isSubmitting}
+          aria-label="Create note from clipboard"
+          title="New note from clipboard (Shift+N · Shift+Click to quick-save)"
+          onclick={(e) => void createNoteFromClipboard(e.shiftKey ? "quick" : "modal")}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+          </svg>
+          <span class="clipboard-note-label">{isReadingClipboard ? "Reading..." : "Clipboard"}</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        class="new-note-btn"
+        aria-label={isMobileTasksNew ? "Create new task" : "Create new note"}
+        title={isMobileTasksNew ? "Create new task (N)" : "Create new note (N)"}
+        onclick={openHeaderNewNoteModal}
+      >
+        <span class="plus-icon">+</span>
+        <span class="new-note-label">New</span>
+      </button>
+
+      <span class="header-divider header-divider--utilities" aria-hidden="true"></span>
+
+      <div class="header-utilities">
+        <NotesAppUtilities
+          locale={resolvedLocale}
+          path={initialPath}
+          search={initialUrlSearch}
+          {messages}
+          {isAdmin}
+        />
       </div>
     </div>
   </header>
@@ -5744,6 +5797,10 @@
           >
             {isUpdatingApp ? "Updating..." : "Update"}
           </button>
+        {:else}
+          <a href="/" class="sidebar-site-link" title="Go to anh.pw">
+            anh.pw <span aria-hidden="true">↗</span>
+          </a>
         {/if}
       </div>
     </aside>
@@ -7549,23 +7606,25 @@
     box-sizing: border-box;
   }
 
-  /* Header: Fixed at top of the notes workspace */
+  /* Header: Sleek standalone app bar fixed at top of the notes workspace */
   .notes-header {
     flex-shrink: 0;
-    background: var(--color-surface);
+    background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--color-border);
-    padding: 0.65rem 1.25rem;
+    padding: 0.5rem 1rem;
     margin-bottom: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: nowrap;
-    gap: 1rem;
+    gap: 0.75rem;
     z-index: 30;
   }
   :global(html[data-theme="dark"]) .notes-header,
   :global(html.dark) .notes-header {
-    background: var(--color-surface);
+    background: color-mix(in srgb, var(--color-surface) 94%, transparent);
     border-bottom-color: var(--color-border);
   }
 
@@ -7574,15 +7633,43 @@
     align-items: center;
     flex: 1 1 0%;
     flex-wrap: nowrap;
-    gap: 0.55rem 0.75rem;
+    gap: 0.5rem;
     min-width: 0;
+  }
+
+  .header-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .header-brand__mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: color-mix(in oklab, var(--color-tertiary) 14%, transparent);
+    color: var(--color-tertiary);
+    border: 1px solid color-mix(in oklab, var(--color-tertiary) 24%, transparent);
+    flex-shrink: 0;
+  }
+
+  .header-divider {
+    width: 1px;
+    height: 20px;
+    background: color-mix(in srgb, var(--color-border) 90%, transparent);
+    flex-shrink: 0;
   }
 
   .header-pc-filters {
     display: flex;
     align-items: center;
     flex: 1 1 0%;
-    gap: 0.65rem;
+    gap: 0.5rem;
     min-width: 0;
   }
 
@@ -7591,7 +7678,7 @@
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
-    height: 36px;
+    height: 34px;
     box-sizing: border-box;
   }
 
@@ -7604,14 +7691,14 @@
     flex: 1 1 auto !important;
     min-width: 0 !important;
     height: 100% !important;
-    padding: 0 0.55rem !important;
+    padding: 0 0.5rem !important;
   }
 
   .header-pc-filters .primary-view-tab.active,
   .header-pc-filters button.primary-view-tab.active {
     flex: 1 1 auto !important;
     min-width: 0 !important;
-    padding: 0 0.55rem !important;
+    padding: 0 0.5rem !important;
   }
 
   .mobile-sidebar-toggle {
@@ -7619,13 +7706,14 @@
   }
 
   .header-title {
-    font-size: 1.4rem;
-    font-weight: 700;
+    font-size: 1.05rem;
+    font-weight: 750;
+    letter-spacing: -0.02em;
     margin: 0;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    color: inherit;
+    gap: 0.45rem;
+    color: var(--color-primary);
     white-space: nowrap;
   }
 
@@ -7739,7 +7827,20 @@
   .header-right {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+
+  .header-quick-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  .header-utilities {
+    display: inline-flex;
+    align-items: center;
     flex-shrink: 0;
   }
 
@@ -7748,13 +7849,13 @@
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 0.35rem !important;
-    height: 36px !important;
+    gap: 0.3rem !important;
+    height: 34px !important;
     box-sizing: border-box !important;
-    padding: 0 0.95rem !important;
+    padding: 0 0.85rem !important;
     background: var(--color-tertiary) !important;
     color: var(--color-on-primary) !important;
-    font-size: 0.85rem !important;
+    font-size: 0.82rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
     border-radius: 8px !important;
@@ -7765,13 +7866,13 @@
       box-shadow 150ms ease,
       transform var(--duration-press) var(--ease-out) !important;
     white-space: nowrap !important;
-    box-shadow: 0 1px 3px color-mix(in oklab, var(--color-tertiary) 35%, transparent) !important;
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--color-tertiary) 30%, transparent) !important;
   }
   @media (hover: hover) and (pointer: fine) {
     .new-note-btn:hover,
     button.new-note-btn:hover {
       background: var(--color-tertiary-hover) !important;
-      box-shadow: 0 3px 8px color-mix(in oklab, var(--color-tertiary) 40%, transparent) !important;
+      box-shadow: 0 3px 8px color-mix(in oklab, var(--color-tertiary) 36%, transparent) !important;
     }
   }
   .new-note-btn:active,
@@ -7788,16 +7889,16 @@
     align-items: center !important;
     justify-content: center !important;
     gap: 0.35rem !important;
-    height: 36px !important;
+    height: 34px !important;
     box-sizing: border-box !important;
-    padding: 0 0.75rem !important;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
+    padding: 0 0.65rem !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 8%, transparent) !important;
     color: var(--color-primary, #0f172a) !important;
-    font-size: 0.82rem !important;
+    font-size: 0.8rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
     border-radius: 8px !important;
-    border: 1px solid var(--color-border, #cbd5e1) !important;
+    border: 1px solid color-mix(in srgb, var(--color-border, #cbd5e1) 85%, transparent) !important;
     cursor: pointer !important;
     transition:
       background-color 150ms ease,
@@ -7989,20 +8090,58 @@
     align-items: center;
   }
 
+  .search-box__icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-secondary, #64748b);
+    pointer-events: none;
+    opacity: 0.75;
+  }
+
   .search-box input {
-    height: 36px;
+    height: 34px;
     box-sizing: border-box;
-    padding: 0 1.85rem 0 0.85rem;
-    font-size: 0.85rem;
+    padding: 0 1.85rem 0 1.95rem;
+    font-size: 0.82rem;
     border-radius: 8px;
-    border: 1px solid var(--color-border, #cbd5e1);
-    background: var(--color-surface, #ffffff);
+    border: 1px solid color-mix(in srgb, var(--color-border, #cbd5e1) 85%, transparent);
+    background: var(--color-surface-subtle, #f8fafc);
     color: inherit;
     outline: none;
     transition:
       border-color 150ms ease,
-      box-shadow 150ms ease;
-    width: clamp(160px, 16vw, 220px);
+      background-color 150ms ease,
+      box-shadow 150ms ease,
+      width 200ms var(--ease-out, ease-out);
+    width: clamp(148px, 13.5vw, 200px);
+  }
+
+  .search-box input:focus {
+    background: var(--color-surface, #ffffff);
+    border-color: var(--color-tertiary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-tertiary) 16%, transparent);
+  }
+
+  .search-box__kbd {
+    position: absolute;
+    right: 7px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.68rem;
+    font-weight: 600;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    line-height: 1;
+    padding: 0.16rem 0.34rem;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
+    color: var(--color-secondary);
+    pointer-events: none;
+  }
+
+  .search-box input:focus ~ .search-box__kbd {
+    opacity: 0;
   }
 
   .clear-search {
@@ -8014,6 +8153,21 @@
     border: none;
     cursor: pointer;
     color: var(--color-secondary, #64748b);
+  }
+
+  @media (max-width: 1360px) and (min-width: 900px) {
+    .lunar-header-btn,
+    button.lunar-header-btn,
+    .clipboard-note-btn,
+    button.clipboard-note-btn {
+      width: 34px !important;
+      padding: 0 !important;
+    }
+
+    .lunar-btn-label,
+    .clipboard-note-label {
+      display: none;
+    }
   }
 
   /* Layout: Left Sidebar + Main Content Feed */
@@ -8032,16 +8186,19 @@
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
+    width: 34px !important;
+    height: 34px !important;
     background: transparent !important;
-    border: 1px solid var(--color-border, #e2e8f0) !important;
+    border: 1px solid transparent !important;
     border-radius: 8px !important;
-    padding: 0.35rem !important;
+    padding: 0 !important;
     color: var(--color-secondary, #64748b) !important;
     cursor: pointer !important;
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
+    flex-shrink: 0 !important;
   }
 
   .sidebar-toggle-btn:hover,
@@ -8051,7 +8208,7 @@
   .sidebar-toggle-btn.is-pressed,
   button.sidebar-toggle-btn.is-pressed {
     color: var(--color-primary, #0f172a) !important;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent) !important;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
@@ -8060,35 +8217,35 @@
   .sidebar-toggle-btn.active,
   button.sidebar-toggle-btn.active {
     color: var(--color-tertiary) !important;
-    border-color: var(--color-tertiary) !important;
+    border-color: color-mix(in oklab, var(--color-tertiary) 30%, transparent) !important;
     background: var(--color-tertiary-soft) !important;
   }
 
   :global(html[data-theme="dark"]) .sidebar-toggle-btn,
   :global(html.dark) .sidebar-toggle-btn {
-    border-color: var(--color-border-strong) !important;
+    border-color: transparent !important;
     color: var(--color-secondary) !important;
   }
 
   :global(html[data-theme="dark"]) .sidebar-toggle-btn.active,
   :global(html.dark) .sidebar-toggle-btn.active {
     color: var(--color-tertiary) !important;
-    border-color: var(--color-tertiary) !important;
+    border-color: color-mix(in oklab, var(--color-tertiary) 35%, transparent) !important;
     background: var(--color-tertiary-soft) !important;
   }
 
-  /* Left Sidebar: Wider dock on desktop (340px) with dynamic tags and no outer scrollbar */
+  /* Left Sidebar: Sleek desktop dock (304px) with dynamic tags and no outer scrollbar */
   .sidebar-column {
-    width: 340px;
+    width: 304px;
     flex-shrink: 0;
     height: 100%;
     overflow: hidden;
-    padding: 1.15rem 1rem;
+    padding: 0.95rem 0.9rem;
     border-right: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
+    gap: 0.95rem;
     box-sizing: border-box;
     z-index: 20;
     transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
@@ -8125,6 +8282,26 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+  }
+
+  .sidebar-site-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--color-secondary);
+    text-decoration: none;
+    padding: 0.2rem 0.4rem;
+    border-radius: 6px;
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .sidebar-site-link:hover {
+    color: var(--color-tertiary);
+    background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
   }
 
   .sidebar-version-btn,
@@ -8323,11 +8500,12 @@
 
   @media (max-width: 899px) {
     .notes-header {
-      padding: 0.55rem 0.75rem;
+      padding: 0.5rem 0.75rem;
       gap: 0.5rem;
     }
 
-    .header-pc-filters {
+    .header-pc-filters,
+    .header-divider--brand {
       display: none;
     }
 
@@ -8443,18 +8621,22 @@
       flex-wrap: wrap;
       align-items: center;
       align-items: safe center;
-      gap: 0.5rem 0.65rem;
-      padding: 0.55rem 0.75rem;
+      gap: 0.45rem 0.4rem;
+      padding: 0.5rem 0.65rem;
     }
 
     .header-left {
       flex: 0 0 auto;
       order: 1;
-      gap: 0.5rem;
+      gap: 0.4rem;
     }
 
     .header-title {
-      font-size: 1.15rem;
+      font-size: 1rem;
+    }
+
+    .header-divider--utilities {
+      display: none;
     }
 
     .view-switcher-section,
@@ -8466,32 +8648,19 @@
       display: contents;
     }
 
-    .search-box {
+    .header-quick-tools {
       order: 2;
-      flex: 1 1 80px;
-      min-inline-size: 0;
-      min-width: 0;
-      width: auto;
-    }
-
-    .search-box input {
-      inline-size: 100%;
-      width: 100%;
-      min-inline-size: 0;
-      min-width: 0;
-      height: 36px;
-      padding: 0 1.75rem 0 0.7rem;
-      font-size: 16px;
+      margin-left: auto;
+      gap: 0.25rem;
     }
 
     .lunar-header-btn,
     button.lunar-header-btn,
     .clipboard-note-btn,
     button.clipboard-note-btn {
-      order: 3;
       flex-shrink: 0;
-      width: 36px !important;
-      height: 36px !important;
+      width: 34px !important;
+      height: 34px !important;
       padding: 0 !important;
     }
 
@@ -8504,16 +8673,55 @@
     button.new-note-btn {
       order: 3;
       flex-shrink: 0;
-      height: 36px !important;
-      padding: 0 0.8rem !important;
+      height: 34px !important;
+      padding: 0 0.7rem !important;
+    }
+
+    .header-utilities {
+      order: 4;
+    }
+
+    .search-box {
+      order: 5;
+      flex: 1 0 100%;
+      min-inline-size: 0;
+      min-width: 0;
+      width: 100%;
+    }
+
+    .search-box input {
+      inline-size: 100%;
+      width: 100%;
+      min-inline-size: 0;
+      min-width: 0;
+      height: 36px;
+      padding: 0 1.85rem 0 1.95rem;
+      font-size: 16px;
+    }
+
+    .search-box__kbd {
+      display: none;
     }
 
     .install-btn,
     .update-btn {
-      order: 4;
+      order: 6;
       flex: 0 0 auto;
-      height: 36px;
-      padding: 0 0.8rem;
+      height: 34px;
+      padding: 0 0.75rem;
+    }
+  }
+
+  @media (max-width: 479px) {
+    .header-title,
+    .new-note-label {
+      display: none;
+    }
+
+    .new-note-btn,
+    button.new-note-btn {
+      width: 34px !important;
+      padding: 0 !important;
     }
   }
 
