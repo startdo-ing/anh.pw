@@ -124,6 +124,10 @@ describe("knowledge refs parser", () => {
 
     const noteOnlyRef = deriveMemoTitleAndDescription(`[[article:${ARTICLE_ID}]]`, resolvedTitles)
     expect(noteOnlyRef.title).toBe("Embed games anywhere")
+
+    const personMd = `[[person:${NOTE_ID} "sss"]] hello world`
+    expect(replaceKnowledgeRefsForPlainText(personMd)).toBe("@sss hello world")
+    expect(deriveMemoTitleAndDescription(personMd).title).toBe("@sss hello world")
   })
 
   it("substitutes and restores knowledge ref HTML placeholders safely", () => {

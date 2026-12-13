@@ -95,6 +95,11 @@ describe("notes attachment helpers", () => {
     expect(stripMarkdownForPreview(md)).toBe("Meeting buy sugar Check link [img]")
   })
 
+  test("stripMarkdownForPreview renders person mention tokens as @Name", () => {
+    const md = '[[person:124953c4-ffe8-4b36-857e-2fd41c6987e2 "sss"]] hello world'
+    expect(stripMarkdownForPreview(md)).toBe("@sss hello world")
+  })
+
   test("suggestRenamedFilename preserves extension when omitted", () => {
     expect(suggestRenamedFilename("clipboard-image.png", "architecture")).toBe("architecture.png")
     expect(suggestRenamedFilename("clipboard-image.png", "architecture.webp")).toBe(

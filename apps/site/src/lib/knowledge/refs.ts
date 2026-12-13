@@ -124,6 +124,27 @@ export function formatPersonMentionToken(personId: string, displayName: string):
   return `[[person:${personId} "${safeName}"]]`
 }
 
+/**
+ * Replace `[[person:<uuid> "Display Name"]]` tokens outside code blocks using a custom replacer function.
+ */
+export function replacePersonMentionRefs(
+  markdown: string,
+  replacer: (ref: ParsedPersonMentionRef) => string,
+): string {
+  const matches = extractPersonMentionRefs(markdown)
+  if (matches.length === 0) return markdown
+
+  let out = ""
+  let cursor = 0
+  for (const match of matches) {
+    out += markdown.slice(cursor, match.start)
+    out += replacer(match)
+    cursor = match.end
+  }
+  out += markdown.slice(cursor)
+  return out
+}
+
 function normalizeKind(kind: string): KnowledgeEntityType {
   const lower = kind.toLowerCase()
   return lower === "note" || lower === "memo" ? "memo" : "content"
@@ -324,19 +345,20 @@ export function replaceKnowledgeRefAt(
 }
 
 /**
- * Replace `[[note:...]]` / `[[article:...]]` tokens with human-readable plain text
- * (custom label, optional resolved title, or empty string) outside code blocks.
+ * Replace `[[note:...]]` / `[[article:...]]` / `[[person:...]]` tokens with human-readable plain text
+ * (custom label, optional resolved title, or `@Display Name`) outside code blocks.
  */
 export function replaceKnowledgeRefsForPlainText(
   markdown: string,
   resolvedTitles?: ReadonlyMap<string, string>,
 ): string {
   if (!markdown?.includes("[[")) return markdown
-  return replaceKnowledgeRefs(markdown, (ref) => {
+  const withKnowledge = replaceKnowledgeRefs(markdown, (ref) => {
     if (ref.label) return ref.label
     const key = `${ref.targetType}:${ref.targetId}`
     return resolvedTitles?.get(key)?.trim() || ref.metaTitle || ""
   })
+  return replacePersonMentionRefs(withKnowledge, (ref) => `@${ref.displayName}`)
 }
 
 /**

@@ -1,4 +1,9 @@
 <script lang="ts">
+  import {
+    SegmentedControl,
+    SegmentedControlIndicator,
+    SegmentedControlItem,
+  } from "@ui-sdk/svelte/segmented-control"
   import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
   import type { MemoItem } from "../lib/models/memos"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
@@ -957,30 +962,42 @@
           <section class="pd-section">
             <h3 class="pd-section-title">Upload Contact Asset</h3>
             <div class="pd-asset-upload-bar">
-              <select bind:value={uploadCategory}>
-                {#each ASSET_CATEGORIES as cat (cat.value)}
-                  <option value={cat.value}>{cat.label}</option>
-                {/each}
-              </select>
-              <input
-                type="text"
-                placeholder="Title (optional, defaults to filename)"
-                bind:value={uploadTitle}
-              />
-              <input
-                bind:this={assetInput}
-                type="file"
-                class="sr-only"
-                onchange={handleAssetUpload}
-              />
-              <button
-                type="button"
-                class="pd-primary-btn"
-                disabled={uploadingAsset}
-                onclick={() => assetInput?.click()}
+              <SegmentedControl
+                class="pd-seg-control"
+                aria-label="Asset category"
+                value={uploadCategory}
+                onValueChange={(next) => {
+                  if (next) uploadCategory = next as PersonAssetCategory
+                }}
               >
-                {uploadingAsset ? "Uploading…" : "+ Upload File"}
-              </button>
+                <SegmentedControlIndicator class="pd-seg-indicator" />
+                {#each ASSET_CATEGORIES as cat (cat.value)}
+                  <SegmentedControlItem class="pd-seg-item" value={cat.value}>
+                    {cat.label}
+                  </SegmentedControlItem>
+                {/each}
+              </SegmentedControl>
+              <div class="pd-asset-upload-row">
+                <input
+                  type="text"
+                  placeholder="Title (optional, defaults to filename)"
+                  bind:value={uploadTitle}
+                />
+                <input
+                  bind:this={assetInput}
+                  type="file"
+                  class="sr-only"
+                  onchange={handleAssetUpload}
+                />
+                <button
+                  type="button"
+                  class="pd-primary-btn"
+                  disabled={uploadingAsset}
+                  onclick={() => assetInput?.click()}
+                >
+                  {uploadingAsset ? "Uploading…" : "+ Upload File"}
+                </button>
+              </div>
             </div>
           </section>
 
@@ -1492,8 +1509,7 @@
 
   .pd-fact-inputs input,
   .pd-note-composer textarea,
-  .pd-asset-upload-bar input,
-  .pd-asset-upload-bar select {
+  .pd-asset-upload-row input {
     padding: 0.42rem 0.6rem;
     border: 1px solid var(--color-border);
     border-radius: 8px;
@@ -1677,13 +1693,97 @@
 
   .pd-asset-upload-bar {
     display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .pd-asset-upload-row {
+    display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
   }
 
-  .pd-asset-upload-bar input {
+  .pd-asset-upload-row input {
     flex: 1;
     min-width: 140px;
+  }
+
+  :global(.pd-seg-control) {
+    position: relative;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle, rgba(0, 0, 0, 0.04));
+    isolation: isolate;
+    max-width: 100%;
+    align-self: flex-start;
+  }
+
+  :global(html[data-theme="dark"]) :global(.pd-seg-control),
+  :global(html.dark) :global(.pd-seg-control) {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  :global(.pd-seg-item) {
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.34rem 0.65rem;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 140ms ease;
+  }
+
+  :global(.pd-seg-item:hover) {
+    color: var(--color-text);
+  }
+
+  :global(.pd-seg-item[data-checked]) {
+    color: var(--color-text);
+  }
+
+  :global(html[data-theme="dark"]) :global(.pd-seg-item[data-checked]),
+  :global(html.dark) :global(.pd-seg-item[data-checked]) {
+    color: #f4f4f5;
+  }
+
+  :global(.pd-seg-indicator) {
+    position: absolute;
+    z-index: 0;
+    top: var(--segmented-control-indicator-top);
+    left: var(--segmented-control-indicator-left);
+    width: var(--segmented-control-indicator-width);
+    height: var(--segmented-control-indicator-height);
+    border-radius: 7px;
+    background: var(--color-surface, #ffffff);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 0 0 1px var(--color-border);
+    pointer-events: none;
+    transition-property: top, left, width, height;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  :global(html[data-theme="dark"]) :global(.pd-seg-indicator),
+  :global(html.dark) :global(.pd-seg-indicator) {
+    background: #27272a;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  :global(.pd-seg-indicator:not([data-visible])) {
+    opacity: 0;
+  }
+
+  :global(.pd-seg-indicator[data-activation-direction="none"]) {
+    transition: none;
   }
 
   .pd-photo-grid {
