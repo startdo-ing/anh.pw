@@ -102,7 +102,7 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
 
     <!-- Favicon & Touch Icon & PWA Manifest -->
     <link rel="icon" href="/images/brian-avatar.jpg" type="image/jpeg" />
-    <link rel="apple-touch-icon" href="/images/brian-avatar.jpg" />
+    <link rel="apple-touch-icon" href="/images/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
     <!-- Canonical -->
@@ -195,6 +195,10 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
         const color = theme === "dark" ? "#242320" : "#ffffff"
         document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
           m.setAttribute("content", color)
+        })
+        window.addEventListener("beforeinstallprompt", function (e) {
+          e.preventDefault()
+          window.__pwaInstallPrompt = e
         })
       })()
     </script>

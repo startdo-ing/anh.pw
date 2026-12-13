@@ -1,6 +1,6 @@
-const CACHE_NAME = "notes-cache-v5"
+const CACHE_NAME = "notes-cache-v6"
 const ASSET_CACHE = "notes-assets-v1"
-const PRECACHE_ASSETS = ["/manifest.webmanifest", "/images/brian-avatar.jpg"]
+const PRECACHE_ASSETS = ["/manifest.webmanifest", "/images/icon-192.png", "/images/icon-512.png"]
 const NOTES_SHELL_PATH = "/notes"
 
 self.addEventListener("install", (event) => {
