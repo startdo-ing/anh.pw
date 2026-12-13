@@ -2152,12 +2152,24 @@
     window.addEventListener(NOTES_CLIPBOARD_EVENT, handleClipboardShortcutEvent)
 
     // PWA Install Event Listener
+    const earlyPrompt = (window as any).__pwaInstallPrompt
+    if (earlyPrompt) {
+      deferredPrompt = earlyPrompt
+      canInstall = true
+    }
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault()
+      ;(window as any).__pwaInstallPrompt = e
       deferredPrompt = e
       canInstall = true
     }
+    const handleAppInstalled = () => {
+      ;(window as any).__pwaInstallPrompt = null
+      deferredPrompt = null
+      canInstall = false
+    }
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
+    window.addEventListener("appinstalled", handleAppInstalled)
 
     const completedUpdate = consumePendingPwaUpdate()
     const completedToastMessage = resolveCompletedUpdateToast(completedUpdate, currentRelease)
@@ -2233,6 +2245,7 @@
       window.removeEventListener("resize", handleResize)
       window.removeEventListener("popstate", handlePopState)
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
+      window.removeEventListener("appinstalled", handleAppInstalled)
       window.removeEventListener(NOTES_CLIPBOARD_EVENT, handleClipboardShortcutEvent)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       window.removeEventListener("focus", handleWindowFocus)
@@ -2672,11 +2685,10 @@
   async function handleInstallApp() {
     if (!deferredPrompt) return
     deferredPrompt.prompt()
-    const { outcome } = await deferredPrompt.userChoice
-    if (outcome === "accepted") {
-      canInstall = false
-    }
+    await deferredPrompt.userChoice
+    ;(window as any).__pwaInstallPrompt = null
     deferredPrompt = null
+    canInstall = false
   }
 
   function getCurrentUpdateKey(): string {
@@ -6126,6 +6138,59 @@
                     </button>
                   </div>
 
+                  {#snippet extraMetaChips()}
+                    {#if taskSummary.hasExplicitTaskMeta}
+                      {@const dueBadge = formatDueBadgeLabel(taskSummary)}
+                      <button
+                        type="button"
+                        class="memo-extra-chip task-chip"
+                        class:done={taskSummary.isCompleted}
+                        class:overdue={taskSummary.isOverdue}
+                        title={taskSummary.isCompleted ? "Mark task as to do" : "Mark task done"}
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          void handleToggleTaskComplete(memo, !taskSummary.isCompleted)
+                        }}
+                      >
+                        <span aria-hidden="true">{taskSummary.isCompleted ? "✅" : taskSummary.isOverdue ? "🔥" : "☑️"}</span>
+                        <span>
+                          {taskSummary.isCompleted
+                            ? "Done"
+                            : dueBadge
+                              ? taskSummary.isOverdue
+                                ? `Overdue · ${dueBadge}`
+                                : dueBadge
+                              : "Task"}
+                        </span>
+                      </button>
+                    {/if}
+                    {#if taskSummary.priority}
+                      <span class="memo-extra-chip prio-chip prio-{taskSummary.priority}">
+                        {TASK_PRIORITY_ICONS[taskSummary.priority]} {TASK_PRIORITY_LABELS[taskSummary.priority]}
+                      </span>
+                    {/if}
+                    {#if cardGeoLabel}
+                      {#if cardGeoUrl}
+                        <a
+                          href={cardGeoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="memo-extra-chip geo-chip"
+                          onclick={(e) => e.stopPropagation()}
+                        >
+                          📍 {cardGeoLabel}
+                        </a>
+                      {:else}
+                        <span class="memo-extra-chip geo-chip">📍 {cardGeoLabel}</span>
+                      {/if}
+                    {/if}
+                    {#each cardCustomProps as prop (prop.key)}
+                      <span class="memo-extra-chip custom-chip">
+                        <strong>{prop.key}:</strong> {String(prop.value)}
+                      </span>
+                    {/each}
+                  {/snippet}
+
                   <!-- Header: Relative timestamp and badges -->
                   <div class="memo-header">
                     <div class="memo-meta">
@@ -6180,6 +6245,11 @@
                           </a>
                         </div>
                       {/if}
+                      {#if taskSummary.hasExplicitTaskMeta || cardGeoLabel || cardCustomProps.length > 0}
+                        <div class="memo-extra-meta memo-extra-meta-mobile">
+                          {@render extraMetaChips()}
+                        </div>
+                      {/if}
                     </div>
                     <div class="mobile-card-actions">
                       <button
@@ -6219,57 +6289,8 @@
                   </div>
 
                   {#if taskSummary.hasExplicitTaskMeta || cardGeoLabel || cardCustomProps.length > 0}
-                    <div class="memo-extra-meta">
-                      {#if taskSummary.hasExplicitTaskMeta}
-                        {@const dueBadge = formatDueBadgeLabel(taskSummary)}
-                        <button
-                          type="button"
-                          class="memo-extra-chip task-chip"
-                          class:done={taskSummary.isCompleted}
-                          class:overdue={taskSummary.isOverdue}
-                          title={taskSummary.isCompleted ? "Mark task as to do" : "Mark task done"}
-                          onclick={(e) => {
-                            e.stopPropagation()
-                            void handleToggleTaskComplete(memo, !taskSummary.isCompleted)
-                          }}
-                        >
-                          <span aria-hidden="true">{taskSummary.isCompleted ? "✅" : taskSummary.isOverdue ? "🔥" : "☑️"}</span>
-                          <span>
-                            {taskSummary.isCompleted
-                              ? "Done"
-                              : dueBadge
-                                ? taskSummary.isOverdue
-                                  ? `Overdue · ${dueBadge}`
-                                  : dueBadge
-                                : "Task"}
-                          </span>
-                        </button>
-                      {/if}
-                      {#if taskSummary.priority}
-                        <span class="memo-extra-chip prio-chip prio-{taskSummary.priority}">
-                          {TASK_PRIORITY_ICONS[taskSummary.priority]} {TASK_PRIORITY_LABELS[taskSummary.priority]}
-                        </span>
-                      {/if}
-                      {#if cardGeoLabel}
-                        {#if cardGeoUrl}
-                          <a
-                            href={cardGeoUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="memo-extra-chip geo-chip"
-                            onclick={(e) => e.stopPropagation()}
-                          >
-                            📍 {cardGeoLabel}
-                          </a>
-                        {:else}
-                          <span class="memo-extra-chip geo-chip">📍 {cardGeoLabel}</span>
-                        {/if}
-                      {/if}
-                      {#each cardCustomProps as prop (prop.key)}
-                        <span class="memo-extra-chip custom-chip">
-                          <strong>{prop.key}:</strong> {String(prop.value)}
-                        </span>
-                      {/each}
+                    <div class="memo-extra-meta memo-extra-meta-desktop">
+                      {@render extraMetaChips()}
                     </div>
                   {/if}
 
@@ -12789,6 +12810,20 @@
     align-items: center;
     gap: 0.35rem;
     margin-bottom: 0.55rem;
+  }
+
+  .memo-extra-meta-mobile {
+    display: none;
+  }
+
+  @media (max-width: 679px) {
+    .memo-extra-meta-desktop {
+      display: none;
+    }
+
+    .memo-extra-meta-mobile {
+      display: contents;
+    }
   }
 
   .memo-extra-chip {
