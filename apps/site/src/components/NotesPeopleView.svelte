@@ -1400,16 +1400,18 @@
 
   .person-card-footer {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
     border-top: 1px solid var(--color-border);
   }
 
   .card-mini-action {
+    justify-content: center;
     border: none;
     border-right: 1px solid var(--color-border);
+    border-radius: 0;
     background: transparent;
     color: var(--color-secondary);
-    padding: 0.45rem 0.35rem;
+    padding: 0.45rem 0.6rem;
     font-size: 0.74rem;
     font-weight: 600;
     cursor: pointer;
