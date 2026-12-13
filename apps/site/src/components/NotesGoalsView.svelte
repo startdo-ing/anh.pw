@@ -370,7 +370,7 @@
     <SliderControl class="ic-slider-control">
       <SliderTrack class="ic-slider-track">
         <SliderIndicator class="ic-slider-indicator" data-status={status} />
-        <SliderThumb class="ic-slider-thumb" aria-label="New progress value" />
+        <SliderThumb class="ic-slider-thumb" data-status={status} aria-label="New progress value" />
       </SliderTrack>
     </SliderControl>
   </Slider>
@@ -1323,26 +1323,37 @@
 
   .goal-progress-track {
     width: 100%;
-    height: 7px;
+    height: 8px;
     border-radius: 9999px;
-    background: var(--color-neutral);
+    background: color-mix(in srgb, var(--color-secondary) 16%, var(--color-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-secondary) 12%, transparent);
     overflow: hidden;
   }
 
   :global(html[data-theme="dark"]) .goal-progress-track,
   :global(html.dark) .goal-progress-track {
-    background: #27272a;
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   }
 
   .goal-progress-fill {
     height: 100%;
     border-radius: 9999px;
     background: var(--color-tertiary);
-    transition: width 220ms ease;
+    transition: width 220ms ease, background-color 140ms ease;
   }
 
   .goal-progress-fill[data-status="achieved"] {
     background: var(--color-accent-emerald);
+  }
+
+  .goal-progress-fill[data-status="at_risk"] {
+    background: var(--color-accent-amber);
+  }
+
+  .goal-progress-fill[data-status="paused"],
+  .goal-progress-fill[data-status="dropped"] {
+    background: var(--color-secondary);
   }
 
   .goal-progress-meta {
@@ -1435,7 +1446,7 @@
   :global(.ic-slider) {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.3rem;
     width: 100%;
   }
 
@@ -1457,7 +1468,9 @@
     display: flex;
     align-items: center;
     width: 100%;
-    height: 22px;
+    height: 24px;
+    padding-inline: 9px;
+    box-sizing: border-box;
     cursor: pointer;
     touch-action: none;
     user-select: none;
@@ -1468,12 +1481,14 @@
     width: 100%;
     height: 8px;
     border-radius: 9999px;
-    background: var(--color-neutral);
+    background: color-mix(in srgb, var(--color-secondary) 18%, var(--color-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-secondary) 14%, transparent);
   }
 
   :global(html[data-theme="dark"]) :global(.ic-slider-track),
   :global(html.dark) :global(.ic-slider-track) {
-    background: #27272a;
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
 
   :global(.ic-slider-indicator) {
@@ -1482,33 +1497,64 @@
     height: 100%;
     border-radius: 9999px;
     background: var(--color-tertiary);
+    transition: background-color 140ms ease;
   }
 
   :global(.ic-slider-indicator[data-status="achieved"]) {
     background: var(--color-accent-emerald);
   }
 
+  :global(.ic-slider-indicator[data-status="at_risk"]) {
+    background: var(--color-accent-amber);
+  }
+
+  :global(.ic-slider-indicator[data-status="paused"]),
+  :global(.ic-slider-indicator[data-status="dropped"]) {
+    background: var(--color-secondary);
+  }
+
   :global(.ic-slider-thumb) {
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border-radius: 9999px;
     background: var(--color-surface, #ffffff);
-    border: 2px solid var(--color-tertiary);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+    border: 2.5px solid var(--color-tertiary);
+    box-shadow:
+      0 1px 3px rgba(28, 25, 23, 0.22),
+      0 0 0 1px rgba(28, 25, 23, 0.06);
     cursor: grab;
-    transition: transform 120ms ease, box-shadow 120ms ease;
+    transition:
+      transform 140ms var(--ease-out, ease),
+      box-shadow 140ms ease,
+      border-color 140ms ease;
+  }
+
+  :global(.ic-slider-thumb[data-status="achieved"]) {
+    border-color: var(--color-accent-emerald);
+  }
+
+  :global(.ic-slider-thumb[data-status="at_risk"]) {
+    border-color: var(--color-accent-amber);
+  }
+
+  :global(.ic-slider-thumb[data-status="paused"]),
+  :global(.ic-slider-thumb[data-status="dropped"]) {
+    border-color: var(--color-secondary);
   }
 
   :global(.ic-slider-thumb:hover) {
-    transform: translate(-50%, -50%) scale(1.08);
+    transform: scale(1.1);
+    box-shadow:
+      0 2px 6px rgba(28, 25, 23, 0.24),
+      0 0 0 4px color-mix(in srgb, var(--color-tertiary) 14%, transparent);
   }
 
   :global(.ic-slider-thumb[data-dragging]) {
     cursor: grabbing;
-    transform: translate(-50%, -50%) scale(1.14);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+    transform: scale(1.16);
+    box-shadow:
+      0 3px 8px rgba(28, 25, 23, 0.28),
+      0 0 0 5px color-mix(in srgb, var(--color-tertiary) 18%, transparent);
   }
 
   :global(.ic-slider-thumb:has(:focus-visible)) {
@@ -1519,7 +1565,9 @@
   :global(html[data-theme="dark"]) :global(.ic-slider-thumb),
   :global(html.dark) :global(.ic-slider-thumb) {
     background: #18181b;
-    border-color: var(--color-tertiary);
+    box-shadow:
+      0 1px 4px rgba(0, 0, 0, 0.45),
+      0 0 0 1px rgba(255, 255, 255, 0.12);
   }
 
   :global(.ic-seg-control) {
@@ -1602,6 +1650,7 @@
 
   .ic-unit {
     font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
     color: var(--color-secondary);
   }
 
