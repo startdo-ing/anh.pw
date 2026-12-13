@@ -627,9 +627,10 @@
       pushCell(nextY, nextM, d, false)
     }
 
+    const weekRows = Math.max(1, Math.ceil(cells.length / 7))
     const selectedDayItems = selectedMonthDay ? (byDate[selectedMonthDay] ?? []) : []
 
-    return { overdue, cells, selectedDayItems }
+    return { overdue, cells, weekRows, selectedDayItems }
   })
 
   function handleTaskCardClick(e: MouseEvent, memo: MemoItem) {
@@ -1505,7 +1506,12 @@
     </div>
   </header>
 
-  <div class="tasks-content-area">
+  <div
+    class={[
+      "tasks-content-area",
+      { "month-blocks-mode": scope === "month" && activeDisplayMode === "blocks" },
+    ]}
+  >
     {#if isLoading && enrichedAll.length === 0}
       <div class="tasks-empty">Loading tasks...</div>
     {:else if activeDisplayMode === "table"}
@@ -1566,8 +1572,8 @@
           <span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span>
         </div>
 
-        <div class="tasks-month-grid">
-          {#each monthViewData.cells as cell (cell.dateKey)}
+        <div class="tasks-month-grid" style:--month-rows={monthViewData.weekRows}>
+          {#each monthViewData.cells as cell, idx (cell.dateKey)}
             <div
               class={[
                 "tasks-month-cell",
@@ -1575,6 +1581,7 @@
                   "other-month": !cell.isCurrentMonth,
                   today: cell.isToday,
                   selected: selectedMonthDay === cell.dateKey,
+                  "last-row": idx >= monthViewData.cells.length - 7,
                 },
               ]}
             >
@@ -2473,6 +2480,10 @@
     overflow-y: auto;
     padding: 1rem 1.25rem 3rem;
     box-sizing: border-box;
+  }
+
+  .tasks-content-area.month-blocks-mode {
+    padding-bottom: 1rem;
   }
 
   .tasks-sections-stack {
@@ -3621,6 +3632,9 @@
 
   /* Month view */
   .tasks-month-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
     border-radius: 12px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
@@ -3638,6 +3652,7 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
+    flex-shrink: 0;
     gap: 0.5rem;
     padding: 0.65rem 1rem;
     border-bottom: 1px solid var(--color-border, #e2e8f0);
@@ -3703,6 +3718,7 @@
   .tasks-month-weekdays {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
+    flex-shrink: 0;
     border-bottom: 1px solid var(--color-border, #e2e8f0);
     font-size: 0.7rem;
     font-weight: 700;
@@ -3716,7 +3732,10 @@
   .tasks-month-grid {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-auto-rows: minmax(92px, auto);
+    grid-template-rows: repeat(var(--month-rows, 5), minmax(92px, 1fr));
+    grid-auto-rows: minmax(92px, 1fr);
+    flex: 1;
+    min-height: 0;
   }
 
   .tasks-month-cell {
@@ -3731,6 +3750,10 @@
 
   .tasks-month-cell:nth-child(7n) {
     border-right: none;
+  }
+
+  .tasks-month-cell.last-row {
+    border-bottom: none;
   }
 
   .tasks-month-cell.other-month {
@@ -4051,7 +4074,8 @@
     }
 
     .tasks-month-grid {
-      grid-auto-rows: minmax(68px, auto);
+      grid-template-rows: repeat(var(--month-rows, 5), minmax(68px, 1fr));
+      grid-auto-rows: minmax(68px, 1fr);
     }
 
     .tasks-month-cell {
