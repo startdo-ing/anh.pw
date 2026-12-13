@@ -65,6 +65,7 @@
     onWorkspaceSynced?: (payload: {
       workspace: JournalWorkspaceDto
       recentEntries: JournalEntryDto[]
+      dailyEntryDates?: string[]
     }) => void
   }
 
@@ -293,6 +294,7 @@
         ok?: boolean
         workspace?: JournalWorkspaceDto
         recentEntries?: JournalEntryDto[]
+        dailyEntryDates?: string[]
         message?: string
         error?: string
       }
@@ -306,7 +308,11 @@
       workspace = data.workspace
       recentEntries = data.recentEntries ?? []
       applyLoadedEntry(data.workspace.entry)
-      onWorkspaceSynced?.({ workspace: data.workspace, recentEntries: data.recentEntries ?? [] })
+      onWorkspaceSynced?.({
+        workspace: data.workspace,
+        recentEntries: data.recentEntries ?? [],
+        dailyEntryDates: Array.isArray(data.dailyEntryDates) ? data.dailyEntryDates : undefined,
+      })
     } catch {
       if (seq === loadSeq) {
         toast.error("Failed to load journal workspace")
@@ -1751,6 +1757,7 @@
   .journal-editor-card,
   .j-recent-card,
   .ev-card {
+    min-width: 0;
     border: 1px solid var(--color-border);
     border-radius: 12px;
     background: var(--color-surface);
@@ -2139,6 +2146,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+    min-width: 0;
   }
 
   .ev-child-row {
@@ -2460,6 +2468,8 @@
     display: flex;
     align-items: flex-start;
     gap: 0.45rem;
+    width: 100%;
+    min-width: 0;
     padding: 0.35rem 0.45rem;
     border-radius: 7px;
     border: 1px solid transparent;
@@ -2476,7 +2486,11 @@
   }
 
   .ev-memo-text {
+    flex: 1;
+    min-width: 0;
     line-height: 1.35;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .ev-coach-btn {

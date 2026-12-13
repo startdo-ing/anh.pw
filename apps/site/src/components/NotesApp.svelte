@@ -613,6 +613,7 @@
     workspace: JournalWorkspaceDto
     recentEntries: JournalEntryDto[]
   } | null>(untrack(() => initialJournal ?? null))
+  let journalDailyDateSet = $state<Set<string>>(new Set())
   let isJournalDirty = $state(false)
   let journalViewRef = $state<ReturnType<typeof NotesJournalView> | null>(null)
   let peopleViewRef = $state<ReturnType<typeof NotesPeopleView> | null>(null)
@@ -5313,7 +5314,7 @@
         {@render primaryViewTabsControl()}
       </div>
 
-      {#if activeView === "timeline" || activeView === "tasks" || activeView === "trash"}
+      {#if activeView === "timeline" || activeView === "tasks" || activeView === "trash" || activeView === "people" || activeView === "goals"}
         <!-- Column Layout Switcher -->
         <div class="sidebar-section view-switcher-section">
           <div class="view-switcher" role="radiogroup" aria-label="View Layout">
@@ -5517,7 +5518,7 @@
         </div>
       {/if}
 
-      {#if activeView === "timeline"}
+      {#if activeView === "timeline" || activeView === "journal"}
         <!-- Monthly Calendar in Sidebar -->
         <div class="sidebar-section calendar-section">
           <div class={["calendar-header", { collapsed: isCalendarSectionCollapsed }]}>
@@ -5560,7 +5561,9 @@
               {/if}
             </div>
             {#if isCalendarSectionCollapsed}
-              {#if activeDate}
+              {#if activeView === "journal" && journalHorizon === "day"}
+                <span class="section-collapsed-summary">{journalPeriodKey}</span>
+              {:else if activeDate}
                 <span class="section-collapsed-summary">{activeDate}</span>
               {/if}
             {:else}
@@ -5629,31 +5632,46 @@
                   <span>Sa</span>
                 </div>
 
-                <div class="cal-days-grid" role="grid" aria-label="Monthly notes calendar">
+                <div class="cal-days-grid" role="grid" aria-label={activeView === "journal" ? "Monthly journal calendar" : "Monthly notes calendar"}>
                   {#each calendarDays as cd (cd.dateStr)}
+                    {@const isJournalMode = activeView === "journal"}
+                    {@const hasDiaryEntry = isJournalMode && journalDailyDateSet.has(cd.dateStr)}
+                    {@const isDaySelected = isJournalMode
+                      ? journalHorizon === "day" && journalPeriodKey === cd.dateStr
+                      : activeDate === cd.dateStr}
+                    {@const hasIndicator = isJournalMode ? hasDiaryEntry : cd.count > 0}
                     <button
                       type="button"
                       class="cal-day-cell"
                       class:other-month={!cd.isCurrentMonth}
                       class:today={cd.isToday}
-                      class:selected={activeDate === cd.dateStr}
-                      class:has-notes={cd.count > 0}
-                      data-level={getHeatLevel(cd.count)}
-                      title="{cd.dateStr} ({cd.lunarTitle}): {cd.count} note{cd.count === 1 ? '' : 's'}"
-                      aria-label="{cd.dateStr}, {cd.lunarTitle}, {cd.count} notes"
-                      aria-pressed={activeDate === cd.dateStr}
+                      class:selected={isDaySelected}
+                      class:has-notes={hasIndicator}
+                      data-level={isJournalMode ? (hasDiaryEntry ? 2 : 0) : getHeatLevel(cd.count)}
+                      title={isJournalMode
+                        ? `${cd.dateStr} (${cd.lunarTitle})${hasDiaryEntry ? ": Diary entry saved" : ""}`
+                        : `${cd.dateStr} (${cd.lunarTitle}): ${cd.count} note${cd.count === 1 ? "" : "s"}`}
+                      aria-label={isJournalMode
+                        ? `${cd.dateStr}, ${cd.lunarTitle}${hasDiaryEntry ? ", diary entry saved" : ""}`
+                        : `${cd.dateStr}, ${cd.lunarTitle}, ${cd.count} notes`}
+                      aria-pressed={isDaySelected}
                       onclick={() => {
-                        activeDate = activeDate === cd.dateStr ? null : cd.dateStr
-                        if (isMobileSidebarOpen) isMobileSidebarOpen = false
-                        applyFilterChange()
+                        if (isJournalMode) {
+                          if (isMobileSidebarOpen) isMobileSidebarOpen = false
+                          openDiaryForDate(cd.dateStr)
+                        } else {
+                          activeDate = activeDate === cd.dateStr ? null : cd.dateStr
+                          if (isMobileSidebarOpen) isMobileSidebarOpen = false
+                          applyFilterChange()
+                        }
                       }}
                     >
-                      {#if cd.count > 0}
+                      {#if hasIndicator}
                         <span class="cal-day-part" aria-hidden="true">
                           <span class="cal-num">{cd.day}</span>
                         </span>
                         <span class="cal-counter-part" aria-hidden="true">
-                          <span class="cal-counter">{cd.count}</span>
+                          <span class="cal-counter">{isJournalMode ? "•" : cd.count}</span>
                         </span>
                       {:else}
                         <span class="cal-num">{cd.day}</span>
@@ -5890,7 +5908,18 @@
           onGoalCheckedIn={handleGoalUpdated}
           onDirtyChange={(dirty) => (isJournalDirty = dirty)}
           onWorkspaceSynced={(next) => {
-            cachedJournalData = next
+            cachedJournalData = { workspace: next.workspace, recentEntries: next.recentEntries }
+            if (next.dailyEntryDates) {
+              journalDailyDateSet = new Set(next.dailyEntryDates)
+            } else if (next.workspace.period.horizon === "day") {
+              const nextSet = new Set(journalDailyDateSet)
+              if (next.workspace.entry) {
+                nextSet.add(next.workspace.period.periodKey)
+              } else {
+                nextSet.delete(next.workspace.period.periodKey)
+              }
+              journalDailyDateSet = nextSet
+            }
           }}
         />
       {:else if activeView === "goals"}
@@ -5900,6 +5929,7 @@
           {todayDateStr}
           isLoading={isLoadingGoals}
           {selectedGoalId}
+          layoutMode={viewMode}
           hasUpperModalOpen={isGoalModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen}
           onSelectGoal={setSelectedGoalId}
           onCreateGoal={openCreateGoalModal}
@@ -5919,6 +5949,7 @@
           {todayDateStr}
           isLoading={isLoadingRelationships}
           {selectedPersonId}
+          layoutMode={viewMode}
           hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen}
           onSelectPerson={setSelectedPersonId}
           onCreatePerson={openCreatePersonModal}
@@ -8234,14 +8265,40 @@
     overflow: hidden;
   }
 
+  .feed-column.view-journal > .feed-active-filters,
   .feed-column.view-goals > .feed-active-filters,
   .feed-column.view-people > .feed-active-filters,
   .feed-column.view-tasks > .feed-active-filters,
   .feed-column.view-trash > .feed-active-filters {
     flex-shrink: 0;
-    padding: 0.6rem 1rem;
+    padding: 0.55rem 1rem;
     background: var(--color-surface);
     border-bottom: 1px solid var(--color-border);
+  }
+
+  .feed-column.view-journal > .feed-active-filters .active-filters,
+  .feed-column.view-goals > .feed-active-filters .active-filters,
+  .feed-column.view-people > .feed-active-filters .active-filters,
+  .feed-column.view-tasks > .feed-active-filters .active-filters,
+  .feed-column.view-trash > .feed-active-filters .active-filters {
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+  }
+
+  :global(html[data-theme="dark"]) .feed-column.view-journal > .feed-active-filters,
+  :global(html[data-theme="dark"]) .feed-column.view-goals > .feed-active-filters,
+  :global(html[data-theme="dark"]) .feed-column.view-people > .feed-active-filters,
+  :global(html[data-theme="dark"]) .feed-column.view-tasks > .feed-active-filters,
+  :global(html[data-theme="dark"]) .feed-column.view-trash > .feed-active-filters,
+  :global(html.dark) .feed-column.view-journal > .feed-active-filters,
+  :global(html.dark) .feed-column.view-goals > .feed-active-filters,
+  :global(html.dark) .feed-column.view-people > .feed-active-filters,
+  :global(html.dark) .feed-column.view-tasks > .feed-active-filters,
+  :global(html.dark) .feed-column.view-trash > .feed-active-filters {
+    background: #18181b;
+    border-bottom-color: rgba(255, 255, 255, 0.09);
   }
 
   .feed-column.view-single .composer-card,
@@ -8473,7 +8530,10 @@
 
   /* Segmented Navigation Control in Sidebar */
   .segmented-control {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    box-sizing: border-box;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     border-radius: 8px;
     padding: 3px;
@@ -8486,12 +8546,13 @@
   .segmented-btn,
   button.segmented-btn {
     position: relative !important;
-    flex: 1 !important;
+    min-width: 0 !important;
+    width: 100% !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
     gap: 0.3rem !important;
-    padding: 0.45rem 0.3rem !important;
+    padding: 0.42rem 0.35rem !important;
     font-size: 0.78rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
@@ -8502,6 +8563,7 @@
     cursor: pointer !important;
     transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
     white-space: nowrap !important;
+    overflow: hidden !important;
     transform: none !important;
     filter: none !important;
     opacity: 1 !important;
@@ -8512,17 +8574,9 @@
   button.segmented-btn::before {
     content: "";
     position: absolute;
-    inset: -3px -1.5px;
+    inset: -1.5px;
     border-radius: 0;
     pointer-events: inherit;
-  }
-  .segmented-btn:first-child::before,
-  button.segmented-btn:first-child::before {
-    left: -3px;
-  }
-  .segmented-btn:last-child::before,
-  button.segmented-btn:last-child::before {
-    right: -3px;
   }
   .segmented-btn:hover,
   button.segmented-btn:hover,
@@ -9012,10 +9066,16 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     margin-bottom: 0;
-    padding: 0.48rem 0.8rem;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, transparent);
+    padding: 0.55rem 0.9rem;
+    background: var(--color-surface);
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 8px;
+    border-radius: 10px;
+  }
+
+  :global(html[data-theme="dark"]) .active-filters,
+  :global(html.dark) .active-filters {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.09);
   }
 
   .filter-label {

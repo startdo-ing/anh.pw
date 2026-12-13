@@ -8,6 +8,7 @@ import {
 import {
   deleteJournalEntry,
   getJournalPeriodWorkspace,
+  listDailyJournalPeriodKeys,
   listRecentJournalEntries,
   upsertJournalEntry,
 } from "../../../../lib/models/journal"
@@ -35,15 +36,17 @@ export const GET: APIRoute = async ({ url, locals }) => {
       url.searchParams.get("horizon"),
       url.searchParams.get("period"),
     )
-    const [workspace, recentEntries] = await Promise.all([
+    const [workspace, recentEntries, dailyEntryDates] = await Promise.all([
       getJournalPeriodWorkspace(horizon, periodKey),
       listRecentJournalEntries(horizon, 14),
+      listDailyJournalPeriodKeys(),
     ])
 
     return jsonData({
       ok: true,
       workspace,
       recentEntries,
+      dailyEntryDates,
     })
   } catch (err: unknown) {
     console.error("[GET /api/notes/journal] failed:", err)

@@ -20,6 +20,7 @@
     stepPeriodKey,
   } from "../lib/journal/periods"
   import type { GoalDetailDto } from "../lib/models/goals"
+  import type { NotesViewMode } from "../lib/notes/urlState"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
 
@@ -28,6 +29,7 @@
     todayDateStr: string
     isLoading: boolean
     selectedGoalId: string | null
+    layoutMode?: NotesViewMode
     hasUpperModalOpen?: boolean
     onSelectGoal: (goalId: string | null) => void
     onCreateGoal: (defaults?: { horizon?: GoalHorizon; periodKey?: string; pillar?: GoalPillar }) => void
@@ -44,6 +46,7 @@
     todayDateStr,
     isLoading,
     selectedGoalId,
+    layoutMode = "auto",
     hasUpperModalOpen = false,
     onSelectGoal,
     onCreateGoal,
@@ -507,7 +510,7 @@
             <span class="pillar-count">({group.items.length})</span>
           </h2>
 
-          <div class="goal-cards-grid">
+          <div class="goal-cards-grid" data-layout={layoutMode}>
             {#each group.items as goal (goal.id)}
               {@const pct = computeGoalProgressPercent(goal)}
               {@const staleness = computeGoalStaleness(goal, todayDateStr)}
@@ -1114,6 +1117,25 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
     gap: 0.85rem;
+  }
+
+  .goal-cards-grid[data-layout="single"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .goal-cards-grid[data-layout="2-col"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .goal-cards-grid[data-layout="3-col"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media (max-width: 679px) {
+    .goal-cards-grid[data-layout="2-col"],
+    .goal-cards-grid[data-layout="3-col"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .goal-card {

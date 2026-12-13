@@ -3,6 +3,7 @@
   import { diffDaysIso } from "../lib/lunar/vietnameseLunar"
   import type { MemoItem } from "../lib/models/memos"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
+  import type { NotesViewMode } from "../lib/notes/urlState"
   import {
     computePersonWarmth,
     filterPeopleByContext,
@@ -29,6 +30,7 @@
     todayDateStr: string
     isLoading: boolean
     selectedPersonId: string | null
+    layoutMode?: NotesViewMode
     hasUpperModalOpen?: boolean
     onSelectPerson: (personId: string | null) => void
     onCreatePerson: () => void
@@ -50,6 +52,7 @@
     todayDateStr,
     isLoading,
     selectedPersonId,
+    layoutMode = "auto",
     hasUpperModalOpen = false,
     onSelectPerson,
     onCreatePerson,
@@ -717,7 +720,7 @@
     </div>
   {:else}
     <!-- Visual Cards Grid -->
-    <div class="people-cards-grid">
+    <div class="people-cards-grid" data-layout={layoutMode}>
       {#each filteredPeople as person (person.id)}
         {@const warmth = warmthById.get(person.id)}
         {@const bday = formatBirthdayLabel(person)}
@@ -1240,6 +1243,25 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 0.85rem;
+  }
+
+  .people-cards-grid[data-layout="single"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .people-cards-grid[data-layout="2-col"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .people-cards-grid[data-layout="3-col"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media (max-width: 679px) {
+    .people-cards-grid[data-layout="2-col"],
+    .people-cards-grid[data-layout="3-col"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .person-card {

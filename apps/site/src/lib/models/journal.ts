@@ -255,6 +255,15 @@ export async function listRecentJournalEntries(
   return rows.map(serializeJournalEntry)
 }
 
+/** List all periodKeys (YYYY-MM-DD) that have a saved daily journal entry. */
+export async function listDailyJournalPeriodKeys(): Promise<string[]> {
+  const rows = await db
+    .select({ periodKey: journalEntries.periodKey })
+    .from(journalEntries)
+    .where(eq(journalEntries.horizon, "day"))
+  return rows.map((r) => r.periodKey)
+}
+
 /**
  * Load a Journal period entry together with its Telescoping Evidence Rollup:
  * child reflections, mood average, past echoes ("On This Period"),
