@@ -4,6 +4,13 @@
     SegmentedControlIndicator,
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control"
+  import {
+    Slider,
+    SliderControl,
+    SliderIndicator,
+    SliderThumb,
+    SliderTrack,
+  } from "@ui-sdk/svelte/slider"
   import { onMount } from "svelte"
   import {
     computeGoalProgressPercent,
@@ -335,6 +342,40 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
+{#snippet checkinProgressSlider(
+  value: number,
+  targetValue: number,
+  unit: string,
+  status: GoalStatus,
+  onValueChange: (next: number) => void,
+)}
+  {@const sliderMax = targetValue > 0 ? targetValue : 100}
+  {@const sliderPct = sliderMax > 0 ? Math.min(100, Math.max(0, Math.round((value / sliderMax) * 100))) : 0}
+  <Slider
+    class="ic-slider"
+    min={0}
+    max={sliderMax}
+    step={Number.isInteger(sliderMax) ? 1 : 0.1}
+    {value}
+    onValueChange={(next) => {
+      if (typeof next === "number") onValueChange(next)
+    }}
+  >
+    <div class="ic-slider-head">
+      <span class="ic-slider-label">Progress</span>
+      <span class="ic-unit">
+        <strong>{value}</strong> / {targetValue} {unit} ({sliderPct}%)
+      </span>
+    </div>
+    <SliderControl class="ic-slider-control">
+      <SliderTrack class="ic-slider-track">
+        <SliderIndicator class="ic-slider-indicator" data-status={status} />
+        <SliderThumb class="ic-slider-thumb" aria-label="New progress value" />
+      </SliderTrack>
+    </SliderControl>
+  </Slider>
+{/snippet}
+
 <section class="goals-shell" aria-label="Personal Goals Compass">
   <!-- Top Bar -->
   <header class="goals-topbar">
@@ -603,16 +644,15 @@
 
                 {#if inlineCheckinGoalId === goal.id}
                   <div class="inline-checkin-box">
-                    <div class="inline-checkin-row">
-                      <input
-                        type="number"
-                        min="0"
-                        class="ic-num"
-                        bind:value={inlineValue}
-                        aria-label="New progress value"
-                      />
-                      <span class="ic-unit">/ {goal.targetValue} {goal.unit}</span>
-                    </div>
+                    {@render checkinProgressSlider(
+                      inlineValue,
+                      goal.targetValue,
+                      goal.unit,
+                      inlineStatus,
+                      (next) => {
+                        inlineValue = next
+                      },
+                    )}
                     <SegmentedControl
                       class="ic-seg-control"
                       aria-label="Goal status"
@@ -758,10 +798,15 @@
 
           <div class="inline-checkin-box">
             <div class="gdrawer-subhead">Log Progress Check-in ({currentWeekKey})</div>
-            <div class="inline-checkin-row">
-              <input type="number" min="0" class="ic-num" bind:value={drawerCheckinValue} />
-              <span class="ic-unit">/ {displayGoal.targetValue} {displayGoal.unit}</span>
-            </div>
+            {@render checkinProgressSlider(
+              drawerCheckinValue,
+              displayGoal.targetValue,
+              displayGoal.unit,
+              drawerCheckinStatus,
+              (next) => {
+                drawerCheckinValue = next
+              },
+            )}
             <SegmentedControl
               class="ic-seg-control"
               aria-label="Goal status"
@@ -1370,14 +1415,6 @@
     background: #222226;
   }
 
-  .inline-checkin-row {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-  }
-
-  .ic-num,
   .ic-note {
     padding: 0.32rem 0.5rem;
     border-radius: 6px;
@@ -1388,13 +1425,101 @@
     font-family: inherit;
   }
 
-  :global(html[data-theme="dark"]) .ic-num,
   :global(html[data-theme="dark"]) .ic-note,
-  :global(html.dark) .ic-num,
   :global(html.dark) .ic-note {
     background: #18181b;
     color: #f4f4f5;
     border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :global(.ic-slider) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    width: 100%;
+  }
+
+  .ic-slider-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .ic-slider-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+  }
+
+  :global(.ic-slider-control) {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 22px;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+  }
+
+  :global(.ic-slider-track) {
+    position: relative;
+    width: 100%;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--color-neutral);
+  }
+
+  :global(html[data-theme="dark"]) :global(.ic-slider-track),
+  :global(html.dark) :global(.ic-slider-track) {
+    background: #27272a;
+  }
+
+  :global(.ic-slider-indicator) {
+    top: 0;
+    bottom: 0;
+    height: 100%;
+    border-radius: 9999px;
+    background: var(--color-tertiary);
+  }
+
+  :global(.ic-slider-indicator[data-status="achieved"]) {
+    background: var(--color-accent-emerald);
+  }
+
+  :global(.ic-slider-thumb) {
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: var(--color-surface, #ffffff);
+    border: 2px solid var(--color-tertiary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+    cursor: grab;
+    transition: transform 120ms ease, box-shadow 120ms ease;
+  }
+
+  :global(.ic-slider-thumb:hover) {
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+
+  :global(.ic-slider-thumb[data-dragging]) {
+    cursor: grabbing;
+    transform: translate(-50%, -50%) scale(1.14);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+  }
+
+  :global(.ic-slider-thumb:has(:focus-visible)) {
+    outline: 2px solid var(--color-tertiary);
+    outline-offset: 2px;
+  }
+
+  :global(html[data-theme="dark"]) :global(.ic-slider-thumb),
+  :global(html.dark) :global(.ic-slider-thumb) {
+    background: #18181b;
+    border-color: var(--color-tertiary);
   }
 
   :global(.ic-seg-control) {
@@ -1473,10 +1598,6 @@
 
   :global(.ic-seg-indicator[data-activation-direction="none"]) {
     transition: none;
-  }
-
-  .ic-num {
-    width: 78px;
   }
 
   .ic-unit {
