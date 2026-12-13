@@ -17,6 +17,9 @@
   } from "../lib/goals/goalHelpers"
   import { periodKeyForDate, stepPeriodKey } from "../lib/journal/periods"
   import { toast } from "../lib/toast"
+  import { createResizableDialog } from "../lib/ui/resizableDialog.svelte"
+  import DialogMaximizeButton from "./DialogMaximizeButton.svelte"
+  import DialogResizeHandles from "./DialogResizeHandles.svelte"
 
   interface Props {
     open: boolean
@@ -27,6 +30,14 @@
   }
 
   const { open, allGoals, todayDateStr, onClose, onSaved }: Props = $props()
+
+  const dialog = createResizableDialog({
+    storageKey: "anh.goalEditor.dialogSize",
+    defaultW: 680,
+    defaultH: 0,
+    minW: 440,
+    minH: 320,
+  })
 
   let editingId = $state<string | null>(null)
   let title = $state("")
@@ -214,6 +225,10 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="goal-editor-title"
+      data-full={dialog.full}
+      data-resizing={dialog.resizing}
+      style:--dialog-w="{dialog.w}px"
+      style:--dialog-h={dialog.hCss}
       onsubmit={handleSubmit}
       onkeydown={(e) => {
         if (e.key === "Escape" && !isSaving) {
@@ -225,13 +240,16 @@
         e.stopPropagation()
       }}
     >
-      <header class="gm-header">
+      <header class="gm-header" ondblclick={dialog.handleHeaderDblClick}>
         <h2 id="goal-editor-title" class="gm-title">
           {editingId ? "🎯 Edit Personal Goal" : "🎯 New Personal Goal"}
         </h2>
-        <button type="button" class="gm-close-btn" aria-label="Close goal editor" onclick={onClose}>
-          ✕
-        </button>
+        <div class="gm-header-actions">
+          <DialogMaximizeButton full={dialog.full} onclick={dialog.toggleFull} />
+          <button type="button" class="gm-close-btn" aria-label="Close goal editor" onclick={onClose}>
+            ✕
+          </button>
+        </div>
       </header>
 
       <div class="gm-body">
@@ -399,6 +417,12 @@
         </label>
       </div>
 
+      <DialogResizeHandles
+        full={dialog.full}
+        onResizeStart={dialog.startResize}
+        onResetSize={dialog.resetSize}
+      />
+
       <footer class="gm-footer">
         <button type="button" class="gm-cancel-btn" disabled={isSaving} onclick={onClose}>
           Cancel
@@ -425,8 +449,11 @@
   }
 
   .gm-modal {
-    width: min(680px, 100%);
-    max-height: min(90vh, 860px);
+    position: relative;
+    width: var(--dialog-w, 680px);
+    max-width: calc(100vw - 16px);
+    height: var(--dialog-h, auto);
+    max-height: calc(100dvh - 16px);
     display: flex;
     flex-direction: column;
     background: var(--color-surface, #ffffff);
@@ -435,6 +462,29 @@
     border-radius: 14px;
     box-shadow: var(--shadow-modal);
     overflow: hidden;
+  }
+
+  .gm-modal[data-full="true"] {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border-radius: 10px;
+  }
+
+  .gm-modal[data-resizing="true"] {
+    transition: none;
+    user-select: none;
+  }
+
+  .gm-backdrop:has(.gm-modal[data-full="true"]) {
+    padding: 0.5rem;
+  }
+
+  .gm-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   :global(html[data-theme="dark"]) .gm-modal,

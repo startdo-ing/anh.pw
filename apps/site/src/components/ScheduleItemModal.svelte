@@ -28,6 +28,9 @@
   import { buildMrInviteText } from "../lib/relationships/scheduleResolver"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
+  import { createResizableDialog } from "../lib/ui/resizableDialog.svelte"
+  import DialogMaximizeButton from "./DialogMaximizeButton.svelte"
+  import DialogResizeHandles from "./DialogResizeHandles.svelte"
 
   interface Props {
     open: boolean
@@ -39,6 +42,14 @@
   }
 
   const { open, allPeople, todayDateStr, onClose, onSaved, onDeleted }: Props = $props()
+
+  const dialog = createResizableDialog({
+    storageKey: "anh.scheduleModal.dialogSize",
+    defaultW: 820,
+    defaultH: 560,
+    minW: 460,
+    minH: 360,
+  })
 
   const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
 
@@ -390,6 +401,10 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="schedule-modal-title"
+      data-full={dialog.full}
+      data-resizing={dialog.resizing}
+      style:--dialog-w="{dialog.w}px"
+      style:--dialog-h={dialog.hCss}
       onsubmit={handleSubmit}
       onkeydown={(e) => {
         if (e.key === "Escape" && !isSaving) {
@@ -401,7 +416,7 @@
         e.stopPropagation()
       }}
     >
-      <header class="sm-header">
+      <header class="sm-header" ondblclick={dialog.handleHeaderDblClick}>
         <h2 id="schedule-modal-title" class="sm-title">
           {#if editingItem}
             {kind === "mr" ? "🤝 Edit Appointment (MR)" : "📅 Edit Event"}
@@ -409,9 +424,12 @@
             {kind === "mr" ? "🤝 New Appointment (MR)" : "📅 New Event / Milestone"}
           {/if}
         </h2>
-        <button type="button" class="sm-close-btn" aria-label="Close modal" onclick={onClose}>
-          ✕
-        </button>
+        <div class="sm-header-actions">
+          <DialogMaximizeButton full={dialog.full} onclick={dialog.toggleFull} />
+          <button type="button" class="sm-close-btn" aria-label="Close modal" onclick={onClose}>
+            ✕
+          </button>
+        </div>
       </header>
 
       <div class="sm-workspace">
@@ -727,6 +745,12 @@
         </div>
       </div>
 
+      <DialogResizeHandles
+        full={dialog.full}
+        onResizeStart={dialog.startResize}
+        onResetSize={dialog.resetSize}
+      />
+
       <footer class="sm-footer">
         <div class="sm-footer-left">
           {#if editingItem}
@@ -777,9 +801,11 @@
   }
 
   .sm-modal {
-    width: min(820px, 100%);
-    height: min(560px, 88vh);
-    max-height: min(88vh, 680px);
+    position: relative;
+    width: var(--dialog-w, 820px);
+    max-width: calc(100vw - 16px);
+    height: var(--dialog-h, 560px);
+    max-height: calc(100dvh - 16px);
     display: flex;
     flex-direction: column;
     background: var(--color-surface, #ffffff);
@@ -788,6 +814,29 @@
     border-radius: 14px;
     box-shadow: var(--shadow-modal);
     overflow: hidden;
+  }
+
+  .sm-modal[data-full="true"] {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border-radius: 10px;
+  }
+
+  .sm-modal[data-resizing="true"] {
+    transition: none;
+    user-select: none;
+  }
+
+  .sm-backdrop:has(.sm-modal[data-full="true"]) {
+    padding: 0.5rem;
+  }
+
+  .sm-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   :global(html[data-theme="dark"]) .sm-modal,
@@ -1245,7 +1294,7 @@
   }
 
   @media (max-width: 640px) {
-    .sm-modal {
+    .sm-modal:not([data-full="true"]) {
       height: auto;
       max-height: 92vh;
     }

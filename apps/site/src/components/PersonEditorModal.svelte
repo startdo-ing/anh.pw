@@ -17,6 +17,9 @@
     type PersonSummaryDto,
   } from "../lib/relationships/peopleHelpers"
   import { toast } from "../lib/toast"
+  import { createResizableDialog } from "../lib/ui/resizableDialog.svelte"
+  import DialogMaximizeButton from "./DialogMaximizeButton.svelte"
+  import DialogResizeHandles from "./DialogResizeHandles.svelte"
 
   interface Props {
     open: boolean
@@ -26,6 +29,14 @@
   }
 
   const { open, allPeople, onClose, onSaved }: Props = $props()
+
+  const dialog = createResizableDialog({
+    storageKey: "anh.personEditor.dialogSize",
+    defaultW: 820,
+    defaultH: 560,
+    minW: 460,
+    minH: 360,
+  })
 
   const CADENCE_OPTIONS: Array<{ value: string; label: string }> = [
     { value: "", label: "No keep-in-touch reminder" },
@@ -314,6 +325,10 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="person-editor-title"
+      data-full={dialog.full}
+      data-resizing={dialog.resizing}
+      style:--dialog-w="{dialog.w}px"
+      style:--dialog-h={dialog.hCss}
       onsubmit={handleSubmit}
       onkeydown={(e) => {
         if (e.key === "Escape" && !isSaving) {
@@ -325,18 +340,21 @@
         e.stopPropagation()
       }}
     >
-      <header class="pm-header">
+      <header class="pm-header" ondblclick={dialog.handleHeaderDblClick}>
         <h2 id="person-editor-title" class="pm-title">
           {editingId ? "Edit Contact" : "New Contact"}
         </h2>
-        <button
-          type="button"
-          class="pm-close-btn"
-          aria-label="Close contact editor"
-          onclick={onClose}
-        >
-          ✕
-        </button>
+        <div class="pm-header-actions">
+          <DialogMaximizeButton full={dialog.full} onclick={dialog.toggleFull} />
+          <button
+            type="button"
+            class="pm-close-btn"
+            aria-label="Close contact editor"
+            onclick={onClose}
+          >
+            ✕
+          </button>
+        </div>
       </header>
 
       <div class="pm-workspace">
@@ -594,6 +612,12 @@
         </div>
       </div>
 
+      <DialogResizeHandles
+        full={dialog.full}
+        onResizeStart={dialog.startResize}
+        onResetSize={dialog.resetSize}
+      />
+
       <footer class="pm-footer">
         <button type="button" class="pm-cancel-btn" disabled={isSaving} onclick={onClose}>
           Cancel
@@ -620,9 +644,11 @@
   }
 
   .pm-modal {
-    width: min(820px, 100%);
-    height: min(560px, 88vh);
-    max-height: min(88vh, 680px);
+    position: relative;
+    width: var(--dialog-w, 820px);
+    max-width: calc(100vw - 16px);
+    height: var(--dialog-h, 560px);
+    max-height: calc(100dvh - 16px);
     display: flex;
     flex-direction: column;
     background: var(--color-surface, #ffffff);
@@ -631,6 +657,29 @@
     border-radius: 14px;
     box-shadow: var(--shadow-modal);
     overflow: hidden;
+  }
+
+  .pm-modal[data-full="true"] {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border-radius: 10px;
+  }
+
+  .pm-modal[data-resizing="true"] {
+    transition: none;
+    user-select: none;
+  }
+
+  .pm-backdrop:has(.pm-modal[data-full="true"]) {
+    padding: 0.5rem;
+  }
+
+  .pm-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   :global(html[data-theme="dark"]) .pm-modal,
@@ -1039,7 +1088,7 @@
   }
 
   @media (max-width: 640px) {
-    .pm-modal {
+    .pm-modal:not([data-full="true"]) {
       height: auto;
       max-height: 92vh;
     }
