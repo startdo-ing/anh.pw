@@ -67,6 +67,7 @@ async function handleUpsert(request: Request, isAdmin: boolean): Promise<Respons
       mood?: unknown
       body?: unknown
       tags?: unknown
+      mentionedPersonIds?: unknown
     }
     if (!isJournalHorizon(body.horizon)) {
       return jsonError("Valid journal horizon is required.")
@@ -82,6 +83,9 @@ async function handleUpsert(request: Request, isAdmin: boolean): Promise<Respons
       mood: typeof body.mood === "number" ? body.mood : null,
       body: typeof body.body === "string" ? body.body : "",
       tags: Array.isArray(body.tags) ? (body.tags as string[]) : [],
+      mentionedPersonIds: Array.isArray(body.mentionedPersonIds)
+        ? body.mentionedPersonIds.filter((id): id is string => typeof id === "string")
+        : undefined,
     })
 
     return jsonData({ ok: true, entry })

@@ -41,6 +41,7 @@
   let name = $state("")
   let nickname = $state("")
   let avatarUrl = $state("")
+  let avatarMediaAssetId = $state<string | null>(null)
   let circle = $state<PersonCircle>("close")
   let cadenceStr = $state("30")
   let role = $state("")
@@ -71,6 +72,7 @@
     name = prefillName
     nickname = ""
     avatarUrl = ""
+    avatarMediaAssetId = null
     circle = "close"
     cadenceStr = "30"
     role = ""
@@ -94,6 +96,7 @@
     name = person.name
     nickname = person.nickname ?? ""
     avatarUrl = person.avatarUrl ?? ""
+    avatarMediaAssetId = person.avatarMediaAssetId ?? null
     circle = person.circle
     cadenceStr = person.cadenceDays ? String(person.cadenceDays) : ""
     role = person.role ?? ""
@@ -104,9 +107,11 @@
     introducedByPersonId = person.introducedByPersonId ?? ""
     tagsInput = person.tags.join(", ")
     quickFacts = person.quickFacts.map((f) => ({
-      id: crypto.randomUUID(),
+      id: f.id || crypto.randomUUID(),
       label: f.label,
       value: f.value,
+      kind: f.kind,
+      pinned: f.pinned,
     }))
     birthdayMonth = person.birthdayMonth ? String(person.birthdayMonth) : ""
     birthdayDay = person.birthdayDay ? String(person.birthdayDay) : ""
@@ -133,13 +138,28 @@
     isUploadingAvatar = true
     errorMsg = null
     try {
-      const res = await uploadNoteMediaFile(file)
-      if (res.url) {
-        avatarUrl = res.url
-        toast.success("Photo uploaded")
-      } else {
-        toast.error("Failed to upload photo")
+      const formData = new FormData()
+      formData.append("file", file)
+      const endpoint = editingId
+        ? `/api/notes/people/${editingId}/avatar`
+        : "/api/dash/media/upload.json?variant=avatar"
+      const res = await fetch(endpoint, { method: "POST", body: formData })
+      const data = (await res.json()) as {
+        ok?: boolean
+        avatarUrl?: string
+        url?: string
+        id?: string
+        person?: PersonSummaryDto
+        error?: string
+        message?: string
       }
+      if (!res.ok || !data.ok) {
+        toast.error(data.message ?? data.error ?? "Failed to upload photo")
+        return
+      }
+      avatarUrl = data.avatarUrl ?? data.person?.avatarUrl ?? data.url ?? ""
+      avatarMediaAssetId = data.person?.avatarMediaAssetId ?? data.id ?? avatarMediaAssetId
+      toast.success("Profile photo resized & saved")
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Upload failed")
     } finally {
@@ -167,6 +187,7 @@
       name: cleanName,
       nickname: nickname.trim() || null,
       avatarUrl: avatarUrl.trim() || null,
+      avatarMediaAssetId,
       circle,
       cadenceDays: cadenceStr ? Number.parseInt(cadenceStr, 10) : null,
       role: role.trim() || null,
@@ -177,7 +198,13 @@
       introducedByPersonId: introducedByPersonId || null,
       tags: parsedTags,
       quickFacts: quickFacts
-        .map((f) => ({ label: f.label.trim(), value: f.value.trim() }))
+        .map((f) => ({
+          id: f.id,
+          label: f.label.trim(),
+          value: f.value.trim(),
+          ...(f.kind ? { kind: f.kind } : {}),
+          ...(f.pinned ? { pinned: true } : {}),
+        }))
         .filter((f) => f.label && f.value),
       birthdayMonth: birthdayMonth ? Number.parseInt(birthdayMonth, 10) : null,
       birthdayDay: birthdayDay ? Number.parseInt(birthdayDay, 10) : null,
@@ -557,12 +584,19 @@
   }
 
   .pm-close-btn {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
     width: 30px;
     height: 30px;
+    padding: 0;
     border-radius: 7px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
+    line-height: 1;
     cursor: pointer;
   }
 

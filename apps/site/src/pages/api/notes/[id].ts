@@ -41,6 +41,8 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       isArchived?: unknown
       restore?: unknown
       space?: unknown
+      streamScope?: unknown
+      personIds?: unknown
       taskIndex?: unknown
       taskCompleted?: unknown
       reorderTask?: {
@@ -108,6 +110,12 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
     }
     if (body.space !== undefined) {
       updates.space = typeof body.space === "string" && body.space.trim() ? body.space.trim() : null
+    }
+    if (body.streamScope === "contact" || body.streamScope === "main") {
+      updates.streamScope = body.streamScope
+    }
+    if (Array.isArray(body.personIds)) {
+      updates.personIds = body.personIds.filter((p): p is string => typeof p === "string")
     }
     if (typeof body.metadata === "object" && body.metadata !== null) {
       updates.metadata = body.metadata as Record<string, unknown>

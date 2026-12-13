@@ -11,7 +11,7 @@ import { AwsClient } from "aws4fetch"
 import { and, desc, eq, exists, ilike, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import { bodyMentionsAsset, getMediaUsageMap } from "../models/mediaUsage"
 import { suggestRenamedFilename } from "../notes/attachments"
-import { previewUrl, processImageUpload } from "./thumbnails"
+import { generateAvatarVariant, previewUrl, processImageUpload } from "./thumbnails"
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 export const MEDIA_PAGE_SIZE = 48
@@ -118,6 +118,10 @@ function thumbObjectKey(assetId: string) {
   return `media/${assetId}-thumb.${THUMB_EXT}`
 }
 
+function avatarObjectKey(assetId: string) {
+  return `media/${assetId}-avatar.${THUMB_EXT}`
+}
+
 async function putObject(
   config: R2Config,
   key: string,
@@ -191,7 +195,7 @@ function buildMediaStoragePath(assetId: string, filename: string): string {
   return `media/${assetId}-${safeName}`
 }
 
-export async function saveUpload(file: File) {
+export async function saveUpload(file: File, options?: { space?: string | null }) {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error("File exceeds 10 MB limit.")
   }
@@ -239,10 +243,108 @@ export async function saveUpload(file: File) {
       thumbnailUrl,
       width,
       height,
+      space: options?.space ?? null,
     })
     .returning()
 
   return asset
+}
+
+/**
+ * Upload an original image as a media_asset AND generate a 256x256 WebP avatar variant.
+ * Returns both the full-res media_asset row and the compact avatarUrl.
+ */
+export async function saveUploadWithAvatar(file: File, options?: { space?: string | null }) {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error("File exceeds 10 MB limit.")
+  }
+
+  const config = getR2Config()
+  const id = crypto.randomUUID()
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_")
+  const storagePath = `media/${id}-${safeName}`
+  const mime = file.type || "application/octet-stream"
+  const arrayBuffer = await file.arrayBuffer()
+  const buffer = Buffer.from(arrayBuffer)
+
+  await putObject(config, storagePath, arrayBuffer, mime)
+
+  let width: number | null = null
+  let height: number | null = null
+  let thumbnailUrl: string | null = null
+  let avatarUrl: string | null = null
+
+  const [processed, avatarVariant] = await Promise.all([
+    processImageUpload(buffer, mime),
+    generateAvatarVariant(buffer, mime),
+  ])
+
+  if (processed) {
+    width = processed.width || null
+    height = processed.height || null
+    if (processed.thumbnail) {
+      const thumbPath = thumbObjectKey(id)
+      await putObject(
+        config,
+        thumbPath,
+        new Uint8Array(processed.thumbnail.buffer),
+        processed.thumbnail.mime,
+      )
+      thumbnailUrl = publicCdnUrl(config, thumbPath)
+    }
+  }
+
+  if (avatarVariant) {
+    const avatarPath = avatarObjectKey(id)
+    await putObject(config, avatarPath, new Uint8Array(avatarVariant.buffer), avatarVariant.mime)
+    avatarUrl = publicCdnUrl(config, avatarPath)
+  }
+
+  const [asset] = await db
+    .insert(mediaAssets)
+    .values({
+      id,
+      filename: file.name,
+      mime,
+      size: file.size,
+      storagePath,
+      cdnUrl: publicCdnUrl(config, storagePath),
+      thumbnailUrl,
+      width,
+      height,
+      space: options?.space ?? null,
+    })
+    .returning()
+
+  if (!asset) throw new Error("Failed to save uploaded media asset.")
+  return {
+    asset,
+    avatarUrl: avatarUrl ?? asset.thumbnailUrl ?? asset.cdnUrl,
+  }
+}
+
+/** Generate (or reuse) the 256x256 WebP avatar variant for an existing media_asset. */
+export async function ensureAvatarForExistingAsset(asset: MediaAssetRow): Promise<string> {
+  if (!isR2ObjectKey(asset.storagePath)) {
+    return asset.thumbnailUrl || asset.cdnUrl
+  }
+  const config = getR2Config()
+  const avatarPath = avatarObjectKey(asset.id)
+  if (await objectExists(config, avatarPath)) {
+    return publicCdnUrl(config, avatarPath)
+  }
+  const client = r2Client(config)
+  const res = await client.fetch(r2ObjectUrl(config, asset.storagePath), { method: "GET" })
+  if (!res.ok) {
+    return asset.thumbnailUrl || asset.cdnUrl
+  }
+  const buffer = Buffer.from(await res.arrayBuffer())
+  const avatarVariant = await generateAvatarVariant(buffer, asset.mime)
+  if (!avatarVariant) {
+    return asset.thumbnailUrl || asset.cdnUrl
+  }
+  await putObject(config, avatarPath, new Uint8Array(avatarVariant.buffer), avatarVariant.mime)
+  return publicCdnUrl(config, avatarPath)
 }
 
 export async function findMediaAsset(id: string) {
@@ -393,6 +495,8 @@ export async function deleteMediaAsset(id: string) {
       const thumbKey = r2KeyFromCdnUrl(config, asset.thumbnailUrl) ?? thumbObjectKey(asset.id)
       await deleteObject(config, thumbKey).catch(() => {})
     }
+    // Delete optional 256x256 avatar variant if present.
+    await deleteObject(config, avatarObjectKey(asset.id)).catch(() => {})
   }
 
   await db.delete(mediaAssets).where(eq(mediaAssets.id, id))

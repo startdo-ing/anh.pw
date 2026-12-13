@@ -27,6 +27,7 @@ function makeEnrichedTask(overrides: {
     visibility: "private",
     maturity: "seedling",
     space: overrides.space ?? null,
+    streamScope: "main",
     passwordHash: null,
     isPinned: overrides.isPinned ?? false,
     isArchived: false,

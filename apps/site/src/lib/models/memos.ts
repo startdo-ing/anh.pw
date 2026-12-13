@@ -16,7 +16,12 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm"
-import { deriveMemoTitleAndDescription, isMemoMaturity, type MemoMaturity } from "../knowledge/refs"
+import {
+  deriveMemoTitleAndDescription,
+  extractPersonMentionIds,
+  isMemoMaturity,
+  type MemoMaturity,
+} from "../knowledge/refs"
 import { parseAndStripLinkDetails } from "../notes/linkDetails"
 import {
   aggregateSidebarStats,
@@ -83,6 +88,7 @@ export interface ListMemosOptions {
   onlyTasks?: boolean
   onlyDeleted?: boolean
   excludeCompleted?: boolean
+  includeContactNotes?: boolean
   taskScope?: TaskScope
   priority?: TaskPriority
   hasGeo?: boolean
@@ -122,6 +128,7 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     onlyTasks,
     onlyDeleted,
     excludeCompleted,
+    includeContactNotes,
     taskScope,
     priority,
     hasGeo,
@@ -145,6 +152,10 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
 
   if (onlyPinned) {
     conditions.push(eq(memos.isPinned, true))
+  }
+
+  if (!onlyTasks && !taskScope && !onlyDeleted && !includeContactNotes) {
+    conditions.push(eq(memos.streamScope, "main"))
   }
 
   if (onlyTasks || taskScope) {
@@ -401,6 +412,8 @@ export async function createMemo(input: {
   password?: string | null
   isPinned?: boolean
   space?: string | null
+  streamScope?: "main" | "contact"
+  personIds?: string[]
   metadata?: MemoMetadata
 }): Promise<MemoItem> {
   const sanitized = mergeIncomingMemoMetadata({}, input.metadata)
@@ -426,12 +439,18 @@ export async function createMemo(input: {
       passwordHash,
       isPinned: input.isPinned ?? false,
       space,
+      streamScope: input.streamScope === "contact" ? "contact" : "main",
       metadata,
     })
     .returning()
 
   if (row) {
-    await syncOutgoingKnowledgeLinks("memo", row.id, [row.content]).catch((err) => {
+    const mentionedPersonIds = extractPersonMentionIds(row.content)
+    const { syncMemoPersonLinks } = await import("./relationships")
+    await Promise.all([
+      syncOutgoingKnowledgeLinks("memo", row.id, [row.content]),
+      syncMemoPersonLinks(row.id, mentionedPersonIds, input.personIds),
+    ]).catch((err) => {
       console.error("[KnowledgeLinks] Failed syncing memo outgoing links on create:", err)
     })
     void indexMemoEmbeddings(row.id).catch((err) => {
@@ -452,6 +471,8 @@ export async function updateMemo(
     isPinned?: boolean
     isArchived?: boolean
     space?: string | null
+    streamScope?: "main" | "contact"
+    personIds?: string[]
     metadata?: MemoMetadata
   },
 ): Promise<MemoItem | null> {
@@ -504,6 +525,10 @@ export async function updateMemo(
       isPinned: input.isPinned !== undefined ? input.isPinned : existing.isPinned,
       isArchived: input.isArchived !== undefined ? input.isArchived : existing.isArchived,
       space: nextSpace,
+      streamScope:
+        input.streamScope === "contact" || input.streamScope === "main"
+          ? input.streamScope
+          : existing.streamScope,
       metadata: updatedMeta,
       updatedAt: new Date(),
     })
@@ -512,8 +537,11 @@ export async function updateMemo(
 
   if (row) {
     const derived = deriveMemoTitleAndDescription(row.content)
+    const mentionedPersonIds = extractPersonMentionIds(row.content)
+    const { syncMemoPersonLinks } = await import("./relationships")
     await Promise.all([
       syncOutgoingKnowledgeLinks("memo", row.id, [row.content]),
+      syncMemoPersonLinks(row.id, mentionedPersonIds, input.personIds),
       syncIncomingTargetMetadata("memo", row.id, {
         title: derived.title,
         description: derived.description,
@@ -695,6 +723,7 @@ export async function getMemosStats(): Promise<MemosStats> {
         isPinned: memos.isPinned,
         isArchived: memos.isArchived,
         space: memos.space,
+        streamScope: memos.streamScope,
         metadata: memos.metadata,
         createdAt: memos.createdAt,
       })
@@ -713,24 +742,35 @@ export async function getMemosStats(): Promise<MemosStats> {
   const lockedSpaceSet = new Set(registered.filter((s) => s.locked).map((s) => s.name))
   const trashCount = trashedMemos.filter((m) => !m.space || !lockedSpaceSet.has(m.space)).length
   const heatmap: Record<string, number> = {}
-  const entries = allMemos.map((m) => {
-    const meta = (m.metadata || {}) as MemoMetadata
-    if (!m.space || !lockedSpaceSet.has(m.space)) {
-      for (const dateStr of getMemoCalendarDateKeys(m, { timeZone: DEFAULT_NOTES_TIMEZONE })) {
-        heatmap[dateStr] = (heatmap[dateStr] || 0) + 1
+  let extraContactTasksCount = 0
+  const entries = allMemos
+    .filter((m) => {
+      if (m.streamScope !== "contact") return true
+      if (isTaskMemo(m) && (!m.space || !lockedSpaceSet.has(m.space))) {
+        extraContactTasksCount += 1
       }
-    }
+      return false
+    })
+    .map((m) => {
+      const meta = (m.metadata || {}) as MemoMetadata
+      if (!m.space || !lockedSpaceSet.has(m.space)) {
+        for (const dateStr of getMemoCalendarDateKeys(m, { timeZone: DEFAULT_NOTES_TIMEZONE })) {
+          heatmap[dateStr] = (heatmap[dateStr] || 0) + 1
+        }
+      }
 
-    return {
-      isPinned: m.isPinned,
-      hasTask: isTaskMemo(m),
-      space: m.space,
-      tags: meta.tags || [],
-    }
-  })
+      return {
+        isPinned: m.isPinned,
+        hasTask: isTaskMemo(m),
+        space: m.space,
+        tags: meta.tags || [],
+      }
+    })
 
+  const sidebar = aggregateSidebarStats(entries, registered)
   return {
-    ...aggregateSidebarStats(entries, registered),
+    ...sidebar,
+    tasksCount: sidebar.tasksCount + extraContactTasksCount,
     trashCount,
     heatmap,
   }

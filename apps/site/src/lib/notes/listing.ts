@@ -19,6 +19,7 @@ export interface SortableMemo {
 export interface MemoFilterable extends SortableMemo {
   content: string
   space: string | null
+  streamScope?: "main" | "contact" | null
   metadata: { tags?: string[]; task?: unknown; geo?: unknown; custom?: unknown } | null
 }
 
@@ -27,6 +28,7 @@ export interface MemoFilterOptions {
   onlyTasks?: boolean
   onlyDeleted?: boolean
   excludeCompleted?: boolean
+  includeContactNotes?: boolean
   taskScope?: TaskScope | null
   priority?: TaskPriority | null
   hasGeo?: boolean
@@ -107,6 +109,15 @@ export function filterAndSortMemos<T extends MemoFilterable>(
     if (options.onlyTasks && !isTaskMemo(m)) {
       return false
     }
+    if (
+      !options.onlyTasks &&
+      !options.taskScope &&
+      !options.onlyDeleted &&
+      !options.includeContactNotes &&
+      m.streamScope === "contact"
+    ) {
+      return false
+    }
     if (options.excludeCompleted && resolveMemoTaskSummary(m).isCompleted) {
       return false
     }
@@ -147,6 +158,7 @@ export interface NotesQueryOptions {
   onlyTasks?: boolean
   onlyDeleted?: boolean
   excludeCompleted?: boolean
+  includeContactNotes?: boolean
   taskScope?: TaskScope
   priority?: TaskPriority
   hasGeo?: boolean
@@ -186,6 +198,7 @@ export function buildNotesQueryParams(
   if (filters.onlyDeleted) filterTokens.push("trash")
   if (filterTokens.length > 0) params.set("filter", filterTokens.join(","))
   if (filters.excludeCompleted) params.set("excludeCompleted", "1")
+  if (filters.includeContactNotes) params.set("includeContactNotes", "1")
   if (filters.taskScope) params.set("taskScope", filters.taskScope)
   if (filters.priority) params.set("priority", filters.priority)
   if (filters.tag) params.set("tag", filters.tag)
@@ -212,6 +225,8 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
   const onlyDeleted = filterTokens.has("trash")
   const rawExcludeCompleted = searchParams.get("excludeCompleted")
   const excludeCompleted = rawExcludeCompleted === "1" || rawExcludeCompleted === "true"
+  const rawIncludeContact = searchParams.get("includeContactNotes")
+  const includeContactNotes = rawIncludeContact === "1" || rawIncludeContact === "true"
 
   const rawTaskScope = searchParams.get("taskScope") as TaskScope | null
   const taskScope = rawTaskScope && VALID_TASK_SCOPES.has(rawTaskScope) ? rawTaskScope : undefined
@@ -238,6 +253,7 @@ export function parseNotesQueryParams(searchParams: URLSearchParams): NotesQuery
     onlyTasks,
     onlyDeleted,
     excludeCompleted,
+    includeContactNotes,
     taskScope,
     priority,
     hasGeo,

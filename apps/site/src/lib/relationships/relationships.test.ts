@@ -15,6 +15,7 @@ function makePerson(overrides: Partial<PersonSummaryDto> = {}): PersonSummaryDto
     name: overrides.name ?? "Lan Nguyen",
     nickname: overrides.nickname ?? null,
     avatarUrl: overrides.avatarUrl ?? null,
+    avatarMediaAssetId: overrides.avatarMediaAssetId ?? null,
     circle: overrides.circle ?? "close",
     cadenceDays: overrides.cadenceDays ?? 30,
     role: overrides.role ?? "Product Designer",

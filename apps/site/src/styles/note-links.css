@@ -32,7 +32,9 @@
 
 /* Render icon on the left of non-empty text links (skip image/media thumbnails) */
 :where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
-a[href]:not(:empty):not(:has(img, picture, svg, video))::before {
+a[href]:not(:empty):not(:has(img, picture, svg, video)):not([data-person-mention]):not(
+  [data-knowledge-ref]
+)::before {
   content: "";
   display: inline-block;
   width: var(--note-link-icon-size, 0.95em);
@@ -558,4 +560,39 @@ a.knowledge-ref:hover {
   color: var(--color-secondary);
   border-color: var(--color-border);
   background: var(--color-neutral);
+}
+
+/* Person @mentions (linked contacts & unlinked deferred-create tokens) */
+.person-mention {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.35em;
+  border-radius: 5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.person-mention-linked {
+  color: var(--color-accent, #2563eb);
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.person-mention-linked:hover {
+  background: rgba(37, 99, 235, 0.18);
+  text-decoration: none;
+}
+
+.person-mention-unlinked {
+  color: var(--color-text-muted, #6b7280);
+  background: rgba(107, 114, 128, 0.08);
+  border-bottom: 1px dashed currentColor;
+}
+
+.person-mention-unlinked:hover {
+  color: var(--color-text, #111827);
+  background: rgba(107, 114, 128, 0.16);
 }

@@ -201,9 +201,17 @@
   import NotesGoalsView from "./NotesGoalsView.svelte"
   import NotesJournalView from "./NotesJournalView.svelte"
   import NotesPeopleView from "./NotesPeopleView.svelte"
+  import {
+    enrichUnlinkedPersonMentionsHtml,
+    restorePersonMentionPlaceholders,
+    substitutePersonMentionPlaceholders,
+  } from "../lib/relationships/mentions"
   import NotesTasksView from "./NotesTasksView.svelte"
   import NotesTrashView from "./NotesTrashView.svelte"
+  import PersonDossierDrawer from "./PersonDossierDrawer.svelte"
   import PersonEditorModal from "./PersonEditorModal.svelte"
+  import PersonMentionHoverCard from "./PersonMentionHoverCard.svelte"
+  import PersonMentionOverlay from "./PersonMentionOverlay.svelte"
   import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
   import ScheduleItemModal from "./ScheduleItemModal.svelte"
 
@@ -312,6 +320,7 @@
   const ssrAttachments = untrack(() => initialAttachments)
   const ssrTrash = untrack(() => initialTrash)
   let tasksMemos = $state<MemoItem[]>(ssrTasks ? sortMemos(ssrTasks.memos) : [])
+  let tasksMemoPeopleMap = $state<Record<string, Array<{ id: string; name: string; nickname: string | null; avatarUrl: string | null }>>>({})
   let tasksStats = $state<SidebarStats | null>(ssrTasks?.viewStats ?? null)
   let isLoadingTasks = $state(false)
   let taskScope = $state<TaskScope>(initialUrlState.taskScope)
@@ -581,6 +590,9 @@
   let isLoadingRelationships = $state(false)
   let hasLoadedRelationships = $state(Boolean(untrack(() => initialRelationships)))
   let selectedPersonId = $state<string | null>(initialUrlState.personId)
+  const selectedPerson = $derived(
+    selectedPersonId ? (peopleList.find((p) => p.id === selectedPersonId) ?? null) : null,
+  )
   let isPersonModalOpen = $state(false)
   let personModalRef = $state<ReturnType<typeof PersonEditorModal> | null>(null)
   let isScheduleModalOpen = $state(false)
@@ -874,18 +886,20 @@
   }
 
   async function openPersonFromAnywhere(personId: string) {
-    if (activeView === "journal" && journalViewRef?.hasUnsavedChanges()) {
-      await journalViewRef.flushPendingSave()
-      isJournalDirty = false
-    }
-    calendarSelectedDate = null
-    activeView = "people"
     selectedPersonId = personId
-    syncUrl("push")
+    syncUrl("replace")
     if (!hasLoadedRelationships) {
       void fetchRelationships()
-    } else {
-      peopleViewRef?.syncSelectedPerson(personId)
+    }
+  }
+
+  function openScopedSearchForPerson(person: { id: string; name: string }) {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("anh:open-command-panel", {
+          detail: { scope: "all", person: { id: person.id, name: person.name } },
+        }),
+      )
     }
   }
 
@@ -1007,8 +1021,8 @@
     })
   }
 
-  function openCreatePersonModal() {
-    personModalRef?.openForCreate()
+  function openCreatePersonModal(prefillName = "") {
+    personModalRef?.openForCreate(typeof prefillName === "string" ? prefillName : "")
     isPersonModalOpen = true
   }
 
@@ -1772,22 +1786,28 @@
         )
         return buildPendingKnowledgeRefHtml(ref)
       })
-      let html = memoMarked.parse(escapeImageSizePipes(substituted.markdown)) as string
+      const personSub = substitutePersonMentionPlaceholders(substituted.markdown)
+      let html = memoMarked.parse(escapeImageSizePipes(personSub.markdown)) as string
       html = restoreKnowledgeRefPlaceholders(html, substituted.tokens)
       if (searchQuery.trim()) {
         html = highlightSearchText(html, searchQuery.trim())
       }
       html = finishHtml(html, prepared)
+      html = restorePersonMentionPlaceholders(html, personSub.tokens)
+      html = enrichUnlinkedPersonMentionsHtml(html)
       return applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList))
     } catch {
       return content
     }
   }
 
+  let includeContactNotes = $state(false)
+
   const hasActiveFilters = $derived(
     Boolean(
       filterOnlyPinned ||
         filterOnlyTasks ||
+        includeContactNotes ||
         activeTag ||
         activeSpace ||
         activeDate ||
@@ -1799,6 +1819,7 @@
     return {
       onlyPinned: filterOnlyPinned,
       onlyTasks: filterOnlyTasks,
+      includeContactNotes,
       tag: activeTag,
       space: activeSpace,
       lockedSpaces,
@@ -2051,7 +2072,10 @@
     }
   }
 
-  onMount(() => {
+    onMount(() => {
+    if (!hasLoadedRelationships) {
+      void fetchRelationships({ silent: true })
+    }
     // Window width tracking
     windowWidth = window.innerWidth
     const handleResize = () => {
@@ -2361,6 +2385,9 @@
       const data = await res.json()
       if (seq !== latestTasksSeq) return
       tasksMemos = sortMemos(Array.isArray(data.memos) ? data.memos : [])
+      if (data.memoPeopleMap && typeof data.memoPeopleMap === "object") {
+        tasksMemoPeopleMap = data.memoPeopleMap
+      }
       if (data.stats) stats = data.stats
       if (data.viewStats) tasksStats = data.viewStats
     } catch (err) {
@@ -5087,6 +5114,22 @@
           <span class="seg-badge">{activeSidebarStats.tasksCount}</span>
         {/if}
       </button>
+      <button
+        type="button"
+        class="segmented-btn"
+        class:active={includeContactNotes}
+        role="tab"
+        aria-selected={includeContactNotes}
+        title="Include private contact-only notes in main Notes feed"
+        onclick={() => {
+          includeContactNotes = !includeContactNotes
+          isMobileSidebarOpen = false
+          applyFilterChange()
+        }}
+      >
+        <span class="seg-icon">👤</span>
+        <span class="seg-label">Contacts</span>
+      </button>
     </div>
   {/snippet}
 
@@ -5767,6 +5810,8 @@
       {:else if activeView === "tasks"}
         <NotesTasksView
           memos={tasksMemos}
+          memoPeopleMap={tasksMemoPeopleMap}
+          onOpenPerson={(id) => void openPersonFromAnywhere(id)}
           scope={taskScope}
           displayMode={taskView}
           priorityFilter={taskPriorityFilter}
@@ -5827,6 +5872,7 @@
           periodKey={journalPeriodKey}
           {todayDateStr}
           {locale}
+          people={peopleList}
           initialWorkspace={cachedJournalData?.workspace.period.horizon === journalHorizon &&
           cachedJournalData?.workspace.period.periodKey === journalPeriodKey
             ? cachedJournalData.workspace
@@ -5881,6 +5927,7 @@
           onEditScheduleItem={openEditScheduleModal}
           onQuickMarkMrDone={handleQuickMarkMrDone}
           onOpenMemo={(id) => void openNoteRightDrawer(id)}
+          onOpenScopedSearch={(p) => openScopedSearchForPerson(p)}
         />
       {:else if activeView === "calendar"}
         <NotesCalendarView
@@ -6722,6 +6769,15 @@
           {:else}
             <div style="min-height: 280px"></div>
           {/if}
+          <PersonMentionOverlay
+            container={modalEditorHost}
+            value={modalContent}
+            people={peopleList}
+            format="token"
+            onChange={(next) => {
+              modalContent = next
+            }}
+          />
         </div>
 
         <NoteMetadataPanel
@@ -7326,6 +7382,40 @@
     allPeople={peopleList}
     onClose={() => (isPersonModalOpen = false)}
     onSaved={handlePersonSaved}
+  />
+
+  <PersonDossierDrawer
+    person={selectedPerson}
+    allPeople={peopleList}
+    scheduleItems={scheduleItemsList}
+    {todayDateStr}
+    hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen}
+    onClose={() => setSelectedPersonId(null)}
+    onSelectPerson={(id) => void openPersonFromAnywhere(id)}
+    onPersonUpdated={(updated) => {
+      peopleList = peopleList.map((p) => (p.id === updated.id ? updated : p))
+    }}
+    onEditPerson={openEditPersonModal}
+    onDeletePerson={handleDeletePerson}
+    onTouchContact={handleTouchPersonContact}
+    onCreateMr={(defaults) => openCreateScheduleModal({ kind: "mr", ...defaults })}
+    onCreateEvent={(defaults) => openCreateScheduleModal({ kind: "event", ...defaults })}
+    onEditScheduleItem={openEditScheduleModal}
+    onOpenMemo={(id) => void openNoteRightDrawer(id)}
+    onOpenScopedSearch={(p) => openScopedSearchForPerson(p)}
+  />
+
+  <PersonMentionHoverCard
+    people={peopleList}
+    {todayDateStr}
+    onOpenPerson={(id) => void openPersonFromAnywhere(id)}
+    onCreateMr={(personId) => openCreateScheduleModal({ kind: "mr", personIds: [personId] })}
+    onOpenScopedSearch={(p) => openScopedSearchForPerson(p)}
+    onPersonCreated={(newPerson) => {
+      peopleList = [newPerson, ...peopleList]
+      hasLoadedRelationships = true
+    }}
+    onOpenCreatePersonModal={(prefillName) => openCreatePersonModal(prefillName)}
   />
 
   <ScheduleItemModal

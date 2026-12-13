@@ -8,13 +8,14 @@ import {
   type ResolvedJournalPeriod,
   resolveJournalPeriod,
 } from "../journal/periods"
+import { extractPersonMentionIds } from "../knowledge/refs"
 import { stripMarkdownForPreview } from "../notes/attachments"
 import { isTaskMemo, resolveMemoTaskSummary } from "../notes/metadata"
 import type { MrStatus, ScheduleAttendeeRef } from "../relationships/peopleHelpers"
 import { projectScheduleOccurrences } from "../relationships/scheduleResolver"
 import { listGoals } from "./goals"
 import { getLockedSpaceNames } from "./memos"
-import { listPeople, listScheduleItemsWithPeople } from "./relationships"
+import { listPeople, listScheduleItemsWithPeople, syncJournalEntryPeople } from "./relationships"
 
 export interface JournalEntryDto {
   id: string
@@ -149,6 +150,7 @@ export async function upsertJournalEntry(input: {
   mood?: number | null
   body?: string
   tags?: string[]
+  mentionedPersonIds?: string[]
 }): Promise<JournalEntryDto> {
   const period = resolveJournalPeriod(input.horizon, input.periodKey)
   if (!period) {
@@ -189,6 +191,13 @@ export async function upsertJournalEntry(input: {
     .returning()
 
   if (!row) throw new Error("Failed to save journal entry.")
+  const bodyPersonIds = extractPersonMentionIds(body)
+  const mergedPersonIds = Array.from(
+    new Set([...(input.mentionedPersonIds ?? []), ...bodyPersonIds]),
+  )
+  await syncJournalEntryPeople(row.id, mergedPersonIds).catch((err) => {
+    console.error("[Journal] Failed syncing journal_entry_people:", err)
+  })
   return serializeJournalEntry(row)
 }
 

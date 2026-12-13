@@ -120,6 +120,8 @@
   function roleLabel(role: MediaUsageRole): string {
     if (role === "cover") return "Cover"
     if (role === "gallery") return "Gallery"
+    if (role === "person_avatar") return "Avatar"
+    if (role === "person_asset") return "Contact asset"
     return "In body"
   }
 

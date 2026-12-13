@@ -70,6 +70,60 @@ const KNOWLEDGE_REF_REGEX = new RegExp(
   "gi",
 )
 
+const PERSON_REF_REGEX = new RegExp(
+  `\\[\\[person:(${UUID_PATTERN})(?:[ \\t]+"([^"\\]\\r\\n]*)")?(?:\\|([^\\]\\r\\n]+))?\\]\\]`,
+  "gi",
+)
+
+export interface ParsedPersonMentionRef {
+  raw: string
+  personId: string
+  displayName: string
+  start: number
+  end: number
+}
+
+/** Extract `[[person:<uuid> "Display Name"]]` tokens outside code blocks. */
+export function extractPersonMentionRefs(markdown: string): ParsedPersonMentionRef[] {
+  if (!markdown?.includes("[[person:")) return []
+  const codeRanges = findCodeRanges(markdown)
+  const out: ParsedPersonMentionRef[] = []
+  PERSON_REF_REGEX.lastIndex = 0
+  let match = PERSON_REF_REGEX.exec(markdown)
+  while (match !== null) {
+    const start = match.index
+    const end = start + match[0].length
+    if (!codeRanges.some((r) => start >= r.start && end <= r.end)) {
+      const personId = match[1]?.toLowerCase() ?? ""
+      if (personId) {
+        const displayName = (match[3] || match[2] || "Contact").trim()
+        out.push({
+          raw: match[0],
+          personId,
+          displayName,
+          start,
+          end,
+        })
+      }
+    }
+    match = PERSON_REF_REGEX.exec(markdown)
+  }
+  return out
+}
+
+export function extractPersonMentionIds(markdown: string): string[] {
+  const seen = new Set<string>()
+  for (const ref of extractPersonMentionRefs(markdown)) {
+    seen.add(ref.personId)
+  }
+  return Array.from(seen)
+}
+
+export function formatPersonMentionToken(personId: string, displayName: string): string {
+  const safeName = displayName.replace(/["\]\r\n]/g, "").trim() || "Contact"
+  return `[[person:${personId} "${safeName}"]]`
+}
+
 function normalizeKind(kind: string): KnowledgeEntityType {
   const lower = kind.toLowerCase()
   return lower === "note" || lower === "memo" ? "memo" : "content"

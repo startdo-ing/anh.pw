@@ -34,14 +34,28 @@
   } from "../lib/markdown/client"
   import { FULL_EDITOR_FEATURES, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
   import type { JournalEntryDto, JournalWorkspaceDto } from "../lib/models/journal"
-  import { getInitials, MR_STATUS_META } from "../lib/relationships/peopleHelpers"
+  import {
+    buildPersonMentionHtml,
+    enrichUnlinkedPersonMentionsHtml,
+    restorePersonMentionPlaceholders,
+    substitutePersonMentionPlaceholders,
+  } from "../lib/relationships/mentions"
+  import {
+    getInitials,
+    MR_STATUS_META,
+    normalizeSearchFold,
+    type PersonSummaryDto,
+  } from "../lib/relationships/peopleHelpers"
   import { toast } from "../lib/toast"
+  import MentionInput from "./MentionInput.svelte"
+  import PersonMentionOverlay from "./PersonMentionOverlay.svelte"
 
   interface Props {
     horizon: JournalHorizon
     periodKey: string
     todayDateStr: string
     locale?: string
+    people?: PersonSummaryDto[]
     initialWorkspace?: JournalWorkspaceDto | null
     initialRecentEntries?: JournalEntryDto[]
     onNavigate: (nextHorizon: JournalHorizon, nextPeriodKey: string) => void
@@ -61,6 +75,7 @@
     periodKey,
     todayDateStr,
     locale,
+    people = [],
     initialWorkspace = null,
     initialRecentEntries = [],
     onNavigate,
@@ -78,6 +93,7 @@
   let recentEntries = $state.raw<JournalEntryDto[]>(untrack(() => initialRecentEntries))
 
   let draftHeadline = $state(untrack(() => initialWorkspace?.entry?.headline ?? ""))
+  let headlineMentionedIds = $state<string[]>([])
   let draftMood = $state<number | null>(untrack(() => initialWorkspace?.entry?.mood ?? null))
   let moodPickerOpen = $state(false)
   const selectedMood = $derived(MOOD_OPTIONS.find((m) => m.value === draftMood) ?? null)
@@ -99,7 +115,67 @@
 
   let EditorComponent = $state.raw<any>(null)
   let journalEditor = $state<any>(null)
-  const journalPreviewRenderer = createSitePreviewRenderer({ locale: () => locale })
+  let journalEditorHost = $state<HTMLDivElement | null>(null)
+  const basePreviewRenderer = createSitePreviewRenderer({ locale: () => locale })
+  const journalPreviewRenderer = async (markdown: string): Promise<string> => {
+    const sub = substitutePersonMentionPlaceholders(markdown)
+    const rendered = await basePreviewRenderer(sub.markdown)
+    return enrichUnlinkedPersonMentionsHtml(
+      restorePersonMentionPlaceholders(rendered, sub.tokens),
+    )
+  }
+
+  function renderHeadlineHtml(headline: string): string {
+    const raw = headline.normalize("NFC")
+    const escapePlain = (s: string) =>
+      s
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+
+    if (!raw.includes("@")) return escapePlain(raw)
+
+    const sorted = [...people]
+      .filter((p) => !p.isArchived && p.name.trim())
+      .map((p) => ({
+        id: p.id,
+        name: p.name.trim().normalize("NFC"),
+        fold: normalizeSearchFold(p.name.trim().normalize("NFC")),
+      }))
+      .sort((a, b) => b.name.length - a.name.length)
+
+    let out = ""
+    let cursor = 0
+    for (let i = 0; i < raw.length; i++) {
+      if (raw[i] !== "@") continue
+      const prev = i > 0 ? (raw[i - 1] ?? "") : ""
+      if (prev && /[\p{L}\p{N}._+-]/u.test(prev)) continue
+
+      let matched: { id: string; name: string; len: number } | null = null
+      for (const p of sorted) {
+        const candidate = raw.slice(i + 1, i + 1 + p.name.length)
+        if (candidate.length !== p.name.length) continue
+        if (normalizeSearchFold(candidate) !== p.fold) continue
+        const after = raw[i + 1 + p.name.length] ?? ""
+        if (after && /[\p{L}\p{N}_]/u.test(after)) continue
+        matched = { id: p.id, name: p.name, len: p.name.length }
+        break
+      }
+
+      if (matched) {
+        out += enrichUnlinkedPersonMentionsHtml(escapePlain(raw.slice(cursor, i)))
+        out += buildPersonMentionHtml(matched.id, matched.name)
+        i += matched.len
+        cursor = i + 1
+      }
+    }
+
+    if (cursor < raw.length) {
+      out += enrichUnlinkedPersonMentionsHtml(escapePlain(raw.slice(cursor)))
+    }
+    return out
+  }
 
   function loadEditor() {
     if (EditorComponent) return
@@ -197,6 +273,7 @@
 
   function applyLoadedEntry(entry: JournalEntryDto | null) {
     draftHeadline = entry?.headline ?? ""
+    headlineMentionedIds = []
     draftMood = entry?.mood ?? null
     draftBody = entry?.body ?? ""
     savedSnapshot = JSON.stringify({
@@ -265,6 +342,7 @@
           headline: draftHeadline,
           mood: draftMood,
           body: draftBody,
+          mentionedPersonIds: headlineMentionedIds,
         }),
       })
       const data = (await res.json()) as {
@@ -704,7 +782,7 @@
                   </span>
                 {/if}
                 {#if draftHeadline.trim()}
-                  <h2 class="j-view-headline">{draftHeadline}</h2>
+                  <h2 class="j-view-headline">{@html renderHeadlineHtml(draftHeadline)}</h2>
                 {:else}
                   <span class="j-view-headline-muted">{horizonMeta.label} Reflection</span>
                 {/if}
@@ -753,13 +831,14 @@
           {/if}
         {:else}
           <div class="j-meta-row">
-            <input
-              type="text"
+            <MentionInput
               class="j-headline-input"
               bind:value={draftHeadline}
-              oninput={notifyDirtyChange}
+              bind:mentionedPersonIds={headlineMentionedIds}
+              {people}
+              oninput={() => notifyDirtyChange()}
               placeholder={horizonMeta.headlinePlaceholder}
-              aria-label="Period headline or highlight"
+              ariaLabel="Period headline or highlight"
             />
 
             <Popover bind:open={moodPickerOpen}>
@@ -835,7 +914,7 @@
           </div>
 
           {#if EditorComponent}
-            <div class="j-markdown-editor-host">
+            <div class="j-markdown-editor-host" bind:this={journalEditorHost}>
               <EditorComponent
                 bind:this={journalEditor}
                 bind:value={draftBody}
@@ -848,6 +927,16 @@
                 embedProviders={SITE_EMBED_PROVIDERS}
                 onNotice={notifyEditorNotice}
                 deferCleanup={true}
+              />
+              <PersonMentionOverlay
+                container={journalEditorHost}
+                value={draftBody}
+                {people}
+                format="token"
+                onChange={(next) => {
+                  draftBody = next
+                  notifyDirtyChange()
+                }}
               />
             </div>
           {:else}
@@ -1717,7 +1806,7 @@
     flex-wrap: wrap;
   }
 
-  .j-headline-input {
+  :global(.j-headline-input) {
     flex: 1;
     min-width: 220px;
     height: 40px;
@@ -1731,8 +1820,8 @@
     font-family: inherit;
   }
 
-  :global(html[data-theme="dark"]) .j-headline-input,
-  :global(html.dark) .j-headline-input {
+  :global(html[data-theme="dark"] .j-headline-input),
+  :global(html.dark .j-headline-input) {
     background: #222226;
     color: #f4f4f5;
     border-color: rgba(255, 255, 255, 0.14);

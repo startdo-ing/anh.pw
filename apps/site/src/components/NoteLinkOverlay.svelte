@@ -38,6 +38,7 @@
       const linkEl = target?.closest<HTMLAnchorElement>("a[href]")
       if (!linkEl || !container.contains(linkEl)) return
       if (linkEl.dataset.knowledgeRef === "true") return
+      if (linkEl.dataset.personMention) return
       if (!isMobileLinkInteractionMode()) return
 
       e.preventDefault()

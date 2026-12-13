@@ -383,6 +383,7 @@ export const memos = pgTable(
     isPinned: boolean("is_pinned").notNull().default(false),
     isArchived: boolean("is_archived").notNull().default(false),
     space: text("space"),
+    streamScope: text("stream_scope").$type<"main" | "contact">().notNull().default("main"),
     metadata: jsonb("metadata").$type<{
       tags?: string[]
       links?: Array<{
@@ -425,6 +426,7 @@ export const memos = pgTable(
     index("memos_is_pinned_idx").on(t.isPinned),
     index("memos_is_archived_idx").on(t.isArchived),
     index("memos_space_idx").on(t.space),
+    index("memos_stream_scope_idx").on(t.streamScope),
     index("memos_deleted_at_idx").on(t.deletedAt),
   ],
 )
@@ -523,6 +525,9 @@ export const people = pgTable(
     name: text("name").notNull(),
     nickname: text("nickname"),
     avatarUrl: text("avatar_url"),
+    avatarMediaAssetId: uuid("avatar_media_asset_id").references(() => mediaAssets.id, {
+      onDelete: "set null",
+    }),
     circle: personCircle("circle").notNull().default("acquaintance"),
     cadenceDays: integer("cadence_days"),
     role: text("role"),
@@ -535,7 +540,15 @@ export const people = pgTable(
     }),
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
     quickFacts: jsonb("quick_facts")
-      .$type<Array<{ label: string; value: string }>>()
+      .$type<
+        Array<{
+          id?: string
+          label: string
+          value: string
+          kind?: "text" | "phone" | "email" | "url" | "social" | "address" | "date"
+          pinned?: boolean
+        }>
+      >()
       .notNull()
       .default([]),
     birthdayMonth: smallint("birthday_month"),
@@ -553,6 +566,70 @@ export const people = pgTable(
     index("people_circle_idx").on(t.circle),
     index("people_last_contacted_idx").on(t.lastContactedAt),
     index("people_is_archived_idx").on(t.isArchived),
+  ],
+)
+
+export const personAssets = pgTable(
+  "person_assets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    mediaAssetId: uuid("media_asset_id")
+      .notNull()
+      .references(() => mediaAssets.id, { onDelete: "cascade" }),
+    category: text("category")
+      .$type<"photo" | "document" | "id_card" | "contract" | "other">()
+      .notNull()
+      .default("other"),
+    title: text("title").notNull().default(""),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("person_assets_person_created_idx").on(t.personId, t.createdAt),
+    index("person_assets_media_asset_idx").on(t.mediaAssetId),
+  ],
+)
+
+export const personMemos = pgTable(
+  "person_memos",
+  {
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    memoId: uuid("memo_id")
+      .notNull()
+      .references(() => memos.id, { onDelete: "cascade" }),
+    source: text("source")
+      .$type<"manual" | "mention" | "dossier" | "mr_outcome">()
+      .notNull()
+      .default("manual"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.personId, t.memoId] }),
+    index("person_memos_person_idx").on(t.personId),
+    index("person_memos_memo_idx").on(t.memoId),
+  ],
+)
+
+export const journalEntryPeople = pgTable(
+  "journal_entry_people",
+  {
+    journalEntryId: uuid("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "cascade" }),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.journalEntryId, t.personId] }),
+    index("journal_entry_people_entry_idx").on(t.journalEntryId),
+    index("journal_entry_people_person_idx").on(t.personId),
   ],
 )
 
@@ -718,8 +795,48 @@ export const apiTokensRelations = relations(apiTokens, ({ one }) => ({
   }),
 }))
 
-export const peopleRelations = relations(people, ({ many }) => ({
+export const peopleRelations = relations(people, ({ many, one }) => ({
   scheduleAssignments: many(scheduleItemPeople),
+  assets: many(personAssets),
+  memoLinks: many(personMemos),
+  journalLinks: many(journalEntryPeople),
+  avatarMediaAsset: one(mediaAssets, {
+    fields: [people.avatarMediaAssetId],
+    references: [mediaAssets.id],
+  }),
+}))
+
+export const personAssetsRelations = relations(personAssets, ({ one }) => ({
+  person: one(people, {
+    fields: [personAssets.personId],
+    references: [people.id],
+  }),
+  mediaAsset: one(mediaAssets, {
+    fields: [personAssets.mediaAssetId],
+    references: [mediaAssets.id],
+  }),
+}))
+
+export const personMemosRelations = relations(personMemos, ({ one }) => ({
+  person: one(people, {
+    fields: [personMemos.personId],
+    references: [people.id],
+  }),
+  memo: one(memos, {
+    fields: [personMemos.memoId],
+    references: [memos.id],
+  }),
+}))
+
+export const journalEntryPeopleRelations = relations(journalEntryPeople, ({ one }) => ({
+  journalEntry: one(journalEntries, {
+    fields: [journalEntryPeople.journalEntryId],
+    references: [journalEntries.id],
+  }),
+  person: one(people, {
+    fields: [journalEntryPeople.personId],
+    references: [people.id],
+  }),
 }))
 
 export const scheduleItemsRelations = relations(scheduleItems, ({ many, one }) => ({

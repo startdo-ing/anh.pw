@@ -17,9 +17,42 @@ export const SCHEDULE_RECURRENCES = [
 ] as const
 export type ScheduleRecurrence = (typeof SCHEDULE_RECURRENCES)[number]
 
+export type PersonFactKind = "text" | "phone" | "email" | "url" | "social" | "address" | "date"
+
 export interface PersonQuickFact {
+  id?: string
   label: string
   value: string
+  kind?: PersonFactKind
+  pinned?: boolean
+}
+
+export type PersonAssetCategory = "photo" | "document" | "id_card" | "contract" | "other"
+
+export interface PersonAssetDto {
+  id: string
+  personId: string
+  mediaAssetId: string
+  category: PersonAssetCategory
+  title: string
+  note: string
+  filename: string
+  mime: string
+  size: number
+  cdnUrl: string
+  thumbnailUrl: string | null
+  width: number | null
+  height: number | null
+  createdAt: string
+}
+
+export interface PersonJournalMentionDto {
+  id: string
+  horizon: string
+  periodKey: string
+  startDateStr: string
+  headline: string
+  updatedAt: string
 }
 
 export interface PersonSummaryDto {
@@ -27,6 +60,7 @@ export interface PersonSummaryDto {
   name: string
   nickname: string | null
   avatarUrl: string | null
+  avatarMediaAssetId: string | null
   circle: PersonCircle
   cadenceDays: number | null
   role: string | null

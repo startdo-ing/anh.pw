@@ -97,13 +97,88 @@
   const DEBOUNCE_MS = 200
   const MY_COMMENTS_PREVIEW = 8
 
+  type SearchScope = "all" | "people" | "notes" | "tasks" | "assets" | "schedule" | "posts"
+
+  const SEARCH_SCOPES: Array<{ value: SearchScope; label: string }> = [
+    { value: "all", label: "All" },
+    { value: "people", label: "People" },
+    { value: "notes", label: "Notes" },
+    { value: "tasks", label: "Tasks" },
+    { value: "assets", label: "Assets" },
+    { value: "schedule", label: "Schedule" },
+    { value: "posts", label: "Posts" },
+  ]
+
+  interface UniversalPeopleHit {
+    id: string
+    name: string
+    nickname: string | null
+    avatarUrl: string | null
+    circle: string
+    subtitle: string
+    url: string
+  }
+
+  interface UniversalNoteHit {
+    id: string
+    title: string
+    streamScope: string
+    createdAt: string
+    url: string
+  }
+
+  interface UniversalTaskHit {
+    id: string
+    title: string
+    status: string
+    dueAt: string | null
+    streamScope: string
+    url: string
+  }
+
+  interface UniversalAssetHit {
+    id: string
+    title: string
+    category: string
+    personId: string | null
+    personName: string | null
+    mime: string
+    url: string
+  }
+
+  interface UniversalScheduleHit {
+    id: string
+    kind: string
+    title: string
+    dateStr: string
+    location: string | null
+    url: string
+  }
+
+  interface UniversalPostHit {
+    id: string
+    type: string
+    slug: string
+    title: string
+    summary: string | null
+    url: string
+  }
+
   let open = $state(false)
   let livePath = $state<string | null>(null)
   let liveSearch = $state<string | null>(null)
   let search = $state("")
+  let searchScope = $state<SearchScope>("all")
+  let scopedPerson = $state<{ id: string; name: string } | null>(null)
   let theme = $state<Theme>("light")
   let contentResults = $state<ContentHit[]>([])
   let tagResults = $state<TagHit[]>([])
+  let uPeople = $state<UniversalPeopleHit[]>([])
+  let uNotes = $state<UniversalNoteHit[]>([])
+  let uTasks = $state<UniversalTaskHit[]>([])
+  let uAssets = $state<UniversalAssetHit[]>([])
+  let uSchedule = $state<UniversalScheduleHit[]>([])
+  let uPosts = $state<UniversalPostHit[]>([])
   let myComments = $state<MyCommentHit[]>([])
   let myPosts = $state<MyPostHit[]>([])
   let loading = $state(false)
@@ -517,7 +592,15 @@
       .filter((post) => matchesText([post.title, post.slug, post.type], query))
       .slice(0, query ? 20 : MY_COMMENTS_PREVIEW),
   )
-  const hasRemoteQuery = $derived(query.length >= 2)
+  const hasRemoteQuery = $derived(query.length >= 2 || (isAdmin && scopedPerson !== null))
+  const hasUniversalResults = $derived(
+    uPeople.length > 0 ||
+      uNotes.length > 0 ||
+      uTasks.length > 0 ||
+      uAssets.length > 0 ||
+      uSchedule.length > 0 ||
+      uPosts.length > 0,
+  )
   const hasResults = $derived(
     visiblePages.length > 0 ||
       visibleActions.length > 0 ||
@@ -525,8 +608,25 @@
       visibleMyComments.length > 0 ||
       visibleMyPosts.length > 0 ||
       contentResults.length > 0 ||
-      tagResults.length > 0,
+      tagResults.length > 0 ||
+      hasUniversalResults,
   )
+
+  function applyDefaultScopeFromContext() {
+    if (!isAdmin) return
+    if (effectivePagePath === "/notes") {
+      const params = new URLSearchParams(effectivePageSearch)
+      if (params.get("view") === "people") {
+        searchScope = "people"
+        return
+      }
+      if (params.get("view") === "tasks") {
+        searchScope = "tasks"
+        return
+      }
+    }
+    searchScope = "all"
+  }
 
   function handleKeydown(event: KeyboardEvent) {
     const isK = event.code === "KeyK" || event.key.toLowerCase() === "k"
@@ -538,6 +638,7 @@
     open = !open
     if (open) {
       syncLiveSearch()
+      applyDefaultScopeFromContext()
       theme = readTheme()
     } else {
       resetPanel()
@@ -551,6 +652,12 @@
   function clearRemoteResults() {
     contentResults = []
     tagResults = []
+    uPeople = []
+    uNotes = []
+    uTasks = []
+    uAssets = []
+    uSchedule = []
+    uPosts = []
     loading = false
   }
 
@@ -562,6 +669,8 @@
 
   function resetPanel() {
     search = ""
+    searchScope = "all"
+    scopedPerson = null
     clearRemoteResults()
     clearActivity()
   }
@@ -572,6 +681,24 @@
       theme = readTheme()
     } else {
       resetPanel()
+    }
+  }
+
+  function handleInputKeydown(event: KeyboardEvent) {
+    if (!isAdmin) return
+    if (event.key === "Tab") {
+      event.preventDefault()
+      const idx = SEARCH_SCOPES.findIndex((s) => s.value === searchScope)
+      const nextIdx = (idx + (event.shiftKey ? -1 : 1) + SEARCH_SCOPES.length) % SEARCH_SCOPES.length
+      searchScope = SEARCH_SCOPES[nextIdx]!.value
+    } else if (event.key === "Backspace" && search === "") {
+      if (scopedPerson) {
+        event.preventDefault()
+        scopedPerson = null
+      } else if (searchScope !== "all") {
+        event.preventDefault()
+        searchScope = "all"
+      }
     }
   }
 
@@ -589,8 +716,24 @@
       if (next === "light" || next === "dark" || next === "system") theme = next
     }
 
-    const onOpenPanel = () => {
+    const onOpenPanel = (event: Event) => {
       syncLiveSearch()
+      const detail = (
+        event as CustomEvent<{
+          scope?: SearchScope
+          person?: { id: string; name: string } | null
+        }>
+      ).detail
+      if (detail?.person) {
+        scopedPerson = detail.person
+        searchScope = detail.scope ?? "all"
+      } else if (detail?.scope) {
+        scopedPerson = null
+        searchScope = detail.scope
+      } else {
+        scopedPerson = null
+        applyDefaultScopeFromContext()
+      }
       open = true
       theme = readTheme()
     }
@@ -650,26 +793,55 @@
     }
 
     const q = query
+    const currentScope = searchScope
+    const currentPersonId = scopedPerson?.id ?? null
     const controller = new AbortController()
     loading = true
 
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const response = await fetch(
-            `/api/search.json?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(locale)}`,
-            {
+          if (isAdmin) {
+            const qs = new URLSearchParams({
+              q,
+              scope: currentScope,
+            })
+            if (currentPersonId) qs.set("personId", currentPersonId)
+            const response = await fetch(`/api/notes/universal-search.json?${qs.toString()}`, {
               signal: controller.signal,
-            },
-          )
-          if (!response.ok) throw new Error("search failed")
-          const data = (await response.json()) as { results: ContentHit[]; tags: TagHit[] }
-          contentResults = data.results
-          tagResults = data.tags
+            })
+            if (!response.ok) throw new Error("universal search failed")
+            const data = (await response.json()) as {
+              people?: UniversalPeopleHit[]
+              notes?: UniversalNoteHit[]
+              tasks?: UniversalTaskHit[]
+              assets?: UniversalAssetHit[]
+              schedule?: UniversalScheduleHit[]
+              posts?: UniversalPostHit[]
+            }
+            uPeople = data.people ?? []
+            uNotes = data.notes ?? []
+            uTasks = data.tasks ?? []
+            uAssets = data.assets ?? []
+            uSchedule = data.schedule ?? []
+            uPosts = data.posts ?? []
+            contentResults = []
+            tagResults = []
+          } else {
+            const response = await fetch(
+              `/api/search.json?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(locale)}`,
+              {
+                signal: controller.signal,
+              },
+            )
+            if (!response.ok) throw new Error("search failed")
+            const data = (await response.json()) as { results: ContentHit[]; tags: TagHit[] }
+            contentResults = data.results
+            tagResults = data.tags
+          }
         } catch (error) {
           if (error instanceof DOMException && error.name === "AbortError") return
-          contentResults = []
-          tagResults = []
+          clearRemoteResults()
         } finally {
           if (!controller.signal.aborted) loading = false
         }
@@ -703,10 +875,13 @@
           <Command.Input
             bind:value={search}
             class="command-input"
-            placeholder={messages["search.placeholder"]}
+            placeholder={scopedPerson
+              ? `Search everything for ${scopedPerson.name}…`
+              : messages["search.placeholder"]}
             autocomplete="off"
             autocorrect="off"
             spellcheck="false"
+            onkeydown={handleInputKeydown}
           />
           <button
             type="button"
@@ -717,6 +892,31 @@
             ✕
           </button>
         </div>
+
+        {#if isAdmin}
+          <div class="command-scope-bar" role="toolbar" aria-label="Search scope">
+            {#if scopedPerson}
+              <button
+                type="button"
+                class="command-person-chip"
+                title="Clear person filter (Backspace)"
+                onclick={() => (scopedPerson = null)}
+              >
+                👤 {scopedPerson.name} ×
+              </button>
+            {/if}
+            {#each SEARCH_SCOPES as s (s.value)}
+              <button
+                type="button"
+                class="command-scope-chip"
+                data-active={searchScope === s.value}
+                onclick={() => (searchScope = s.value)}
+              >
+                {s.label}
+              </button>
+            {/each}
+          </div>
+        {/if}
 
         <Command.List class="command-list">
           <Command.Viewport>
@@ -842,6 +1042,137 @@
                           String(post.commentCount),
                         )}</span
                       >
+                    </Command.LinkItem>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+
+            {#if uPeople.length > 0}
+              <Command.Group value="u-people">
+                <Command.GroupHeading class="command-heading">People</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each uPeople as person (person.id)}
+                    <Command.LinkItem
+                      value={`u-person:${person.id}`}
+                      href={person.url}
+                      class="command-item"
+                      onSelect={close}
+                    >
+                      <span class="command-item__label">
+                        👤 {person.name}{person.nickname ? ` (${person.nickname})` : ""}
+                      </span>
+                      {#if person.subtitle}
+                        <span class="command-item__meta">{person.subtitle}</span>
+                      {/if}
+                    </Command.LinkItem>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+
+            {#if uNotes.length > 0}
+              <Command.Group value="u-notes">
+                <Command.GroupHeading class="command-heading">Notes</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each uNotes as note (note.id)}
+                    <Command.LinkItem
+                      value={`u-note:${note.id}`}
+                      href={note.url}
+                      class="command-item"
+                      onSelect={close}
+                    >
+                      <span class="command-item__label">📝 {note.title}</span>
+                      <span class="command-item__meta">
+                        {note.streamScope === "contact" ? "Contact note" : "Note"} · {note.createdAt.slice(0, 10)}
+                      </span>
+                    </Command.LinkItem>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+
+            {#if uTasks.length > 0}
+              <Command.Group value="u-tasks">
+                <Command.GroupHeading class="command-heading">Tasks</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each uTasks as task (task.id)}
+                    <Command.LinkItem
+                      value={`u-task:${task.id}`}
+                      href={task.url}
+                      class="command-item"
+                      onSelect={close}
+                    >
+                      <span class="command-item__label">☑️ {task.title}</span>
+                      <span class="command-item__meta">
+                        {task.status}{task.dueAt ? ` · Due ${task.dueAt}` : ""}
+                      </span>
+                    </Command.LinkItem>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+
+            {#if uAssets.length > 0}
+              <Command.Group value="u-assets">
+                <Command.GroupHeading class="command-heading">Assets</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each uAssets as asset (asset.id)}
+                    <Command.LinkItem
+                      value={`u-asset:${asset.id}`}
+                      href={asset.url}
+                      class="command-item"
+                      onSelect={close}
+                    >
+                      <span class="command-item__label">📎 {asset.title}</span>
+                      <span class="command-item__meta">
+                        {asset.category}{asset.personName ? ` · ${asset.personName}` : ""}
+                      </span>
+                    </Command.LinkItem>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+
+            {#if uSchedule.length > 0}
+              <Command.Group value="u-schedule">
+                <Command.GroupHeading class="command-heading">Schedule</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each uSchedule as item (item.id)}
+                    <Command.LinkItem
+                      value={`u-sched:${item.id}`}
+                      href={item.url}
+                      class="command-item"
+                      onSelect={close}
+                    >
+                      <span class="command-item__label">
+                        {item.kind === "mr" ? "🤝" : "📅"} {item.title}
+                      </span>
+                      <span class="command-item__meta">
+                        {item.dateStr}{item.location ? ` · ${item.location}` : ""}
+                      </span>
+                    </Command.LinkItem>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+
+            {#if uPosts.length > 0}
+              <Command.Group value="u-posts">
+                <Command.GroupHeading class="command-heading">Posts</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each uPosts as post (post.id)}
+                    <Command.LinkItem
+                      value={`u-post:${post.id}`}
+                      href={post.url}
+                      class="command-item"
+                      onSelect={close}
+                    >
+                      <span class="command-item__type">{post.type}</span>
+                      <span class="command-item__label">{post.title}</span>
+                      {#if post.summary}
+                        <span class="command-item__meta">{post.summary}</span>
+                      {/if}
                     </Command.LinkItem>
                   {/each}
                 </Command.GroupItems>
@@ -1071,6 +1402,48 @@
     text-align: center;
     color: var(--color-secondary);
     font-size: 0.9rem;
+  }
+
+  :global(.command-scope-bar) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--color-border);
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  :global(.command-person-chip) {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--color-accent, #2563eb);
+    background: rgba(37, 99, 235, 0.12);
+    color: var(--color-accent, #2563eb);
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  :global(.command-scope-chip) {
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  :global(.command-scope-chip[data-active="true"]) {
+    background: var(--color-primary);
+    color: var(--color-surface);
+    border-color: var(--color-primary);
   }
 
 </style>

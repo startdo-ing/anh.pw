@@ -1,7 +1,18 @@
 import { db } from "@anh-pw/db"
-import { memos, people, scheduleItemPeople, scheduleItems } from "@anh-pw/db/schema"
+import {
+  journalEntries,
+  journalEntryPeople,
+  mediaAssets,
+  memos,
+  people,
+  personAssets,
+  personMemos,
+  scheduleItemPeople,
+  scheduleItems,
+} from "@anh-pw/db/schema"
 import { and, asc, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm"
 import { parseIsoDateParts, solarToLunar } from "../lunar/vietnameseLunar"
+import { ensureAvatarForExistingAsset } from "../media/storage"
 import { sanitizeLinkImageUrl } from "../notes/linkDetails"
 import {
   isMrStatus,
@@ -10,7 +21,11 @@ import {
   isScheduleRecurrence,
   type MrStatus,
   normalizeSearchFold,
+  type PersonAssetCategory,
+  type PersonAssetDto,
   type PersonCircle,
+  type PersonFactKind,
+  type PersonJournalMentionDto,
   type PersonQuickFact,
   type PersonSummaryDto,
   type ScheduleAttendeeRef,
@@ -43,20 +58,49 @@ function sanitizeTags(raw: unknown): string[] {
   return out
 }
 
+const VALID_FACT_KINDS = new Set<PersonFactKind>([
+  "text",
+  "phone",
+  "email",
+  "url",
+  "social",
+  "address",
+  "date",
+])
+
 function sanitizeQuickFacts(raw: unknown): PersonQuickFact[] {
   if (!Array.isArray(raw)) return []
   const out: PersonQuickFact[] = []
   for (const entry of raw) {
     if (!entry || typeof entry !== "object") continue
-    const label = String((entry as { label?: unknown }).label ?? "")
+    const rec = entry as {
+      id?: unknown
+      label?: unknown
+      value?: unknown
+      kind?: unknown
+      pinned?: unknown
+    }
+    const label = String(rec.label ?? "")
       .trim()
       .slice(0, 60)
-    const value = String((entry as { value?: unknown }).value ?? "")
+    const value = String(rec.value ?? "")
       .trim()
-      .slice(0, 200)
+      .slice(0, 300)
     if (!label || !value) continue
-    out.push({ label, value })
-    if (out.length >= 30) break
+    const id = typeof rec.id === "string" && rec.id.trim() ? rec.id.trim().slice(0, 64) : undefined
+    const kind =
+      typeof rec.kind === "string" && VALID_FACT_KINDS.has(rec.kind as PersonFactKind)
+        ? (rec.kind as PersonFactKind)
+        : undefined
+    const pinned = rec.pinned === true ? true : undefined
+    out.push({
+      ...(id ? { id } : {}),
+      label,
+      value,
+      ...(kind ? { kind } : {}),
+      ...(pinned ? { pinned } : {}),
+    })
+    if (out.length >= 40) break
   }
   return out
 }
@@ -99,6 +143,7 @@ function serializePerson(row: typeof people.$inferSelect): PersonSummaryDto {
     name: row.name,
     nickname: row.nickname ?? null,
     avatarUrl: row.avatarUrl ?? null,
+    avatarMediaAssetId: row.avatarMediaAssetId ?? null,
     circle: row.circle,
     cadenceDays: row.cadenceDays ?? null,
     role: row.role ?? null,
@@ -142,6 +187,7 @@ export interface UpsertPersonInput {
   name: string
   nickname?: string | null
   avatarUrl?: string | null
+  avatarMediaAssetId?: string | null
   circle?: PersonCircle
   cadenceDays?: number | null
   role?: string | null
@@ -183,12 +229,17 @@ export async function createPerson(input: UpsertPersonInput): Promise<PersonSumm
         ? new Date(input.lastContactedAt)
         : null
 
+  const avatarMediaAssetId = isValidRelationshipUuid(input.avatarMediaAssetId)
+    ? input.avatarMediaAssetId
+    : null
+
   const [row] = await db
     .insert(people)
     .values({
       name,
       nickname: input.nickname?.trim().slice(0, 80) || null,
       avatarUrl: sanitizeLinkImageUrl(input.avatarUrl),
+      avatarMediaAssetId,
       circle,
       cadenceDays: sanitizeOptionalInt(input.cadenceDays, 1, 3650),
       role: input.role?.trim().slice(0, 120) || null,
@@ -211,6 +262,18 @@ export async function createPerson(input: UpsertPersonInput): Promise<PersonSumm
     .returning()
 
   if (!row) throw new Error("Failed to create person.")
+  if (avatarMediaAssetId) {
+    await db
+      .insert(personAssets)
+      .values({
+        personId: row.id,
+        mediaAssetId: avatarMediaAssetId,
+        category: "photo",
+        title: "Profile photo",
+        note: "",
+      })
+      .catch(() => {})
+  }
   return serializePerson(row)
 }
 
@@ -233,6 +296,11 @@ export async function updatePerson(
   }
   if (input.nickname !== undefined) patch.nickname = input.nickname?.trim().slice(0, 80) || null
   if (input.avatarUrl !== undefined) patch.avatarUrl = sanitizeLinkImageUrl(input.avatarUrl)
+  if (input.avatarMediaAssetId !== undefined) {
+    patch.avatarMediaAssetId = isValidRelationshipUuid(input.avatarMediaAssetId)
+      ? input.avatarMediaAssetId
+      : null
+  }
   if (input.circle !== undefined && isPersonCircle(input.circle)) patch.circle = input.circle
   if (input.cadenceDays !== undefined) {
     patch.cadenceDays = sanitizeOptionalInt(input.cadenceDays, 1, 3650)
@@ -721,7 +789,281 @@ function escapeIlikeLiteral(raw: string): string {
   return raw.replace(/[\\%_]/g, "\\$&")
 }
 
-/** Find non-deleted notes mentioning `@Name` / `@Nickname` or linked as MR outcomes for a person. */
+const VALID_ASSET_CATEGORIES = new Set<PersonAssetCategory>([
+  "photo",
+  "document",
+  "id_card",
+  "contract",
+  "other",
+])
+
+function sanitizeAssetCategory(raw: unknown): PersonAssetCategory {
+  return typeof raw === "string" && VALID_ASSET_CATEGORIES.has(raw as PersonAssetCategory)
+    ? (raw as PersonAssetCategory)
+    : "other"
+}
+
+export async function listPersonAssets(personId: string): Promise<PersonAssetDto[]> {
+  if (!isValidRelationshipUuid(personId)) return []
+  const rows = await db
+    .select({
+      id: personAssets.id,
+      personId: personAssets.personId,
+      mediaAssetId: personAssets.mediaAssetId,
+      category: personAssets.category,
+      title: personAssets.title,
+      note: personAssets.note,
+      createdAt: personAssets.createdAt,
+      filename: mediaAssets.filename,
+      mime: mediaAssets.mime,
+      size: mediaAssets.size,
+      cdnUrl: mediaAssets.cdnUrl,
+      thumbnailUrl: mediaAssets.thumbnailUrl,
+      width: mediaAssets.width,
+      height: mediaAssets.height,
+    })
+    .from(personAssets)
+    .innerJoin(mediaAssets, eq(personAssets.mediaAssetId, mediaAssets.id))
+    .where(eq(personAssets.personId, personId))
+    .orderBy(desc(personAssets.createdAt))
+
+  return rows.map((r) => ({
+    id: r.id,
+    personId: r.personId,
+    mediaAssetId: r.mediaAssetId,
+    category: sanitizeAssetCategory(r.category),
+    title: r.title,
+    note: r.note,
+    filename: r.filename,
+    mime: r.mime,
+    size: r.size,
+    cdnUrl: r.cdnUrl,
+    thumbnailUrl: r.thumbnailUrl,
+    width: r.width,
+    height: r.height,
+    createdAt: r.createdAt.toISOString(),
+  }))
+}
+
+export async function attachPersonAsset(input: {
+  personId: string
+  mediaAssetId: string
+  category?: PersonAssetCategory
+  title?: string
+  note?: string
+}): Promise<PersonAssetDto | null> {
+  if (!isValidRelationshipUuid(input.personId) || !isValidRelationshipUuid(input.mediaAssetId)) {
+    return null
+  }
+  const [inserted] = await db
+    .insert(personAssets)
+    .values({
+      personId: input.personId,
+      mediaAssetId: input.mediaAssetId,
+      category: sanitizeAssetCategory(input.category),
+      title: (input.title ?? "").trim().slice(0, 160),
+      note: (input.note ?? "").trim().slice(0, 1000),
+    })
+    .returning()
+
+  if (!inserted) return null
+  const [media] = await db
+    .select()
+    .from(mediaAssets)
+    .where(eq(mediaAssets.id, input.mediaAssetId))
+    .limit(1)
+  if (!media) return null
+
+  return {
+    id: inserted.id,
+    personId: inserted.personId,
+    mediaAssetId: inserted.mediaAssetId,
+    category: sanitizeAssetCategory(inserted.category),
+    title: inserted.title,
+    note: inserted.note,
+    filename: media.filename,
+    mime: media.mime,
+    size: media.size,
+    cdnUrl: media.cdnUrl,
+    thumbnailUrl: media.thumbnailUrl,
+    width: media.width,
+    height: media.height,
+    createdAt: inserted.createdAt.toISOString(),
+  }
+}
+
+export async function deletePersonAsset(personId: string, personAssetId: string): Promise<boolean> {
+  if (!isValidRelationshipUuid(personId) || !isValidRelationshipUuid(personAssetId)) {
+    return false
+  }
+  const deleted = await db
+    .delete(personAssets)
+    .where(and(eq(personAssets.id, personAssetId), eq(personAssets.personId, personId)))
+    .returning({ id: personAssets.id })
+  return deleted.length > 0
+}
+
+export async function setPersonAvatarFromAsset(
+  personId: string,
+  personAssetId: string,
+): Promise<PersonSummaryDto | null> {
+  if (!isValidRelationshipUuid(personId) || !isValidRelationshipUuid(personAssetId)) {
+    return null
+  }
+  const [row] = await db
+    .select({
+      mediaAsset: mediaAssets,
+    })
+    .from(personAssets)
+    .innerJoin(mediaAssets, eq(personAssets.mediaAssetId, mediaAssets.id))
+    .where(and(eq(personAssets.id, personAssetId), eq(personAssets.personId, personId)))
+    .limit(1)
+
+  if (!row) return null
+  const avatarUrl = await ensureAvatarForExistingAsset(row.mediaAsset)
+  return updatePerson(personId, {
+    avatarUrl,
+    avatarMediaAssetId: row.mediaAsset.id,
+  })
+}
+
+export async function listPersonJournalMentions(
+  personId: string,
+): Promise<PersonJournalMentionDto[]> {
+  if (!isValidRelationshipUuid(personId)) return []
+  const rows = await db
+    .select({
+      id: journalEntries.id,
+      horizon: journalEntries.horizon,
+      periodKey: journalEntries.periodKey,
+      startDateStr: journalEntries.startDateStr,
+      headline: journalEntries.headline,
+      updatedAt: journalEntries.updatedAt,
+    })
+    .from(journalEntryPeople)
+    .innerJoin(journalEntries, eq(journalEntryPeople.journalEntryId, journalEntries.id))
+    .where(eq(journalEntryPeople.personId, personId))
+    .orderBy(desc(journalEntries.startDateStr))
+    .limit(30)
+
+  return rows.map((r) => ({
+    id: r.id,
+    horizon: r.horizon,
+    periodKey: r.periodKey,
+    startDateStr: r.startDateStr,
+    headline: r.headline ?? "",
+    updatedAt: r.updatedAt.toISOString(),
+  }))
+}
+
+export async function syncJournalEntryPeople(
+  journalEntryId: string,
+  personIds: string[],
+): Promise<void> {
+  if (!isValidRelationshipUuid(journalEntryId)) return
+  const validIds = Array.from(new Set(personIds.filter((id) => isValidRelationshipUuid(id))))
+  await db.transaction(async (tx) => {
+    await tx.delete(journalEntryPeople).where(eq(journalEntryPeople.journalEntryId, journalEntryId))
+    if (validIds.length === 0) return
+    const existingPeople = await tx
+      .select({ id: people.id })
+      .from(people)
+      .where(inArray(people.id, validIds))
+    const verifiedIds = existingPeople.map((p) => p.id)
+    if (verifiedIds.length > 0) {
+      await tx
+        .insert(journalEntryPeople)
+        .values(verifiedIds.map((personId) => ({ journalEntryId, personId })))
+        .onConflictDoNothing()
+    }
+  })
+}
+
+/**
+ * Sync `person_memos` for a memo:
+ * - Replaces `source = 'mention'` links with `mentionedPersonIds` (extracted from `[[person:<uuid>]]`).
+ * - Optionally adds `manualPersonIds` (e.g. created from dossier or explicit tag).
+ */
+export async function syncMemoPersonLinks(
+  memoId: string,
+  mentionedPersonIds: string[],
+  manualPersonIds?: string[],
+): Promise<void> {
+  if (!isValidRelationshipUuid(memoId)) return
+  const cleanMentionIds = Array.from(
+    new Set(mentionedPersonIds.filter((id) => isValidRelationshipUuid(id))),
+  )
+  const cleanManualIds = Array.from(
+    new Set((manualPersonIds ?? []).filter((id) => isValidRelationshipUuid(id))),
+  )
+  const allCandidateIds = Array.from(new Set([...cleanMentionIds, ...cleanManualIds]))
+
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(personMemos)
+      .where(and(eq(personMemos.memoId, memoId), eq(personMemos.source, "mention")))
+
+    if (allCandidateIds.length === 0) return
+    const validPeople = await tx
+      .select({ id: people.id })
+      .from(people)
+      .where(inArray(people.id, allCandidateIds))
+    const validSet = new Set(validPeople.map((p) => p.id))
+
+    const toInsert: Array<{
+      personId: string
+      memoId: string
+      source: "manual" | "mention" | "dossier" | "mr_outcome"
+    }> = []
+
+    for (const pid of cleanManualIds) {
+      if (validSet.has(pid)) toInsert.push({ personId: pid, memoId, source: "manual" })
+    }
+    for (const pid of cleanMentionIds) {
+      if (validSet.has(pid)) toInsert.push({ personId: pid, memoId, source: "mention" })
+    }
+
+    if (toInsert.length > 0) {
+      await tx.insert(personMemos).values(toInsert).onConflictDoNothing()
+    }
+  })
+}
+
+export async function listLinkedPeopleForMemos(
+  memoIds: string[],
+): Promise<Record<string, ScheduleAttendeeRef[]>> {
+  const validIds = memoIds.filter((id) => isValidRelationshipUuid(id))
+  if (validIds.length === 0) return {}
+  const rows = await db
+    .select({
+      memoId: personMemos.memoId,
+      id: people.id,
+      name: people.name,
+      nickname: people.nickname,
+      avatarUrl: people.avatarUrl,
+    })
+    .from(personMemos)
+    .innerJoin(people, eq(personMemos.personId, people.id))
+    .where(inArray(personMemos.memoId, validIds))
+    .orderBy(asc(people.name))
+
+  const out: Record<string, ScheduleAttendeeRef[]> = {}
+  for (const row of rows) {
+    const list = out[row.memoId] ?? []
+    if (!list.some((p) => p.id === row.id)) {
+      list.push({
+        id: row.id,
+        name: row.name,
+        nickname: row.nickname ?? null,
+        avatarUrl: row.avatarUrl ?? null,
+      })
+    }
+    out[row.memoId] = list
+  }
+  return out
+}
+
+/** Find non-deleted notes linked via `person_memos`, mentioning `@Name` / `@Nickname`, or linked as MR outcomes. */
 export async function listPersonRelatedMemos(
   person: PersonSummaryDto,
   personScheduleItems: ScheduleItemDto[],
@@ -740,9 +1082,22 @@ export async function listPersonRelatedMemos(
     patterns.push(`%@${escapeIlikeLiteral(cleanNick)}%`)
   }
 
-  const linkedMemoIds = personScheduleItems
-    .map((item) => item.outcomeMemoId)
-    .filter((id): id is string => Boolean(id))
+  const [linkedRows, lockedSpaces] = await Promise.all([
+    db
+      .select({ memoId: personMemos.memoId })
+      .from(personMemos)
+      .where(eq(personMemos.personId, person.id)),
+    getLockedSpaceNames().catch(() => [] as string[]),
+  ])
+
+  const linkedMemoIds = Array.from(
+    new Set([
+      ...linkedRows.map((r) => r.memoId),
+      ...personScheduleItems
+        .map((item) => item.outcomeMemoId)
+        .filter((id): id is string => Boolean(id)),
+    ]),
+  )
 
   const matchClauses = [
     ...patterns.map((pat) => ilike(memos.content, pat)),
@@ -750,16 +1105,13 @@ export async function listPersonRelatedMemos(
   ]
   if (matchClauses.length === 0) return []
 
-  const [rows, lockedSpaces] = await Promise.all([
-    db
-      .select()
-      .from(memos)
-      .where(and(isNull(memos.deletedAt), or(...matchClauses)))
-      .orderBy(desc(memos.createdAt))
-      .limit(60),
-    getLockedSpaceNames().catch(() => [] as string[]),
-  ])
+  const rows = await db
+    .select()
+    .from(memos)
+    .where(and(isNull(memos.deletedAt), or(...matchClauses)))
+    .orderBy(desc(memos.createdAt))
+    .limit(80)
 
   const lockedSet = new Set(lockedSpaces)
-  return rows.filter((m) => !m.space || !lockedSet.has(m.space)).slice(0, 30)
+  return rows.filter((m) => !m.space || !lockedSet.has(m.space)).slice(0, 50)
 }

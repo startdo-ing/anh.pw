@@ -57,11 +57,14 @@
     type TaskScope,
     type TaskStatus,
   } from "../lib/notes/metadata"
+  import type { ScheduleAttendeeRef } from "../lib/relationships/peopleHelpers"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
 
   interface Props {
     memos: MemoItem[]
+    memoPeopleMap?: Record<string, ScheduleAttendeeRef[]>
+    onOpenPerson?: (personId: string) => void
     scope: TaskScope
     displayMode?: TaskViewDisplayMode
     priorityFilter: TaskPriority | null
@@ -91,6 +94,8 @@
 
   const {
     memos,
+    memoPeopleMap = {},
+    onOpenPerson,
     scope,
     displayMode = "blocks",
     priorityFilter,
@@ -857,6 +862,22 @@
 
           {#if memo.space}
             <span class="task-badge space-badge">📁 {memo.space}</span>
+          {/if}
+
+          {#if (memoPeopleMap[memo.id]?.length ?? 0) > 0}
+            {#each memoPeopleMap[memo.id] ?? [] as linkedPerson (linkedPerson.id)}
+              <button
+                type="button"
+                class="task-badge task-person-badge"
+                title="Open {linkedPerson.name} in sidebar"
+                onclick={(e) => {
+                  e.stopPropagation()
+                  onOpenPerson?.(linkedPerson.id)
+                }}
+              >
+                👤 {linkedPerson.name}
+              </button>
+            {/each}
           {/if}
 
           {#if pendingDone}

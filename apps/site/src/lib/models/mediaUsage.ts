@@ -1,8 +1,8 @@
 import { db } from "@anh-pw/db"
-import { contentItems, contentMedia, mediaAssets } from "@anh-pw/db/schema"
+import { contentItems, contentMedia, mediaAssets, people, personAssets } from "@anh-pw/db/schema"
 import { eq, inArray, isNotNull, sql } from "drizzle-orm"
 
-export type MediaUsageRole = "cover" | "gallery" | "embedded"
+export type MediaUsageRole = "cover" | "gallery" | "embedded" | "person_avatar" | "person_asset"
 
 export type MediaUsageRef = {
   contentId: string
@@ -78,6 +78,53 @@ export async function getMediaUsageMap(assetIds?: string[]): Promise<MediaUsageM
       title: row.title,
       slug: row.slug,
       role: "gallery",
+    })
+  }
+
+  const avatarWhere =
+    assetIds && assetIds.length > 0
+      ? inArray(people.avatarMediaAssetId, assetIds)
+      : isNotNull(people.avatarMediaAssetId)
+
+  const avatarRows = await db
+    .select({
+      assetId: people.avatarMediaAssetId,
+      personId: people.id,
+      name: people.name,
+    })
+    .from(people)
+    .where(avatarWhere)
+
+  for (const row of avatarRows) {
+    if (!row.assetId) continue
+    pushUsage(map, row.assetId, {
+      contentId: row.personId,
+      title: row.name,
+      slug: "",
+      role: "person_avatar",
+    })
+  }
+
+  const personAssetBase = db
+    .select({
+      assetId: personAssets.mediaAssetId,
+      personId: people.id,
+      name: people.name,
+    })
+    .from(personAssets)
+    .innerJoin(people, eq(personAssets.personId, people.id))
+
+  const personAssetRows =
+    assetIds && assetIds.length > 0
+      ? await personAssetBase.where(inArray(personAssets.mediaAssetId, assetIds))
+      : await personAssetBase
+
+  for (const row of personAssetRows) {
+    pushUsage(map, row.assetId, {
+      contentId: row.personId,
+      title: row.name,
+      slug: "",
+      role: "person_asset",
     })
   }
 

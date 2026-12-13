@@ -714,12 +714,19 @@
   }
 
   .sm-close-btn {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
     width: 30px;
     height: 30px;
+    padding: 0;
     border-radius: 7px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
+    line-height: 1;
     cursor: pointer;
   }
 

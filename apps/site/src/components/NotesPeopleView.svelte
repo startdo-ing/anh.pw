@@ -40,6 +40,7 @@
     onEditScheduleItem: (item: ScheduleItemDto) => void
     onQuickMarkMrDone: (item: ScheduleItemDto) => Promise<void> | void
     onOpenMemo: (memoId: string) => void
+    onOpenScopedSearch?: (person: PersonSummaryDto) => void
   }
 
   const {
@@ -60,6 +61,7 @@
     onEditScheduleItem,
     onQuickMarkMrDone,
     onOpenMemo,
+    onOpenScopedSearch,
   }: Props = $props()
 
   type PeopleDisplayMode = "cards" | "list" | "flashcards"
@@ -75,13 +77,6 @@
   let flashcardOrderIds = $state<string[] | null>(null)
   let flashcardIndex = $state(0)
   let flashcardRevealed = $state(false)
-
-  // Dossier detail state (loaded via explicit fetch when opening a person)
-  let dossierLoading = $state(false)
-  let dossierLoadedId = $state<string | null>(null)
-  let dossierScheduleItems = $state.raw<ScheduleItemDto[]>([])
-  let dossierRelatedMemos = $state.raw<MemoItem[]>([])
-  let dossierSeq = 0
 
   const peopleById = $derived(new Map<string, PersonSummaryDto>(people.map((p) => [p.id, p])))
   const scheduleById = $derived(
@@ -157,67 +152,27 @@
     return flashcardDeck[safeIdx] ?? null
   })
 
-  const selectedPerson = $derived(selectedPersonId ? (peopleById.get(selectedPersonId) ?? null) : null)
-
-  const fallbackDossierSchedule = $derived.by(() => {
-    if (!selectedPersonId) return []
-    return scheduleItems.filter((item) => item.attendees.some((a) => a.id === selectedPersonId))
-  })
-
-  const displayedDossierSchedule = $derived(
-    dossierLoadedId === selectedPersonId ? dossierScheduleItems : fallbackDossierSchedule,
-  )
-
-  async function loadPersonDossier(personId: string) {
-    const seq = ++dossierSeq
-    dossierLoading = true
-    try {
-      const res = await fetch(`/api/notes/people/${personId}`)
-      const data = (await res.json()) as {
-        ok?: boolean
-        scheduleItems?: ScheduleItemDto[]
-        relatedMemos?: MemoItem[]
-      }
-      if (seq !== dossierSeq) return
-      if (res.ok && data.ok) {
-        dossierLoadedId = personId
-        dossierScheduleItems = data.scheduleItems ?? []
-        dossierRelatedMemos = data.relatedMemos ?? []
-      }
-    } catch {
-      // Fall back to already loaded scheduleItems
-    } finally {
-      if (seq === dossierSeq) {
-        dossierLoading = false
-      }
-    }
-  }
-
-  export function syncSelectedPerson(personId: string | null) {
-    if (!personId) {
-      dossierSeq += 1
-      dossierLoading = false
-      return
-    }
-    if (personId !== dossierLoadedId) {
-      void loadPersonDossier(personId)
-    }
+  export function syncSelectedPerson(_personId: string | null) {
+    // Handled by shared PersonDossierDrawer at NotesApp root
   }
 
   function openDossier(personId: string) {
     onSelectPerson(personId)
-    void loadPersonDossier(personId)
   }
 
-  function closeDossier() {
-    onSelectPerson(null)
-  }
-
-  onMount(() => {
-    if (selectedPersonId) {
-      void loadPersonDossier(selectedPersonId)
+  function triggerScopedSearch(person: PersonSummaryDto) {
+    if (onOpenScopedSearch) {
+      onOpenScopedSearch(person)
+      return
     }
-  })
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("anh:open-command-panel", {
+          detail: { scope: "all", person: { id: person.id, name: person.name } },
+        }),
+      )
+    }
+  }
 
   function stepFlashcard(delta: number) {
     if (flashcardDeck.length === 0) return
@@ -262,11 +217,6 @@
         activeEl.tagName === "TEXTAREA" ||
         activeEl.tagName === "SELECT")
 
-    if (e.key === "Escape" && selectedPersonId) {
-      e.preventDefault()
-      closeDossier()
-      return
-    }
     if (displayMode === "flashcards" && !selectedPersonId && !isInput && currentFlashcard) {
       if (e.key === " ") {
         e.preventDefault()
@@ -739,6 +689,15 @@
             <button
               type="button"
               class="pulse-mini-btn"
+              title="Search everything for {person.name}"
+              aria-label="Search {person.name}"
+              onclick={() => triggerScopedSearch(person)}
+            >
+              🔍
+            </button>
+            <button
+              type="button"
+              class="pulse-mini-btn"
               title="Book MR appointment"
               onclick={() => onCreateMr({ personIds: [person.id] })}
             >
@@ -812,6 +771,11 @@
               {#if warmth}
                 <span class="warmth-pill" data-status={warmth.status}>{warmth.label}</span>
               {/if}
+              {#each person.quickFacts.filter((f) => f.pinned).slice(0, 2) as fact, idx (`${idx}:${fact.label}`)}
+                <span class="intro-chip" title="{fact.label}: {fact.value}">
+                  {fact.label}: {fact.value}
+                </span>
+              {/each}
             </div>
           </button>
 
@@ -833,6 +797,15 @@
             <button
               type="button"
               class="card-mini-action"
+              title="Search everything for {person.name}"
+              aria-label="Search {person.name}"
+              onclick={() => triggerScopedSearch(person)}
+            >
+              🔍
+            </button>
+            <button
+              type="button"
+              class="card-mini-action"
               onclick={() => onEditPerson(person)}
             >
               Edit
@@ -844,257 +817,6 @@
   {/if}
   </div>
 </section>
-
-<!-- Right-Side Person Dossier Drawer -->
-{#if selectedPerson}
-  {@const warmth = warmthById.get(selectedPerson.id)}
-  {@const bday = formatBirthdayLabel(selectedPerson)}
-  {@const introducer = selectedPerson.introducedByPersonId
-    ? peopleById.get(selectedPerson.introducedByPersonId)
-    : null}
-  <div
-    class="dossier-backdrop"
-    role="presentation"
-    inert={hasUpperModalOpen}
-    onclick={(e) => {
-      if (e.target === e.currentTarget) closeDossier()
-    }}
-  >
-    <aside class="dossier-drawer" role="dialog" aria-modal="true" aria-label="{selectedPerson.name} dossier">
-      <header class="dossier-header">
-        <div class="dossier-head-id">
-          <div class="person-avatar-lg">
-            {#if selectedPerson.avatarUrl}
-              <img src={selectedPerson.avatarUrl} alt={selectedPerson.name} />
-            {:else}
-              {getInitials(selectedPerson.name)}
-            {/if}
-          </div>
-          <div class="dossier-head-text">
-            <h2 class="dossier-name">{selectedPerson.name}</h2>
-            {#if selectedPerson.nickname}
-              <div class="dossier-sub">Called: {selectedPerson.nickname}</div>
-            {/if}
-            <div class="dossier-sub">
-              {[selectedPerson.role, selectedPerson.organization, selectedPerson.location]
-                .filter(Boolean)
-                .join(" · ")}
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          class="dossier-close-btn"
-          aria-label="Close person dossier"
-          onclick={closeDossier}
-        >
-          ✕
-        </button>
-      </header>
-
-      <div class="dossier-actions-bar">
-        <button
-          type="button"
-          class="people-primary-btn"
-          onclick={() => onCreateMr({ personIds: [selectedPerson.id] })}
-        >
-          🤝 Book MR
-        </button>
-        <button
-          type="button"
-          class="people-sec-btn"
-          onclick={() => onCreateEvent({ personIds: [selectedPerson.id] })}
-        >
-          📅 Add Event
-        </button>
-        <button
-          type="button"
-          class="people-sec-btn"
-          onclick={() => void onTouchContact(selectedPerson)}
-        >
-          ✓ Met Today
-        </button>
-        <button type="button" class="people-sec-btn" onclick={() => onEditPerson(selectedPerson)}>
-          Edit
-        </button>
-        <button
-          type="button"
-          class="dossier-delete-btn"
-          onclick={() => void onDeletePerson(selectedPerson)}
-        >
-          Delete
-        </button>
-      </div>
-
-      <div class="dossier-body">
-        <!-- Memory Cue & Relationship Context -->
-        <section class="dossier-section">
-          <h3 class="dossier-section-title">🧠 Name & Memory Cues</h3>
-          {#if selectedPerson.memoryCue}
-            <p class="dossier-cue-box">{selectedPerson.memoryCue}</p>
-          {:else}
-            <p class="dossier-muted">No visual cue recorded yet.</p>
-          {/if}
-          <div class="dossier-meta-chips">
-            <span class="circle-chip">
-              {PERSON_CIRCLE_META[selectedPerson.circle].icon} {PERSON_CIRCLE_META[selectedPerson.circle].label}
-            </span>
-            {#if warmth}
-              <span class="warmth-pill" data-status={warmth.status}>{warmth.label}</span>
-            {/if}
-            {#if bday}
-              <span class="bday-chip">🎂 Birthday: {bday}</span>
-            {/if}
-          </div>
-          {#if selectedPerson.howWeMet}
-            <div class="dossier-kv"><strong>How we met:</strong> {selectedPerson.howWeMet}</div>
-          {/if}
-          {#if introducer}
-            <div class="dossier-kv">
-              <strong>Introduced by:</strong>
-              <button
-                type="button"
-                class="dossier-inline-link"
-                onclick={() => openDossier(introducer.id)}
-              >
-                @{introducer.name}
-              </button>
-            </div>
-          {/if}
-          {#if selectedPerson.tags.length > 0}
-            <div class="dossier-tags">
-              {#each selectedPerson.tags as tag (tag)}
-                <span class="people-tag-pill">#{tag}</span>
-              {/each}
-            </div>
-          {/if}
-        </section>
-
-        <!-- Quick Facts -->
-        {#if selectedPerson.quickFacts.length > 0 || selectedPerson.notes}
-          <section class="dossier-section">
-            <h3 class="dossier-section-title">Quick Facts & Notes</h3>
-            {#if selectedPerson.quickFacts.length > 0}
-              <div class="dossier-facts-grid">
-                {#each selectedPerson.quickFacts as fact, idx (`${idx}:${fact.label}`)}
-                  <div class="dossier-fact-item">
-                    <span class="dossier-fact-label">{fact.label}</span>
-                    <span class="dossier-fact-val">{fact.value}</span>
-                  </div>
-                {/each}
-              </div>
-            {/if}
-            {#if selectedPerson.notes}
-              <p class="dossier-notes">{selectedPerson.notes}</p>
-            {/if}
-          </section>
-        {/if}
-
-        <!-- MRs & Events -->
-        <section class="dossier-section">
-          <h3 class="dossier-section-title">
-            🤝 Appointments (MR) & Events ({displayedDossierSchedule.length})
-          </h3>
-          {#if displayedDossierSchedule.length === 0}
-            <p class="dossier-muted">No appointments or events linked yet.</p>
-          {:else}
-            <div class="dossier-schedule-list">
-              {#each displayedDossierSchedule as item (item.id)}
-                <div class="dossier-schedule-card">
-                  <button
-                    type="button"
-                    class="dossier-schedule-main"
-                    onclick={() => onEditScheduleItem(item)}
-                  >
-                    <div class="dossier-schedule-top">
-                      <span class="dossier-schedule-title">
-                        {item.kind === "mr" ? "🤝" : "📅"} {item.title}
-                      </span>
-                      {#if item.kind === "mr"}
-                        <span class="mr-status-chip" data-status={item.mrStatus}>
-                          {MR_STATUS_META[item.mrStatus].label}
-                        </span>
-                      {/if}
-                    </div>
-                    <div class="dossier-schedule-sub">
-                      {item.dateStr}
-                      {#if item.startTime}
-                        · {item.startTime}{item.endTime ? `–${item.endTime}` : ""}
-                      {/if}
-                      {#if item.location}
-                        · 📍 {item.location}
-                      {/if}
-                    </div>
-                    {#if item.outcome}
-                      <div class="dossier-schedule-outcome">{item.outcome}</div>
-                    {/if}
-                  </button>
-                  <div class="dossier-schedule-btns">
-                    <button
-                      type="button"
-                      class="pulse-mini-btn"
-                      title="Copy invite"
-                      onclick={() => void copyInviteForItem(item)}
-                    >
-                      📋
-                    </button>
-                    <a
-                      class="pulse-mini-btn"
-                      href={`/api/notes/schedule/${item.id}/ics`}
-                      download
-                    >
-                      .ics
-                    </a>
-                    {#if item.outcomeMemoId}
-                      <button
-                        type="button"
-                        class="pulse-mini-btn"
-                        onclick={() => onOpenMemo(item.outcomeMemoId!)}
-                      >
-                        📝 Note
-                      </button>
-                    {/if}
-                  </div>
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </section>
-
-        <!-- Mentioned Notes -->
-        <section class="dossier-section">
-          <h3 class="dossier-section-title">
-            📝 Mentioned in Notes ({dossierRelatedMemos.length})
-          </h3>
-          {#if dossierLoading && dossierLoadedId !== selectedPerson.id}
-            <p class="dossier-muted">Checking notes mentioning @{selectedPerson.name}…</p>
-          {:else if dossierRelatedMemos.length === 0}
-            <p class="dossier-muted">
-              Mention <code>@{selectedPerson.name}</code> in any note to link it here automatically.
-            </p>
-          {:else}
-            <div class="dossier-memos-list">
-              {#each dossierRelatedMemos as memo (memo.id)}
-                <button
-                  type="button"
-                  class="dossier-memo-card"
-                  onclick={() => onOpenMemo(memo.id)}
-                >
-                  <span class="dossier-memo-date">
-                    {new Date(memo.createdAt).toLocaleDateString("en-CA")}
-                  </span>
-                  <span class="dossier-memo-preview">
-                    {stripMarkdownForPreview(memo.content, 120) || "Untitled note"}
-                  </span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </section>
-      </div>
-    </aside>
-  </div>
-{/if}
 
 <style>
   .people-shell {
@@ -2003,14 +1725,20 @@
   }
 
   .dossier-close-btn {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
     width: 32px;
     height: 32px;
+    padding: 0;
     border-radius: 7px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
+    line-height: 1;
     cursor: pointer;
-    flex-shrink: 0;
   }
 
   .dossier-actions-bar {

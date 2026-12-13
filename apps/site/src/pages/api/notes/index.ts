@@ -11,6 +11,7 @@ import {
   getMemosTrashStats,
   listMemos,
 } from "../../../lib/models/memos"
+import { listLinkedPeopleForMemos } from "../../../lib/models/relationships"
 import { parseNotesQueryParams } from "../../../lib/notes/listing"
 
 export const GET: APIRoute = async ({ url, locals }) => {
@@ -29,6 +30,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       onlyTasks,
       onlyDeleted,
       excludeCompleted,
+      includeContactNotes,
       taskScope,
       priority,
       hasGeo,
@@ -36,6 +38,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       offset,
     } = parseNotesQueryParams(url.searchParams)
     const isTasksView = url.searchParams.get("view") === "tasks"
+    const includeLinkedPeople = isTasksView || url.searchParams.get("includeLinkedPeople") === "1"
     const lockedSpaces = space ? [] : await getLockedSpaceNames()
     const filterOptions = {
       tag,
@@ -48,6 +51,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       onlyTasks,
       onlyDeleted,
       excludeCompleted,
+      includeContactNotes,
       taskScope,
       priority,
       hasGeo,
@@ -66,12 +70,17 @@ export const GET: APIRoute = async ({ url, locals }) => {
             : Promise.resolve(null),
     ])
 
+    const memoPeopleMap = includeLinkedPeople
+      ? await listLinkedPeopleForMemos(items.map((m) => m.id))
+      : undefined
+
     return Response.json({
       ok: true,
       memos: items,
       filteredTotal,
       stats,
       viewStats,
+      ...(memoPeopleMap ? { memoPeopleMap } : {}),
     })
   } catch (err: unknown) {
     console.error("[GET /api/notes] failed:", err)
@@ -92,6 +101,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       maturity?: unknown
       isPinned?: unknown
       space?: unknown
+      streamScope?: unknown
+      personIds?: unknown
       metadata?: unknown
     }
 
@@ -109,6 +120,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
         : null
     const isPinned = Boolean(body.isPinned)
     const space = typeof body.space === "string" && body.space.trim() ? body.space.trim() : null
+    const streamScope = body.streamScope === "contact" ? "contact" : "main"
+    const personIds = Array.isArray(body.personIds)
+      ? body.personIds.filter((id): id is string => typeof id === "string")
+      : undefined
     const metadata =
       typeof body.metadata === "object" && body.metadata !== null
         ? (body.metadata as Record<string, unknown>)
@@ -121,6 +136,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       password,
       isPinned,
       space,
+      streamScope,
+      personIds,
       metadata,
     })
 

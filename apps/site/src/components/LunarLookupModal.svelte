@@ -727,13 +727,16 @@
   }
 
   .lunar-close-btn {
+    box-sizing: border-box;
     width: 30px;
     height: 30px;
+    padding: 0;
     border-radius: 7px;
     border: 1px solid var(--color-border, rgba(101, 93, 83, 0.22));
     background: var(--color-surface, #ffffff);
     color: var(--color-secondary, #706a60);
     font-size: 0.85rem;
+    line-height: 1;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
