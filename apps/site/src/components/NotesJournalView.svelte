@@ -1714,8 +1714,10 @@
 
   .jdrawer-body {
     flex: 1;
+    min-width: 0;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
     scrollbar-width: thin;
     padding: 0.85rem;
     display: flex;
@@ -1735,6 +1737,7 @@
     background: transparent;
     color: inherit;
     text-align: left;
+    white-space: normal;
     cursor: pointer;
   }
 
@@ -2172,6 +2175,7 @@
     background: transparent;
     color: inherit;
     text-align: left;
+    white-space: normal;
     padding: 0;
     cursor: pointer;
     display: flex;
@@ -2190,6 +2194,8 @@
     font-size: 0.79rem;
     color: var(--color-secondary);
     line-height: 1.35;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .ev-quote-btn {
@@ -2234,6 +2240,8 @@
   }
 
   .ev-goal-title {
+    flex: 1;
+    min-width: 0;
     border: none;
     background: transparent;
     padding: 0;
@@ -2241,6 +2249,8 @@
     font-size: 0.81rem;
     font-weight: 700;
     text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
 
@@ -2457,6 +2467,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .ev-plain-sub {
@@ -2476,6 +2487,7 @@
     background: transparent;
     color: inherit;
     text-align: left;
+    white-space: normal;
     font-size: 0.78rem;
     cursor: pointer;
   }
@@ -2489,6 +2501,7 @@
     flex: 1;
     min-width: 0;
     line-height: 1.35;
+    white-space: normal;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
