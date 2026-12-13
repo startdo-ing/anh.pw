@@ -92,6 +92,11 @@
     ),
   )
 
+  let isEditing = $state(false)
+  let renderedBodyHtml = $state("")
+  let isRenderingPreview = $state(false)
+  let renderSeq = 0
+
   let EditorComponent = $state.raw<any>(null)
   let journalEditor = $state<any>(null)
   const journalPreviewRenderer = createSitePreviewRenderer({ locale: () => locale })
@@ -101,6 +106,19 @@
     void import("@startdoing/markdown-editor").then((m) => {
       EditorComponent = m.MarkdownEditor
     })
+  }
+
+  function enterEditMode() {
+    loadEditor()
+    isEditing = true
+  }
+
+  async function exitEditMode() {
+    if (isDirty) {
+      const ok = await saveCurrentEntry()
+      if (!ok) return
+    }
+    isEditing = false
   }
 
   let showEvidencePane = $state(true)
@@ -149,6 +167,32 @@
 
   $effect(() => {
     onDirtyChange?.(isDirty)
+  })
+
+  $effect(() => {
+    if (isEditing) return
+    const markdown = draftBody
+    const _locale = locale
+    const seq = ++renderSeq
+    if (!markdown.trim()) {
+      renderedBodyHtml = ""
+      isRenderingPreview = false
+      return
+    }
+    isRenderingPreview = true
+    void journalPreviewRenderer(markdown)
+      .then((html) => {
+        if (seq === renderSeq) {
+          renderedBodyHtml = html
+          isRenderingPreview = false
+        }
+      })
+      .catch(() => {
+        if (seq === renderSeq) {
+          renderedBodyHtml = ""
+          isRenderingPreview = false
+        }
+      })
   })
 
   function applyLoadedEntry(entry: JournalEntryDto | null) {
@@ -291,6 +335,7 @@
     if (isDirty) {
       await saveCurrentEntry({ silent: true })
     }
+    isEditing = false
     activeHorizon = targetHorizon
     activePeriodKey = targetPeriodKey
     if (!options.skipParentNotify) {
@@ -316,7 +361,6 @@
   }
 
   onMount(() => {
-    loadEditor()
     try {
       const saved = localStorage.getItem("notes_journal_reference_drawer_collapsed")
       if (saved === "true") {
@@ -378,6 +422,7 @@
     const quoteLine = `> **${entry.periodKey}${moodPart}**: ${text}`
     draftBody = draftBody.trim() ? `${draftBody.trimEnd()}\n\n${quoteLine}\n` : `${quoteLine}\n`
     notifyDirtyChange()
+    enterEditMode()
     toast.success(`Quoted ${entry.periodKey}`)
   }
 
@@ -385,11 +430,13 @@
     const block = `### ${question}\n`
     draftBody = draftBody.trim() ? `${draftBody.trimEnd()}\n\n${block}` : block
     notifyDirtyChange()
+    enterEditMode()
   }
 
   function insertGoalToken(slugKey: string) {
     draftBody = draftBody.trim() ? `${draftBody.trimEnd()} ^${slugKey}` : `^${slugKey} `
     notifyDirtyChange()
+    enterEditMode()
   }
 
   function toggleGoalCheckin(goal: GoalSummaryDto) {
@@ -592,15 +639,35 @@
         </svg>
         <span>{showEvidencePane ? "Hide Reference" : "Reference"}</span>
       </button>
-      <button
-        type="button"
-        class="j-primary-btn"
-        disabled={isSaving || (!isDirty && Boolean(workspace?.entry))}
-        title="Save entry (Ctrl+S / ⌘S)"
-        onclick={() => void saveCurrentEntry()}
-      >
-        {isSaving ? "Saving…" : "Save"}
-      </button>
+      {#if isEditing}
+        <button
+          type="button"
+          class="j-sec-btn"
+          disabled={isSaving}
+          title="Switch to view mode"
+          onclick={() => void exitEditMode()}
+        >
+          View
+        </button>
+        <button
+          type="button"
+          class="j-primary-btn"
+          disabled={isSaving || (!isDirty && Boolean(workspace?.entry))}
+          title="Save entry (Ctrl+S / ⌘S)"
+          onclick={() => void saveCurrentEntry()}
+        >
+          {isSaving ? "Saving…" : "Save"}
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="j-primary-btn"
+          title="Edit reflection"
+          onclick={enterEditMode}
+        >
+          Edit
+        </button>
+      {/if}
     </div>
   </header>
 
@@ -621,108 +688,171 @@
           </div>
         {/if}
 
-        <div class="j-meta-row">
-          <input
-            type="text"
-            class="j-headline-input"
-            bind:value={draftHeadline}
-            oninput={notifyDirtyChange}
-            placeholder={horizonMeta.headlinePlaceholder}
-            aria-label="Period headline or highlight"
-          />
+        {#if isLoading && !workspace}
+          <div class="j-loading-box">Loading {horizonMeta.label.toLowerCase()}…</div>
+        {:else if !isEditing}
+          {#if draftHeadline.trim() || selectedMood}
+            <div class="j-view-header">
+              <div class="j-view-title-group">
+                {#if selectedMood}
+                  <span
+                    class="j-view-mood"
+                    title="{selectedMood.label} ({selectedMood.value}/5)"
+                    aria-label="Mood: {selectedMood.label}"
+                  >
+                    {selectedMood.icon}
+                  </span>
+                {/if}
+                {#if draftHeadline.trim()}
+                  <h2 class="j-view-headline">{draftHeadline}</h2>
+                {:else}
+                  <span class="j-view-headline-muted">{horizonMeta.label} Reflection</span>
+                {/if}
+              </div>
+              <button
+                type="button"
+                class="j-template-btn"
+                onclick={enterEditMode}
+              >
+                Edit
+              </button>
+            </div>
+          {/if}
 
-          <Popover bind:open={moodPickerOpen}>
-            <PopoverTrigger
-              class="j-mood-trigger"
-              aria-label={selectedMood
-                ? `Energy and mood: ${selectedMood.label}. Change mood`
-                : "Select energy and mood"}
-              title={selectedMood
-                ? `${selectedMood.label} (${selectedMood.value}/5)`
-                : "Select energy and mood"}
-            >
-              {#if selectedMood}
-                <span aria-hidden="true">{selectedMood.icon}</span>
-              {:else}
-                <span class="j-mood-placeholder" aria-hidden="true">＋</span>
-              {/if}
-            </PopoverTrigger>
-            <PopoverContent
-              class="j-mood-popover"
-              side="bottom"
-              align="end"
-              sideOffset={6}
-              collisionPadding={12}
-            >
-              <PopoverTitle class="j-mood-popover-title">Energy &amp; mood</PopoverTitle>
-              <div class="j-mood-options" role="group" aria-label="Energy and mood level">
-                {#each MOOD_OPTIONS as m (m.value)}
+          {#if !draftHeadline.trim() && !draftBody.trim() && selectedMood === null}
+            <div class="j-empty-view">
+              <p class="j-empty-view-text">
+                No reflection recorded for this {horizonMeta.label.toLowerCase()} yet.
+              </p>
+              <div class="j-empty-view-actions">
+                <button type="button" class="j-primary-btn" onclick={enterEditMode}>
+                  Write Reflection
+                </button>
+                <button
+                  type="button"
+                  class="j-sec-btn"
+                  onclick={() => {
+                    insertGuidedTemplate()
+                    enterEditMode()
+                  }}
+                >
+                  + Guided Prompts
+                </button>
+              </div>
+            </div>
+          {:else if draftBody.trim()}
+            {#if isRenderingPreview && !renderedBodyHtml}
+              <div class="j-loading-box">Rendering…</div>
+            {:else}
+              <div class="j-view-body prose">
+                {@html renderedBodyHtml}
+              </div>
+            {/if}
+          {:else}
+            <p class="j-empty-body-note">No reflection notes written yet.</p>
+          {/if}
+        {:else}
+          <div class="j-meta-row">
+            <input
+              type="text"
+              class="j-headline-input"
+              bind:value={draftHeadline}
+              oninput={notifyDirtyChange}
+              placeholder={horizonMeta.headlinePlaceholder}
+              aria-label="Period headline or highlight"
+            />
+
+            <Popover bind:open={moodPickerOpen}>
+              <PopoverTrigger
+                class="j-mood-trigger"
+                aria-label={selectedMood
+                  ? `Energy and mood: ${selectedMood.label}. Change mood`
+                  : "Select energy and mood"}
+                title={selectedMood
+                  ? `${selectedMood.label} (${selectedMood.value}/5)`
+                  : "Select energy and mood"}
+              >
+                {#if selectedMood}
+                  <span aria-hidden="true">{selectedMood.icon}</span>
+                {:else}
+                  <span class="j-mood-placeholder" aria-hidden="true">＋</span>
+                {/if}
+              </PopoverTrigger>
+              <PopoverContent
+                class="j-mood-popover"
+                side="bottom"
+                align="end"
+                sideOffset={6}
+                collisionPadding={12}
+              >
+                <PopoverTitle class="j-mood-popover-title">Energy &amp; mood</PopoverTitle>
+                <div class="j-mood-options" role="group" aria-label="Energy and mood level">
+                  {#each MOOD_OPTIONS as m (m.value)}
+                    <button
+                      type="button"
+                      class="j-mood-option"
+                      class:active={draftMood === m.value}
+                      aria-pressed={draftMood === m.value}
+                      aria-label="{m.label} ({m.value}/5)"
+                      title="{m.label} ({m.value}/5)"
+                      onclick={() => {
+                        draftMood = m.value
+                        moodPickerOpen = false
+                        notifyDirtyChange()
+                      }}
+                    >
+                      <span aria-hidden="true">{m.icon}</span>
+                    </button>
+                  {/each}
+                </div>
+                {#if draftMood !== null}
                   <button
                     type="button"
-                    class="j-mood-option"
-                    class:active={draftMood === m.value}
-                    aria-pressed={draftMood === m.value}
-                    aria-label="{m.label} ({m.value}/5)"
-                    title="{m.label} ({m.value}/5)"
+                    class="j-mood-clear"
                     onclick={() => {
-                      draftMood = m.value
+                      draftMood = null
                       moodPickerOpen = false
                       notifyDirtyChange()
                     }}
                   >
-                    <span aria-hidden="true">{m.icon}</span>
+                    Clear mood
                   </button>
-                {/each}
-              </div>
-              {#if draftMood !== null}
-                <button
-                  type="button"
-                  class="j-mood-clear"
-                  onclick={() => {
-                    draftMood = null
-                    moodPickerOpen = false
-                    notifyDirtyChange()
-                  }}
-                >
-                  Clear mood
-                </button>
-              {/if}
-            </PopoverContent>
-          </Popover>
-        </div>
-
-        <div class="j-editor-toolbar">
-          <span class="j-editor-hint">{horizonMeta.label} Reflection</span>
-          <button
-            type="button"
-            class="j-template-btn"
-            title="Insert guided reflection prompts for {horizonMeta.label}"
-            onclick={insertGuidedTemplate}
-          >
-            + Guided Prompts
-          </button>
-        </div>
-
-        {#if isLoading && !workspace}
-          <div class="j-loading-box">Loading {horizonMeta.label.toLowerCase()}…</div>
-        {:else if EditorComponent}
-          <div class="j-markdown-editor-host">
-            <EditorComponent
-              bind:this={journalEditor}
-              bind:value={draftBody}
-              placeholder={horizonMeta.editorPlaceholder}
-              minHeight="400px"
-              features={FULL_EDITOR_FEATURES}
-              adapter={editorAttachmentAdapter}
-              render={journalPreviewRenderer}
-              sanitize={fullEditorSanitizer}
-              embedProviders={SITE_EMBED_PROVIDERS}
-              onNotice={notifyEditorNotice}
-              deferCleanup={true}
-            />
+                {/if}
+              </PopoverContent>
+            </Popover>
           </div>
-        {:else}
-          <div class="j-loading-box">Loading editor…</div>
+
+          <div class="j-editor-toolbar">
+            <span class="j-editor-hint">{horizonMeta.label} Reflection</span>
+            <button
+              type="button"
+              class="j-template-btn"
+              title="Insert guided reflection prompts for {horizonMeta.label}"
+              onclick={insertGuidedTemplate}
+            >
+              + Guided Prompts
+            </button>
+          </div>
+
+          {#if EditorComponent}
+            <div class="j-markdown-editor-host">
+              <EditorComponent
+                bind:this={journalEditor}
+                bind:value={draftBody}
+                placeholder={horizonMeta.editorPlaceholder}
+                minHeight="400px"
+                features={FULL_EDITOR_FEATURES}
+                adapter={editorAttachmentAdapter}
+                render={journalPreviewRenderer}
+                sanitize={fullEditorSanitizer}
+                embedProviders={SITE_EMBED_PROVIDERS}
+                onNotice={notifyEditorNotice}
+                deferCleanup={true}
+              />
+            </div>
+          {:else}
+            <div class="j-loading-box">Loading editor…</div>
+          {/if}
         {/if}
       </div>
 
@@ -1754,6 +1884,81 @@
 
   .j-markdown-editor-host {
     min-width: 0;
+  }
+
+  .j-view-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .j-view-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .j-view-mood {
+    font-size: 1.25rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .j-view-headline {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--color-primary);
+  }
+
+  .j-view-headline-muted {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+  }
+
+  .j-view-body {
+    min-width: 0;
+    padding: 0.25rem 0;
+    font-size: 0.95rem;
+  }
+
+  .j-empty-view {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.85rem;
+    padding: 3rem 1rem;
+  }
+
+  .j-empty-view-text {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--color-secondary);
+  }
+
+  .j-empty-view-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .j-empty-body-note {
+    margin: 0;
+    padding: 1rem 0;
+    font-size: 0.88rem;
+    color: var(--color-secondary);
+    font-style: italic;
   }
 
   .j-loading-box {
