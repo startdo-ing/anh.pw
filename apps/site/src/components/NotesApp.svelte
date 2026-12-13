@@ -8265,44 +8265,33 @@
     overflow: hidden;
   }
 
-  .feed-column.view-journal > .feed-active-filters,
-  .feed-column.view-goals > .feed-active-filters,
-  .feed-column.view-people > .feed-active-filters,
-  .feed-column.view-tasks > .feed-active-filters,
-  .feed-column.view-trash > .feed-active-filters {
+  .feed-column > .feed-active-filters {
     flex-shrink: 0;
     padding: 0.55rem 1rem;
     background: var(--color-surface);
     border-bottom: 1px solid var(--color-border);
+    box-sizing: border-box;
   }
 
-  .feed-column.view-journal > .feed-active-filters .active-filters,
-  .feed-column.view-goals > .feed-active-filters .active-filters,
-  .feed-column.view-people > .feed-active-filters .active-filters,
-  .feed-column.view-tasks > .feed-active-filters .active-filters,
-  .feed-column.view-trash > .feed-active-filters .active-filters {
+  .feed-column:not(.view-journal):not(.view-goals):not(.view-people):not(.view-tasks):not(.view-trash) > .feed-active-filters {
+    margin: calc(var(--notes-listing-gap) * -1) calc(var(--notes-listing-gap) * -1) 0;
+    width: calc(100% + var(--notes-listing-gap) * 2);
+  }
+
+  .feed-column > .feed-active-filters .active-filters {
     padding: 0;
     background: transparent;
     border: none;
     border-radius: 0;
   }
 
-  :global(html[data-theme="dark"]) .feed-column.view-journal > .feed-active-filters,
-  :global(html[data-theme="dark"]) .feed-column.view-goals > .feed-active-filters,
-  :global(html[data-theme="dark"]) .feed-column.view-people > .feed-active-filters,
-  :global(html[data-theme="dark"]) .feed-column.view-tasks > .feed-active-filters,
-  :global(html[data-theme="dark"]) .feed-column.view-trash > .feed-active-filters,
-  :global(html.dark) .feed-column.view-journal > .feed-active-filters,
-  :global(html.dark) .feed-column.view-goals > .feed-active-filters,
-  :global(html.dark) .feed-column.view-people > .feed-active-filters,
-  :global(html.dark) .feed-column.view-tasks > .feed-active-filters,
-  :global(html.dark) .feed-column.view-trash > .feed-active-filters {
+  :global(html[data-theme="dark"]) .feed-column > .feed-active-filters,
+  :global(html.dark) .feed-column > .feed-active-filters {
     background: #18181b;
     border-bottom-color: rgba(255, 255, 255, 0.09);
   }
 
   .feed-column.view-single .composer-card,
-  .feed-column.view-single .feed-active-filters,
   .feed-column.view-single .active-filters,
   .feed-column.view-single .masonry-grid {
     width: 100%;
