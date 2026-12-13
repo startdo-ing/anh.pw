@@ -271,7 +271,10 @@
     seedKnowledgeRefCache(initialResolvedRefs, locale)
   })
 
-  const memoEditorPreviewRenderer = createSitePreviewRenderer({ locale: () => locale })
+  const memoEditorPreviewRenderer = createSitePreviewRenderer({
+    locale: () => locale,
+    personMentions: true,
+  })
   let knowledgeRefRevision = $state(0)
   function triggerKnowledgeRefRefresh() {
     knowledgeRefRevision += 1

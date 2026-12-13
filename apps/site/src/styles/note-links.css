@@ -51,7 +51,9 @@ a[href]:not(:empty):not(:has(img, picture, svg, video)):not([data-person-mention
 
 @supports (vertical-align: calc(0.5cap - 1em)) {
   :where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
-    a[href]:not(:empty):not(:has(img, picture, svg, video))::before {
+    a[href]:not(:empty):not(:has(img, picture, svg, video)):not([data-person-mention]):not(
+      [data-knowledge-ref]
+    )::before {
     vertical-align: calc(
       0.5cap -
       var(--note-link-icon-size, 0.95em) /
@@ -63,7 +65,9 @@ a[href]:not(:empty):not(:has(img, picture, svg, video)):not([data-person-mention
 
 @supports (content: "" / "") {
   :where(.memo-html-content, .note-content-body, .note-dialog .carta-renderer)
-    a[href]:not(:empty):not(:has(img, picture, svg, video))::before {
+    a[href]:not(:empty):not(:has(img, picture, svg, video)):not([data-person-mention]):not(
+      [data-knowledge-ref]
+    )::before {
     content: "" / "";
   }
 }
@@ -564,16 +568,21 @@ a.knowledge-ref:hover {
 
 /* Person @mentions (linked contacts & unlinked deferred-create tokens) */
 .person-mention {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 0.35em;
+  display: inline;
+  padding: 0.05em 0.35em;
   border-radius: 5px;
   font-weight: 600;
+  vertical-align: baseline;
   text-decoration: none;
   cursor: pointer;
   transition:
     background-color 120ms ease,
     border-color 120ms ease;
+}
+
+.person-mention::before {
+  content: none !important;
+  display: none !important;
 }
 
 .person-mention-linked {

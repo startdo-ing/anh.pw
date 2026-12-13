@@ -8,6 +8,11 @@ import {
   restoreKnowledgeRefPlaceholders,
   substituteKnowledgeRefPlaceholders,
 } from "../knowledge/renderRef"
+import {
+  enrichUnlinkedPersonMentionsHtml,
+  restorePersonMentionPlaceholders,
+  substitutePersonMentionPlaceholders,
+} from "../relationships/mentions"
 import { toast } from "../toast"
 import {
   createEditorSanitizer,
@@ -46,6 +51,7 @@ previewMarked.use({
  */
 export function createSitePreviewRenderer(options?: {
   locale?: string | (() => string | undefined)
+  personMentions?: boolean
 }): (markdown: string) => Promise<string> {
   return async (markdown: string): Promise<string> => {
     if (!markdown.trim()) return ""
@@ -84,9 +90,21 @@ export function createSitePreviewRenderer(options?: {
       knowledgeTokens = substituted.tokens
     }
 
+    const personSub = options?.personMentions
+      ? substitutePersonMentionPlaceholders(markdownToParse)
+      : null
+    if (personSub) {
+      markdownToParse = personSub.markdown
+    }
+
     const parsed = previewMarked.parse(markdownToParse) as string
     const restored = restoreKnowledgeRefPlaceholders(parsed, knowledgeTokens)
     const finished = finishHtml(restored, prepared)
-    return fullEditorSanitizer(finished)
+    const sanitized = fullEditorSanitizer(finished)
+    if (!options?.personMentions) return sanitized
+    const withLinkedMentions = personSub
+      ? restorePersonMentionPlaceholders(sanitized, personSub.tokens)
+      : sanitized
+    return enrichUnlinkedPersonMentionsHtml(withLinkedMentions)
   }
 }

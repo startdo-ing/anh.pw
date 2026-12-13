@@ -37,8 +37,6 @@
   import {
     buildPersonMentionHtml,
     enrichUnlinkedPersonMentionsHtml,
-    restorePersonMentionPlaceholders,
-    substitutePersonMentionPlaceholders,
   } from "../lib/relationships/mentions"
   import {
     getInitials,
@@ -116,14 +114,10 @@
   let EditorComponent = $state.raw<any>(null)
   let journalEditor = $state<any>(null)
   let journalEditorHost = $state<HTMLDivElement | null>(null)
-  const basePreviewRenderer = createSitePreviewRenderer({ locale: () => locale })
-  const journalPreviewRenderer = async (markdown: string): Promise<string> => {
-    const sub = substitutePersonMentionPlaceholders(markdown)
-    const rendered = await basePreviewRenderer(sub.markdown)
-    return enrichUnlinkedPersonMentionsHtml(
-      restorePersonMentionPlaceholders(rendered, sub.tokens),
-    )
-  }
+  const journalPreviewRenderer = createSitePreviewRenderer({
+    locale: () => locale,
+    personMentions: true,
+  })
 
   function renderHeadlineHtml(headline: string): string {
     const raw = headline.normalize("NFC")
