@@ -786,16 +786,22 @@
             <button
               type="button"
               class="card-mini-action"
+              title="Book MR appointment"
+              aria-label="Book MR appointment"
               onclick={() => onCreateMr({ personIds: [person.id] })}
             >
-              🤝 Book MR
+              <span class="card-mini-action-glyph" aria-hidden="true">🤝</span>
+              <span class="card-mini-action-label">Book MR</span>
             </button>
             <button
               type="button"
               class="card-mini-action"
+              title="Mark as met today"
+              aria-label="Mark as met today"
               onclick={() => void onTouchContact(person)}
             >
-              ✓ Met Today
+              <span class="card-mini-action-glyph" aria-hidden="true">✓</span>
+              <span class="card-mini-action-label">Met Today</span>
             </button>
             <button
               type="button"
@@ -804,14 +810,18 @@
               aria-label="Search {person.name}"
               onclick={() => triggerScopedSearch(person)}
             >
-              🔍
+              <span class="card-mini-action-glyph" aria-hidden="true">🔍</span>
+              <span class="card-mini-action-label">Search</span>
             </button>
             <button
               type="button"
               class="card-mini-action"
+              title="Edit {person.name}"
+              aria-label="Edit {person.name}"
               onclick={() => onEditPerson(person)}
             >
-              Edit
+              <span class="card-mini-action-glyph" aria-hidden="true">✏️</span>
+              <span class="card-mini-action-label">Edit</span>
             </button>
           </div>
         </article>
@@ -1422,21 +1432,43 @@
 
   .person-card-footer {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     border-top: 1px solid var(--color-border);
   }
 
   .card-mini-action {
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
+    gap: 0.35rem;
+    min-width: 0;
+    min-height: 38px;
     border: none;
     border-right: 1px solid var(--color-border);
     border-radius: 0;
     background: transparent;
     color: var(--color-secondary);
-    padding: 0.45rem 0.6rem;
-    font-size: 0.74rem;
+    padding: 0.45rem 0.5rem;
+    font-size: 0.78rem;
     font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+
+  .card-mini-action-glyph {
+    font-size: 0.92rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .card-mini-action-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .card-mini-action:last-child {
@@ -1446,6 +1478,15 @@
   .card-mini-action:hover {
     background: var(--color-surface-hover);
     color: var(--color-primary);
+  }
+
+  .card-mini-action:active {
+    background: var(--color-surface-active);
+  }
+
+  .card-mini-action:focus-visible {
+    outline: 2px solid var(--color-tertiary);
+    outline-offset: -2px;
   }
 
   /* List Mode */
