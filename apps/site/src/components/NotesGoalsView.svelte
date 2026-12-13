@@ -1,4 +1,9 @@
 <script lang="ts">
+  import {
+    SegmentedControl,
+    SegmentedControlIndicator,
+    SegmentedControlItem,
+  } from "@ui-sdk/svelte/segmented-control"
   import { onMount } from "svelte"
   import {
     computeGoalProgressPercent,
@@ -607,12 +612,22 @@
                         aria-label="New progress value"
                       />
                       <span class="ic-unit">/ {goal.targetValue} {goal.unit}</span>
-                      <select class="ic-select" bind:value={inlineStatus} aria-label="Goal status">
-                        {#each GOAL_STATUSES as st (st)}
-                          <option value={st}>{GOAL_STATUS_META[st].label}</option>
-                        {/each}
-                      </select>
                     </div>
+                    <SegmentedControl
+                      class="ic-seg-control"
+                      aria-label="Goal status"
+                      value={inlineStatus}
+                      onValueChange={(next) => {
+                        if (next) inlineStatus = next as GoalStatus
+                      }}
+                    >
+                      <SegmentedControlIndicator class="ic-seg-indicator" />
+                      {#each GOAL_STATUSES as st (st)}
+                        <SegmentedControlItem class="ic-seg-item" value={st}>
+                          {GOAL_STATUS_META[st].label}
+                        </SegmentedControlItem>
+                      {/each}
+                    </SegmentedControl>
                     <input
                       type="text"
                       class="ic-note"
@@ -746,12 +761,22 @@
             <div class="inline-checkin-row">
               <input type="number" min="0" class="ic-num" bind:value={drawerCheckinValue} />
               <span class="ic-unit">/ {displayGoal.targetValue} {displayGoal.unit}</span>
-              <select class="ic-select" bind:value={drawerCheckinStatus}>
-                {#each GOAL_STATUSES as st (st)}
-                  <option value={st}>{GOAL_STATUS_META[st].label}</option>
-                {/each}
-              </select>
             </div>
+            <SegmentedControl
+              class="ic-seg-control"
+              aria-label="Goal status"
+              value={drawerCheckinStatus}
+              onValueChange={(next) => {
+                if (next) drawerCheckinStatus = next as GoalStatus
+              }}
+            >
+              <SegmentedControlIndicator class="ic-seg-indicator" />
+              {#each GOAL_STATUSES as st (st)}
+                <SegmentedControlItem class="ic-seg-item" value={st}>
+                  {GOAL_STATUS_META[st].label}
+                </SegmentedControlItem>
+              {/each}
+            </SegmentedControl>
             <input
               type="text"
               class="ic-note"
@@ -1353,7 +1378,6 @@
   }
 
   .ic-num,
-  .ic-select,
   .ic-note {
     padding: 0.32rem 0.5rem;
     border-radius: 6px;
@@ -1365,14 +1389,90 @@
   }
 
   :global(html[data-theme="dark"]) .ic-num,
-  :global(html[data-theme="dark"]) .ic-select,
   :global(html[data-theme="dark"]) .ic-note,
   :global(html.dark) .ic-num,
-  :global(html.dark) .ic-select,
   :global(html.dark) .ic-note {
     background: #18181b;
     color: #f4f4f5;
     border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :global(.ic-seg-control) {
+    position: relative;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-subtle, rgba(0, 0, 0, 0.04));
+    isolation: isolate;
+    max-width: 100%;
+    align-self: flex-start;
+  }
+
+  :global(html[data-theme="dark"]) :global(.ic-seg-control),
+  :global(html.dark) :global(.ic-seg-control) {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  :global(.ic-seg-item) {
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.28rem 0.55rem;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 140ms ease;
+  }
+
+  :global(.ic-seg-item:hover) {
+    color: var(--color-primary);
+  }
+
+  :global(.ic-seg-item[data-checked]) {
+    color: var(--color-primary);
+  }
+
+  :global(html[data-theme="dark"]) :global(.ic-seg-item[data-checked]),
+  :global(html.dark) :global(.ic-seg-item[data-checked]) {
+    color: #f4f4f5;
+  }
+
+  :global(.ic-seg-indicator) {
+    position: absolute;
+    z-index: 0;
+    top: var(--segmented-control-indicator-top);
+    left: var(--segmented-control-indicator-left);
+    width: var(--segmented-control-indicator-width);
+    height: var(--segmented-control-indicator-height);
+    border-radius: 6px;
+    background: var(--color-surface, #ffffff);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 0 0 1px var(--color-border);
+    pointer-events: none;
+    transition-property: top, left, width, height;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  :global(html[data-theme="dark"]) :global(.ic-seg-indicator),
+  :global(html.dark) :global(.ic-seg-indicator) {
+    background: #27272a;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  :global(.ic-seg-indicator:not([data-visible])) {
+    opacity: 0;
+  }
+
+  :global(.ic-seg-indicator[data-activation-direction="none"]) {
+    transition: none;
   }
 
   .ic-num {
