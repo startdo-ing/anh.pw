@@ -1,4 +1,12 @@
 <script lang="ts">
+  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import {
+    createSitePreviewRenderer,
+    editorAttachmentAdapter,
+    fullEditorSanitizer,
+    notifyEditorNotice,
+  } from "../lib/markdown/client"
+  import { FULL_EDITOR_FEATURES, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
   import { uploadNoteMediaFile } from "../lib/notes/clipboard"
   import {
     getInitials,
@@ -27,6 +35,40 @@
     { value: "60", label: "Every 2 months (60 days)" },
     { value: "90", label: "Every quarter (90 days)" },
     { value: "180", label: "Every 6 months (180 days)" },
+  ]
+
+  type EditorSection = "identity" | "context" | "details" | "notes"
+
+  const SECTIONS: Array<{
+    id: EditorSection
+    label: string
+    icon: string
+    description: string
+  }> = [
+    {
+      id: "identity",
+      label: "Identity",
+      icon: "👤",
+      description: "Name, photo, relationship circle, and keep-in-touch cadence.",
+    },
+    {
+      id: "context",
+      label: "Memory & Context",
+      icon: "🧠",
+      description: "Visual cues to recall their name, how you met, and tags.",
+    },
+    {
+      id: "details",
+      label: "Work & Birthday",
+      icon: "🎂",
+      description: "Role, organization, location, and solar or lunar birthday.",
+    },
+    {
+      id: "notes",
+      label: "Facts & Notes",
+      icon: "📝",
+      description: "Quick facts (coffee, gift ideas) and background notes.",
+    },
   ]
 
   interface EditableQuickFact extends PersonQuickFact {
@@ -61,8 +103,12 @@
   let isSaving = $state(false)
   let isUploadingAvatar = $state(false)
   let errorMsg = $state<string | null>(null)
+  let activeSection = $state<EditorSection>("identity")
   let avatarFileInput = $state<HTMLInputElement | null>(null)
 
+  const previewRenderer = createSitePreviewRenderer({ personMentions: true })
+
+  const currentSection = $derived(SECTIONS.find((s) => s.id === activeSection) ?? SECTIONS[0])
   const introducerOptions = $derived(
     allPeople.filter((p) => !p.isArchived && p.id !== editingId),
   )
@@ -89,6 +135,7 @@
     birthdayIsLunar = false
     notes = ""
     errorMsg = null
+    activeSection = "identity"
   }
 
   export function openForEdit(person: PersonSummaryDto) {
@@ -119,6 +166,7 @@
     birthdayIsLunar = person.birthdayIsLunar
     notes = person.notes
     errorMsg = null
+    activeSection = "identity"
   }
 
   function addQuickFact() {
@@ -173,6 +221,7 @@
     const cleanName = name.trim()
     if (!cleanName) {
       errorMsg = "Name is required."
+      activeSection = "identity"
       return
     }
 
@@ -290,219 +339,259 @@
         </button>
       </header>
 
-      <div class="pm-body">
-        {#if errorMsg}
-          <div class="pm-error" role="alert">{errorMsg}</div>
-        {/if}
-
-        <!-- Identity + Photo -->
-        <div class="pm-identity-row">
-          <div class="pm-avatar-box">
-            {#if avatarUrl}
-              <img src={avatarUrl} alt={name || "Avatar preview"} class="pm-avatar-img" />
-            {:else}
-              <span class="pm-avatar-initials">{getInitials(name || "?")}</span>
-            {/if}
-            <input
-              bind:this={avatarFileInput}
-              type="file"
-              accept="image/*"
-              class="sr-only"
-              onchange={handleAvatarUpload}
-            />
+      <div class="pm-workspace">
+        <aside class="pm-sidebar" role="tablist" aria-label="Contact sections" aria-orientation="vertical">
+          {#each SECTIONS as sec (sec.id)}
             <button
               type="button"
-              class="pm-upload-btn"
-              disabled={isUploadingAvatar}
-              onclick={() => avatarFileInput?.click()}
+              role="tab"
+              class="pm-nav-item"
+              data-active={activeSection === sec.id ? "true" : undefined}
+              aria-selected={activeSection === sec.id}
+              onclick={() => (activeSection = sec.id)}
             >
-              {isUploadingAvatar ? "Uploading…" : "📷 Photo"}
+              <span class="pm-nav-icon" aria-hidden="true">{sec.icon}</span>
+              <span class="pm-nav-label">{sec.label}</span>
+              {#if sec.id === "notes" && quickFacts.length > 0}
+                <span class="pm-nav-badge">{quickFacts.length}</span>
+              {/if}
             </button>
-          </div>
-
-          <div class="pm-grid-2 pm-identity-fields">
-            <label class="pm-field">
-              <span>Full Name *</span>
-              <input
-                type="text"
-                required
-                use:focusOnMount
-                bind:value={name}
-                placeholder="e.g. Lan Nguyễn"
-              />
-            </label>
-            <label class="pm-field">
-              <span>Nickname / Call As</span>
-              <input type="text" bind:value={nickname} placeholder="e.g. Chị Lan, Lan Figma" />
-            </label>
-            <label class="pm-field">
-              <span>Circle</span>
-              <select
-                bind:value={circle}
-                onchange={(e) => {
-                  const next = (e.currentTarget as HTMLSelectElement).value as PersonCircle
-                  if (!editingId) {
-                    const def = PERSON_CIRCLE_META[next].defaultCadenceDays
-                    cadenceStr = def ? String(def) : ""
-                  }
-                }}
-              >
-                {#each PERSON_CIRCLES as c (c)}
-                  <option value={c}>{PERSON_CIRCLE_META[c].icon} {PERSON_CIRCLE_META[c].label}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="pm-field">
-              <span>Keep-in-Touch Cadence</span>
-              <select bind:value={cadenceStr}>
-                {#each CADENCE_OPTIONS as opt (opt.value)}
-                  <option value={opt.value}>{opt.label}</option>
-                {/each}
-              </select>
-            </label>
-          </div>
-        </div>
-
-        <!-- Name-Recall Memory Hook (Prominent!) -->
-        <label class="pm-field pm-cue-field">
-          <span>🧠 Memory / Visual Cue (helps you recall their name)</span>
-          <textarea
-            rows="2"
-            bind:value={memoryCue}
-            placeholder="e.g. Round glasses, works on Rust payments, has a golden retriever, met at coffee shop..."
-          ></textarea>
-        </label>
-
-        <div class="pm-grid-2">
-          <label class="pm-field">
-            <span>How / Where We Met</span>
-            <input type="text" bind:value={howWeMet} placeholder="e.g. Saigon tech meetup Dec 2026" />
-          </label>
-          <label class="pm-field">
-            <span>Introduced By</span>
-            <select bind:value={introducedByPersonId}>
-              <option value="">— None / Direct —</option>
-              {#each introducerOptions as p (p.id)}
-                <option value={p.id}>{p.name}{p.nickname ? ` (${p.nickname})` : ""}</option>
-              {/each}
-            </select>
-          </label>
-        </div>
-
-        <div class="pm-grid-3">
-          <label class="pm-field">
-            <span>Role</span>
-            <input type="text" bind:value={role} placeholder="Product Designer" />
-          </label>
-          <label class="pm-field">
-            <span>Organization</span>
-            <input type="text" bind:value={organization} placeholder="Company / School" />
-          </label>
-          <label class="pm-field">
-            <span>Location</span>
-            <input type="text" bind:value={location} placeholder="Saigon / Da Nang" />
-          </label>
-        </div>
-
-        <!-- Birthday (Solar or Lunar) -->
-        <fieldset class="pm-fieldset">
-          <legend>🎂 Birthday</legend>
-          <div class="pm-bday-row">
-            <label class="pm-field">
-              <span>Day</span>
-              <select bind:value={birthdayDay}>
-                <option value="">—</option>
-                {#each Array.from({ length: birthdayIsLunar ? 30 : 31 }, (_, i) => i + 1) as d (d)}
-                  <option value={String(d)}>{d}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="pm-field">
-              <span>Month</span>
-              <select bind:value={birthdayMonth}>
-                <option value="">—</option>
-                {#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
-                  <option value={String(m)}>Tháng {m}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="pm-field">
-              <span>Year (optional)</span>
-              <input
-                type="number"
-                min="1900"
-                max="2100"
-                bind:value={birthdayYear}
-                placeholder="1995"
-              />
-            </label>
-            <label class="pm-lunar-check">
-              <input
-                type="checkbox"
-                checked={birthdayIsLunar}
-                onchange={(e) => {
-                  const next = (e.currentTarget as HTMLInputElement).checked
-                  birthdayIsLunar = next
-                  if (next && birthdayDay === "31") {
-                    birthdayDay = "30"
-                  }
-                }}
-              />
-              <span>🌙 Âm lịch (Lunar)</span>
-            </label>
-          </div>
-        </fieldset>
-
-        <!-- Tags & Avatar URL -->
-        <div class="pm-grid-2">
-          <label class="pm-field">
-            <span>Tags / Groups (comma-separated)</span>
-            <input type="text" bind:value={tagsInput} placeholder="saigon-meetup, founder, tennis" />
-          </label>
-          <label class="pm-field">
-            <span>Avatar Image URL (optional)</span>
-            <input type="url" bind:value={avatarUrl} placeholder="https://..." />
-          </label>
-        </div>
-
-        <!-- Quick Facts -->
-        <div class="pm-facts-section">
-          <div class="pm-facts-header">
-            <span>Quick Facts (coffee order, spouse/kids, gift ideas, contact handle)</span>
-            <button type="button" class="pm-add-fact-btn" onclick={addQuickFact}>+ Add Fact</button>
-          </div>
-          {#each quickFacts as fact (fact.id)}
-            <div class="pm-fact-row">
-              <input
-                type="text"
-                placeholder="Label (e.g. Coffee)"
-                bind:value={fact.label}
-              />
-              <input
-                type="text"
-                placeholder="Value (e.g. Oat latte)"
-                bind:value={fact.value}
-              />
-              <button
-                type="button"
-                class="pm-fact-remove"
-                aria-label="Remove fact"
-                onclick={() => removeQuickFact(fact.id)}
-              >
-                ✕
-              </button>
-            </div>
           {/each}
-        </div>
+        </aside>
 
-        <label class="pm-field">
-          <span>Background Notes</span>
-          <textarea
-            rows="3"
-            bind:value={notes}
-            placeholder="Context, interests, topics they care about..."
-          ></textarea>
-        </label>
+        <div class="pm-body" role="tabpanel">
+          <div class="pm-section-head">
+            <h3 class="pm-section-title">{currentSection.label}</h3>
+            <p class="pm-section-desc">{currentSection.description}</p>
+          </div>
+
+          {#if errorMsg}
+            <div class="pm-error" role="alert">{errorMsg}</div>
+          {/if}
+
+          {#if activeSection === "identity"}
+            <!-- Identity + Photo -->
+            <div class="pm-identity-row">
+              <div class="pm-avatar-box">
+                {#if avatarUrl}
+                  <img src={avatarUrl} alt={name || "Avatar preview"} class="pm-avatar-img" />
+                {:else}
+                  <span class="pm-avatar-initials">{getInitials(name || "?")}</span>
+                {/if}
+                <input
+                  bind:this={avatarFileInput}
+                  type="file"
+                  accept="image/*"
+                  class="sr-only"
+                  onchange={handleAvatarUpload}
+                />
+                <button
+                  type="button"
+                  class="pm-upload-btn"
+                  disabled={isUploadingAvatar}
+                  onclick={() => avatarFileInput?.click()}
+                >
+                  {isUploadingAvatar ? "Uploading…" : "📷 Photo"}
+                </button>
+              </div>
+
+              <div class="pm-grid-2 pm-identity-fields">
+                <label class="pm-field">
+                  <span>Full Name *</span>
+                  <input
+                    type="text"
+                    required
+                    use:focusOnMount
+                    bind:value={name}
+                    placeholder="e.g. Lan Nguyễn"
+                  />
+                </label>
+                <label class="pm-field">
+                  <span>Nickname / Call As</span>
+                  <input type="text" bind:value={nickname} placeholder="e.g. Chị Lan, Lan Figma" />
+                </label>
+                <label class="pm-field">
+                  <span>Circle</span>
+                  <select
+                    bind:value={circle}
+                    onchange={(e) => {
+                      const next = (e.currentTarget as HTMLSelectElement).value as PersonCircle
+                      if (!editingId) {
+                        const def = PERSON_CIRCLE_META[next].defaultCadenceDays
+                        cadenceStr = def ? String(def) : ""
+                      }
+                    }}
+                  >
+                    {#each PERSON_CIRCLES as c (c)}
+                      <option value={c}>{PERSON_CIRCLE_META[c].icon} {PERSON_CIRCLE_META[c].label}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="pm-field">
+                  <span>Keep-in-Touch Cadence</span>
+                  <select bind:value={cadenceStr}>
+                    {#each CADENCE_OPTIONS as opt (opt.value)}
+                      <option value={opt.value}>{opt.label}</option>
+                    {/each}
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <label class="pm-field">
+              <span>Avatar Image URL (optional)</span>
+              <input type="url" bind:value={avatarUrl} placeholder="https://..." />
+            </label>
+          {:else if activeSection === "context"}
+            <!-- Name-Recall Memory Hook (Prominent!) -->
+            <div class="pm-field pm-cue-field">
+              <span class="pm-field-label">🧠 Memory / Visual Cue (helps you recall their name)</span>
+              <MarkdownEditor
+                bind:value={memoryCue}
+                name="memoryCue"
+                placeholder="e.g. Round glasses, works on Rust payments, has a golden retriever, met at coffee shop..."
+                minHeight="130px"
+                features={FULL_EDITOR_FEATURES}
+                adapter={editorAttachmentAdapter}
+                render={previewRenderer}
+                sanitize={fullEditorSanitizer}
+                embedProviders={SITE_EMBED_PROVIDERS}
+                onNotice={notifyEditorNotice}
+              />
+            </div>
+
+            <div class="pm-grid-2">
+              <label class="pm-field">
+                <span>How / Where We Met</span>
+                <input type="text" bind:value={howWeMet} placeholder="e.g. Saigon tech meetup Dec 2026" />
+              </label>
+              <label class="pm-field">
+                <span>Introduced By</span>
+                <select bind:value={introducedByPersonId}>
+                  <option value="">— None / Direct —</option>
+                  {#each introducerOptions as p (p.id)}
+                    <option value={p.id}>{p.name}{p.nickname ? ` (${p.nickname})` : ""}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+
+            <label class="pm-field">
+              <span>Tags / Groups (comma-separated)</span>
+              <input type="text" bind:value={tagsInput} placeholder="saigon-meetup, founder, tennis" />
+            </label>
+          {:else if activeSection === "details"}
+            <div class="pm-grid-3">
+              <label class="pm-field">
+                <span>Role</span>
+                <input type="text" bind:value={role} placeholder="Product Designer" />
+              </label>
+              <label class="pm-field">
+                <span>Organization</span>
+                <input type="text" bind:value={organization} placeholder="Company / School" />
+              </label>
+              <label class="pm-field">
+                <span>Location</span>
+                <input type="text" bind:value={location} placeholder="Saigon / Da Nang" />
+              </label>
+            </div>
+
+            <!-- Birthday (Solar or Lunar) -->
+            <fieldset class="pm-fieldset">
+              <legend>🎂 Birthday</legend>
+              <div class="pm-bday-row">
+                <label class="pm-field">
+                  <span>Day</span>
+                  <select bind:value={birthdayDay}>
+                    <option value="">—</option>
+                    {#each Array.from({ length: birthdayIsLunar ? 30 : 31 }, (_, i) => i + 1) as d (d)}
+                      <option value={String(d)}>{d}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="pm-field">
+                  <span>Month</span>
+                  <select bind:value={birthdayMonth}>
+                    <option value="">—</option>
+                    {#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
+                      <option value={String(m)}>Tháng {m}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="pm-field">
+                  <span>Year (optional)</span>
+                  <input
+                    type="number"
+                    min="1900"
+                    max="2100"
+                    bind:value={birthdayYear}
+                    placeholder="1995"
+                  />
+                </label>
+                <label class="pm-lunar-check">
+                  <input
+                    type="checkbox"
+                    checked={birthdayIsLunar}
+                    onchange={(e) => {
+                      const next = (e.currentTarget as HTMLInputElement).checked
+                      birthdayIsLunar = next
+                      if (next && birthdayDay === "31") {
+                        birthdayDay = "30"
+                      }
+                    }}
+                  />
+                  <span>🌙 Âm lịch (Lunar)</span>
+                </label>
+              </div>
+            </fieldset>
+          {:else if activeSection === "notes"}
+            <!-- Quick Facts -->
+            <div class="pm-facts-section">
+              <div class="pm-facts-header">
+                <span>Quick Facts (coffee order, spouse/kids, gift ideas, contact handle)</span>
+                <button type="button" class="pm-add-fact-btn" onclick={addQuickFact}>+ Add Fact</button>
+              </div>
+              {#each quickFacts as fact (fact.id)}
+                <div class="pm-fact-row">
+                  <input
+                    type="text"
+                    placeholder="Label (e.g. Coffee)"
+                    bind:value={fact.label}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Value (e.g. Oat latte)"
+                    bind:value={fact.value}
+                  />
+                  <button
+                    type="button"
+                    class="pm-fact-remove"
+                    aria-label="Remove fact"
+                    onclick={() => removeQuickFact(fact.id)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              {/each}
+            </div>
+
+            <div class="pm-field">
+              <span class="pm-field-label">Background Notes</span>
+              <MarkdownEditor
+                bind:value={notes}
+                name="notes"
+                placeholder="Context, interests, topics they care about..."
+                minHeight="160px"
+                features={FULL_EDITOR_FEATURES}
+                adapter={editorAttachmentAdapter}
+                render={previewRenderer}
+                sanitize={fullEditorSanitizer}
+                embedProviders={SITE_EMBED_PROVIDERS}
+                onNotice={notifyEditorNotice}
+              />
+            </div>
+          {/if}
+        </div>
       </div>
 
       <footer class="pm-footer">
@@ -531,8 +620,9 @@
   }
 
   .pm-modal {
-    width: min(680px, 100%);
-    max-height: min(90vh, 860px);
+    width: min(820px, 100%);
+    height: min(560px, 88vh);
+    max-height: min(88vh, 680px);
     display: flex;
     flex-direction: column;
     background: var(--color-surface, #ffffff);
@@ -600,13 +690,131 @@
     cursor: pointer;
   }
 
-  .pm-body {
+  .pm-workspace {
     flex: 1;
-    overflow-y: auto;
-    padding: 1rem 1.2rem;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 205px minmax(0, 1fr);
+  }
+
+  .pm-sidebar {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.25rem;
+    padding: 0.85rem 0.65rem;
+    background: var(--color-surface-subtle, #faf8f4);
+    border-right: 1px solid var(--color-border);
+    overflow-y: auto;
+  }
+
+  :global(html[data-theme="dark"]) .pm-sidebar,
+  :global(html.dark) .pm-sidebar {
+    background: #1b1b1f;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .pm-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    padding: 0.52rem 0.65rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .pm-nav-item:hover {
+    background: rgba(0, 0, 0, 0.04);
+    color: var(--color-primary);
+  }
+
+  .pm-nav-item[data-active="true"] {
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 0 0 1px var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .pm-nav-item:hover,
+  :global(html.dark) .pm-nav-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #f4f4f5;
+  }
+
+  :global(html[data-theme="dark"]) .pm-nav-item[data-active="true"],
+  :global(html.dark) .pm-nav-item[data-active="true"] {
+    background: #27272a;
+    color: #f4f4f5;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  .pm-nav-icon {
+    flex-shrink: 0;
+    font-size: 0.95rem;
+    line-height: 1;
+  }
+
+  .pm-nav-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pm-nav-badge {
+    flex-shrink: 0;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .pm-body {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 1.1rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+  }
+
+  .pm-section-head {
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .pm-section-head,
+  :global(html.dark) .pm-section-head {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .pm-section-title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  :global(html[data-theme="dark"]) .pm-section-title,
+  :global(html.dark) .pm-section-title {
+    color: #f4f4f5;
+  }
+
+  .pm-section-desc {
+    margin: 0.2rem 0 0;
+    font-size: 0.78rem;
+    color: var(--color-secondary);
   }
 
   .pm-error {
@@ -831,6 +1039,36 @@
   }
 
   @media (max-width: 640px) {
+    .pm-modal {
+      height: auto;
+      max-height: 92vh;
+    }
+
+    .pm-workspace {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .pm-sidebar {
+      flex-direction: row;
+      gap: 0.35rem;
+      padding: 0.55rem 0.75rem;
+      border-right: none;
+      border-bottom: 1px solid var(--color-border);
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
+    .pm-nav-item {
+      width: auto;
+      flex-shrink: 0;
+      padding: 0.4rem 0.65rem;
+    }
+
+    .pm-body {
+      padding: 0.95rem 1rem;
+    }
+
     .pm-identity-row {
       flex-direction: column;
       align-items: stretch;

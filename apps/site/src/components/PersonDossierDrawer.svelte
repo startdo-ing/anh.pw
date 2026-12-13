@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
   import type { MemoItem } from "../lib/models/memos"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
   import { isTaskMemo, resolveMemoTaskSummary } from "../lib/notes/metadata"
@@ -531,7 +532,7 @@
             >
               {#if person.avatarUrl}
                 <img src={person.avatarUrl} alt={person.name} />
-              {:else}
+      {:else}
                 <span>{getInitials(person.name)}</span>
               {/if}
               <span class="pd-avatar-edit-badge">{uploadingAvatar ? "…" : "📷"}</span>
@@ -616,51 +617,37 @@
         </button>
       </div>
 
-      <!-- Tabs -->
-      <nav class="pd-tabs" aria-label="Contact sections">
-        <button
-          type="button"
-          class="pd-tab"
-          data-active={activeTab === "overview"}
-          onclick={() => (activeTab = "overview")}
-        >
-          Overview
-        </button>
-        <button
-          type="button"
-          class="pd-tab"
-          data-active={activeTab === "notes"}
-          onclick={() => (activeTab = "notes")}
-        >
-          Notes & Tasks ({dossierMemos.length})
-        </button>
-        <button
-          type="button"
-          class="pd-tab"
-          data-active={activeTab === "assets"}
-          onclick={() => (activeTab = "assets")}
-        >
-          Assets ({dossierAssets.length})
-        </button>
-        <button
-          type="button"
-          class="pd-tab"
-          data-active={activeTab === "activity"}
-          onclick={() => (activeTab = "activity")}
-        >
-          Activity ({activityTimeline.length})
-        </button>
-      </nav>
+      <!-- TabControl -->
+      <Tabs bind:value={activeTab} class="pd-tabs-root">
+        <div class="pd-tabs-bar">
+          <TabsList class="pd-tabs" aria-label="Contact sections">
+            <TabsTab value="overview" class="pd-tab">
+              <span>Overview</span>
+            </TabsTab>
+            <TabsTab value="notes" class="pd-tab">
+              <span>Notes & Tasks</span>
+              <span class="pd-tab-count">{dossierMemos.length}</span>
+            </TabsTab>
+            <TabsTab value="assets" class="pd-tab">
+              <span>Assets</span>
+              <span class="pd-tab-count">{dossierAssets.length}</span>
+            </TabsTab>
+            <TabsTab value="activity" class="pd-tab">
+              <span>Activity</span>
+              <span class="pd-tab-count">{activityTimeline.length}</span>
+            </TabsTab>
+          </TabsList>
+        </div>
 
-      <!-- Tab Body -->
-      <div class="pd-body">
-        {#if activeTab === "overview"}
+        <!-- Tab Body -->
+        <div class="pd-body">
+          <TabsPanel value="overview" class="pd-tab-panel">
           <!-- Memory Cue & Context -->
           <section class="pd-section">
             <h3 class="pd-section-title">🧠 Name & Memory Cues</h3>
             {#if person.memoryCue}
               <p class="pd-cue-box">{person.memoryCue}</p>
-            {:else}
+    {:else}
               <p class="pd-muted">No visual cue recorded yet.</p>
             {/if}
             <div class="pd-meta-chips">
@@ -753,7 +740,7 @@
 
             {#if person.quickFacts.length === 0}
               <p class="pd-muted">No custom metadata yet. Add phone, email, social handles, or notes.</p>
-            {:else}
+    {:else}
               <div class="pd-facts-grid">
                 {#each person.quickFacts as fact, idx (`${fact.id ?? idx}:${fact.label}`)}
                   {@const href = factHref(fact)}
@@ -801,7 +788,7 @@
                       >
                         {fact.value}
                       </a>
-                    {:else}
+            {:else}
                       <span class="pd-fact-val">{fact.value}</span>
                     {/if}
                   </div>
@@ -821,7 +808,7 @@
             </h3>
             {#if displayedSchedule.length === 0}
               <p class="pd-muted">No appointments or events linked yet.</p>
-            {:else}
+    {:else}
               <div class="pd-schedule-list">
                 {#each displayedSchedule as item (item.id)}
                   <div class="pd-schedule-card">
@@ -884,7 +871,8 @@
               </div>
             {/if}
           </section>
-        {:else if activeTab === "notes"}
+          </TabsPanel>
+          <TabsPanel value="notes" class="pd-tab-panel">
           <section class="pd-section">
             <h3 class="pd-section-title">Quick Add Note or Task for {person.name}</h3>
             <form class="pd-note-composer" onsubmit={handleCreateContactMemo}>
@@ -924,7 +912,7 @@
               <p class="pd-muted">
                 No notes or tasks linked yet. Add one above or mention <code>@{person.name}</code> in any note.
               </p>
-            {:else}
+    {:else}
               <div class="pd-memos-list">
                 {#each dossierMemos as memo (memo.id)}
                   {@const task = isTaskMemo(memo) ? resolveMemoTaskSummary(memo) : null}
@@ -964,7 +952,8 @@
               </div>
             {/if}
           </section>
-        {:else if activeTab === "assets"}
+          </TabsPanel>
+          <TabsPanel value="assets" class="pd-tab-panel">
           <section class="pd-section">
             <h3 class="pd-section-title">Upload Contact Asset</h3>
             <div class="pd-asset-upload-bar">
@@ -999,7 +988,7 @@
             <h3 class="pd-section-title">Photos & Avatar History ({photoAssets.length})</h3>
             {#if photoAssets.length === 0}
               <p class="pd-muted">No photos uploaded yet.</p>
-            {:else}
+    {:else}
               <div class="pd-photo-grid">
                 {#each photoAssets as asset (asset.id)}
                   {@const isCurrentAvatar = person.avatarMediaAssetId === asset.mediaAssetId}
@@ -1014,7 +1003,7 @@
                     <div class="pd-photo-actions">
                       {#if isCurrentAvatar}
                         <span class="pd-current-avatar-badge">Current Avatar</span>
-                      {:else}
+              {:else}
                         <button
                           type="button"
                           class="pd-mini-btn"
@@ -1041,7 +1030,7 @@
             <h3 class="pd-section-title">Documents & Files ({fileAssets.length})</h3>
             {#if fileAssets.length === 0}
               <p class="pd-muted">No documents attached yet.</p>
-            {:else}
+    {:else}
               <div class="pd-file-list">
                 {#each fileAssets as asset (asset.id)}
                   <div class="pd-file-row">
@@ -1065,12 +1054,13 @@
               </div>
             {/if}
           </section>
-        {:else}
+          </TabsPanel>
+          <TabsPanel value="activity" class="pd-tab-panel">
           <section class="pd-section">
             <h3 class="pd-section-title">Unified Activity Timeline</h3>
             {#if activityTimeline.length === 0}
               <p class="pd-muted">No recorded activity yet.</p>
-            {:else}
+    {:else}
               <div class="pd-timeline">
                 {#each activityTimeline as item (item.id)}
                   <div class="pd-timeline-item">
@@ -1082,7 +1072,7 @@
                           <span>{item.subtitle}</span>
                         {/if}
                       </button>
-                    {:else}
+            {:else}
                       <div class="pd-timeline-card static">
                         <strong>{item.title}</strong>
                         {#if item.subtitle}
@@ -1095,8 +1085,9 @@
               </div>
             {/if}
           </section>
-        {/if}
-      </div>
+          </TabsPanel>
+        </div>
+      </Tabs>
     </aside>
   </div>
 {/if}
@@ -1284,29 +1275,102 @@
     cursor: pointer;
   }
 
-  .pd-tabs {
+  :global(.pd-tabs-root) {
     display: flex;
-    gap: 0.25rem;
-    padding: 0.5rem 1.25rem 0;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .pd-tabs-bar {
+    padding: 0.65rem 1.25rem;
     border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface-subtle, #faf8f4);
+  }
+
+  :global(html[data-theme="dark"]) .pd-tabs-bar,
+  :global(html.dark) .pd-tabs-bar {
+    background: #1c1c20;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  :global(.pd-tabs) {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 11%, transparent);
+    border: 1px solid var(--color-border);
     overflow-x: auto;
   }
 
-  .pd-tab {
-    padding: 0.5rem 0.75rem;
-    border: none;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--color-text-muted);
-    font-size: 0.84rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
+  :global(html[data-theme="dark"]) :global(.pd-tabs),
+  :global(html.dark) :global(.pd-tabs) {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.09);
   }
 
-  .pd-tab[data-active="true"] {
+  :global(.pd-tab) {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.42rem 0.7rem;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  }
+
+  :global(.pd-tab:hover) {
     color: var(--color-text);
-    border-bottom-color: var(--color-accent, #2563eb);
+  }
+
+  :global(.pd-tab[data-selected]) {
+    background: var(--color-surface, #ffffff);
+    color: var(--color-text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 0 0 1px var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) :global(.pd-tab[data-selected]),
+  :global(html.dark) :global(.pd-tab[data-selected]) {
+    background: #27272a;
+    color: #f4f4f5;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  .pd-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.2rem;
+    height: 1.15rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 14%, transparent);
+    color: var(--color-text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :global(.pd-tab[data-selected]) .pd-tab-count {
+    background: var(--color-tertiary-soft, rgba(217, 119, 6, 0.14));
+    color: var(--color-tertiary, #d97706);
+  }
+
+  :global(.pd-tab-panel:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
   }
 
   .pd-body {

@@ -1,4 +1,12 @@
 <script lang="ts">
+  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import {
+    createSitePreviewRenderer,
+    editorAttachmentAdapter,
+    fullEditorSanitizer,
+    notifyEditorNotice,
+  } from "../lib/markdown/client"
+  import { FULL_EDITOR_FEATURES, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
   import {
     getVietnameseLunarMonthName,
     parseIsoDateParts,
@@ -34,6 +42,10 @@
 
   const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
 
+  type ScheduleSection = "basics" | "people" | "agenda" | "outcome"
+
+  const previewRenderer = createSitePreviewRenderer({ personMentions: true })
+
   let editingItem = $state<ScheduleItemDto | null>(null)
   let kind = $state<ScheduleItemKind>("mr")
   let title = $state("")
@@ -58,6 +70,7 @@
   let isSaving = $state(false)
   let isDeleting = $state(false)
   let errorMsg = $state<string | null>(null)
+  let activeSection = $state<ScheduleSection>("basics")
 
   function seedLunarFromSolar(solarDate: string) {
     const parts = parseIsoDateParts(solarDate)
@@ -94,6 +107,7 @@
     followUpTaskText = ""
     followUpDueDate = ""
     errorMsg = null
+    activeSection = "basics"
   }
 
   export function openEdit(item: ScheduleItemDto) {
@@ -122,7 +136,55 @@
     followUpTaskText = ""
     followUpDueDate = ""
     errorMsg = null
+    activeSection = "basics"
   }
+
+  const sections = $derived.by(() => {
+    const base: Array<{
+      id: ScheduleSection
+      label: string
+      icon: string
+      description: string
+      badge?: number
+    }> = [
+      {
+        id: "basics",
+        label: "Schedule",
+        icon: kind === "mr" ? "🤝" : "📅",
+        description:
+          kind === "mr"
+            ? "Title, date, time, status, and meeting location."
+            : "Title, date, time, recurrence, and event location.",
+      },
+      {
+        id: "people",
+        label: "People",
+        icon: "👥",
+        description: "Select attendees and contacts linked to this item.",
+        badge: selectedPersonIds.length > 0 ? selectedPersonIds.length : undefined,
+      },
+      {
+        id: "agenda",
+        label: kind === "mr" ? "Prep & Agenda" : "Event Notes",
+        icon: "📝",
+        description:
+          kind === "mr"
+            ? "Topics to discuss, questions to ask, and prep notes."
+            : "Gift ideas, preparation notes, and reminders.",
+      },
+    ]
+    if (kind === "mr") {
+      base.push({
+        id: "outcome",
+        label: "Outcome",
+        icon: "✅",
+        description: "Post-meeting takeaways and optional follow-up task.",
+      })
+    }
+    return base
+  })
+
+  const currentSection = $derived(sections.find((s) => s.id === activeSection) ?? sections[0])
 
   const activePeople = $derived(allPeople.filter((p) => !p.isArchived))
 
@@ -222,14 +284,17 @@
     const cleanTitle = title.trim()
     if (!cleanTitle) {
       errorMsg = "Title is required."
+      activeSection = "basics"
       return
     }
     if (!parseIsoDateParts(dateStr)) {
       errorMsg = "Please choose a valid date."
+      activeSection = "basics"
       return
     }
     if (startTime && endTime && !endDateStr && endTime <= startTime) {
       errorMsg = "End time must be after start time."
+      activeSection = "basics"
       return
     }
 
@@ -349,266 +414,317 @@
         </button>
       </header>
 
-      <div class="sm-body">
-        {#if errorMsg}
-          <div class="sm-error" role="alert">{errorMsg}</div>
-        {/if}
+      <div class="sm-workspace">
+        <aside class="sm-sidebar" role="tablist" aria-label="Appointment sections" aria-orientation="vertical">
+          {#each sections as sec (sec.id)}
+            <button
+              type="button"
+              role="tab"
+              class="sm-nav-item"
+              data-active={activeSection === sec.id ? "true" : undefined}
+              aria-selected={activeSection === sec.id}
+              onclick={() => (activeSection = sec.id)}
+            >
+              <span class="sm-nav-icon" aria-hidden="true">{sec.icon}</span>
+              <span class="sm-nav-label">{sec.label}</span>
+              {#if sec.badge}
+                <span class="sm-nav-badge">{sec.badge}</span>
+              {/if}
+            </button>
+          {/each}
+        </aside>
 
-        <!-- Kind Toggle -->
-        <div class="sm-kind-bar" role="tablist" aria-label="Schedule item type">
-          <button
-            type="button"
-            role="tab"
-            class="sm-kind-tab"
-            class:active={kind === "mr"}
-            aria-selected={kind === "mr"}
-            onclick={() => {
-              kind = "mr"
-              recurrence = "none"
-            }}
-          >
-            🤝 Appointment (MR)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="sm-kind-tab"
-            class:active={kind === "event"}
-            aria-selected={kind === "event"}
-            onclick={() => {
-              kind = "event"
-            }}
-          >
-            📅 Event / Milestone
-          </button>
-        </div>
-
-        <label class="sm-field">
-          <span>Title *</span>
-          <input
-            type="text"
-            required
-            use:focusOnMount
-            bind:value={title}
-            placeholder={kind === "mr"
-              ? "e.g. Coffee catch-up, Q1 Architecture Sync"
-              : "e.g. Giỗ ông nội, Da Nang Trip, Launch Day"}
-          />
-        </label>
-
-        <!-- Date & Time -->
-        <div class="sm-grid-3">
-          <label class="sm-field">
-            <span>{recurrence === "none" ? "Date *" : "Anchor Solar Date *"}</span>
-            <input
-              type="date"
-              required
-              value={dateStr}
-              oninput={(e) => {
-                const val = (e.currentTarget as HTMLInputElement).value
-                dateStr = val
-                if (recurrence === "yearly_lunar" || recurrence === "monthly_lunar") {
-                  seedLunarFromSolar(val)
-                }
-              }}
-            />
-          </label>
-          <label class="sm-field">
-            <span>Start Time</span>
-            <input type="time" bind:value={startTime} />
-          </label>
-          <label class="sm-field">
-            <span>End Time</span>
-            <input type="time" bind:value={endTime} />
-          </label>
-        </div>
-
-        {#if kind === "mr"}
-          <div class="sm-grid-2">
-            <label class="sm-field">
-              <span>MR Status</span>
-              <select bind:value={mrStatus}>
-                {#each MR_STATUSES as st (st)}
-                  <option value={st}>{MR_STATUS_META[st].icon} {MR_STATUS_META[st].label}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="sm-field">
-              <span>Location / Meeting URL</span>
-              <input type="text" bind:value={location} placeholder="Highlands Coffee or meet.google.com/..." />
-            </label>
+        <div class="sm-body" role="tabpanel">
+          <div class="sm-section-head">
+            <h3 class="sm-section-title">{currentSection.label}</h3>
+            <p class="sm-section-desc">{currentSection.description}</p>
           </div>
-        {:else}
-          <div class="sm-grid-2">
-            <label class="sm-field">
-              <span>Recurrence</span>
-              <select
-                value={recurrence}
-                onchange={(e) => {
-                  const next = (e.currentTarget as HTMLSelectElement).value as ScheduleRecurrence
-                  recurrence = next
-                  if ((next === "yearly_lunar" || next === "monthly_lunar") && dateStr) {
-                    seedLunarFromSolar(dateStr)
-                  }
+
+          {#if errorMsg}
+            <div class="sm-error" role="alert">{errorMsg}</div>
+          {/if}
+
+          {#if activeSection === "basics"}
+            <!-- Kind Toggle -->
+            <div class="sm-kind-bar" role="tablist" aria-label="Schedule item type">
+              <button
+                type="button"
+                role="tab"
+                class="sm-kind-tab"
+                class:active={kind === "mr"}
+                aria-selected={kind === "mr"}
+                onclick={() => {
+                  kind = "mr"
+                  recurrence = "none"
                 }}
               >
-                {#each SCHEDULE_RECURRENCES as rec (rec)}
-                  <option value={rec}>{SCHEDULE_RECURRENCE_META[rec].label}</option>
-                {/each}
-              </select>
-            </label>
-            {#if recurrence === "none"}
-              <label class="sm-field">
-                <span>End Date (multi-day optional)</span>
-                <input type="date" bind:value={endDateStr} min={dateStr} />
-              </label>
-            {:else}
-              <label class="sm-field">
-                <span>Origin Year (for anniversary count)</span>
-                <input type="number" min="1900" max="2100" bind:value={originYear} placeholder="e.g. 2020" />
-              </label>
-            {/if}
-          </div>
+                🤝 Appointment (MR)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="sm-kind-tab"
+                class:active={kind === "event"}
+                aria-selected={kind === "event"}
+                onclick={() => {
+                  kind = "event"
+                  if (activeSection === "outcome") activeSection = "basics"
+                }}
+              >
+                📅 Event / Milestone
+              </button>
+            </div>
 
-          {#if recurrence === "yearly_lunar" || recurrence === "monthly_lunar"}
-            <div class="sm-lunar-box">
-              <div class="sm-lunar-fields">
+            <label class="sm-field">
+              <span>Title *</span>
+              <input
+                type="text"
+                required
+                use:focusOnMount
+                bind:value={title}
+                placeholder={kind === "mr"
+                  ? "e.g. Coffee catch-up, Q1 Architecture Sync"
+                  : "e.g. Giỗ ông nội, Da Nang Trip, Launch Day"}
+              />
+            </label>
+
+            <!-- Date & Time -->
+            <div class="sm-grid-3">
+              <label class="sm-field">
+                <span>{recurrence === "none" ? "Date *" : "Anchor Solar Date *"}</span>
+                <input
+                  type="date"
+                  required
+                  value={dateStr}
+                  oninput={(e) => {
+                    const val = (e.currentTarget as HTMLInputElement).value
+                    dateStr = val
+                    if (recurrence === "yearly_lunar" || recurrence === "monthly_lunar") {
+                      seedLunarFromSolar(val)
+                    }
+                  }}
+                />
+              </label>
+              <label class="sm-field">
+                <span>Start Time</span>
+                <input type="time" bind:value={startTime} />
+              </label>
+              <label class="sm-field">
+                <span>End Time</span>
+                <input type="time" bind:value={endTime} />
+              </label>
+            </div>
+
+            {#if kind === "mr"}
+              <div class="sm-grid-2">
                 <label class="sm-field">
-                  <span>Ngày Âm lịch</span>
-                  <select
-                    value={lunarDay}
-                    onchange={(e) => {
-                      lunarDay = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
-                    }}
-                  >
-                    {#each Array.from({ length: 30 }, (_, i) => i + 1) as d (d)}
-                      <option value={d}>Ngày {d} ÂL</option>
+                  <span>MR Status</span>
+                  <select bind:value={mrStatus}>
+                    {#each MR_STATUSES as st (st)}
+                      <option value={st}>{MR_STATUS_META[st].icon} {MR_STATUS_META[st].label}</option>
                     {/each}
                   </select>
                 </label>
-                {#if recurrence === "yearly_lunar"}
+                <label class="sm-field">
+                  <span>Location / Meeting URL</span>
+                  <input type="text" bind:value={location} placeholder="Highlands Coffee or meet.google.com/..." />
+                </label>
+              </div>
+            {:else}
+              <div class="sm-grid-2">
+                <label class="sm-field">
+                  <span>Recurrence</span>
+                  <select
+                    value={recurrence}
+                    onchange={(e) => {
+                      const next = (e.currentTarget as HTMLSelectElement).value as ScheduleRecurrence
+                      recurrence = next
+                      if ((next === "yearly_lunar" || next === "monthly_lunar") && dateStr) {
+                        seedLunarFromSolar(dateStr)
+                      }
+                    }}
+                  >
+                    {#each SCHEDULE_RECURRENCES as rec (rec)}
+                      <option value={rec}>{SCHEDULE_RECURRENCE_META[rec].label}</option>
+                    {/each}
+                  </select>
+                </label>
+                {#if recurrence === "none"}
                   <label class="sm-field">
-                    <span>Tháng Âm lịch</span>
-                    <select
-                      value={lunarMonth}
-                      onchange={(e) => {
-                        lunarMonth = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
-                      }}
-                    >
-                      {#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
-                        <option value={m}>{m} · {getVietnameseLunarMonthName(m, false)}</option>
-                      {/each}
-                    </select>
+                    <span>End Date (multi-day optional)</span>
+                    <input type="date" bind:value={endDateStr} min={dateStr} />
+                  </label>
+                {:else}
+                  <label class="sm-field">
+                    <span>Origin Year (for anniversary count)</span>
+                    <input type="number" min="1900" max="2100" bind:value={originYear} placeholder="e.g. 2020" />
                   </label>
                 {/if}
               </div>
 
-              {#if lunarPreviewOccurrences.length > 0}
-                <div class="sm-lunar-preview">
-                  <span class="sm-preview-label">Next 3 Solar dates:</span>
-                  {#each lunarPreviewOccurrences as occ (occ.lunarYear)}
-                    <span class="sm-preview-chip">
-                      {occ.lunarYear}: {WEEKDAY_SHORT[occ.weekdayIndex]} {occ.solarDateStr}
-                      {#if occ.adjustedTo29}
-                        (29 ÂL)
-                      {/if}
-                    </span>
+              {#if recurrence === "yearly_lunar" || recurrence === "monthly_lunar"}
+                <div class="sm-lunar-box">
+                  <div class="sm-lunar-fields">
+                    <label class="sm-field">
+                      <span>Ngày Âm lịch</span>
+                      <select
+                        value={lunarDay}
+                        onchange={(e) => {
+                          lunarDay = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
+                        }}
+                      >
+                        {#each Array.from({ length: 30 }, (_, i) => i + 1) as d (d)}
+                          <option value={d}>Ngày {d} ÂL</option>
+                        {/each}
+                      </select>
+                    </label>
+                    {#if recurrence === "yearly_lunar"}
+                      <label class="sm-field">
+                        <span>Tháng Âm lịch</span>
+                        <select
+                          value={lunarMonth}
+                          onchange={(e) => {
+                            lunarMonth = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
+                          }}
+                        >
+                          {#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
+                            <option value={m}>{m} · {getVietnameseLunarMonthName(m, false)}</option>
+                          {/each}
+                        </select>
+                      </label>
+                    {/if}
+                  </div>
+
+                  {#if lunarPreviewOccurrences.length > 0}
+                    <div class="sm-lunar-preview">
+                      <span class="sm-preview-label">Next 3 Solar dates:</span>
+                      {#each lunarPreviewOccurrences as occ (occ.lunarYear)}
+                        <span class="sm-preview-chip">
+                          {occ.lunarYear}: {WEEKDAY_SHORT[occ.weekdayIndex]} {occ.solarDateStr}
+                          {#if occ.adjustedTo29}
+                            (29 ÂL)
+                          {/if}
+                        </span>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+
+              <label class="sm-field">
+                <span>Location</span>
+                <input type="text" bind:value={location} placeholder="Optional venue, city, or link" />
+              </label>
+            {/if}
+          {:else if activeSection === "people"}
+            <!-- Attendees Multi-Picker -->
+            <div class="sm-attendees-box">
+              <div class="sm-attendees-head">
+                <span>👥 People ({selectedPersonIds.length})</span>
+                <input
+                  type="text"
+                  class="sm-attendee-search"
+                  bind:value={attendeeSearch}
+                  placeholder="Filter people..."
+                />
+              </div>
+              {#if selectedPeopleList.length > 0}
+                <div class="sm-selected-pills">
+                  {#each selectedPeopleList as person (person.id)}
+                    <button
+                      type="button"
+                      class="sm-person-pill selected"
+                      onclick={() => toggleAttendee(person.id)}
+                    >
+                      <span>@{person.name}</span>
+                      <span aria-hidden="true">✕</span>
+                    </button>
                   {/each}
+                </div>
+              {/if}
+              {#if activePeople.length > 0}
+                <div class="sm-choices-pills">
+                  {#each filteredAttendeeChoices.filter((p) => !selectedPersonIds.includes(p.id)) as person (person.id)}
+                    <button
+                      type="button"
+                      class="sm-person-pill"
+                      onclick={() => toggleAttendee(person.id)}
+                    >
+                      + {person.name}
+                    </button>
+                  {/each}
+                </div>
+              {:else}
+                <span class="sm-hint">No contacts added yet — you can still create solo MRs or events.</span>
+              {/if}
+            </div>
+          {:else if activeSection === "agenda"}
+            <div class="sm-field">
+              <span>{kind === "mr" ? "Prep / Agenda" : "Event Notes"}</span>
+              <MarkdownEditor
+                bind:value={agenda}
+                name="schedule-agenda"
+                placeholder={kind === "mr"
+                  ? "Topics to discuss, questions to ask..."
+                  : "Gift ideas, preparation notes, reminders..."}
+                minHeight="210px"
+                features={FULL_EDITOR_FEATURES}
+                adapter={editorAttachmentAdapter}
+                render={previewRenderer}
+                sanitize={fullEditorSanitizer}
+                embedProviders={SITE_EMBED_PROVIDERS}
+                onNotice={notifyEditorNotice}
+              />
+            </div>
+          {:else if activeSection === "outcome" && kind === "mr"}
+            <div class="sm-outcome-section">
+              <div class="sm-field">
+                <span>Post-Meeting Outcome (auto-updates attendee last-met when Done)</span>
+                <MarkdownEditor
+                  bind:value={outcome}
+                  name="schedule-outcome"
+                  placeholder="Key takeaways, decisions, next steps..."
+                  minHeight="140px"
+                  features={FULL_EDITOR_FEATURES}
+                  adapter={editorAttachmentAdapter}
+                  render={previewRenderer}
+                  sanitize={fullEditorSanitizer}
+                  embedProviders={SITE_EMBED_PROVIDERS}
+                  onNotice={notifyEditorNotice}
+                />
+              </div>
+
+              <label class="sm-followup-toggle">
+                <input type="checkbox" bind:checked={createFollowUpTask} />
+                <span>☑️ Create follow-up task note in /notes</span>
+              </label>
+
+              {#if createFollowUpTask}
+                <div class="sm-followup-fields">
+                  <div class="sm-field">
+                    <span>Follow-up Tasks</span>
+                    <MarkdownEditor
+                      bind:value={followUpTaskText}
+                      name="schedule-followup"
+                      placeholder="- [ ] Send recap deck&#10;- [ ] Intro to @Minh"
+                      minHeight="110px"
+                      features={FULL_EDITOR_FEATURES}
+                      adapter={editorAttachmentAdapter}
+                      render={previewRenderer}
+                      sanitize={fullEditorSanitizer}
+                      embedProviders={SITE_EMBED_PROVIDERS}
+                      onNotice={notifyEditorNotice}
+                    />
+                  </div>
+                  <label class="sm-field">
+                    <span>Follow-up Due Date (optional)</span>
+                    <input type="date" bind:value={followUpDueDate} />
+                  </label>
                 </div>
               {/if}
             </div>
           {/if}
-
-          <label class="sm-field">
-            <span>Location</span>
-            <input type="text" bind:value={location} placeholder="Optional venue, city, or link" />
-          </label>
-        {/if}
-
-        <!-- Attendees Multi-Picker -->
-        <div class="sm-attendees-box">
-          <div class="sm-attendees-head">
-            <span>👥 People ({selectedPersonIds.length})</span>
-            <input
-              type="text"
-              class="sm-attendee-search"
-              bind:value={attendeeSearch}
-              placeholder="Filter people..."
-            />
-          </div>
-          {#if selectedPeopleList.length > 0}
-            <div class="sm-selected-pills">
-              {#each selectedPeopleList as person (person.id)}
-                <button
-                  type="button"
-                  class="sm-person-pill selected"
-                  onclick={() => toggleAttendee(person.id)}
-                >
-                  <span>@{person.name}</span>
-                  <span aria-hidden="true">✕</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-          {#if activePeople.length > 0}
-            <div class="sm-choices-pills">
-              {#each filteredAttendeeChoices.filter((p) => !selectedPersonIds.includes(p.id)) as person (person.id)}
-                <button
-                  type="button"
-                  class="sm-person-pill"
-                  onclick={() => toggleAttendee(person.id)}
-                >
-                  + {person.name}
-                </button>
-              {/each}
-            </div>
-          {:else}
-            <span class="sm-hint">No contacts added yet — you can still create solo MRs or events.</span>
-          {/if}
         </div>
-
-        <label class="sm-field">
-          <span>{kind === "mr" ? "Prep / Agenda" : "Event Notes"}</span>
-          <textarea
-            rows="3"
-            bind:value={agenda}
-            placeholder={kind === "mr"
-              ? "Topics to discuss, questions to ask..."
-              : "Gift ideas, preparation notes, reminders..."}
-          ></textarea>
-        </label>
-
-        {#if kind === "mr"}
-          <div class="sm-outcome-section">
-            <label class="sm-field">
-              <span>Post-Meeting Outcome (auto-updates attendee last-met when Done)</span>
-              <textarea
-                rows="2"
-                bind:value={outcome}
-                placeholder="Key takeaways, decisions, next steps..."
-              ></textarea>
-            </label>
-
-            <label class="sm-followup-toggle">
-              <input type="checkbox" bind:checked={createFollowUpTask} />
-              <span>☑️ Create follow-up task note in /notes</span>
-            </label>
-
-            {#if createFollowUpTask}
-              <div class="sm-followup-fields">
-                <textarea
-                  rows="2"
-                  bind:value={followUpTaskText}
-                  placeholder="- [ ] Send recap deck&#10;- [ ] Intro to @Minh"
-                ></textarea>
-                <label class="sm-field">
-                  <span>Follow-up Due Date (optional)</span>
-                  <input type="date" bind:value={followUpDueDate} />
-                </label>
-              </div>
-            {/if}
-          </div>
-        {/if}
       </div>
 
       <footer class="sm-footer">
@@ -661,8 +777,9 @@
   }
 
   .sm-modal {
-    width: min(660px, 100%);
-    max-height: min(90vh, 860px);
+    width: min(820px, 100%);
+    height: min(560px, 88vh);
+    max-height: min(88vh, 680px);
     display: flex;
     flex-direction: column;
     background: var(--color-surface, #ffffff);
@@ -730,13 +847,131 @@
     cursor: pointer;
   }
 
-  .sm-body {
+  .sm-workspace {
     flex: 1;
-    overflow-y: auto;
-    padding: 1rem 1.2rem;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 205px minmax(0, 1fr);
+  }
+
+  .sm-sidebar {
     display: flex;
     flex-direction: column;
-    gap: 0.8rem;
+    gap: 0.25rem;
+    padding: 0.85rem 0.65rem;
+    background: var(--color-surface-subtle, #faf8f4);
+    border-right: 1px solid var(--color-border);
+    overflow-y: auto;
+  }
+
+  :global(html[data-theme="dark"]) .sm-sidebar,
+  :global(html.dark) .sm-sidebar {
+    background: #1b1b1f;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .sm-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    padding: 0.52rem 0.65rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .sm-nav-item:hover {
+    background: rgba(0, 0, 0, 0.04);
+    color: var(--color-primary);
+  }
+
+  .sm-nav-item[data-active="true"] {
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 0 0 1px var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .sm-nav-item:hover,
+  :global(html.dark) .sm-nav-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #f4f4f5;
+  }
+
+  :global(html[data-theme="dark"]) .sm-nav-item[data-active="true"],
+  :global(html.dark) .sm-nav-item[data-active="true"] {
+    background: #27272a;
+    color: #f4f4f5;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  .sm-nav-icon {
+    flex-shrink: 0;
+    font-size: 0.95rem;
+    line-height: 1;
+  }
+
+  .sm-nav-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sm-nav-badge {
+    flex-shrink: 0;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .sm-body {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 1.1rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .sm-section-head {
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .sm-section-head,
+  :global(html.dark) .sm-section-head {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .sm-section-title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  :global(html[data-theme="dark"]) .sm-section-title,
+  :global(html.dark) .sm-section-title {
+    color: #f4f4f5;
+  }
+
+  .sm-section-desc {
+    margin: 0.2rem 0 0;
+    font-size: 0.78rem;
+    color: var(--color-secondary);
   }
 
   .sm-error {
@@ -942,11 +1177,9 @@
   }
 
   .sm-outcome-section {
-    border-top: 1px solid var(--color-border);
-    padding-top: 0.7rem;
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.75rem;
   }
 
   .sm-followup-toggle {
@@ -1012,6 +1245,36 @@
   }
 
   @media (max-width: 640px) {
+    .sm-modal {
+      height: auto;
+      max-height: 92vh;
+    }
+
+    .sm-workspace {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .sm-sidebar {
+      flex-direction: row;
+      gap: 0.35rem;
+      padding: 0.55rem 0.75rem;
+      border-right: none;
+      border-bottom: 1px solid var(--color-border);
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
+    .sm-nav-item {
+      width: auto;
+      flex-shrink: 0;
+      padding: 0.4rem 0.65rem;
+    }
+
+    .sm-body {
+      padding: 0.95rem 1rem;
+    }
+
     .sm-grid-2,
     .sm-grid-3,
     .sm-lunar-fields {
