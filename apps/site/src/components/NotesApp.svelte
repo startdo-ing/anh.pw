@@ -11377,7 +11377,8 @@
     inset: 0;
     background: rgba(15, 23, 42, 0.6);
     backdrop-filter: blur(4px);
-    z-index: 1100;
+    /* Above side drawers (dossier: 1180, goals: 1185); below hover cards (1200) and picker/secondary modals (1250+) */
+    z-index: 1195;
     display: flex;
     align-items: center;
     justify-content: center;
