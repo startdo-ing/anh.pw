@@ -1348,6 +1348,33 @@
   }
 
   @media (max-width: 679px) {
+    .lunar-backdrop {
+      padding: 0;
+    }
+
+    .lunar-modal {
+      width: 100%;
+      max-width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .lunar-header {
+      padding-top: max(0.9rem, env(safe-area-inset-top, 0px));
+      padding-left: max(1rem, env(safe-area-inset-left, 0px));
+      padding-right: max(1rem, env(safe-area-inset-right, 0px));
+    }
+
+    .lunar-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overscroll-behavior: contain;
+      padding: 0.9rem max(1rem, env(safe-area-inset-right, 0px)) 0.9rem max(1rem, env(safe-area-inset-left, 0px));
+    }
+
     .almanac-split,
     .lunar-ref-grid,
     .lunar-reverse-fields {
@@ -1364,11 +1391,22 @@
     .lunar-footer {
       flex-direction: column;
       align-items: stretch;
+      padding-left: max(1rem, env(safe-area-inset-left, 0px));
+      padding-right: max(1rem, env(safe-area-inset-right, 0px));
+      padding-bottom: max(0.8rem, env(safe-area-inset-bottom, 0px));
     }
 
     .lunar-footer-links {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (pointer: coarse) {
+    .lunar-date-input,
+    .lunar-select,
+    .lunar-year-input {
+      font-size: 16px;
     }
   }
 </style>
