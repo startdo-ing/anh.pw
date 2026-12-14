@@ -5201,14 +5201,6 @@
       </button>
 
       <div class="header-brand">
-        <span class="header-brand__mark" aria-hidden="true">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z" />
-            <path d="M15 3v4a2 2 0 0 0 2 2h4" />
-            <path d="M8 13h8" />
-            <path d="M8 17h5" />
-          </svg>
-        </span>
         <h1 class="header-title">Notes</h1>
       </div>
 
@@ -7655,19 +7647,6 @@
     gap: 0.45rem;
     flex-shrink: 0;
     user-select: none;
-  }
-
-  .header-brand__mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
-    background: color-mix(in oklab, var(--color-tertiary) 14%, transparent);
-    color: var(--color-tertiary);
-    border: 1px solid color-mix(in oklab, var(--color-tertiary) 24%, transparent);
-    flex-shrink: 0;
   }
 
   .header-divider {
