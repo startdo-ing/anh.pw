@@ -7497,6 +7497,14 @@
     onCreateEvent={(defaults) => openCreateScheduleModal({ kind: "event", ...defaults })}
     onEditScheduleItem={openEditScheduleModal}
     onOpenMemo={(id) => void openNoteRightDrawer(id)}
+    onOpenJournal={(horizon, periodKey) => {
+      setSelectedPersonId(null)
+      activeView = "journal"
+      journalHorizon = horizon
+      journalPeriodKey = periodKey
+      syncUrl("push")
+      void journalViewRef?.navigateTo(horizon, periodKey, { skipParentNotify: true })
+    }}
     onOpenScopedSearch={(p) => openScopedSearchForPerson(p)}
   />
 

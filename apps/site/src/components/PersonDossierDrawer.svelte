@@ -5,6 +5,7 @@
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control"
   import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
+  import type { JournalHorizon } from "../lib/journal/periods"
   import type { MemoItem } from "../lib/models/memos"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
   import { isTaskMemo, resolveMemoTaskSummary } from "../lib/notes/metadata"
@@ -44,6 +45,7 @@
     onCreateEvent: (defaults?: { dateStr?: string; personIds?: string[] }) => void
     onEditScheduleItem: (item: ScheduleItemDto) => void
     onOpenMemo: (memoId: string) => void
+    onOpenJournal?: (horizon: JournalHorizon, periodKey: string) => void
     onOpenScopedSearch: (person: PersonSummaryDto) => void
   }
 
@@ -63,6 +65,7 @@
     onCreateEvent,
     onEditScheduleItem,
     onOpenMemo,
+    onOpenJournal,
     onOpenScopedSearch,
   }: Props = $props()
 
@@ -140,13 +143,31 @@
   const photoAssets = $derived(dossierAssets.filter((a) => a.mime.startsWith("image/")))
   const fileAssets = $derived(dossierAssets.filter((a) => !a.mime.startsWith("image/")))
 
+  const MR_ACTION_LABEL: Record<ScheduleItemDto["mrStatus"], string> = {
+    draft: "Drafted MR",
+    requested: "Requested MR",
+    confirmed: "Confirmed MR",
+    done: "Completed MR",
+    cancelled: "Cancelled MR",
+  }
+
+  const ASSET_ACTION_LABEL: Record<PersonAssetCategory, string> = {
+    photo: "Uploaded photo",
+    document: "Uploaded document",
+    id_card: "Uploaded ID / card",
+    contract: "Uploaded contract",
+    other: "Uploaded file",
+  }
+
   const activityTimeline = $derived.by(() => {
     const items: Array<{
       id: string
       kind: "mr" | "event" | "memo" | "task" | "asset" | "journal"
       dateKey: string
+      action: string
       title: string
       subtitle: string
+      href?: string
       onClick?: () => void
     }> = []
 
@@ -155,6 +176,7 @@
         id: `sched:${s.id}`,
         kind: s.kind === "mr" ? "mr" : "event",
         dateKey: s.dateStr,
+        action: s.kind === "mr" ? MR_ACTION_LABEL[s.mrStatus] : "Scheduled event",
         title: s.title,
         subtitle: [
           s.kind === "mr" ? MR_STATUS_META[s.mrStatus].label : "Event",
@@ -169,27 +191,48 @@
 
     for (const m of dossierMemos) {
       const task = isTaskMemo(m) ? resolveMemoTaskSummary(m) : null
+      const action = task
+        ? task.isCompleted
+          ? "Completed task"
+          : m.streamScope === "contact"
+            ? "Added contact task"
+            : "Mentioned in task"
+        : m.streamScope === "contact"
+          ? "Added contact note"
+          : "Mentioned in note"
       items.push({
         id: `memo:${m.id}`,
         kind: task ? "task" : "memo",
         dateKey: new Date(m.createdAt).toISOString().slice(0, 10),
+        action,
         title: stripMarkdownForPreview(m.content, 90) || "Untitled note",
         subtitle: task
-          ? `Task (${task.isCompleted ? "Done" : task.status})${m.streamScope === "contact" ? " · Contact-only note" : ""}`
+          ? `Task (${task.isCompleted ? "Done" : task.status})${m.streamScope === "contact" ? " · Contact-only" : ""}`
           : m.streamScope === "contact"
-            ? "Contact note"
+            ? "Contact-only note"
             : "Note",
         onClick: () => onOpenMemo(m.id),
       })
     }
 
     for (const a of dossierAssets) {
+      const isImage = a.mime.startsWith("image/")
+      const isCurrentAvatar = person?.avatarMediaAssetId === a.mediaAssetId
       items.push({
         id: `asset:${a.id}`,
         kind: "asset",
         dateKey: a.createdAt.slice(0, 10),
+        action: ASSET_ACTION_LABEL[a.category] ?? "Uploaded file",
         title: a.title || a.filename,
-        subtitle: `${a.category} · ${formatBytes(a.size)}`,
+        subtitle: [
+          isImage ? "Photo" : a.category.replace("_", " "),
+          formatBytes(a.size),
+          isCurrentAvatar ? "Current avatar" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        href: isImage ? undefined : a.cdnUrl,
+        onClick: isImage ? () => (lightboxUrl = a.cdnUrl) : undefined,
       })
     }
 
@@ -198,8 +241,12 @@
         id: `journal:${j.id}`,
         kind: "journal",
         dateKey: j.startDateStr,
+        action: "Mentioned in journal",
         title: j.headline || `${j.horizon} reflection (${j.periodKey})`,
-        subtitle: `Journal · ${j.periodKey}`,
+        subtitle: `${j.horizon} reflection · ${j.periodKey}`,
+        onClick: onOpenJournal
+          ? () => onOpenJournal(j.horizon as JournalHorizon, j.periodKey)
+          : undefined,
       })
     }
 
@@ -1078,23 +1125,38 @@
             {#if activityTimeline.length === 0}
               <p class="pd-muted">No recorded activity yet.</p>
     {:else}
+              {#snippet timelineCardBody(item: (typeof activityTimeline)[number])}
+                <div class="pd-timeline-card-head">
+                  <span class="pd-timeline-action">{item.action}</span>
+                  {#if item.onClick || item.href}
+                    <span class="pd-timeline-arrow" aria-hidden="true">{item.href ? "↗" : "→"}</span>
+                  {/if}
+                </div>
+                <strong>{item.title}</strong>
+                {#if item.subtitle}
+                  <span class="pd-timeline-meta">{item.subtitle}</span>
+                {/if}
+              {/snippet}
               <div class="pd-timeline">
                 {#each activityTimeline as item (item.id)}
                   <div class="pd-timeline-item">
                     <span class="pd-timeline-date">{item.dateKey}</span>
-                    {#if item.onClick}
+                    {#if item.href}
+                      <a
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="pd-timeline-card"
+                      >
+                        {@render timelineCardBody(item)}
+                      </a>
+                    {:else if item.onClick}
                       <button type="button" class="pd-timeline-card" onclick={item.onClick}>
-                        <strong>{item.title}</strong>
-                        {#if item.subtitle}
-                          <span>{item.subtitle}</span>
-                        {/if}
+                        {@render timelineCardBody(item)}
                       </button>
-            {:else}
+                    {:else}
                       <div class="pd-timeline-card static">
-                        <strong>{item.title}</strong>
-                        {#if item.subtitle}
-                          <span>{item.subtitle}</span>
-                        {/if}
+                        {@render timelineCardBody(item)}
                       </div>
                     {/if}
                   </div>
@@ -1863,22 +1925,55 @@
   .pd-timeline-card {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.45rem 0.65rem;
+    gap: 0.2rem;
+    padding: 0.55rem 0.7rem;
     border: 1px solid var(--color-border);
     border-radius: 8px;
     background: transparent;
     color: inherit;
     text-align: left;
+    text-decoration: none;
     cursor: pointer;
     font-size: 0.84rem;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .pd-timeline-card:not(.static):hover {
+    border-color: var(--color-accent, #2563eb);
+    background: color-mix(in srgb, var(--color-accent, #2563eb) 5%, transparent);
   }
 
   .pd-timeline-card.static {
     cursor: default;
   }
 
-  .pd-timeline-card span {
+  .pd-timeline-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .pd-timeline-action {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-accent, #2563eb);
+  }
+
+  .pd-timeline-arrow {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    transition: transform 140ms ease, color 140ms ease;
+  }
+
+  .pd-timeline-card:not(.static):hover .pd-timeline-arrow {
+    color: var(--color-accent, #2563eb);
+    transform: translateX(2px);
+  }
+
+  .pd-timeline-meta {
     font-size: 0.76rem;
     color: var(--color-text-muted);
   }
