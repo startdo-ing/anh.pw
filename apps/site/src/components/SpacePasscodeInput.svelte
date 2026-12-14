@@ -275,10 +275,10 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 52px;
-    height: 52px;
+    width: 56px;
+    height: 56px;
     margin-inline-start: 0;
-    border-radius: 50%;
+    border-radius: 12px;
     border: 1.5px solid var(--color-border-strong, rgba(101, 93, 83, 0.34));
     background: var(--color-surface-subtle, #faf8f4);
     color: var(--color-primary, #1c1917);

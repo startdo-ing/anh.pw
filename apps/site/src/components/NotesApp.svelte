@@ -5829,24 +5829,28 @@
       {#if isPasscodeGateActive}
         <section class="space-passcode-gate" aria-label="Locked space passcode prompt">
           <div class="space-passcode-card">
-            <div class="space-passcode-badge" aria-hidden="true">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-            </div>
-            <div class="space-passcode-heading">
-              <span class="space-passcode-eyebrow">Locked Space</span>
-              <h2 class="space-passcode-title">{activeSpace}</h2>
+            <div class="space-passcode-header">
+              <div class="space-passcode-header-top">
+                <div class="space-passcode-badge" aria-hidden="true">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                </div>
+                <div class="space-passcode-heading">
+                  <span class="space-passcode-eyebrow">Locked Space</span>
+                  <h2 class="space-passcode-title">{activeSpace}</h2>
+                </div>
+              </div>
               <p class="space-passcode-desc">
                 Enter your 4-digit passcode to unlock across all tabs for 15 minutes.
               </p>
@@ -11037,17 +11041,16 @@
   }
   .space-passcode-card {
     width: 100%;
-    max-width: 340px;
-    padding: 2rem 1.75rem 1.5rem;
+    max-width: 420px;
+    padding: 1.75rem 1.75rem 1.5rem;
     border-radius: 22px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
     box-shadow: 0 12px 36px rgba(28, 25, 23, 0.07);
-    text-align: center;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1rem;
+    gap: 1.25rem;
   }
   :global(html[data-theme="dark"]) .space-passcode-card,
   :global(html.dark) .space-passcode-card {
@@ -11055,9 +11058,22 @@
     border-color: #1e293b;
     box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
   }
+  .space-passcode-header {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    text-align: left;
+  }
+  .space-passcode-header-top {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
   .space-passcode-badge {
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -11074,8 +11090,9 @@
   .space-passcode-heading {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 0.3rem;
+    align-items: flex-start;
+    gap: 0.15rem;
+    min-width: 0;
   }
   .space-passcode-eyebrow {
     font-size: 0.7rem;
@@ -11090,23 +11107,24 @@
   }
   .space-passcode-title {
     margin: 0;
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     font-weight: 700;
     letter-spacing: -0.02em;
+    line-height: 1.2;
   }
   .space-passcode-desc {
     margin: 0;
-    max-width: 26ch;
-    font-size: 0.82rem;
+    font-size: 0.84rem;
     color: var(--color-text-muted, #64748b);
     line-height: 1.45;
   }
   .space-passcode-error {
-    margin: -0.35rem 0 0;
+    margin: -0.5rem 0 0;
     min-height: 1.15rem;
     font-size: 0.8rem;
     font-weight: 500;
     color: #dc2626;
+    text-align: center;
   }
   :global(html[data-theme="dark"]) .space-passcode-error,
   :global(html.dark) .space-passcode-error {
