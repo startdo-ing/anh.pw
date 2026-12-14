@@ -40,6 +40,7 @@ async function prepareMermaid(theme: MermaidTheme): Promise<MermaidApi> {
       securityLevel: "strict",
       theme: theme === "dark" ? "dark" : "default",
       fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
+      suppressErrorRendering: true,
     })
     initializedTheme = theme
   }
@@ -63,16 +64,21 @@ async function renderBlock(block: HTMLElement): Promise<void> {
   block.querySelector(".mermaid-error")?.remove()
   canvas.replaceChildren()
 
+  let id: string | undefined
   try {
     const mermaid = await prepareMermaid(currentTheme())
-    const id = `mermaid-diagram-${++renderCount}`
-    const { svg, bindFunctions } = await mermaid.render(id, source)
+    id = `mermaid-diagram-${++renderCount}`
+    const { svg, bindFunctions } = await mermaid.render(id, source, canvas)
     canvas.innerHTML = svg
     bindFunctions?.(canvas)
     block.dataset.mermaidState = "done"
   } catch (error) {
     block.dataset.mermaidState = "error"
     canvas.replaceChildren()
+    if (id) {
+      document.getElementById(id)?.remove()
+      document.getElementById(`d${id}`)?.remove()
+    }
     const note = document.createElement("p")
     note.className = "mermaid-error"
     note.textContent = `Diagram could not be rendered: ${
