@@ -254,7 +254,7 @@ describe("theme circular view transition", () => {
     expect(rootEl.getAttribute("data-theme")).toBe("dark")
     expect(rootEl.getAttribute("data-theme-mode")).toBe("dark")
     expect(colorSchemeMeta.getAttribute("content")).toBe("dark")
-    expect(themeColorMetas.map((m) => m.getAttribute("content"))).toEqual(["#242320", "#242320"])
+    expect(themeColorMetas.map((m) => m.getAttribute("content"))).toEqual(["#211f1c", "#211f1c"])
   })
 
   test("system preference resolves from prefers-color-scheme", () => {

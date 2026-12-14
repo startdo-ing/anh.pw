@@ -77,7 +77,7 @@ function updateThemeMeta(resolved: ResolvedTheme): void {
     colorSchemeMeta.setAttribute("content", resolved)
   }
 
-  const themeColor = resolved === "dark" ? "#242320" : "#ffffff"
+  const themeColor = resolved === "dark" ? "#211f1c" : "#ffffff"
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
     meta.setAttribute("content", themeColor)
   })
