@@ -1,0 +1,538 @@
+diff --git a/dist/AttachmentsPanel.svelte b/dist/AttachmentsPanel.svelte
+index 563867581e6c65d45a0113e5a106d9456714b836..f4681a4f3765ede6a23715316bcfff27a658b991 100644
+--- a/dist/AttachmentsPanel.svelte
++++ b/dist/AttachmentsPanel.svelte
+@@ -30,6 +30,7 @@
+     onReplace: (item: EditorAttachmentItem, file: File) => Promise<void> | void
+     onRemove: (item: EditorAttachmentItem) => Promise<void> | void
+     onAddFile?: (file: File) => Promise<void> | void
++    onAddFiles?: (files: File[]) => Promise<void> | void
+     canRename?: boolean
+     canReplace?: boolean
+     /** MIME types for the replace / add file pickers. */
+@@ -45,6 +46,7 @@
+     onReplace,
+     onRemove,
+     onAddFile,
++    onAddFiles,
+     canRename = true,
+     canReplace = true,
+     accept = ["image/png", "image/jpeg", "image/webp", "image/gif"],
+@@ -56,6 +58,8 @@
+   let replaceTarget = $state<EditorAttachmentItem | null>(null)
+   let replaceInputEl = $state<HTMLInputElement | null>(null)
+   let addInputEl = $state<HTMLInputElement | null>(null)
++  let isUploading = $state(false)
++  const canAddFiles = $derived(!!onAddFiles || !!onAddFile)
+ 
+   const ACCEPT_TYPES =
+     "image/png,image/jpeg,image/gif,image/svg+xml,image/webp,image/avif,video/mp4,video/webm,video/quicktime,audio/*,application/pdf"
+@@ -109,10 +113,21 @@
+ 
+   async function handleAddFileChange(event: Event) {
+     const input = event.currentTarget as HTMLInputElement
+-    const file = input.files?.[0]
++    const files = input.files ? Array.from(input.files) : []
+     input.value = ""
+-    if (!file || !onAddFile) return
+-    await onAddFile(file)
++    if (files.length === 0 || (!onAddFiles && !onAddFile)) return
++    isUploading = true
++    try {
++      if (onAddFiles) {
++        await onAddFiles(files)
++      } else if (onAddFile) {
++        for (const file of files) {
++          await onAddFile(file)
++        }
++      }
++    } finally {
++      isUploading = false
++    }
+   }
+ 
+   function selectStemOnFocus(node: HTMLInputElement) {
+@@ -136,10 +151,11 @@
+     onchange={handleReplaceFileChange}
+   />
+ 
+-  {#if onAddFile}
++  {#if canAddFiles}
+     <input
+       bind:this={addInputEl}
+       type="file"
++      multiple
+       accept={acceptAttr}
+       class="sr-only"
+       tabindex="-1"
+@@ -150,15 +166,16 @@
+   {#if items.length === 0}
+     <div class="att-empty">
+       <p class="att-empty__text">
+-        No attachments in this note yet. Paste an image, drop a file, or attach one below.
++        No attachments in this note yet. Paste an image, drop a file, or attach files below.
+       </p>
+-      {#if onAddFile}
++      {#if canAddFiles}
+         <button
+           type="button"
+           class="att-add-btn"
++          disabled={isUploading}
+           onclick={() => addInputEl?.click()}
+         >
+-          + Attach File
++          {isUploading ? "Uploading…" : "+ Attach Files"}
+         </button>
+       {/if}
+     </div>
+@@ -170,13 +187,14 @@
+           <span class="att-resolving">· Loading details…</span>
+         {/if}
+       </span>
+-      {#if onAddFile}
++      {#if canAddFiles}
+         <button
+           type="button"
+           class="att-add-btn att-add-btn--compact"
++          disabled={isUploading}
+           onclick={() => addInputEl?.click()}
+         >
+-          + Attach File
++          {isUploading ? "Uploading…" : "+ Attach Files"}
+         </button>
+       {/if}
+     </div>
+@@ -417,10 +435,15 @@
+     transition: background-color 0.15s ease, border-color 0.15s ease;
+   }
+ 
+-  .att-add-btn:hover {
++  .att-add-btn:hover:not(:disabled) {
+     background: color-mix(in srgb, var(--carta-muted, #64748b) 14%, var(--carta-bg, #ffffff));
+   }
+ 
++  .att-add-btn:disabled {
++    opacity: 0.5;
++    cursor: not-allowed;
++  }
++
+   .att-add-btn--compact {
+     padding: 0.25rem 0.6rem;
+     font-size: 0.75rem;
+diff --git a/dist/AttachmentsPanel.svelte.d.ts b/dist/AttachmentsPanel.svelte.d.ts
+index 333a3c41183f592168e99d2f5a2785e1f741d554..9c9ab8a1b9b5dadf9c852807c53fb69bde821b38 100644
+--- a/dist/AttachmentsPanel.svelte.d.ts
++++ b/dist/AttachmentsPanel.svelte.d.ts
+@@ -23,6 +23,7 @@ interface Props {
+     onReplace: (item: EditorAttachmentItem, file: File) => Promise<void> | void;
+     onRemove: (item: EditorAttachmentItem) => Promise<void> | void;
+     onAddFile?: (file: File) => Promise<void> | void;
++    onAddFiles?: (files: File[]) => Promise<void> | void;
+     canRename?: boolean;
+     canReplace?: boolean;
+     /** MIME types for the replace / add file pickers. */
+diff --git a/dist/MarkdownEditor.svelte b/dist/MarkdownEditor.svelte
+index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a24bd9b73 100644
+--- a/dist/MarkdownEditor.svelte
++++ b/dist/MarkdownEditor.svelte
+@@ -36,6 +36,7 @@
+   } from "./core/attachment-refs.js"
+   import { convertClipboardHtmlToMarkdown } from "./core/clipboard-html.js"
+   import {
++    convertLinkToMarkdown,
+     type EditorLinkMatch,
+     findMarkdownLinksInText,
+     hasLinkDetailsForLink,
+@@ -242,6 +243,9 @@
+   let previewHoverTarget = $state<LinkHoverTarget | null>(null)
+ 
+   const editorLinks = $derived(findMarkdownLinksInText(value))
++  const canCreateMarkdownLink = $derived(
++    Boolean(editorLinkAction && editorLinkAction.link.kind !== "markdown"),
++  )
+ 
+   const editorLinkActionPos = $derived.by(() => {
+     if (!editorLinkAction || typeof window === "undefined") return null
+@@ -252,6 +256,7 @@
+         paneRight: editorLinkAction.paneRight,
+         isEndOfLine: editorLinkAction.isEndOfLine,
+         preferInlineRight: editorLinkAction.trigger === "hover",
++        hasSecondaryAction: canCreateMarkdownLink,
+       },
+     )
+   })
+@@ -765,29 +770,48 @@
+     }
+   }
+ 
+-  async function handleAddAttachmentFile(file: File) {
+-    const uploadRes = await uploadAsset(file)
+-    if (!uploadRes.url) {
+-      toast.error(uploadRes.error || "Upload failed")
+-      return
++  async function handleAddAttachmentFiles(files: File[]) {
++    if (files.length === 0) return
++    let attachedCount = 0
++    let lastAttachedName = ""
++
++    for (const file of files) {
++      const uploadRes = await uploadAsset(file)
++      if (!uploadRes.url) {
++        toast.error(
++          uploadRes.error ||
++            (files.length === 1 ? "Upload failed" : `Failed to upload ${file.name}`),
++        )
++        continue
++      }
++      const uploadedAsset: UploadedMediaAsset = uploadRes.asset ?? {
++        id: uploadRes.url,
++        url: uploadRes.url,
++        filename: file.name,
++        mime: file.type,
++        size: file.size,
++      }
++      recordSessionUpload(uploadedAsset)
++      const filename = uploadedAsset.filename || file.name
++      appendMarkdown(
++        markdownForMedia(
++          filename,
++          uploadedAsset.url,
++          uploadedAsset.mime || file.type || "application/octet-stream",
++        ),
++      )
++      attachedCount++
++      lastAttachedName = filename
++    }
++
++    if (attachedCount > 0) {
++      toast.success(
++        attachedCount === 1
++          ? `Attached ${lastAttachedName}`
++          : `Attached ${attachedCount} files`,
++      )
++      onAttachmentsChanged?.()
+     }
+-    const uploadedAsset: UploadedMediaAsset = uploadRes.asset ?? {
+-      id: uploadRes.url,
+-      url: uploadRes.url,
+-      filename: file.name,
+-      mime: file.type,
+-      size: file.size,
+-    }
+-    recordSessionUpload(uploadedAsset)
+-    appendMarkdown(
+-      markdownForMedia(
+-        uploadedAsset.filename || file.name,
+-        uploadedAsset.url,
+-        uploadedAsset.mime || file.type || "application/octet-stream",
+-      ),
+-    )
+-    toast.success(`Attached ${uploadedAsset.filename || file.name}`)
+-    onAttachmentsChanged?.()
+   }
+ 
+   function selectEditorTab(next: EditorTab) {
+@@ -1684,6 +1708,48 @@
+     }
+   }
+ 
++  function handleCreateMarkdownLink() {
++    const currentAction = editorLinkAction
++    if (!currentAction || isFetchingLinkDetails) return
++    const targetLink = currentAction.link
++    if (targetLink.kind === "markdown") return
++
++    clearHideLinkActionTimer()
++    clearSwitchLinkActionTimer()
++
++    const textarea = rootEl?.querySelector<HTMLTextAreaElement>(".carta-input textarea")
++    const inputPane = rootEl?.querySelector<HTMLElement>(".carta-input")
++    const prevPaneScrollTop = inputPane?.scrollTop ?? 0
++    const prevTextareaScrollTop = textarea?.scrollTop ?? 0
++
++    if (carta?.input && textarea) {
++      carta.input.history?.saveState(textarea.value, textarea.selectionStart)
++    }
++
++    const { markdown: nextValue, cursorPos } = convertLinkToMarkdown(value, targetLink)
++    value = nextValue
++
++    if (textarea) {
++      textarea.value = nextValue
++      textarea.setSelectionRange(cursorPos, cursorPos)
++      textarea.dispatchEvent(new Event("input", { bubbles: true }))
++      carta?.input?.update()
++      carta?.input?.history?.saveState(nextValue, cursorPos)
++      textarea.focus({ preventScroll: true })
++      textarea.scrollTop = prevTextareaScrollTop
++    }
++
++    if (inputPane) {
++      requestAnimationFrame(() => {
++        inputPane.scrollTop = prevPaneScrollTop
++      })
++    }
++
++    isPointerInsideLinkAction = false
++    editorLinkAction = null
++    toast.success("Converted to Markdown link!")
++  }
++
+   function dataUriToFile(dataUri: string, index: number): File | null {
+     const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUri)
+     if (!m?.[1] || !m[2]) return null
+@@ -2667,7 +2733,7 @@
+               onRename={handleRenameAttachment}
+               onReplace={handleReplaceAttachment}
+               onRemove={handleRemoveAttachment}
+-              onAddFile={enableAttachment ? handleAddAttachmentFile : undefined}
++              onAddFiles={enableAttachment ? handleAddAttachmentFiles : undefined}
+             />
+           </div>
+         {/if}
+@@ -2828,32 +2894,46 @@
+       }}
+     >
+       {#if editorLinkAction}
+-        <button
+-          type="button"
+-          class="markdown-editor__link-action-btn"
+-          disabled={isFetchingLinkDetails}
+-          onmousedown={(e) => e.preventDefault()}
+-          onclick={() => void handleGetLinkDetails()}
+-        >
+-          <span class="markdown-editor__link-action-icon" aria-hidden="true">
+-            {#if isFetchingLinkDetails}
+-              ⏳
+-            {:else if editorLinkAction.hasExisting}
+-              ↻
+-            {:else}
+-              🔗
+-            {/if}
+-          </span>
+-          <span>
+-            {#if isFetchingLinkDetails}
+-              Fetching link details…
+-            {:else if editorLinkAction.hasExisting}
+-              Refresh link details
+-            {:else}
+-              Get link details
+-            {/if}
+-          </span>
+-        </button>
++        <div class="markdown-editor__link-action-group">
++          <button
++            type="button"
++            class="markdown-editor__link-action-btn"
++            disabled={isFetchingLinkDetails}
++            onmousedown={(e) => e.preventDefault()}
++            onclick={() => void handleGetLinkDetails()}
++          >
++            <span class="markdown-editor__link-action-icon" aria-hidden="true">
++              {#if isFetchingLinkDetails}
++                ⏳
++              {:else if editorLinkAction.hasExisting}
++                ↻
++              {:else}
++                🔗
++              {/if}
++            </span>
++            <span>
++              {#if isFetchingLinkDetails}
++                Fetching link details…
++              {:else if editorLinkAction.hasExisting}
++                Refresh link details
++              {:else}
++                Get link details
++              {/if}
++            </span>
++          </button>
++          {#if canCreateMarkdownLink}
++            <button
++              type="button"
++              class="markdown-editor__link-action-btn"
++              disabled={isFetchingLinkDetails}
++              onmousedown={(e) => e.preventDefault()}
++              onclick={handleCreateMarkdownLink}
++            >
++              <span class="markdown-editor__link-action-icon" aria-hidden="true">✎</span>
++              <span>Create Link</span>
++            </button>
++          {/if}
++        </div>
+       {/if}
+     </div>
+ 
+@@ -3745,6 +3825,12 @@
+     display: block;
+   }
+ 
++  .markdown-editor__link-action-group {
++    display: inline-flex;
++    align-items: center;
++    gap: 0.35rem;
++  }
++
+   .markdown-editor__link-action-btn {
+     display: inline-flex;
+     align-items: center;
+diff --git a/dist/core/link-details.d.ts b/dist/core/link-details.d.ts
+index fef5652f4a102a3883bb89dd5f4be5261bd87301..5558a896941fb0fbb94855c5ff509b9484fdc81c 100644
+--- a/dist/core/link-details.d.ts
++++ b/dist/core/link-details.d.ts
+@@ -8,9 +8,11 @@ export interface ParsedLinkDetailsResult {
+     cleanedMarkdown: string;
+     detailsList: LinkDetailEntry[];
+ }
++export type EditorLinkKind = "markdown" | "autolink" | "bare";
+ export interface EditorLinkMatch {
+     url: string;
+     label: string;
++    kind?: EditorLinkKind;
+     start: number;
+     end: number;
+     lineStart: number;
+@@ -42,6 +44,18 @@ export declare function hasLinkDetailsForLink(markdown: string, link: EditorLink
+  * Insert or update a `:::link-details[url]` block right below the line containing `link`.
+  */
+ export declare function upsertLinkDetailsBlock(markdown: string, link: EditorLinkMatch, entry: LinkDetailEntry): string;
++/**
++ * Format a clean Markdown link label from a URL by stripping query parameters,
++ * hash fragments, credentials, and trailing slashes.
++ */
++export declare function formatCleanUrlLabel(rawUrl: string): string;
++/**
++ * Replace a bare URL or autolink in Markdown with a `[cleanUrl](originalUrl)` Markdown link.
++ */
++export declare function convertLinkToMarkdown(markdown: string, link: EditorLinkMatch): {
++    markdown: string;
++    cursorPos: number;
++};
+ /**
+  * Enrich rendered HTML `<a href="...">` tags with `data-link-*` attributes
+  * matching extracted `LinkDetailEntry` items (without altering visible link text or layout).
+diff --git a/dist/core/link-details.js b/dist/core/link-details.js
+index 12e4d08c2f492988d2ae651245ca7100a31a2471..1cabf1b456f6deb716a2cb53f9cc44c23f171d03 100644
+--- a/dist/core/link-details.js
++++ b/dist/core/link-details.js
+@@ -392,6 +392,7 @@ export function findMarkdownLinksInText(markdown) {
+         results.push({
+             url,
+             label: label.trim() || url,
++            kind: "markdown",
+             start: idx,
+             end,
+             ...lineMeta,
+@@ -414,6 +415,7 @@ export function findMarkdownLinksInText(markdown) {
+         results.push({
+             url,
+             label: url,
++            kind: "autolink",
+             start: idx,
+             end,
+             ...lineMeta,
+@@ -439,6 +441,7 @@ export function findMarkdownLinksInText(markdown) {
+         results.push({
+             url,
+             label: url,
++            kind: "bare",
+             start: idx,
+             end,
+             ...lineMeta,
+@@ -529,6 +532,53 @@ export function upsertLinkDetailsBlock(markdown, link, entry) {
+     ];
+     return nextLines.join("\n");
+ }
++/**
++ * Format a clean Markdown link label from a URL by stripping query parameters,
++ * hash fragments, credentials, and trailing slashes.
++ */
++export function formatCleanUrlLabel(rawUrl) {
++    let cleaned = rawUrl;
++    try {
++        const parsed = new URL(rawUrl);
++        const path = parsed.pathname.replace(/\/+$/, "");
++        cleaned = `${parsed.origin}${path}`;
++    }
++    catch {
++        cleaned = rawUrl.split(/[?#]/)[0]?.replace(/\/+$/, "") || rawUrl;
++    }
++    return cleaned.replace(/\[/g, "\\[").replace(/\]/g, "\\]");
++}
++function hasUnbalancedParens(text) {
++    let depth = 0;
++    for (let i = 0; i < text.length; i++) {
++        const ch = text[i];
++        if (ch === "(")
++            depth++;
++        else if (ch === ")") {
++            depth--;
++            if (depth < 0)
++                return true;
++        }
++    }
++    return depth !== 0;
++}
++/**
++ * Replace a bare URL or autolink in Markdown with a `[cleanUrl](originalUrl)` Markdown link.
++ */
++export function convertLinkToMarkdown(markdown, link) {
++    const normalized = markdown.replace(/\r\n/g, "\n");
++    if (link.start < 0 || link.end < link.start || link.end > normalized.length) {
++        return { markdown: normalized, cursorPos: Math.min(Math.max(0, link.end), normalized.length) };
++    }
++    const label = formatCleanUrlLabel(link.url);
++    const dest = /[\s<>]/.test(link.url) || hasUnbalancedParens(link.url) ? `<${link.url}>` : link.url;
++    const replacement = `[${label}](${dest})`;
++    const nextMarkdown = normalized.slice(0, link.start) + replacement + normalized.slice(link.end);
++    return {
++        markdown: nextMarkdown,
++        cursorPos: link.start + replacement.length,
++    };
++}
+ /**
+  * Enrich rendered HTML `<a href="...">` tags with `data-link-*` attributes
+  * matching extracted `LinkDetailEntry` items (without altering visible link text or layout).
+diff --git a/dist/core/link-menu.d.ts b/dist/core/link-menu.d.ts
+index 628e428438a75e6695630417afdf407c591ce674..e35e90747b8aaf5d5f09e59635a0fe7ca55e8f0d 100644
+--- a/dist/core/link-menu.d.ts
++++ b/dist/core/link-menu.d.ts
+@@ -50,6 +50,7 @@ export interface EditorLinkActionPositionOptions {
+     paneRight: number;
+     isEndOfLine: boolean;
+     preferInlineRight: boolean;
++    hasSecondaryAction?: boolean;
+ }
+ /**
+  * Position the editor's "Get link details" pill inline to the right of end-of-line links
+diff --git a/dist/core/link-menu.js b/dist/core/link-menu.js
+index cc8e1e2dae88b22ed0edba735c6617809c193946..f2f3fed7ea5dc6111ba2616607b559fd5afdf0a8 100644
+--- a/dist/core/link-menu.js
++++ b/dist/core/link-menu.js
+@@ -86,7 +86,8 @@ export function computeEditorLinkActionPosition(anchorRect, viewport, options) {
+     const vw = Math.max(240, viewport.width);
+     const vh = Math.max(240, viewport.height);
+     const inlineGap = 10;
+-    const minInlineWidth = 172;
++    const minInlineWidth = options.hasSecondaryAction ? 286 : 172;
++    const maxWidth = options.hasSecondaryAction ? 340 : 250;
+     if (options.preferInlineRight && options.isEndOfLine) {
+         const rightBound = Math.min(options.paneRight, vw - VIEWPORT_MARGIN);
+         const availableRight = rightBound - (anchorRect.right + inlineGap);
+@@ -99,13 +100,13 @@ export function computeEditorLinkActionPosition(anchorRect, viewport, options) {
+                 top,
+                 bottom: null,
+                 maxHeight: Math.max(36, Math.round(vh - top - VIEWPORT_MARGIN)),
+-                width: Math.min(250, Math.round(availableRight)),
++                width: Math.min(maxWidth, Math.round(availableRight)),
+             };
+         }
+     }
+     return computeFloatingPopoverPosition(anchorRect, viewport, {
+-        maxWidth: 250,
+-        minWidth: 164,
++        maxWidth,
++        minWidth: options.hasSecondaryAction ? 240 : 164,
+         approxHeight: 42,
+         minHeight: 36,
+         gap: 6,
