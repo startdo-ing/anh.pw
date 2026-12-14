@@ -1013,218 +1013,59 @@
       </div>
 
       <div class="jdrawer-body">
+        {#snippet evChevron(collapsed: boolean)}
+          <svg
+            class="ev-chevron"
+            data-collapsed={collapsed ? "true" : undefined}
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+        {/snippet}
+
         <!-- Past Echoes ("On This Period") -->
         {#if workspace && workspace.pastEchoes.length > 0}
           <section class="ev-card ev-echo-card">
-            <button
-              type="button"
-              class="ev-section-toggle"
-              aria-expanded={!collapsedSections.echoes}
-              onclick={() => toggleEvidenceSection("echoes")}
-            >
-              <h3 class="j-section-eyebrow">🕰️ On This Period</h3>
-              <span class="ev-chevron" data-collapsed={collapsedSections.echoes ? "true" : undefined} aria-hidden="true">▾</span>
-            </button>
-            {#if !collapsedSections.echoes}
-              {#each workspace.pastEchoes as echo (echo.entry.id)}
-                <div class="ev-echo-item">
-                  <div class="ev-echo-head">
-                    <span class="ev-echo-label">{echo.label} · {echo.entry.periodKey}</span>
-                    <button
-                      type="button"
-                      class="ev-mini-link"
-                      onclick={() => void navigateTo(echo.entry.horizon, echo.entry.periodKey)}
-                    >
-                      Open ↗
-                    </button>
-                  </div>
-                  {#if echo.entry.headline}
-                    <div class="ev-echo-hl">“{echo.entry.headline}”</div>
-                  {/if}
-                  {#if echo.entry.body}
-                    <p class="ev-echo-snippet">{echo.entry.body.slice(0, 160)}{echo.entry.body.length > 160 ? "…" : ""}</p>
-                  {/if}
-                </div>
-              {/each}
-            {/if}
-          </section>
-        {/if}
-
-        <!-- Child Reflections Rollup (Telescoping) -->
-        {#if resolvedPeriod?.childHorizon}
-          <section class="ev-card">
-            <div class="ev-card-head">
-              <button
-                type="button"
-                class="ev-section-toggle"
-                aria-expanded={!collapsedSections.rollup}
-                onclick={() => toggleEvidenceSection("rollup")}
-              >
-                <h3 class="j-section-eyebrow">
-                  {JOURNAL_HORIZON_META[resolvedPeriod.childHorizon].label} Rollup
-                  ({workspace?.childEntries.length ?? 0})
-                </h3>
-                <span class="ev-chevron" data-collapsed={collapsedSections.rollup ? "true" : undefined} aria-hidden="true">▾</span>
-              </button>
-              {#if workspace && workspace.moodSummary.averageMood !== null}
-                <span class="ev-mood-avg">
-                  Avg Energy: {workspace.moodSummary.averageMood}/5 ({workspace.moodSummary.count}d)
-                </span>
-              {/if}
-            </div>
-
-            {#if !collapsedSections.rollup}
-              {#if !workspace || workspace.childEntries.length === 0}
-                <p class="ev-empty">
-                  No {JOURNAL_HORIZON_META[resolvedPeriod.childHorizon].label.toLowerCase()} entries recorded in this period yet.
-                </p>
-              {:else}
-                <div class="ev-list">
-                  {#each workspace.childEntries as child (child.id)}
-                    {@const moodMeta = getMoodMeta(child.mood)}
-                    <div class="ev-child-row">
-                      <button
-                        type="button"
-                        class="ev-child-main"
-                        onclick={() => void navigateTo(child.horizon, child.periodKey)}
-                      >
-                        <span class="ev-child-top">
-                          <strong>{child.periodKey}</strong>
-                          {#if moodMeta}
-                            <span title={moodMeta.label}>{moodMeta.icon}</span>
-                          {/if}
-                        </span>
-                        <span class="ev-child-text">
-                          {child.headline || child.body.slice(0, 100) || "(empty)"}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        class="ev-quote-btn"
-                        title="Quote highlight into current reflection"
-                        onclick={() => quoteChildHighlight(child)}
-                      >
-                        + Quote
-                      </button>
-                    </div>
-                  {/each}
-                </div>
-              {/if}
-
-              {#if workspace && workspace.secondaryChildEntries.length > 0}
-                <div class="ev-secondary-block">
-                  <span class="ev-sub-heading">
-                    {activeHorizon === "month" ? "Daily Highlights" : "Monthly Highlights"} ({workspace.secondaryChildEntries.length})
-                  </span>
-                  <div class="ev-secondary-chips">
-                    {#each workspace.secondaryChildEntries.slice(0, 12) as sec (sec.id)}
-                      <button
-                        type="button"
-                        class="ev-sec-chip"
-                        onclick={() => void navigateTo(sec.horizon, sec.periodKey)}
-                      >
-                        <strong>{sec.periodKey.slice(5)}</strong>
-                        {#if sec.headline}
-                          <span>{sec.headline}</span>
-                        {/if}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-              {/if}
-            {/if}
-          </section>
-        {/if}
-
-        <!-- Active Goals Check-in Compass -->
-        {#if workspace && workspace.activeGoals.length > 0}
-          <section class="ev-card">
-            <button
-              type="button"
-              class="ev-section-toggle"
-              aria-expanded={!collapsedSections.goals}
-              onclick={() => toggleEvidenceSection("goals")}
-            >
-              <h3 class="j-section-eyebrow">
-                🎯 Active Goals Check-in ({workspace.activeGoals.length})
+            <div class="ev-group-header">
+              <h3 class="ev-group-heading">
+                <button
+                  type="button"
+                  class="ev-section-toggle"
+                  aria-expanded={!collapsedSections.echoes}
+                  onclick={() => toggleEvidenceSection("echoes")}
+                >
+                  <span class="j-section-eyebrow">🕰️ On This Period</span>
+                  {@render evChevron(!!collapsedSections.echoes)}
+                </button>
               </h3>
-              <span class="ev-chevron" data-collapsed={collapsedSections.goals ? "true" : undefined} aria-hidden="true">▾</span>
-            </button>
-            {#if !collapsedSections.goals}
-              <div class="ev-list">
-                {#each workspace.activeGoals as goal (goal.id)}
-                  {@const pct = computeGoalProgressPercent(goal)}
-                  <div class="ev-goal-card">
-                    <div class="ev-goal-top">
+            </div>
+            {#if !collapsedSections.echoes}
+              <div class="ev-group-body">
+                {#each workspace.pastEchoes as echo (echo.entry.id)}
+                  <div class="ev-echo-item">
+                    <div class="ev-echo-head">
+                      <span class="ev-echo-label">{echo.label} · {echo.entry.periodKey}</span>
                       <button
                         type="button"
-                        class="ev-goal-title"
-                        onclick={() => onOpenGoal?.(goal.id)}
+                        class="ev-mini-link"
+                        onclick={() => void navigateTo(echo.entry.horizon, echo.entry.periodKey)}
                       >
-                        {goal.title}
+                        Open ↗
                       </button>
-                      <span class="ev-goal-pct">{pct}%</span>
                     </div>
-                    <div class="ev-goal-bar">
-                      <div class="ev-goal-bar-fill" style:width={`${pct}%`}></div>
-                    </div>
-                    <div class="ev-goal-bottom">
-                      <span class="ev-plain-sub">
-                        {goal.currentValue}/{goal.targetValue} {goal.unit} · {GOAL_STATUS_META[goal.status].label}
-                      </span>
-                      <div class="ev-goal-btns">
-                        <button
-                          type="button"
-                          class="ev-quote-btn"
-                          onclick={() => insertGoalToken(goal.slugKey)}
-                        >
-                          + ^{goal.slugKey}
-                        </button>
-                        <button
-                          type="button"
-                          class="ev-quote-btn accent"
-                          onclick={() => toggleGoalCheckin(goal)}
-                        >
-                          Check-in
-                        </button>
-                      </div>
-                    </div>
-
-                    {#if activeCheckinGoalId === goal.id}
-                      <div class="ev-goal-checkin-form">
-                        <div class="ev-gc-row">
-                          <input type="number" min="0" class="ev-gc-num" bind:value={checkinValue} />
-                          <span class="ev-plain-sub">/ {goal.targetValue} {goal.unit}</span>
-                          <select class="ev-gc-select" bind:value={checkinStatus}>
-                            {#each GOAL_STATUSES as st (st)}
-                              <option value={st}>{GOAL_STATUS_META[st].label}</option>
-                            {/each}
-                          </select>
-                        </div>
-                        <input
-                          type="text"
-                          class="ev-gc-note"
-                          bind:value={checkinNote}
-                          placeholder="1-line progress note (also logs into this reflection)"
-                        />
-                        <div class="ev-gc-actions">
-                          <button
-                            type="button"
-                            class="ev-quote-btn"
-                            onclick={() => (activeCheckinGoalId = null)}
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            class="ev-coach-btn"
-                            disabled={isSavingGoalCheckin}
-                            onclick={() => void saveReflectionGoalCheckin(goal)}
-                          >
-                            {isSavingGoalCheckin ? "Saving…" : "Save Check-in"}
-                          </button>
-                        </div>
-                      </div>
+                    {#if echo.entry.headline}
+                      <div class="ev-echo-hl">“{echo.entry.headline}”</div>
+                    {/if}
+                    {#if echo.entry.body}
+                      <p class="ev-echo-snippet">{echo.entry.body.slice(0, 160)}{echo.entry.body.length > 160 ? "…" : ""}</p>
                     {/if}
                   </div>
                 {/each}
@@ -1233,128 +1074,335 @@
           </section>
         {/if}
 
+        <!-- Child Reflections Rollup (Telescoping) -->
+        {#if resolvedPeriod?.childHorizon}
+          <section class="ev-card">
+            <div class="ev-group-header">
+              <h3 class="ev-group-heading">
+                <button
+                  type="button"
+                  class="ev-section-toggle"
+                  aria-expanded={!collapsedSections.rollup}
+                  onclick={() => toggleEvidenceSection("rollup")}
+                >
+                  <span class="j-section-eyebrow">
+                    {JOURNAL_HORIZON_META[resolvedPeriod.childHorizon].label} Rollup
+                    ({workspace?.childEntries.length ?? 0})
+                  </span>
+                  {@render evChevron(!!collapsedSections.rollup)}
+                </button>
+              </h3>
+              {#if workspace && workspace.moodSummary.averageMood !== null}
+                <span class="ev-mood-avg">
+                  Avg Energy: {workspace.moodSummary.averageMood}/5 ({workspace.moodSummary.count}d)
+                </span>
+              {/if}
+            </div>
+
+            {#if !collapsedSections.rollup}
+              <div class="ev-group-body">
+                {#if !workspace || workspace.childEntries.length === 0}
+                  <p class="ev-empty">
+                    No {JOURNAL_HORIZON_META[resolvedPeriod.childHorizon].label.toLowerCase()} entries recorded in this period yet.
+                  </p>
+                {:else}
+                  <div class="ev-list">
+                    {#each workspace.childEntries as child (child.id)}
+                      {@const moodMeta = getMoodMeta(child.mood)}
+                      <div class="ev-child-row">
+                        <button
+                          type="button"
+                          class="ev-child-main"
+                          onclick={() => void navigateTo(child.horizon, child.periodKey)}
+                        >
+                          <span class="ev-child-top">
+                            <strong>{child.periodKey}</strong>
+                            {#if moodMeta}
+                              <span title={moodMeta.label}>{moodMeta.icon}</span>
+                            {/if}
+                          </span>
+                          <span class="ev-child-text">
+                            {child.headline || child.body.slice(0, 100) || "(empty)"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          class="ev-quote-btn"
+                          title="Quote highlight into current reflection"
+                          onclick={() => quoteChildHighlight(child)}
+                        >
+                          + Quote
+                        </button>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+
+                {#if workspace && workspace.secondaryChildEntries.length > 0}
+                  <div class="ev-secondary-block">
+                    <span class="ev-sub-heading">
+                      {activeHorizon === "month" ? "Daily Highlights" : "Monthly Highlights"} ({workspace.secondaryChildEntries.length})
+                    </span>
+                    <div class="ev-secondary-chips">
+                      {#each workspace.secondaryChildEntries.slice(0, 12) as sec (sec.id)}
+                        <button
+                          type="button"
+                          class="ev-sec-chip"
+                          onclick={() => void navigateTo(sec.horizon, sec.periodKey)}
+                        >
+                          <strong>{sec.periodKey.slice(5)}</strong>
+                          {#if sec.headline}
+                            <span>{sec.headline}</span>
+                          {/if}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+              </div>
+            {/if}
+          </section>
+        {/if}
+
+        <!-- Active Goals Check-in Compass -->
+        {#if workspace && workspace.activeGoals.length > 0}
+          <section class="ev-card">
+            <div class="ev-group-header">
+              <h3 class="ev-group-heading">
+                <button
+                  type="button"
+                  class="ev-section-toggle"
+                  aria-expanded={!collapsedSections.goals}
+                  onclick={() => toggleEvidenceSection("goals")}
+                >
+                  <span class="j-section-eyebrow">
+                    🎯 Active Goals Check-in ({workspace.activeGoals.length})
+                  </span>
+                  {@render evChevron(!!collapsedSections.goals)}
+                </button>
+              </h3>
+            </div>
+            {#if !collapsedSections.goals}
+              <div class="ev-group-body">
+                <div class="ev-list">
+                  {#each workspace.activeGoals as goal (goal.id)}
+                    {@const pct = computeGoalProgressPercent(goal)}
+                    <div class="ev-goal-card">
+                      <div class="ev-goal-top">
+                        <button
+                          type="button"
+                          class="ev-goal-title"
+                          onclick={() => onOpenGoal?.(goal.id)}
+                        >
+                          {goal.title}
+                        </button>
+                        <span class="ev-goal-pct">{pct}%</span>
+                      </div>
+                      <div class="ev-goal-bar">
+                        <div class="ev-goal-bar-fill" style:width={`${pct}%`}></div>
+                      </div>
+                      <div class="ev-goal-bottom">
+                        <span class="ev-plain-sub">
+                          {goal.currentValue}/{goal.targetValue} {goal.unit} · {GOAL_STATUS_META[goal.status].label}
+                        </span>
+                        <div class="ev-goal-btns">
+                          <button
+                            type="button"
+                            class="ev-quote-btn"
+                            onclick={() => insertGoalToken(goal.slugKey)}
+                          >
+                            + ^{goal.slugKey}
+                          </button>
+                          <button
+                            type="button"
+                            class="ev-quote-btn accent"
+                            onclick={() => toggleGoalCheckin(goal)}
+                          >
+                            Check-in
+                          </button>
+                        </div>
+                      </div>
+
+                      {#if activeCheckinGoalId === goal.id}
+                        <div class="ev-goal-checkin-form">
+                          <div class="ev-gc-row">
+                            <input type="number" min="0" class="ev-gc-num" bind:value={checkinValue} />
+                            <span class="ev-plain-sub">/ {goal.targetValue} {goal.unit}</span>
+                            <select class="ev-gc-select" bind:value={checkinStatus}>
+                              {#each GOAL_STATUSES as st (st)}
+                                <option value={st}>{GOAL_STATUS_META[st].label}</option>
+                              {/each}
+                            </select>
+                          </div>
+                          <input
+                            type="text"
+                            class="ev-gc-note"
+                            bind:value={checkinNote}
+                            placeholder="1-line progress note (also logs into this reflection)"
+                          />
+                          <div class="ev-gc-actions">
+                            <button
+                              type="button"
+                              class="ev-quote-btn"
+                              onclick={() => (activeCheckinGoalId = null)}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              class="ev-coach-btn"
+                              disabled={isSavingGoalCheckin}
+                              onclick={() => void saveReflectionGoalCheckin(goal)}
+                            >
+                              {isSavingGoalCheckin ? "Saving…" : "Save Check-in"}
+                            </button>
+                          </div>
+                        </div>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+          </section>
+        {/if}
+
         <!-- Relationships & Meetings -->
         <section class="ev-card">
-          <button
-            type="button"
-            class="ev-section-toggle"
-            aria-expanded={!collapsedSections.people}
-            onclick={() => toggleEvidenceSection("people")}
-          >
-            <h3 class="j-section-eyebrow">
-              👥 People & Schedule ({workspace?.relationshipsSummary.mrs.length ?? 0} MRs · {workspace?.relationshipsSummary.events.length ?? 0} Events)
+          <div class="ev-group-header">
+            <h3 class="ev-group-heading">
+              <button
+                type="button"
+                class="ev-section-toggle"
+                aria-expanded={!collapsedSections.people}
+                onclick={() => toggleEvidenceSection("people")}
+              >
+                <span class="j-section-eyebrow">
+                  👥 People & Schedule ({workspace?.relationshipsSummary.mrs.length ?? 0} MRs · {workspace?.relationshipsSummary.events.length ?? 0} Events)
+                </span>
+                {@render evChevron(!!collapsedSections.people)}
+              </button>
             </h3>
-            <span class="ev-chevron" data-collapsed={collapsedSections.people ? "true" : undefined} aria-hidden="true">▾</span>
-          </button>
+          </div>
 
           {#if !collapsedSections.people}
-            {#if workspace && workspace.relationshipsSummary.peopleMet.length > 0}
-              <div class="ev-people-pills">
-                {#each workspace.relationshipsSummary.peopleMet as person (person.id)}
-                  <button
-                    type="button"
-                    class="ev-person-pill"
-                    onclick={() => onOpenPerson(person.id)}
-                  >
-                    <span class="ev-avatar-xs">
-                      {#if person.avatarUrl}
-                        <img src={person.avatarUrl} alt={person.name} />
-                      {:else}
-                        {getInitials(person.name)}
-                      {/if}
-                    </span>
-                    <span>{person.name}</span>
-                  </button>
-                {/each}
-              </div>
-            {/if}
+            <div class="ev-group-body">
+              {#if workspace && workspace.relationshipsSummary.peopleMet.length > 0}
+                <div class="ev-people-pills">
+                  {#each workspace.relationshipsSummary.peopleMet as person (person.id)}
+                    <button
+                      type="button"
+                      class="ev-person-pill"
+                      onclick={() => onOpenPerson(person.id)}
+                    >
+                      <span class="ev-avatar-xs">
+                        {#if person.avatarUrl}
+                          <img src={person.avatarUrl} alt={person.name} />
+                        {:else}
+                          {getInitials(person.name)}
+                        {/if}
+                      </span>
+                      <span>{person.name}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
 
-            {#if workspace && (workspace.relationshipsSummary.mrs.length > 0 || workspace.relationshipsSummary.events.length > 0)}
-              <div class="ev-list">
-                {#each workspace.relationshipsSummary.mrs.slice(0, 8) as mr (mr.id)}
-                  <div class="ev-plain-row">
-                    <span>🤝</span>
-                    <span class="ev-plain-text">
-                      <strong>{mr.title}</strong>
-                      <span class="ev-plain-sub">
-                        {mr.dateStr}{mr.startTime ? ` · ${mr.startTime}` : ""} · {MR_STATUS_META[mr.mrStatus].label}
+              {#if workspace && (workspace.relationshipsSummary.mrs.length > 0 || workspace.relationshipsSummary.events.length > 0)}
+                <div class="ev-list">
+                  {#each workspace.relationshipsSummary.mrs.slice(0, 8) as mr (mr.id)}
+                    <div class="ev-plain-row">
+                      <span>🤝</span>
+                      <span class="ev-plain-text">
+                        <strong>{mr.title}</strong>
+                        <span class="ev-plain-sub">
+                          {mr.dateStr}{mr.startTime ? ` · ${mr.startTime}` : ""} · {MR_STATUS_META[mr.mrStatus].label}
+                        </span>
                       </span>
-                    </span>
-                  </div>
-                {/each}
-                {#each workspace.relationshipsSummary.events.slice(0, 6) as ev (`${ev.source}-${ev.dateStr}-${ev.title}`)}
-                  <div class="ev-plain-row">
-                    <span>{ev.source === "birthday" ? "🎂" : "📅"}</span>
-                    <span class="ev-plain-text">
-                      <strong>{ev.title}</strong>
-                      <span class="ev-plain-sub">
-                        {ev.dateStr}{ev.lunarBadge ? ` · 🌙 ${ev.lunarBadge}` : ""}
+                    </div>
+                  {/each}
+                  {#each workspace.relationshipsSummary.events.slice(0, 6) as ev (`${ev.source}-${ev.dateStr}-${ev.title}`)}
+                    <div class="ev-plain-row">
+                      <span>{ev.source === "birthday" ? "🎂" : "📅"}</span>
+                      <span class="ev-plain-text">
+                        <strong>{ev.title}</strong>
+                        <span class="ev-plain-sub">
+                          {ev.dateStr}{ev.lunarBadge ? ` · 🌙 ${ev.lunarBadge}` : ""}
+                        </span>
                       </span>
-                    </span>
-                  </div>
-                {/each}
-              </div>
-            {:else}
-              <p class="ev-empty">No MRs, events, or birthdays logged in this period.</p>
-            {/if}
+                    </div>
+                  {/each}
+                </div>
+              {:else}
+                <p class="ev-empty">No MRs, events, or birthdays logged in this period.</p>
+              {/if}
+            </div>
           {/if}
         </section>
 
         <!-- Completed Tasks & Notes Captured -->
         <section class="ev-card">
-          <button
-            type="button"
-            class="ev-section-toggle"
-            aria-expanded={!collapsedSections.tasks}
-            onclick={() => toggleEvidenceSection("tasks")}
-          >
-            <h3 class="j-section-eyebrow">
-              ☑️ Tasks & Notes ({workspace?.notesSummary.completedTasksCount ?? 0} done · {workspace?.notesSummary.capturedNotes.length ?? 0} notes)
+          <div class="ev-group-header">
+            <h3 class="ev-group-heading">
+              <button
+                type="button"
+                class="ev-section-toggle"
+                aria-expanded={!collapsedSections.tasks}
+                onclick={() => toggleEvidenceSection("tasks")}
+              >
+                <span class="j-section-eyebrow">
+                  ☑️ Tasks & Notes ({workspace?.notesSummary.completedTasksCount ?? 0} done · {workspace?.notesSummary.capturedNotes.length ?? 0} notes)
+                </span>
+                {@render evChevron(!!collapsedSections.tasks)}
+              </button>
             </h3>
-            <span class="ev-chevron" data-collapsed={collapsedSections.tasks ? "true" : undefined} aria-hidden="true">▾</span>
-          </button>
+          </div>
 
           {#if !collapsedSections.tasks}
-            {#if workspace && workspace.notesSummary.completedTasks.length > 0}
-              <div class="ev-sub-heading">Completed Tasks</div>
-              <div class="ev-list">
-                {#each workspace.notesSummary.completedTasks.slice(0, 8) as task (task.id)}
-                  <button type="button" class="ev-memo-row" onclick={() => onOpenMemo(task.id)}>
-                    <span>✓</span>
-                    <span class="ev-memo-text">{task.preview}</span>
-                  </button>
-                {/each}
-              </div>
-            {/if}
+            <div class="ev-group-body">
+              {#if workspace && workspace.notesSummary.completedTasks.length > 0}
+                <div class="ev-sub-heading">Completed Tasks</div>
+                <div class="ev-list">
+                  {#each workspace.notesSummary.completedTasks.slice(0, 8) as task (task.id)}
+                    <button type="button" class="ev-memo-row" onclick={() => onOpenMemo(task.id)}>
+                      <span>✓</span>
+                      <span class="ev-memo-text">{task.preview}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
 
-            {#if workspace && workspace.notesSummary.capturedNotes.length > 0}
-              <div class="ev-sub-heading">Notes Captured</div>
-              <div class="ev-list">
-                {#each workspace.notesSummary.capturedNotes.slice(0, 8) as note (note.id)}
-                  <button type="button" class="ev-memo-row" onclick={() => onOpenMemo(note.id)}>
-                    <span>{note.isPinned ? "📌" : "📝"}</span>
-                    <span class="ev-memo-text">{note.preview}</span>
-                  </button>
-                {/each}
-              </div>
-            {:else if !workspace || workspace.notesSummary.completedTasks.length === 0}
-              <p class="ev-empty">No notes or completed tasks in this window.</p>
-            {/if}
+              {#if workspace && workspace.notesSummary.capturedNotes.length > 0}
+                <div class="ev-sub-heading">Notes Captured</div>
+                <div class="ev-list">
+                  {#each workspace.notesSummary.capturedNotes.slice(0, 8) as note (note.id)}
+                    <button type="button" class="ev-memo-row" onclick={() => onOpenMemo(note.id)}>
+                      <span>{note.isPinned ? "📌" : "📝"}</span>
+                      <span class="ev-memo-text">{note.preview}</span>
+                    </button>
+                  {/each}
+                </div>
+              {:else if !workspace || workspace.notesSummary.completedTasks.length === 0}
+                <p class="ev-empty">No notes or completed tasks in this window.</p>
+              {/if}
+            </div>
           {/if}
         </section>
 
         <!-- AI Reflection Coach -->
         <section class="ev-card ev-coach-card">
-          <div class="ev-card-head">
-            <button
-              type="button"
-              class="ev-section-toggle"
-              aria-expanded={!collapsedSections.coach}
-              onclick={() => toggleEvidenceSection("coach")}
-            >
-              <h3 class="j-section-eyebrow">✨ AI Reflection Coach</h3>
-              <span class="ev-chevron" data-collapsed={collapsedSections.coach ? "true" : undefined} aria-hidden="true">▾</span>
-            </button>
+          <div class="ev-group-header">
+            <h3 class="ev-group-heading">
+              <button
+                type="button"
+                class="ev-section-toggle"
+                aria-expanded={!collapsedSections.coach}
+                onclick={() => toggleEvidenceSection("coach")}
+              >
+                <span class="j-section-eyebrow">✨ AI Reflection Coach</span>
+                {@render evChevron(!!collapsedSections.coach)}
+              </button>
+            </h3>
             <button
               type="button"
               class="ev-coach-btn"
@@ -1366,37 +1414,39 @@
           </div>
 
           {#if !collapsedSections.coach}
-            {#if coachError}
-              <p class="ev-coach-error">{coachError}</p>
-            {:else if coachPatterns.length > 0 || coachQuestions.length > 0}
-              {#if coachPatterns.length > 0}
-                <ul class="ev-coach-patterns">
-                  {#each coachPatterns as pat (pat)}
-                    <li>{pat}</li>
-                  {/each}
-                </ul>
+            <div class="ev-group-body">
+              {#if coachError}
+                <p class="ev-coach-error">{coachError}</p>
+              {:else if coachPatterns.length > 0 || coachQuestions.length > 0}
+                {#if coachPatterns.length > 0}
+                  <ul class="ev-coach-patterns">
+                    {#each coachPatterns as pat (pat)}
+                      <li>{pat}</li>
+                    {/each}
+                  </ul>
+                {/if}
+                {#if coachQuestions.length > 0}
+                  <div class="ev-coach-questions">
+                    {#each coachQuestions as q (q)}
+                      <div class="ev-coach-q-row">
+                        <span>{q}</span>
+                        <button
+                          type="button"
+                          class="ev-quote-btn"
+                          onclick={() => insertCoachQuestion(q)}
+                        >
+                          + Answer
+                        </button>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+              {:else}
+                <p class="ev-empty">
+                  Spots patterns across your highlights, meetings, and tasks — and suggests 3 reflection questions without writing for you.
+                </p>
               {/if}
-              {#if coachQuestions.length > 0}
-                <div class="ev-coach-questions">
-                  {#each coachQuestions as q (q)}
-                    <div class="ev-coach-q-row">
-                      <span>{q}</span>
-                      <button
-                        type="button"
-                        class="ev-quote-btn"
-                        onclick={() => insertCoachQuestion(q)}
-                      >
-                        + Answer
-                      </button>
-                    </div>
-                  {/each}
-                </div>
-              {/if}
-            {:else}
-              <p class="ev-empty">
-                Spots patterns across your highlights, meetings, and tasks — and suggests 3 reflection questions without writing for you.
-              </p>
-            {/if}
+            </div>
           {/if}
         </section>
       </div>
@@ -1633,7 +1683,7 @@
     flex-shrink: 0;
     height: 100%;
     border-left: 1px solid var(--color-border);
-    background: var(--color-surface-subtle, #faf8f4);
+    background: var(--color-surface);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1657,7 +1707,7 @@
 
   :global(html[data-theme="dark"]) .journal-right-drawer,
   :global(html.dark) .journal-right-drawer {
-    background: #141417;
+    background: #18181b;
     border-left-color: rgba(255, 255, 255, 0.09);
   }
 
@@ -1719,20 +1769,55 @@
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
-    padding: 0.85rem;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0;
+  }
+
+  .ev-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    background: var(--color-surface-subtle, #faf8f4);
+    transition: background-color 0.15s ease;
+  }
+
+  .ev-group-header:has(.ev-section-toggle:hover) {
+    background: var(--color-surface-hover);
+  }
+
+  :global(html[data-theme="dark"]) .ev-group-header,
+  :global(html.dark) .ev-group-header {
+    background: #1f1f24;
+  }
+
+  :global(html[data-theme="dark"]) .ev-group-header:has(.ev-section-toggle:hover),
+  :global(html.dark) .ev-group-header:has(.ev-section-toggle:hover) {
+    background: #27272d;
+  }
+
+  .ev-group-header > :not(.ev-group-heading) {
+    margin-right: 0.75rem;
+    flex-shrink: 0;
+  }
+
+  .ev-group-heading {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+    display: flex;
   }
 
   .ev-section-toggle {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.45rem;
-    flex: 1;
+    gap: 0.5rem;
+    width: 100%;
     min-width: 0;
-    padding: 0;
+    padding: 0.6rem 0.85rem;
     border: none;
     background: transparent;
     color: inherit;
@@ -1741,25 +1826,38 @@
     cursor: pointer;
   }
 
-  .ev-section-toggle:hover .j-section-eyebrow {
+  .ev-section-toggle .j-section-eyebrow {
     color: var(--color-primary);
+    font-weight: 700;
+  }
+
+  .ev-section-toggle:focus-visible {
+    outline: 2px solid var(--color-tertiary);
+    outline-offset: -2px;
   }
 
   .ev-chevron {
-    font-size: 0.82rem;
     color: var(--color-secondary);
-    transition: transform 0.18s ease;
+    transition: transform 0.18s ease, color 0.15s ease;
     flex-shrink: 0;
-    line-height: 1;
+  }
+
+  .ev-section-toggle:hover .ev-chevron {
+    color: var(--color-primary);
   }
 
   .ev-chevron[data-collapsed="true"] {
-    transform: rotate(-90deg);
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ev-chevron {
+      transition: none;
+    }
   }
 
   .journal-editor-card,
-  .j-recent-card,
-  .ev-card {
+  .j-recent-card {
     min-width: 0;
     border: 1px solid var(--color-border);
     border-radius: 12px;
@@ -1772,10 +1870,8 @@
 
   :global(html[data-theme="dark"]) .journal-editor-card,
   :global(html[data-theme="dark"]) .j-recent-card,
-  :global(html[data-theme="dark"]) .ev-card,
   :global(html.dark) .journal-editor-card,
-  :global(html.dark) .j-recent-card,
-  :global(html.dark) .ev-card {
+  :global(html.dark) .j-recent-card {
     background: #18181b;
     border-color: rgba(255, 255, 255, 0.09);
   }
@@ -2115,18 +2211,31 @@
     opacity: 0.85;
   }
 
-  /* Evidence Cards */
+  /* Evidence Sections (flush edge-to-edge) */
   .ev-card {
-    padding: 0.85rem 0.95rem;
-    gap: 0.55rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--color-border);
+    background: transparent;
   }
 
-  .ev-card-head {
+  :global(html[data-theme="dark"]) .ev-card,
+  :global(html.dark) .ev-card {
+    border-bottom-color: rgba(255, 255, 255, 0.09);
+  }
+
+  .ev-group-body {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: 0.5rem;
-    flex-wrap: wrap;
+    padding: 0.65rem 0.85rem 0.75rem;
+    border-top: 1px solid var(--color-border);
+  }
+
+  :global(html[data-theme="dark"]) .ev-group-body,
+  :global(html.dark) .ev-group-body {
+    border-top-color: rgba(255, 255, 255, 0.08);
   }
 
   .ev-mood-avg {
@@ -2374,9 +2483,13 @@
     max-width: 160px;
   }
 
-  .ev-echo-card {
-    border-color: color-mix(in srgb, var(--color-tertiary) 32%, var(--color-border));
-    background: color-mix(in srgb, var(--color-tertiary) 4%, var(--color-surface));
+  .ev-echo-card .ev-group-header {
+    background: color-mix(in srgb, var(--color-tertiary) 7%, var(--color-surface-subtle, #faf8f4));
+  }
+
+  :global(html[data-theme="dark"]) .ev-echo-card .ev-group-header,
+  :global(html.dark) .ev-echo-card .ev-group-header {
+    background: color-mix(in srgb, var(--color-tertiary) 10%, #1f1f24);
   }
 
   .ev-echo-item {
