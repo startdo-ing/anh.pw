@@ -583,6 +583,7 @@ export const personAssets = pgTable(
       .$type<"photo" | "document" | "id_card" | "contract" | "other">()
       .notNull()
       .default("other"),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
     title: text("title").notNull().default(""),
     note: text("note").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

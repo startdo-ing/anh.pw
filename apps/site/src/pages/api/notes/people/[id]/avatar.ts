@@ -34,6 +34,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
         personId: person.id,
         mediaAssetId: asset.id,
         category: "photo",
+        tags: ["Photo"],
         title: file.name,
         note: "Profile photo",
       }),

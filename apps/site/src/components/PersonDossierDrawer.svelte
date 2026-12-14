@@ -1,9 +1,4 @@
 <script lang="ts">
-  import {
-    SegmentedControl,
-    SegmentedControlIndicator,
-    SegmentedControlItem,
-  } from "@ui-sdk/svelte/segmented-control"
   import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
   import type { JournalHorizon } from "../lib/journal/periods"
   import type { MemoItem } from "../lib/models/memos"
@@ -11,11 +6,12 @@
   import { isTaskMemo, resolveMemoTaskSummary } from "../lib/notes/metadata"
   import {
     computePersonWarmth,
+    DEFAULT_PERSON_ASSET_TAGS,
     formatBirthdayLabel,
     getInitials,
     MR_STATUS_META,
+    normalizeAssetTags,
     PERSON_CIRCLE_META,
-    type PersonAssetCategory,
     type PersonAssetDto,
     type PersonFactKind,
     type PersonJournalMentionDto,
@@ -26,6 +22,7 @@
   import { buildMrInviteText } from "../lib/relationships/scheduleResolver"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
+  import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
 
   export type DossierTab = "overview" | "notes" | "assets" | "activity"
 
@@ -47,6 +44,7 @@
     onOpenMemo: (memoId: string) => void
     onOpenJournal?: (horizon: JournalHorizon, periodKey: string) => void
     onOpenScopedSearch: (person: PersonSummaryDto) => void
+    onOpenImageLightbox?: (images: LightboxImage[], index: number) => void
   }
 
   const {
@@ -67,6 +65,7 @@
     onOpenMemo,
     onOpenJournal,
     onOpenScopedSearch,
+    onOpenImageLightbox,
   }: Props = $props()
 
   const FACT_PRESETS: Array<{ label: string; kind: PersonFactKind; placeholder: string }> = [
@@ -77,14 +76,6 @@
     { label: "Address", kind: "address", placeholder: "Street, District..." },
     { label: "Key Date", kind: "date", placeholder: "YYYY-MM-DD" },
     { label: "Custom", kind: "text", placeholder: "Value..." },
-  ]
-
-  const ASSET_CATEGORIES: Array<{ value: PersonAssetCategory; label: string }> = [
-    { value: "document", label: "Document" },
-    { value: "photo", label: "Photo" },
-    { value: "id_card", label: "ID / Card" },
-    { value: "contract", label: "Contract" },
-    { value: "other", label: "Other" },
   ]
 
   let activeTab = $state<DossierTab>("overview")
@@ -114,14 +105,25 @@
   let newNoteDueAt = $state("")
   let creatingNote = $state(false)
 
-  // Assets upload
+  // Assets upload & dynamic tags
   let avatarInput = $state<HTMLInputElement | null>(null)
   let assetInput = $state<HTMLInputElement | null>(null)
-  let uploadCategory = $state<PersonAssetCategory>("document")
-  let uploadTitle = $state("")
+  let uploadTags = $state<string[]>([])
+  let uploadTagDraft = $state("")
+  let isDragOver = $state(false)
+  let dragDepth = 0
   let uploadingAvatar = $state(false)
   let uploadingAsset = $state(false)
-  let lightboxUrl = $state<string | null>(null)
+  let uploadProgress = $state<{ done: number; total: number } | null>(null)
+
+  // Inline tag editor for existing assets
+  let editingTagsAssetId = $state<string | null>(null)
+  let assetTagDraft = $state("")
+  let savingAssetTagIds = $state<string[]>([])
+
+  // Fallback PhotoSwipe lightbox when parent doesn't supply onOpenImageLightbox
+  let fallbackLightboxImages = $state.raw<LightboxImage[]>([])
+  let fallbackLightboxOpenIndex = $state<number | null>(null)
 
   const peopleById = $derived(new Map(allPeople.map((p) => [p.id, p])))
 
@@ -143,6 +145,19 @@
   const photoAssets = $derived(dossierAssets.filter((a) => a.mime.startsWith("image/")))
   const fileAssets = $derived(dossierAssets.filter((a) => !a.mime.startsWith("image/")))
 
+  const suggestedAssetTags = $derived.by(() => {
+    const combined: string[] = [...DEFAULT_PERSON_ASSET_TAGS]
+    for (const asset of dossierAssets) {
+      for (const tag of asset.tags) {
+        combined.push(tag)
+      }
+    }
+    for (const tag of uploadTags) {
+      combined.push(tag)
+    }
+    return normalizeAssetTags(combined)
+  })
+
   const MR_ACTION_LABEL: Record<ScheduleItemDto["mrStatus"], string> = {
     draft: "Drafted MR",
     requested: "Requested MR",
@@ -151,12 +166,24 @@
     cancelled: "Cancelled MR",
   }
 
-  const ASSET_ACTION_LABEL: Record<PersonAssetCategory, string> = {
-    photo: "Uploaded photo",
-    document: "Uploaded document",
-    id_card: "Uploaded ID / card",
-    contract: "Uploaded contract",
-    other: "Uploaded file",
+  function openPhotoLightbox(clickedAsset: PersonAssetDto) {
+    const images: LightboxImage[] = photoAssets.map((a) => ({
+      src: a.cdnUrl,
+      msrc: a.thumbnailUrl || a.cdnUrl,
+      width: a.width,
+      height: a.height,
+      alt: a.title || a.filename,
+    }))
+    const index = Math.max(
+      0,
+      photoAssets.findIndex((a) => a.id === clickedAsset.id),
+    )
+    if (onOpenImageLightbox) {
+      onOpenImageLightbox(images, index)
+    } else {
+      fallbackLightboxImages = images
+      fallbackLightboxOpenIndex = index
+    }
   }
 
   const activityTimeline = $derived.by(() => {
@@ -222,17 +249,17 @@
         id: `asset:${a.id}`,
         kind: "asset",
         dateKey: a.createdAt.slice(0, 10),
-        action: ASSET_ACTION_LABEL[a.category] ?? "Uploaded file",
+        action: isImage ? "Uploaded photo" : "Uploaded file",
         title: a.title || a.filename,
         subtitle: [
-          isImage ? "Photo" : a.category.replace("_", " "),
+          a.tags.length > 0 ? a.tags.join(", ") : isImage ? "Photo" : "File",
           formatBytes(a.size),
           isCurrentAvatar ? "Current avatar" : "",
         ]
           .filter(Boolean)
           .join(" · "),
         href: isImage ? undefined : a.cdnUrl,
-        onClick: isImage ? () => (lightboxUrl = a.cdnUrl) : undefined,
+        onClick: isImage ? () => openPhotoLightbox(a) : undefined,
       })
     }
 
@@ -290,7 +317,11 @@
       dossierMemos = []
       dossierAssets = []
       dossierJournal = []
-      lightboxUrl = null
+      fallbackLightboxOpenIndex = null
+      editingTagsAssetId = null
+      assetTagDraft = ""
+      uploadTags = []
+      uploadTagDraft = ""
       return
     }
     if (id !== loadedPersonId) {
@@ -312,20 +343,29 @@
 
   async function persistQuickFacts(nextFacts: PersonQuickFact[]) {
     if (!person || savingFacts) return
+    const previousPerson = person
     savingFacts = true
+    onPersonUpdated({ ...previousPerson, quickFacts: nextFacts })
+
     try {
-      const res = await fetch(`/api/notes/people/${person.id}`, {
+      const res = await fetch(`/api/notes/people/${previousPerson.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ quickFacts: nextFacts }),
       })
-      const data = (await res.json()) as { ok?: boolean; person?: PersonSummaryDto; error?: string }
-      if (!res.ok || !data.ok || !data.person) {
-        toast.error(data.error ?? "Failed to update metadata")
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        person?: PersonSummaryDto
+        error?: string
+      } | null
+      if (!res.ok || !data?.ok || !data.person) {
+        onPersonUpdated(previousPerson)
+        toast.error(data?.error ?? "Failed to update metadata")
         return
       }
       onPersonUpdated(data.person)
     } catch {
+      onPersonUpdated(previousPerson)
       toast.error("Failed to update metadata")
     } finally {
       savingFacts = false
@@ -348,10 +388,10 @@
         ...(newFactPinned ? { pinned: true } : {}),
       },
     ]
-    await persistQuickFacts(nextFacts)
     newFactValue = ""
     newFactPinned = false
     showFactComposer = false
+    await persistQuickFacts(nextFacts)
   }
 
   async function toggleFactPinned(idx: number) {
@@ -402,21 +442,30 @@
   }
 
   async function toggleMemoStreamScope(memo: MemoItem) {
+    const previousMemo = memo
     const nextScope = memo.streamScope === "contact" ? "main" : "contact"
+    const optimisticMemo: MemoItem = { ...memo, streamScope: nextScope }
+    dossierMemos = dossierMemos.map((m) => (m.id === memo.id ? optimisticMemo : m))
+    toast.success(
+      nextScope === "main" ? "Now visible in main Notes" : "Hidden from main Notes",
+    )
+
     try {
       const res = await fetch(`/api/notes/${memo.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ streamScope: nextScope }),
       })
-      const data = (await res.json()) as { ok?: boolean; memo?: MemoItem }
-      if (res.ok && data.ok && data.memo) {
-        dossierMemos = dossierMemos.map((m) => (m.id === memo.id ? data.memo! : m))
-        toast.success(
-          nextScope === "main" ? "Now visible in main Notes" : "Hidden from main Notes",
-        )
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        memo?: MemoItem
+      } | null
+      if (!res.ok || !data?.ok || !data.memo) {
+        throw new Error("Failed to update note visibility")
       }
+      dossierMemos = dossierMemos.map((m) => (m.id === memo.id ? data.memo! : m))
     } catch {
+      dossierMemos = dossierMemos.map((m) => (m.id === memo.id ? previousMemo : m))
       toast.error("Failed to update note visibility")
     }
   }
@@ -456,70 +505,284 @@
     }
   }
 
-  async function handleAssetUpload(e: Event) {
-    const input = e.currentTarget as HTMLInputElement
-    const file = input.files?.[0]
-    input.value = ""
-    if (!file || !person) return
+  function toggleUploadTag(tag: string) {
+    const key = tag.toLowerCase()
+    if (uploadTags.some((t) => t.toLowerCase() === key)) {
+      uploadTags = uploadTags.filter((t) => t.toLowerCase() !== key)
+    } else {
+      uploadTags = normalizeAssetTags([...uploadTags, tag])
+    }
+  }
+
+  function commitUploadTagDraft() {
+    const added = normalizeAssetTags(uploadTagDraft)
+    if (added.length > 0) {
+      uploadTags = normalizeAssetTags([...uploadTags, ...added])
+    }
+    uploadTagDraft = ""
+  }
+
+  function handleUploadTagKeydown(e: KeyboardEvent) {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault()
+      commitUploadTagDraft()
+    } else if (e.key === "Backspace" && !uploadTagDraft && uploadTags.length > 0) {
+      uploadTags = uploadTags.slice(0, -1)
+    }
+  }
+
+  async function uploadAssetFiles(files: File[]) {
+    if (!person || files.length === 0 || uploadingAsset) return
+    const targetPersonId = person.id
+    const selectedTags = normalizeAssetTags([
+      ...uploadTags,
+      ...(uploadTagDraft.trim() ? normalizeAssetTags(uploadTagDraft) : []),
+    ])
+    if (uploadTagDraft.trim()) {
+      uploadTags = selectedTags
+      uploadTagDraft = ""
+    }
+
     uploadingAsset = true
+    uploadProgress = { done: 0, total: files.length }
+    const uploaded: PersonAssetDto[] = []
+    let failedCount = 0
+
     try {
-      const form = new FormData()
-      form.append("file", file)
-      form.append("category", uploadCategory)
-      if (uploadTitle.trim()) form.append("title", uploadTitle.trim())
-      const res = await fetch(`/api/notes/people/${person.id}/assets`, {
-        method: "POST",
-        body: form,
-      })
-      const data = (await res.json()) as { ok?: boolean; asset?: PersonAssetDto; error?: string }
-      if (!res.ok || !data.ok || !data.asset) {
-        toast.error(data.error ?? "Upload failed")
-        return
+      for (const file of files) {
+        try {
+          const form = new FormData()
+          form.append("file", file)
+          if (selectedTags.length > 0) {
+            form.append("tags", JSON.stringify(selectedTags))
+          }
+          const res = await fetch(`/api/notes/people/${targetPersonId}/assets`, {
+            method: "POST",
+            body: form,
+          })
+          const data = (await res.json()) as {
+            ok?: boolean
+            asset?: PersonAssetDto
+            error?: string
+          }
+          if (!res.ok || !data.ok || !data.asset) {
+            failedCount += 1
+          } else {
+            uploaded.push(data.asset)
+            if (person?.id === targetPersonId) {
+              dossierAssets = [data.asset, ...dossierAssets]
+            }
+          }
+        } catch {
+          failedCount += 1
+        } finally {
+          uploadProgress = {
+            done: (uploadProgress?.done ?? 0) + 1,
+            total: files.length,
+          }
+        }
       }
-      dossierAssets = [data.asset, ...dossierAssets]
-      uploadTitle = ""
-      toast.success("Asset uploaded")
-    } catch {
-      toast.error("Upload failed")
+
+      if (uploaded.length > 0 && failedCount === 0) {
+        toast.success(
+          uploaded.length === 1 ? "Asset uploaded" : `Uploaded ${uploaded.length} files`,
+        )
+      } else if (uploaded.length > 0 && failedCount > 0) {
+        toast.error(`Uploaded ${uploaded.length}/${files.length} files (${failedCount} failed)`)
+      } else {
+        toast.error(files.length === 1 ? "Upload failed" : "All file uploads failed")
+      }
     } finally {
       uploadingAsset = false
+      uploadProgress = null
+    }
+  }
+
+  async function handleAssetUpload(e: Event) {
+    const input = e.currentTarget as HTMLInputElement
+    const files = Array.from(input.files ?? [])
+    input.value = ""
+    if (files.length === 0) return
+    await uploadAssetFiles(files)
+  }
+
+  function handleDropzoneDragEnter(e: DragEvent) {
+    e.preventDefault()
+    dragDepth += 1
+    isDragOver = true
+  }
+
+  function handleDropzoneDragOver(e: DragEvent) {
+    e.preventDefault()
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "copy"
+    }
+  }
+
+  function handleDropzoneDragLeave(e: DragEvent) {
+    e.preventDefault()
+    dragDepth = Math.max(0, dragDepth - 1)
+    if (dragDepth === 0) {
+      isDragOver = false
+    }
+  }
+
+  function handleDropzoneDrop(e: DragEvent) {
+    e.preventDefault()
+    dragDepth = 0
+    isDragOver = false
+    const files = Array.from(e.dataTransfer?.files ?? [])
+    if (files.length > 0) {
+      void uploadAssetFiles(files)
+    }
+  }
+
+  function toggleAssetTagEditor(assetId: string) {
+    if (editingTagsAssetId === assetId) {
+      editingTagsAssetId = null
+      assetTagDraft = ""
+    } else {
+      editingTagsAssetId = assetId
+      assetTagDraft = ""
+    }
+  }
+
+  async function saveAssetTags(asset: PersonAssetDto, nextTagsRaw: string[]) {
+    if (!person) return
+    const targetPersonId = person.id
+    const nextTags = normalizeAssetTags(nextTagsRaw)
+    const previousTags = asset.tags
+    if (
+      nextTags.length === previousTags.length &&
+      nextTags.every((t, i) => t === previousTags[i])
+    ) {
+      return
+    }
+
+    // Optimistic update
+    dossierAssets = dossierAssets.map((a) =>
+      a.id === asset.id ? { ...a, tags: nextTags } : a,
+    )
+    savingAssetTagIds = [...savingAssetTagIds, asset.id]
+    try {
+      const res = await fetch(`/api/notes/people/${targetPersonId}/assets`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assetId: asset.id, tags: nextTags }),
+      })
+      const data = (await res.json()) as {
+        ok?: boolean
+        asset?: PersonAssetDto
+        error?: string
+      }
+      if (!res.ok || !data.ok || !data.asset) {
+        if (person?.id === targetPersonId) {
+          dossierAssets = dossierAssets.map((a) =>
+            a.id === asset.id ? { ...a, tags: previousTags } : a,
+          )
+        }
+        toast.error(data.error ?? "Failed to update tags")
+        return
+      }
+      if (person?.id === targetPersonId) {
+        dossierAssets = dossierAssets.map((a) => (a.id === asset.id ? data.asset! : a))
+      }
+    } catch {
+      if (person?.id === targetPersonId) {
+        dossierAssets = dossierAssets.map((a) =>
+          a.id === asset.id ? { ...a, tags: previousTags } : a,
+        )
+      }
+      toast.error("Failed to update tags")
+    } finally {
+      savingAssetTagIds = savingAssetTagIds.filter((id) => id !== asset.id)
+    }
+  }
+
+  function addTagToAsset(asset: PersonAssetDto, tag: string) {
+    const added = normalizeAssetTags(tag)
+    if (added.length === 0) return
+    void saveAssetTags(asset, [...asset.tags, ...added])
+  }
+
+  function removeTagFromAsset(asset: PersonAssetDto, tag: string) {
+    const key = tag.toLowerCase()
+    void saveAssetTags(
+      asset,
+      asset.tags.filter((t) => t.toLowerCase() !== key),
+    )
+  }
+
+  function commitAssetTagDraft(asset: PersonAssetDto) {
+    const raw = assetTagDraft.trim()
+    if (!raw) return
+    assetTagDraft = ""
+    addTagToAsset(asset, raw)
+  }
+
+  function handleAssetTagDraftKeydown(e: KeyboardEvent, asset: PersonAssetDto) {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault()
+      commitAssetTagDraft(asset)
+    } else if (e.key === "Escape") {
+      e.stopPropagation()
+      editingTagsAssetId = null
+      assetTagDraft = ""
     }
   }
 
   async function promoteToAvatar(asset: PersonAssetDto) {
     if (!person) return
+    const previousPerson = person
+    onPersonUpdated({ ...previousPerson, avatarUrl: asset.url })
+    toast.success("Profile photo updated")
+
     try {
-      const res = await fetch(`/api/notes/people/${person.id}`, {
+      const res = await fetch(`/api/notes/people/${previousPerson.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "set_avatar_from_asset", assetId: asset.id }),
       })
-      const data = (await res.json()) as { ok?: boolean; person?: PersonSummaryDto; error?: string }
-      if (!res.ok || !data.ok || !data.person) {
-        toast.error(data.error ?? "Failed to update profile photo")
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        person?: PersonSummaryDto
+        error?: string
+      } | null
+      if (!res.ok || !data?.ok || !data.person) {
+        onPersonUpdated(previousPerson)
+        toast.error(data?.error ?? "Failed to update profile photo")
         return
       }
       onPersonUpdated(data.person)
-      toast.success("Profile photo updated")
     } catch {
+      onPersonUpdated(previousPerson)
       toast.error("Failed to update profile photo")
     }
   }
 
   async function removeAsset(asset: PersonAssetDto) {
     if (!person) return
+    const targetPersonId = person.id
+    const originalIndex = dossierAssets.findIndex((a) => a.id === asset.id)
+    dossierAssets = dossierAssets.filter((a) => a.id !== asset.id)
+    toast.success("Asset removed from contact")
+
     try {
       const res = await fetch(
-        `/api/notes/people/${person.id}/assets?assetId=${encodeURIComponent(asset.id)}`,
+        `/api/notes/people/${targetPersonId}/assets?assetId=${encodeURIComponent(asset.id)}`,
         { method: "DELETE" },
       )
       if (!res.ok) {
-        toast.error("Failed to remove asset")
-        return
+        throw new Error("Failed to remove asset")
       }
-      dossierAssets = dossierAssets.filter((a) => a.id !== asset.id)
-      toast.success("Asset removed from contact")
     } catch {
+      if (person?.id === targetPersonId && !dossierAssets.some((a) => a.id === asset.id)) {
+        const nextAssets = [...dossierAssets]
+        const insertAt =
+          originalIndex >= 0 && originalIndex <= nextAssets.length ? originalIndex : 0
+        nextAssets.splice(insertAt, 0, asset)
+        dossierAssets = nextAssets
+      }
       toast.error("Failed to remove asset")
     }
   }
@@ -542,11 +805,12 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (hasUpperModalOpen || !person) return
+    if (hasUpperModalOpen || fallbackLightboxOpenIndex !== null || !person) return
     if (e.key === "Escape") {
-      if (lightboxUrl) {
+      if (editingTagsAssetId) {
         e.preventDefault()
-        lightboxUrl = null
+        editingTagsAssetId = null
+        assetTagDraft = ""
         return
       }
       e.preventDefault()
@@ -554,6 +818,51 @@
     }
   }}
 />
+
+{#snippet assetTagEditor(asset: PersonAssetDto)}
+  {@const assetTagKeys = new Set(asset.tags.map((t) => t.toLowerCase()))}
+  {@const quickSuggestions = suggestedAssetTags.filter((t) => !assetTagKeys.has(t.toLowerCase()))}
+  <div class="pd-asset-tag-editor">
+    <div class="pd-asset-tag-input-row">
+      <input
+        type="text"
+        class="pd-asset-tag-input"
+        placeholder="Type tag & press Enter…"
+        bind:value={assetTagDraft}
+        onkeydown={(e) => handleAssetTagDraftKeydown(e, asset)}
+      />
+      <button
+        type="button"
+        class="pd-mini-btn"
+        disabled={!assetTagDraft.trim()}
+        onclick={() => commitAssetTagDraft(asset)}
+      >
+        Add
+      </button>
+      <button
+        type="button"
+        class="pd-mini-btn"
+        title="Close tag editor"
+        onclick={() => toggleAssetTagEditor(asset.id)}
+      >
+        Done
+      </button>
+    </div>
+    {#if quickSuggestions.length > 0}
+      <div class="pd-tag-suggestions">
+        {#each quickSuggestions as sug (sug)}
+          <button
+            type="button"
+            class="pd-tag-suggestion-btn"
+            onclick={() => addTagToAsset(asset, sug)}
+          >
+            + {sug}
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/snippet}
 
 {#if person}
   <div
@@ -1007,43 +1316,92 @@
           </TabsPanel>
           <TabsPanel value="assets" class="pd-tab-panel">
           <section class="pd-section">
-            <h3 class="pd-section-title">Upload Contact Asset</h3>
-            <div class="pd-asset-upload-bar">
-              <SegmentedControl
-                class="pd-seg-control"
-                aria-label="Asset category"
-                value={uploadCategory}
-                onValueChange={(next) => {
-                  if (next) uploadCategory = next as PersonAssetCategory
-                }}
+            <h3 class="pd-section-title">Upload Contact Assets</h3>
+            <div class="pd-asset-upload-container">
+              <input
+                bind:this={assetInput}
+                type="file"
+                multiple
+                class="sr-only"
+                onchange={handleAssetUpload}
+              />
+              <button
+                type="button"
+                class="pd-dropzone"
+                data-drag-over={isDragOver ? "true" : "false"}
+                data-uploading={uploadingAsset ? "true" : "false"}
+                disabled={uploadingAsset}
+                aria-busy={uploadingAsset}
+                onclick={() => assetInput?.click()}
+                ondragenter={handleDropzoneDragEnter}
+                ondragover={handleDropzoneDragOver}
+                ondragleave={handleDropzoneDragLeave}
+                ondrop={handleDropzoneDrop}
               >
-                <SegmentedControlIndicator class="pd-seg-indicator" />
-                {#each ASSET_CATEGORIES as cat (cat.value)}
-                  <SegmentedControlItem class="pd-seg-item" value={cat.value}>
-                    {cat.label}
-                  </SegmentedControlItem>
-                {/each}
-              </SegmentedControl>
-              <div class="pd-asset-upload-row">
-                <input
-                  type="text"
-                  placeholder="Title (optional, defaults to filename)"
-                  bind:value={uploadTitle}
-                />
-                <input
-                  bind:this={assetInput}
-                  type="file"
-                  class="sr-only"
-                  onchange={handleAssetUpload}
-                />
-                <button
-                  type="button"
-                  class="pd-primary-btn"
-                  disabled={uploadingAsset}
-                  onclick={() => assetInput?.click()}
-                >
-                  {uploadingAsset ? "Uploading…" : "+ Upload File"}
-                </button>
+                <span class="pd-dropzone-icon" aria-hidden="true">
+                  {uploadingAsset ? "⏳" : isDragOver ? "📥" : "☁️"}
+                </span>
+                <span class="pd-dropzone-title" aria-live="polite">
+                  {#if uploadingAsset && uploadProgress}
+                    Uploading {uploadProgress.done}/{uploadProgress.total}…
+                  {:else if isDragOver}
+                    Drop files to upload
+                  {:else}
+                    Drop files here or click to browse
+                  {/if}
+                </span>
+                <span class="pd-dropzone-sub">
+                  Supports multiple files · Photos, PDFs, documents & more
+                </span>
+              </button>
+
+              <div class="pd-upload-tags-box">
+                <div class="pd-upload-tags-head">
+                  <span class="pd-upload-tags-label">Tags for upload</span>
+                  {#if uploadTags.length === 0}
+                    <span class="pd-upload-tags-hint">Auto: Photo / Document</span>
+                  {:else}
+                    <button
+                      type="button"
+                      class="pd-link-btn"
+                      onclick={() => (uploadTags = [])}
+                    >
+                      Clear
+                    </button>
+                  {/if}
+                </div>
+                <div class="pd-tag-chip-list">
+                  {#each suggestedAssetTags as tag (tag)}
+                    {@const active = uploadTags.some(
+                      (t) => t.toLowerCase() === tag.toLowerCase(),
+                    )}
+                    <button
+                      type="button"
+                      class="pd-tag-toggle"
+                      data-active={active ? "true" : "false"}
+                      onclick={() => toggleUploadTag(tag)}
+                    >
+                      {tag}
+                    </button>
+                  {/each}
+                </div>
+                <div class="pd-custom-tag-row">
+                  <input
+                    type="text"
+                    class="pd-custom-tag-input"
+                    placeholder="Add custom tag (press Enter or comma)…"
+                    bind:value={uploadTagDraft}
+                    onkeydown={handleUploadTagKeydown}
+                  />
+                  <button
+                    type="button"
+                    class="pd-mini-btn"
+                    disabled={!uploadTagDraft.trim()}
+                    onclick={commitUploadTagDraft}
+                  >
+                    + Tag
+                  </button>
+                </div>
               </div>
             </div>
           </section>
@@ -1052,22 +1410,51 @@
             <h3 class="pd-section-title">Photos & Avatar History ({photoAssets.length})</h3>
             {#if photoAssets.length === 0}
               <p class="pd-muted">No photos uploaded yet.</p>
-    {:else}
+            {:else}
               <div class="pd-photo-grid">
                 {#each photoAssets as asset (asset.id)}
                   {@const isCurrentAvatar = person.avatarMediaAssetId === asset.mediaAssetId}
-                  <div class="pd-photo-card">
+                  {@const isEditingTags = editingTagsAssetId === asset.id}
+                  <div class="pd-photo-card" data-editing-tags={isEditingTags ? "true" : "false"}>
                     <button
                       type="button"
                       class="pd-photo-thumb"
-                      onclick={() => (lightboxUrl = asset.cdnUrl)}
+                      onclick={() => openPhotoLightbox(asset)}
                     >
                       <img src={asset.thumbnailUrl || asset.cdnUrl} alt={asset.title || asset.filename} />
                     </button>
+                    <div class="pd-photo-tags-row">
+                      {#each asset.tags as tag (tag)}
+                        <span class="pd-asset-tag-pill">
+                          {tag}
+                          {#if isEditingTags}
+                            <button
+                              type="button"
+                              class="pd-asset-tag-remove"
+                              aria-label="Remove tag {tag}"
+                              onclick={() => removeTagFromAsset(asset, tag)}
+                            >
+                              ×
+                            </button>
+                          {/if}
+                        </span>
+                      {/each}
+                      <button
+                        type="button"
+                        class="pd-tag-edit-btn"
+                        title="Edit tags"
+                        onclick={() => toggleAssetTagEditor(asset.id)}
+                      >
+                        {isEditingTags ? "✓" : "+ Tag"}
+                      </button>
+                    </div>
+                    {#if isEditingTags}
+                      {@render assetTagEditor(asset)}
+                    {/if}
                     <div class="pd-photo-actions">
                       {#if isCurrentAvatar}
                         <span class="pd-current-avatar-badge">Current Avatar</span>
-              {:else}
+                      {:else}
                         <button
                           type="button"
                           class="pd-mini-btn"
@@ -1094,17 +1481,46 @@
             <h3 class="pd-section-title">Documents & Files ({fileAssets.length})</h3>
             {#if fileAssets.length === 0}
               <p class="pd-muted">No documents attached yet.</p>
-    {:else}
+            {:else}
               <div class="pd-file-list">
                 {#each fileAssets as asset (asset.id)}
+                  {@const isEditingTags = editingTagsAssetId === asset.id}
                   <div class="pd-file-row">
                     <div class="pd-file-info">
                       <a href={asset.cdnUrl} target="_blank" rel="noopener noreferrer" class="pd-file-name">
                         📄 {asset.title || asset.filename}
                       </a>
                       <span class="pd-file-meta">
-                        {asset.category} · {formatBytes(asset.size)} · {asset.createdAt.slice(0, 10)}
+                        {formatBytes(asset.size)} · {asset.createdAt.slice(0, 10)}
                       </span>
+                      <div class="pd-file-tags-row">
+                        {#each asset.tags as tag (tag)}
+                          <span class="pd-asset-tag-pill">
+                            {tag}
+                            {#if isEditingTags}
+                              <button
+                                type="button"
+                                class="pd-asset-tag-remove"
+                                aria-label="Remove tag {tag}"
+                                onclick={() => removeTagFromAsset(asset, tag)}
+                              >
+                                ×
+                              </button>
+                            {/if}
+                          </span>
+                        {/each}
+                        <button
+                          type="button"
+                          class="pd-tag-edit-btn"
+                          title="Edit tags"
+                          onclick={() => toggleAssetTagEditor(asset.id)}
+                        >
+                          {isEditingTags ? "Done" : "+ Tag"}
+                        </button>
+                      </div>
+                      {#if isEditingTags}
+                        {@render assetTagEditor(asset)}
+                      {/if}
                     </div>
                     <button
                       type="button"
@@ -1171,15 +1587,8 @@
   </div>
 {/if}
 
-{#if lightboxUrl}
-  <div
-    class="pd-lightbox"
-    role="dialog"
-    aria-modal="true"
-    onclick={() => (lightboxUrl = null)}
-  >
-    <img src={lightboxUrl} alt="Full resolution preview" />
-  </div>
+{#if !onOpenImageLightbox}
+  <ImageLightbox images={fallbackLightboxImages} bind:openIndex={fallbackLightboxOpenIndex} />
 {/if}
 
 <style>
@@ -1753,113 +2162,177 @@
     border-radius: 6px;
   }
 
-  .pd-asset-upload-bar {
+  .pd-asset-upload-container {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.7rem;
   }
 
-  .pd-asset-upload-row {
+  .pd-dropzone {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    width: 100%;
+    padding: 1.35rem 1rem;
+    border: 1.5px dashed var(--color-border);
+    border-radius: 12px;
+    background: var(--color-surface-subtle, rgba(15, 23, 42, 0.02));
+    color: var(--color-text);
+    cursor: pointer;
+    text-align: center;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease,
+      transform 120ms ease;
+  }
+
+  .pd-dropzone:hover:not(:disabled) {
+    border-color: var(--color-accent, #2563eb);
+    background: color-mix(in srgb, var(--color-accent, #2563eb) 5%, transparent);
+  }
+
+  .pd-dropzone[data-drag-over="true"] {
+    border-color: var(--color-accent, #2563eb);
+    border-style: solid;
+    background: color-mix(in srgb, var(--color-accent, #2563eb) 10%, transparent);
+    transform: scale(0.995);
+  }
+
+  .pd-dropzone:disabled {
+    opacity: 0.7;
+    cursor: progress;
+  }
+
+  .pd-dropzone-icon {
+    font-size: 1.55rem;
+    line-height: 1;
+  }
+
+  .pd-dropzone-title {
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  .pd-dropzone-sub {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+
+  .pd-upload-tags-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface-subtle, rgba(15, 23, 42, 0.015));
+  }
+
+  .pd-upload-tags-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 0.5rem;
   }
 
-  .pd-asset-upload-row input {
-    flex: 1;
-    min-width: 140px;
+  .pd-upload-tags-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
   }
 
-  :global(.pd-seg-control) {
-    position: relative;
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px;
-    padding: 3px;
-    border-radius: 10px;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface-subtle, rgba(0, 0, 0, 0.04));
-    isolation: isolate;
-    max-width: 100%;
-    align-self: flex-start;
+  .pd-upload-tags-hint {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
   }
 
-  :global(html[data-theme="dark"]) :global(.pd-seg-control),
-  :global(html.dark) :global(.pd-seg-control) {
-    background: rgba(255, 255, 255, 0.06);
-  }
-
-  :global(.pd-seg-item) {
-    position: relative;
-    z-index: 1;
+  .pd-link-btn {
     border: none;
     background: transparent;
-    color: var(--color-text-muted);
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 0.34rem 0.65rem;
-    border-radius: 7px;
+    padding: 0;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--color-accent, #2563eb);
     cursor: pointer;
-    white-space: nowrap;
-    transition: color 140ms ease;
   }
 
-  :global(.pd-seg-item:hover) {
+  .pd-link-btn:hover {
+    text-decoration: underline;
+  }
+
+  .pd-tag-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .pd-tag-toggle {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface, #fff);
+    color: var(--color-text-muted);
+    font-size: 0.74rem;
+    font-weight: 500;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition:
+      border-color 120ms ease,
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .pd-tag-toggle:hover {
+    border-color: var(--color-accent, #2563eb);
     color: var(--color-text);
   }
 
-  :global(.pd-seg-item[data-checked]) {
-    color: var(--color-text);
+  .pd-tag-toggle[data-active="true"] {
+    border-color: var(--color-accent, #2563eb);
+    background: color-mix(in srgb, var(--color-accent, #2563eb) 14%, transparent);
+    color: var(--color-accent, #2563eb);
+    font-weight: 600;
   }
 
-  :global(html[data-theme="dark"]) :global(.pd-seg-item[data-checked]),
-  :global(html.dark) :global(.pd-seg-item[data-checked]) {
-    color: #f4f4f5;
+  .pd-custom-tag-row,
+  .pd-asset-tag-input-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
   }
 
-  :global(.pd-seg-indicator) {
-    position: absolute;
-    z-index: 0;
-    top: var(--segmented-control-indicator-top);
-    left: var(--segmented-control-indicator-left);
-    width: var(--segmented-control-indicator-width);
-    height: var(--segmented-control-indicator-height);
+  .pd-custom-tag-input,
+  .pd-asset-tag-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.32rem 0.55rem;
+    font-size: 0.78rem;
+    border: 1px solid var(--color-border);
     border-radius: 7px;
-    background: var(--color-surface, #ffffff);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 0 0 1px var(--color-border);
-    pointer-events: none;
-    transition-property: top, left, width, height;
-    transition-duration: 160ms;
-    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  :global(html[data-theme="dark"]) :global(.pd-seg-indicator),
-  :global(html.dark) :global(.pd-seg-indicator) {
-    background: #27272a;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  }
-
-  :global(.pd-seg-indicator:not([data-visible])) {
-    opacity: 0;
-  }
-
-  :global(.pd-seg-indicator[data-activation-direction="none"]) {
-    transition: none;
+    background: var(--color-surface, #fff);
+    color: var(--color-text);
   }
 
   .pd-photo-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
-    gap: 0.6rem;
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 0.65rem;
   }
 
   .pd-photo-card {
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: 9px;
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    background: var(--color-surface, #fff);
+  }
+
+  .pd-photo-card[data-editing-tags="true"] {
+    grid-column: 1 / -1;
   }
 
   .pd-photo-thumb {
@@ -1867,8 +2340,13 @@
     padding: 0;
     background: transparent;
     aspect-ratio: 1;
-    cursor: pointer;
+    cursor: zoom-in;
     overflow: hidden;
+  }
+
+  .pd-photo-card[data-editing-tags="true"] .pd-photo-thumb {
+    aspect-ratio: 16 / 9;
+    max-height: 220px;
   }
 
   .pd-photo-thumb img {
@@ -1877,12 +2355,110 @@
     object-fit: cover;
   }
 
+  .pd-photo-tags-row,
+  .pd-file-tags-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .pd-photo-tags-row {
+    padding: 0.35rem 0.4rem 0.15rem;
+  }
+
+  .pd-file-tags-row {
+    margin-top: 0.2rem;
+  }
+
+  .pd-asset-tag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-size: 0.68rem;
+    font-weight: 500;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-accent, #2563eb) 10%, transparent);
+    color: var(--color-accent, #2563eb);
+    border: 1px solid color-mix(in srgb, var(--color-accent, #2563eb) 22%, transparent);
+    max-width: 100%;
+  }
+
+  .pd-asset-tag-remove {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 0.8rem;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0.75;
+  }
+
+  .pd-asset-tag-remove:hover {
+    opacity: 1;
+  }
+
+  .pd-tag-edit-btn {
+    border: 1px dashed var(--color-border);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.68rem;
+    font-weight: 500;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .pd-tag-edit-btn:hover {
+    border-color: var(--color-accent, #2563eb);
+    color: var(--color-accent, #2563eb);
+  }
+
+  .pd-asset-tag-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.45rem 0.5rem;
+    margin: 0.25rem 0.35rem 0.15rem;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-surface-subtle, rgba(15, 23, 42, 0.03));
+  }
+
+  .pd-file-info .pd-asset-tag-editor {
+    margin: 0.35rem 0 0;
+  }
+
+  .pd-tag-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .pd-tag-suggestion-btn {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface, #fff);
+    color: var(--color-text-muted);
+    font-size: 0.69rem;
+    padding: 0.12rem 0.42rem;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .pd-tag-suggestion-btn:hover {
+    border-color: var(--color-accent, #2563eb);
+    color: var(--color-accent, #2563eb);
+  }
+
   .pd-photo-actions {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.3rem;
+    padding: 0.35rem 0.4rem;
     gap: 0.25rem;
+    margin-top: auto;
   }
 
   .pd-current-avatar-badge {
@@ -1892,6 +2468,7 @@
   }
 
   .pd-file-info {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
@@ -1978,23 +2555,5 @@
   .pd-timeline-meta {
     font-size: 0.76rem;
     color: var(--color-text-muted);
-  }
-
-  .pd-lightbox {
-    position: fixed;
-    inset: 0;
-    z-index: 80;
-    background: rgba(0, 0, 0, 0.85);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1.5rem;
-    cursor: zoom-out;
-  }
-
-  .pd-lightbox img {
-    max-width: 100%;
-    max-height: 100%;
-    border-radius: 10px;
   }
 </style>

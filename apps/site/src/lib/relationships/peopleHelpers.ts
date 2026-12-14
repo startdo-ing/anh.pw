@@ -29,11 +29,78 @@ export interface PersonQuickFact {
 
 export type PersonAssetCategory = "photo" | "document" | "id_card" | "contract" | "other"
 
+export const DEFAULT_PERSON_ASSET_TAGS = [
+  "Document",
+  "Photo",
+  "ID / Card",
+  "Contract",
+  "Other",
+] as const
+
+export function legacyCategoryToTag(category: string | null | undefined): string {
+  switch (category) {
+    case "photo":
+      return "Photo"
+    case "document":
+      return "Document"
+    case "id_card":
+      return "ID / Card"
+    case "contract":
+      return "Contract"
+    case "other":
+      return "Other"
+    default: {
+      const cleaned = String(category ?? "").trim()
+      return cleaned || "Other"
+    }
+  }
+}
+
+export function normalizeAssetTags(raw: unknown): string[] {
+  const items: string[] = []
+  if (Array.isArray(raw)) {
+    for (const entry of raw) {
+      if (typeof entry === "string") items.push(entry)
+    }
+  } else if (typeof raw === "string") {
+    for (const part of raw.split(",")) {
+      items.push(part)
+    }
+  }
+
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of items) {
+    const cleaned = item.trim().replace(/^#+/, "").replace(/\s+/g, " ").slice(0, 40).trim()
+    if (!cleaned) continue
+    const key = cleaned.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(cleaned)
+    if (out.length >= 20) break
+  }
+  return out
+}
+
+export function inferLegacyCategoryFromTags(tags: string[], mime?: string): PersonAssetCategory {
+  for (const tag of tags) {
+    const lower = tag.toLowerCase()
+    if (lower === "photo" || lower === "avatar" || lower === "image") return "photo"
+    if (lower === "id / card" || lower === "id card" || lower === "id") return "id_card"
+    if (lower === "contract") return "contract"
+    if (lower === "document" || lower === "doc") return "document"
+    if (lower === "other") return "other"
+  }
+  if (mime?.startsWith("image/")) return "photo"
+  return "other"
+}
+
 export interface PersonAssetDto {
   id: string
   personId: string
   mediaAssetId: string
   category: PersonAssetCategory
+  tags: string[]
   title: string
   note: string
   filename: string

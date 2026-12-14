@@ -15,11 +15,14 @@ import { parseIsoDateParts, solarToLunar } from "../lunar/vietnameseLunar"
 import { ensureAvatarForExistingAsset } from "../media/storage"
 import { sanitizeLinkImageUrl } from "../notes/linkDetails"
 import {
+  inferLegacyCategoryFromTags,
   isMrStatus,
   isPersonCircle,
   isScheduleItemKind,
   isScheduleRecurrence,
+  legacyCategoryToTag,
   type MrStatus,
+  normalizeAssetTags,
   normalizeSearchFold,
   type PersonAssetCategory,
   type PersonAssetDto,
@@ -269,6 +272,7 @@ export async function createPerson(input: UpsertPersonInput): Promise<PersonSumm
         personId: row.id,
         mediaAssetId: avatarMediaAssetId,
         category: "photo",
+        tags: ["Photo"],
         title: "Profile photo",
         note: "",
       })
@@ -811,6 +815,7 @@ export async function listPersonAssets(personId: string): Promise<PersonAssetDto
       personId: personAssets.personId,
       mediaAssetId: personAssets.mediaAssetId,
       category: personAssets.category,
+      tags: personAssets.tags,
       title: personAssets.title,
       note: personAssets.note,
       createdAt: personAssets.createdAt,
@@ -832,6 +837,7 @@ export async function listPersonAssets(personId: string): Promise<PersonAssetDto
     personId: r.personId,
     mediaAssetId: r.mediaAssetId,
     category: sanitizeAssetCategory(r.category),
+    tags: Array.isArray(r.tags) ? normalizeAssetTags(r.tags) : [legacyCategoryToTag(r.category)],
     title: r.title,
     note: r.note,
     filename: r.filename,
@@ -849,24 +855,13 @@ export async function attachPersonAsset(input: {
   personId: string
   mediaAssetId: string
   category?: PersonAssetCategory
+  tags?: string[]
   title?: string
   note?: string
 }): Promise<PersonAssetDto | null> {
   if (!isValidRelationshipUuid(input.personId) || !isValidRelationshipUuid(input.mediaAssetId)) {
     return null
   }
-  const [inserted] = await db
-    .insert(personAssets)
-    .values({
-      personId: input.personId,
-      mediaAssetId: input.mediaAssetId,
-      category: sanitizeAssetCategory(input.category),
-      title: (input.title ?? "").trim().slice(0, 160),
-      note: (input.note ?? "").trim().slice(0, 1000),
-    })
-    .returning()
-
-  if (!inserted) return null
   const [media] = await db
     .select()
     .from(mediaAssets)
@@ -874,11 +869,37 @@ export async function attachPersonAsset(input: {
     .limit(1)
   if (!media) return null
 
+  const normalizedTags =
+    input.tags !== undefined
+      ? normalizeAssetTags(input.tags)
+      : input.category
+        ? [legacyCategoryToTag(input.category)]
+        : [media.mime.startsWith("image/") ? "Photo" : "Document"]
+
+  const resolvedCategory = input.category
+    ? sanitizeAssetCategory(input.category)
+    : inferLegacyCategoryFromTags(normalizedTags, media.mime)
+
+  const [inserted] = await db
+    .insert(personAssets)
+    .values({
+      personId: input.personId,
+      mediaAssetId: input.mediaAssetId,
+      category: resolvedCategory,
+      tags: normalizedTags,
+      title: (input.title ?? "").trim().slice(0, 160),
+      note: (input.note ?? "").trim().slice(0, 1000),
+    })
+    .returning()
+
+  if (!inserted) return null
+
   return {
     id: inserted.id,
     personId: inserted.personId,
     mediaAssetId: inserted.mediaAssetId,
     category: sanitizeAssetCategory(inserted.category),
+    tags: normalizeAssetTags(inserted.tags),
     title: inserted.title,
     note: inserted.note,
     filename: media.filename,
@@ -889,6 +910,73 @@ export async function attachPersonAsset(input: {
     width: media.width,
     height: media.height,
     createdAt: inserted.createdAt.toISOString(),
+  }
+}
+
+export async function updatePersonAsset(
+  personId: string,
+  personAssetId: string,
+  input: {
+    tags?: string[]
+    title?: string
+    note?: string
+  },
+): Promise<PersonAssetDto | null> {
+  if (!isValidRelationshipUuid(personId) || !isValidRelationshipUuid(personAssetId)) {
+    return null
+  }
+  const [existing] = await db
+    .select({
+      asset: personAssets,
+      media: mediaAssets,
+    })
+    .from(personAssets)
+    .innerJoin(mediaAssets, eq(personAssets.mediaAssetId, mediaAssets.id))
+    .where(and(eq(personAssets.id, personAssetId), eq(personAssets.personId, personId)))
+    .limit(1)
+
+  if (!existing) return null
+
+  const patch: Partial<typeof personAssets.$inferInsert> = {}
+  if (input.tags !== undefined) {
+    const normalized = normalizeAssetTags(input.tags)
+    patch.tags = normalized
+    patch.category = inferLegacyCategoryFromTags(normalized, existing.media.mime)
+  }
+  if (input.title !== undefined) {
+    patch.title = input.title.trim().slice(0, 160)
+  }
+  if (input.note !== undefined) {
+    patch.note = input.note.trim().slice(0, 1000)
+  }
+
+  const [updated] =
+    Object.keys(patch).length > 0
+      ? await db
+          .update(personAssets)
+          .set(patch)
+          .where(and(eq(personAssets.id, personAssetId), eq(personAssets.personId, personId)))
+          .returning()
+      : [existing.asset]
+
+  if (!updated) return null
+
+  return {
+    id: updated.id,
+    personId: updated.personId,
+    mediaAssetId: updated.mediaAssetId,
+    category: sanitizeAssetCategory(updated.category),
+    tags: normalizeAssetTags(updated.tags),
+    title: updated.title,
+    note: updated.note,
+    filename: existing.media.filename,
+    mime: existing.media.mime,
+    size: existing.media.size,
+    cdnUrl: existing.media.cdnUrl,
+    thumbnailUrl: existing.media.thumbnailUrl,
+    width: existing.media.width,
+    height: existing.media.height,
+    createdAt: updated.createdAt.toISOString(),
   }
 }
 

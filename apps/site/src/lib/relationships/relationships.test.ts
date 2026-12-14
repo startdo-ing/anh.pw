@@ -4,6 +4,9 @@ import {
   filterPeopleByContext,
   formatBirthdayLabel,
   getInitials,
+  inferLegacyCategoryFromTags,
+  legacyCategoryToTag,
+  normalizeAssetTags,
   type PersonSummaryDto,
   type ScheduleItemDto,
 } from "./peopleHelpers"
@@ -89,6 +92,22 @@ describe("peopleHelpers", () => {
     expect(filterPeopleByContext(all, "#rust").map((p) => p.id)).toEqual(["p-minh"])
     expect(filterPeopleByContext(all, "minh tran").map((p) => p.id)).toEqual(["p-minh", "p-lan"])
     expect(filterPeopleByContext(all, "lan nguyen").map((p) => p.id)).toEqual(["p-lan"])
+  })
+
+  test("normalizeAssetTags deduplicates case-insensitively, trims, and supports custom tags", () => {
+    expect(
+      normalizeAssetTags(["  Photo ", "#contract", "photo", "ID / Card", "passport   copy", ""]),
+    ).toEqual(["Photo", "contract", "ID / Card", "passport copy"])
+    expect(normalizeAssetTags("Invoice, #VIP, invoice, Tax 2026")).toEqual([
+      "Invoice",
+      "VIP",
+      "Tax 2026",
+    ])
+    expect(legacyCategoryToTag("id_card")).toBe("ID / Card")
+    expect(inferLegacyCategoryFromTags(["Tax 2026", "Contract"], "application/pdf")).toBe(
+      "contract",
+    )
+    expect(inferLegacyCategoryFromTags(["Passport"], "image/jpeg")).toBe("photo")
   })
 
   test("computePersonWarmth transitions cleanly between fresh, due_soon, drifting, and untracked", () => {

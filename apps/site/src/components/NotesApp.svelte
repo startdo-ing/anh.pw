@@ -7551,7 +7551,7 @@
     allPeople={peopleList}
     scheduleItems={scheduleItemsList}
     {todayDateStr}
-    hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen}
+    hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen || lightboxOpenIndex !== null}
     onClose={() => setSelectedPersonId(null)}
     onSelectPerson={(id) => void openPersonFromAnywhere(id)}
     onPersonUpdated={(updated) => {
@@ -7573,6 +7573,7 @@
       void journalViewRef?.navigateTo(horizon, periodKey, { skipParentNotify: true })
     }}
     onOpenScopedSearch={(p) => openScopedSearchForPerson(p)}
+    onOpenImageLightbox={openAttachmentLightbox}
   />
 
   <PersonMentionHoverCard
