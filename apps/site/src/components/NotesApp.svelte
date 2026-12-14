@@ -8715,10 +8715,12 @@
 
   @media (max-width: 679px) {
     .notes-header {
+      --header-btn-half-gap: clamp(4px, calc((100vw - 420px) / 10), 14px);
       flex-wrap: wrap;
+      justify-content: space-between;
       align-items: center;
       align-items: safe center;
-      gap: 0.45rem 0.4rem;
+      gap: 0.45rem 0;
       padding: max(0.5rem, env(safe-area-inset-top, 0px)) 0.65rem 0.5rem;
     }
 
@@ -8741,14 +8743,11 @@
       display: none;
     }
 
-    .header-right {
+    .header-right,
+    .header-quick-tools,
+    .header-utilities,
+    .notes-header :global(.notes-app-utilities) {
       display: contents;
-    }
-
-    .header-quick-tools {
-      order: 2;
-      margin-left: auto;
-      gap: 0.25rem;
     }
 
     .refresh-header-btn,
@@ -8757,28 +8756,73 @@
     button.lunar-header-btn,
     .clipboard-note-btn,
     button.clipboard-note-btn {
+      order: 2;
+      position: relative !important;
       flex-shrink: 0;
-      width: 34px !important;
       height: 34px !important;
-      padding: 0 !important;
+      padding: 0 0.42rem !important;
+      gap: 0.22rem !important;
+      font-size: 0.72rem !important;
     }
 
-    .refresh-btn-label,
-    .lunar-btn-label,
-    .clipboard-note-label {
-      display: none;
+    .refresh-header-btn svg,
+    .lunar-header-btn svg,
+    .clipboard-note-btn svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
     }
 
     .new-note-btn,
     button.new-note-btn {
       order: 3;
+      position: relative !important;
       flex-shrink: 0;
       height: 34px !important;
-      padding: 0 0.7rem !important;
+      padding: 0 0.5rem !important;
+      gap: 0.22rem !important;
+      font-size: 0.72rem !important;
     }
 
-    .header-utilities {
+    .notes-header :global(.notes-app-menu__trigger) {
       order: 4;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    /* Seamless hit area: expand each top-row button's tap target across the even gap */
+    .sidebar-toggle-btn::before,
+    button.sidebar-toggle-btn::before,
+    .refresh-header-btn::before,
+    button.refresh-header-btn::before,
+    .lunar-header-btn::before,
+    button.lunar-header-btn::before,
+    .clipboard-note-btn::before,
+    button.clipboard-note-btn::before,
+    .notes-header :global(.notes-app-menu__trigger)::before {
+      content: "";
+      position: absolute;
+      inset-block: -9px -6px;
+      inset-inline: calc(-1 * var(--header-btn-half-gap) - 1px);
+      pointer-events: inherit;
+    }
+
+    .sidebar-toggle-btn::before,
+    button.sidebar-toggle-btn::before {
+      left: calc(-0.65rem - 1px);
+    }
+
+    .notes-header :global(.notes-app-menu__trigger)::before {
+      right: calc(-0.65rem - 1px);
+    }
+
+    .new-note-btn::before,
+    button.new-note-btn::before {
+      content: "";
+      position: absolute;
+      inset-block: -8px -5px;
+      inset-inline: calc(-1 * var(--header-btn-half-gap));
+      pointer-events: inherit;
     }
 
     .search-box {
@@ -8813,15 +8857,30 @@
   }
 
   @media (max-width: 479px) {
-    .header-title,
-    .new-note-label {
-      display: none;
+    .notes-header {
+      --header-btn-half-gap: clamp(2px, calc((100vw - 355px) / 10), 10px);
     }
 
-    .new-note-btn,
-    button.new-note-btn {
+    .header-title {
+      display: none;
+    }
+  }
+
+  @media (max-width: 359px) {
+    .refresh-header-btn,
+    button.refresh-header-btn,
+    .lunar-header-btn,
+    button.lunar-header-btn,
+    .clipboard-note-btn,
+    button.clipboard-note-btn {
       width: 34px !important;
       padding: 0 !important;
+    }
+
+    .refresh-btn-label,
+    .lunar-btn-label,
+    .clipboard-note-label {
+      display: none;
     }
   }
 

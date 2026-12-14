@@ -6,12 +6,26 @@
     MenuSeparator,
     MenuTrigger,
   } from "@ui-sdk/svelte/menu"
-  import type { Locale, Messages } from "../lib/i18n"
+  import { onMount } from "svelte"
+  import {
+    LOCALES,
+    localeFlag,
+    localeLabel,
+    withLangParam,
+    type Locale,
+    type Messages,
+  } from "../lib/i18n"
+  import {
+    applyTheme,
+    bindSystemThemeListener,
+    readTheme,
+    setTheme,
+    THEME_CHANGE_EVENT,
+    type Theme,
+  } from "../lib/theme"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
   import Avatar from "./Avatar.svelte"
-  import LanguageSwitcher from "./LanguageSwitcher.svelte"
-  import ThemeToggle from "./ThemeToggle.svelte"
 
   interface Props {
     locale: Locale
@@ -31,13 +45,54 @@
     showNotesLink = false,
   }: Props = $props()
 
+  const THEME_OPTIONS: ReadonlyArray<{ value: Theme; icon: string; label: string }> = [
+    { value: "light", icon: "☀️", label: "Light" },
+    { value: "dark", icon: "🌙", label: "Dark" },
+    { value: "system", icon: "🖥️", label: "Auto" },
+  ]
+
   let menuOpen = $state(false)
   let copied = $state(false)
+  let theme = $state<Theme>("light")
+  let livePath = $state<string | null>(null)
+  let liveSearch = $state<string | null>(null)
   let resetTimer: ReturnType<typeof setTimeout> | null = null
 
-  $effect(() => {
+  const effectivePath = $derived(livePath ?? path)
+  const effectiveSearch = $derived(liveSearch ?? search)
+
+  function syncLiveSearch() {
+    if (typeof window !== "undefined") {
+      livePath = window.location.pathname
+      liveSearch = window.location.search
+    }
+  }
+
+  function hrefFor(target: Locale) {
+    return withLangParam(effectivePath, effectiveSearch, target)
+  }
+
+  onMount(() => {
+    syncLiveSearch()
+    theme = readTheme()
+    applyTheme(theme)
+    bindSystemThemeListener()
+
+    const onThemeChange = (event: Event) => {
+      const next = (event as CustomEvent<Theme>).detail
+      if (next === "light" || next === "dark" || next === "system") theme = next
+    }
+    const onLocationChange = () => syncLiveSearch()
+
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange)
+    window.addEventListener("popstate", onLocationChange)
+    window.addEventListener("anh:locationchange", onLocationChange)
+
     return () => {
       if (resetTimer) clearTimeout(resetTimer)
+      window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
+      window.removeEventListener("popstate", onLocationChange)
+      window.removeEventListener("anh:locationchange", onLocationChange)
     }
   })
 
@@ -60,15 +115,12 @@
 </script>
 
 <div class="notes-app-utilities">
-  <div class="notes-app-utilities__lang">
-    <LanguageSwitcher {locale} {path} {search} {messages} />
-  </div>
-
-  <div class="notes-app-utilities__theme">
-    <ThemeToggle {messages} />
-  </div>
-
-  <Menu bind:open={menuOpen}>
+  <Menu
+    bind:open={menuOpen}
+    onOpenChange={(next) => {
+      if (next) syncLiveSearch()
+    }}
+  >
     <MenuTrigger
       class="notes-app-menu__trigger"
       data-open={menuOpen ? "true" : undefined}
@@ -105,6 +157,40 @@
         <div class="notes-app-menu__identity-text">
           <span class="notes-app-menu__name">Brian Cao</span>
           <span class="notes-app-menu__sub">anh.pw Notes</span>
+        </div>
+      </div>
+
+      <MenuSeparator class="notes-app-menu__sep" />
+
+      <div class="notes-app-menu__prefs">
+        <div class="notes-app-menu__pref-row" role="group" aria-label={messages["lang.switcher"]}>
+          {#each LOCALES as code (code)}
+            <a
+              class="notes-app-menu__pref-btn"
+              data-active={code === locale ? "true" : undefined}
+              href={hrefFor(code)}
+              aria-current={code === locale ? "page" : undefined}
+            >
+              <span aria-hidden="true">{localeFlag(code)}</span>
+              <span>{localeLabel(code)}</span>
+            </a>
+          {/each}
+        </div>
+
+        <div class="notes-app-menu__pref-row" role="group" aria-label="Theme">
+          {#each THEME_OPTIONS as opt (opt.value)}
+            <button
+              type="button"
+              class="notes-app-menu__pref-btn"
+              data-active={theme === opt.value ? "true" : undefined}
+              aria-pressed={theme === opt.value}
+              title={opt.label}
+              onclick={(e) => setTheme(opt.value, e.currentTarget)}
+            >
+              <span aria-hidden="true">{opt.icon}</span>
+              <span>{opt.label}</span>
+            </button>
+          {/each}
         </div>
       </div>
 
@@ -255,54 +341,6 @@
     flex-shrink: 0;
   }
 
-  .notes-app-utilities__lang,
-  .notes-app-utilities__theme {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .notes-app-utilities__lang :global(.lang-switcher__trigger) {
-    height: 34px;
-    padding: 0 0.5rem;
-    border-radius: 8px;
-    border: 1px solid transparent;
-    color: var(--color-secondary);
-    transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      color 150ms ease;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .notes-app-utilities__lang :global(.lang-switcher__trigger:hover) {
-      background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
-      color: var(--color-primary);
-    }
-  }
-
-  .notes-app-utilities__theme :global([data-theme-toggle]) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    padding: 0 !important;
-    border-radius: 8px;
-    border: 1px solid transparent;
-    font-size: 0.95rem !important;
-    line-height: 1;
-    transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      transform var(--duration-press, 120ms) var(--ease-out, ease-out);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .notes-app-utilities__theme :global([data-theme-toggle]:hover) {
-      background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
-    }
-  }
-
   .notes-app-utilities :global(.notes-app-menu__trigger) {
     display: inline-flex;
     align-items: center;
@@ -395,6 +433,56 @@
     color: var(--color-secondary);
   }
 
+  .notes-app-menu__prefs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 2px;
+  }
+
+  .notes-app-menu__pref-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 3px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
+  }
+
+  .notes-app-menu__pref-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.28rem;
+    height: 30px;
+    padding: 0 0.35rem;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .notes-app-menu__pref-btn:hover {
+    color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
+  }
+
+  .notes-app-menu__pref-btn[data-active="true"] {
+    background: var(--color-surface);
+    color: var(--color-tertiary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
   :global(.notes-app-menu__sep) {
     height: 1px;
     margin: 4px 2px;
@@ -467,17 +555,6 @@
   @media (max-width: 679px) {
     .notes-app-utilities {
       gap: 0.2rem;
-    }
-
-    .notes-app-utilities__lang :global(.lang-switcher__current),
-    .notes-app-utilities__lang :global(.lang-switcher__chevron) {
-      display: none;
-    }
-
-    .notes-app-utilities__lang :global(.lang-switcher__trigger) {
-      width: 34px;
-      padding: 0;
-      justify-content: center;
     }
 
     .notes-app-menu__chevron {

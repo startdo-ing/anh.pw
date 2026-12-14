@@ -138,9 +138,7 @@ function resolveOrigin(origin?: ThemeTransitionOrigin | HTMLElement | null): The
   }
 }
 
-export function toggleTheme(origin?: ThemeTransitionOrigin | HTMLElement | null): Theme {
-  const next = nextTheme(readTheme())
-
+export function setTheme(next: Theme, origin?: ThemeTransitionOrigin | HTMLElement | null): Theme {
   if (typeof document === "undefined" || typeof window === "undefined") {
     return next
   }
@@ -198,4 +196,8 @@ export function toggleTheme(origin?: ThemeTransitionOrigin | HTMLElement | null)
     })
 
   return next
+}
+
+export function toggleTheme(origin?: ThemeTransitionOrigin | HTMLElement | null): Theme {
+  return setTheme(nextTheme(readTheme()), origin)
 }
