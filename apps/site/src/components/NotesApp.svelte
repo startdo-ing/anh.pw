@@ -7680,6 +7680,7 @@
     overflow: hidden;
     margin: 0;
     padding: 0;
+    background: var(--color-neutral);
     font-family: var(--font-sans, system-ui, sans-serif);
     color: var(--color-primary, #0f172a);
     box-sizing: border-box;
@@ -7687,8 +7688,12 @@
 
   /* Header: Sleek standalone app bar fixed at top of the notes workspace */
   .notes-header {
+    position: sticky;
+    top: 0;
     flex-shrink: 0;
     background: var(--color-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border-bottom: 1px solid var(--color-border);
     padding: max(0.5rem, env(safe-area-inset-top, 0px)) 1rem 0.5rem;
     margin-bottom: 0;

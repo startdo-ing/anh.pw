@@ -407,10 +407,22 @@ h3 {
 }
 
 /* Full-height app shell (e.g. /notes workspace: page doesn't scroll, content scrolls) */
+html:has(.site-body--app),
+.site-body--app {
+  background: var(--color-surface);
+}
+
 .site-body--app {
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .site-body--app {
+    height: 100vh;
+    max-height: 100vh;
+  }
 }
 
 .site-body--app > .site-header {
