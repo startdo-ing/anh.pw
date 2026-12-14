@@ -1925,7 +1925,9 @@
   .pd-timeline-card {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 0.2rem;
+    width: 100%;
     padding: 0.55rem 0.7rem;
     border: 1px solid var(--color-border);
     border-radius: 8px;
