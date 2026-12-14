@@ -323,11 +323,11 @@
       })
     })
 
-    // Always align slide/content geometry to the decoded natural dimensions
-    // (covers fallback placeholders, un-decoded lazy images, and EXIF-rotated assets).
-    lightbox.on("loadComplete", (e) => {
-      const { content, slide, isError } = e
-      if (isError || content.type !== "image") return
+    function syncSlideNaturalDimensions(
+      slide: PhotoSwipe["currSlide"] | undefined,
+      content: NonNullable<PhotoSwipe["currSlide"]>["content"] | undefined,
+    ) {
+      if (!slide || !content || content.type !== "image") return
       const img = content.element as HTMLImageElement | undefined
       if (!img?.naturalWidth || !img.naturalHeight) return
       const data = content.data as ReturnType<typeof toSlideData>
@@ -358,6 +358,24 @@
           slide.panTo(slide.pan.x, slide.pan.y)
           slide.updateContentSize(true)
         }
+      }
+    }
+
+    // Always align slide/content geometry to the decoded natural dimensions
+    // (covers preloaded/cached images where loadComplete fires before slide attachment,
+    // fallback placeholders, un-decoded lazy images, and EXIF-rotated assets).
+    lightbox.on("loadComplete", (e) => {
+      if (e.isError) return
+      syncSlideNaturalDimensions(e.slide, e.content)
+    })
+
+    lightbox.on("afterSetContent", (e) => {
+      syncSlideNaturalDimensions(e.slide, e.slide.content)
+    })
+
+    lightbox.on("contentActivate", (e) => {
+      if (e.content.slide) {
+        syncSlideNaturalDimensions(e.content.slide, e.content)
       }
     })
 
@@ -474,6 +492,10 @@
   :global(.pswp__scroll-wrap) {
     overflow: hidden;
     overflow: clip;
+  }
+
+  :global(.pswp__img) {
+    object-fit: contain;
   }
 
   :global(.pswp__zoom-controls) {
