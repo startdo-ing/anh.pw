@@ -734,7 +734,11 @@
   async function promoteToAvatar(asset: PersonAssetDto) {
     if (!person) return
     const previousPerson = person
-    onPersonUpdated({ ...previousPerson, avatarUrl: asset.url })
+    onPersonUpdated({
+      ...previousPerson,
+      avatarUrl: asset.thumbnailUrl || asset.cdnUrl,
+      avatarMediaAssetId: asset.mediaAssetId,
+    })
     toast.success("Profile photo updated")
 
     try {

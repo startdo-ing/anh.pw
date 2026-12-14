@@ -283,6 +283,7 @@
   }
 
   async function toggleMilestone(goal: GoalSummaryDto, milestoneId: string) {
+    const previousGoal = goal
     const nextMilestones = goal.milestones.map((m) =>
       m.id === milestoneId ? { ...m, done: !m.done } : m,
     )
@@ -291,6 +292,16 @@
       goal.unit === "%" && nextMilestones.length > 0
         ? Math.round((doneCount / nextMilestones.length) * 100)
         : goal.currentValue
+    const optimisticGoal: GoalSummaryDto = {
+      ...goal,
+      milestones: nextMilestones,
+      currentValue: nextValue,
+    }
+
+    onGoalUpdated(optimisticGoal)
+    if (drawerDetail && drawerDetail.goal.id === goal.id) {
+      drawerDetail = { ...drawerDetail, goal: optimisticGoal }
+    }
 
     try {
       const res = await fetch(`/api/notes/goals/${goal.id}`, {
@@ -298,14 +309,18 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ milestones: nextMilestones, currentValue: nextValue }),
       })
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
         ok?: boolean
         goal?: GoalSummaryDto
         message?: string
         error?: string
-      }
-      if (!res.ok || !data.ok || !data.goal) {
-        toast.error(data.message ?? data.error ?? "Failed to update milestone")
+      } | null
+      if (!res.ok || !data?.ok || !data.goal) {
+        onGoalUpdated(previousGoal)
+        if (drawerDetail && drawerDetail.goal.id === previousGoal.id) {
+          drawerDetail = { ...drawerDetail, goal: previousGoal }
+        }
+        toast.error(data?.message ?? data?.error ?? "Failed to update milestone")
         return
       }
       onGoalUpdated(data.goal)
@@ -313,6 +328,10 @@
         drawerDetail = { ...drawerDetail, goal: data.goal }
       }
     } catch {
+      onGoalUpdated(previousGoal)
+      if (drawerDetail && drawerDetail.goal.id === previousGoal.id) {
+        drawerDetail = { ...drawerDetail, goal: previousGoal }
+      }
       toast.error("Failed to update milestone")
     }
   }

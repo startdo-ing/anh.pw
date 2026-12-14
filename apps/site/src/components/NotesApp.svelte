@@ -382,6 +382,7 @@
   let activeCalendarController: AbortController | null = null
   let latestAttachmentsSeq = 0
   let activeAttachmentsController: AbortController | null = null
+  const pendingDeletedAttachmentIds = new Set<string>()
   let latestTrashSeq = 0
   let activeTrashController: AbortController | null = null
 
@@ -1006,18 +1007,29 @@
     if (typeof window !== "undefined" && !window.confirm(`Delete goal "${goal.title}"?`)) {
       return
     }
+    const originalIndex = goalsList.findIndex((g) => g.id === goal.id)
+    const wasSelected = selectedGoalId === goal.id
+    goalsList = goalsList.filter((g) => g.id !== goal.id)
+    if (wasSelected) {
+      setSelectedGoalId(null)
+    }
+    toast.success(`Deleted "${goal.title}"`)
+
     try {
       const res = await fetch(`/api/notes/goals/${goal.id}`, { method: "DELETE" })
       if (!res.ok) {
-        toast.error("Failed to delete goal")
-        return
+        throw new Error("Failed to delete goal")
       }
-      goalsList = goalsList.filter((g) => g.id !== goal.id)
-      if (selectedGoalId === goal.id) {
-        setSelectedGoalId(null)
-      }
-      toast.success(`Deleted "${goal.title}"`)
     } catch {
+      if (!goalsList.some((g) => g.id === goal.id)) {
+        const nextGoals = [...goalsList]
+        const insertAt = originalIndex >= 0 && originalIndex <= nextGoals.length ? originalIndex : 0
+        nextGoals.splice(insertAt, 0, goal)
+        goalsList = nextGoals
+      }
+      if (wasSelected) {
+        setSelectedGoalId(goal.id)
+      }
       toast.error("Failed to delete goal")
     }
   }
@@ -1079,18 +1091,30 @@
   }
 
   async function handleTouchPersonContact(person: PersonSummaryDto) {
+    const previousPerson = peopleList.find((p) => p.id === person.id) ?? person
+    const optimisticPerson: PersonSummaryDto = {
+      ...previousPerson,
+      lastContactedAt: new Date().toISOString(),
+    }
+    peopleList = peopleList.map((p) => (p.id === person.id ? optimisticPerson : p))
+    toast.success(`Logged catch-up with ${person.name}`)
+
     try {
       const res = await fetch(`/api/notes/people/${person.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "touch_contact" }),
       })
-      const data = (await res.json()) as { ok?: boolean; person?: PersonSummaryDto }
-      if (res.ok && data.ok && data.person) {
-        peopleList = peopleList.map((p) => (p.id === person.id ? data.person! : p))
-        toast.success(`Logged catch-up with ${person.name}`)
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        person?: PersonSummaryDto
+      } | null
+      if (!res.ok || !data?.ok || !data.person) {
+        throw new Error("Failed to update contact")
       }
+      peopleList = peopleList.map((p) => (p.id === person.id ? data.person! : p))
     } catch {
+      peopleList = peopleList.map((p) => (p.id === person.id ? previousPerson : p))
       toast.error("Failed to update contact")
     }
   }
@@ -1099,18 +1123,25 @@
     if (typeof window !== "undefined" && !window.confirm(`Delete contact "${person.name}"?`)) {
       return
     }
+    const wasSelected = selectedPersonId === person.id
+    peopleList = peopleList.filter((p) => p.id !== person.id)
+    if (wasSelected) {
+      setSelectedPersonId(null)
+    }
+    toast.success(`Deleted ${person.name}`)
+
     try {
       const res = await fetch(`/api/notes/people/${person.id}`, { method: "DELETE" })
       if (!res.ok) {
-        toast.error("Failed to delete contact")
-        return
+        throw new Error("Failed to delete contact")
       }
-      peopleList = peopleList.filter((p) => p.id !== person.id)
-      if (selectedPersonId === person.id) {
-        setSelectedPersonId(null)
-      }
-      toast.success(`Deleted ${person.name}`)
     } catch {
+      if (!peopleList.some((p) => p.id === person.id)) {
+        peopleList = [...peopleList, person].sort((a, b) => a.name.localeCompare(b.name))
+      }
+      if (wasSelected) {
+        setSelectedPersonId(person.id)
+      }
       toast.error("Failed to delete contact")
     }
   }
@@ -1137,18 +1168,31 @@
   }
 
   async function handleQuickMarkMrDone(item: ScheduleItemDto) {
+    const previousItem = scheduleItemsList.find((existing) => existing.id === item.id) ?? item
+    const optimisticItem: ScheduleItemDto = { ...previousItem, mrStatus: "done" }
+    scheduleItemsList = scheduleItemsList.map((existing) =>
+      existing.id === item.id ? optimisticItem : existing,
+    )
+    toast.success(`Marked "${item.title}" done`)
+
     try {
       const res = await fetch(`/api/notes/schedule/${item.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mrStatus: "done" }),
       })
-      const data = (await res.json()) as { ok?: boolean; item?: ScheduleItemDto }
-      if (res.ok && data.ok && data.item) {
-        handleScheduleSaved(data.item, false)
-        toast.success(`Marked "${item.title}" done`)
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        item?: ScheduleItemDto
+      } | null
+      if (!res.ok || !data?.ok || !data.item) {
+        throw new Error("Failed to update MR status")
       }
+      handleScheduleSaved(data.item, false)
     } catch {
+      scheduleItemsList = scheduleItemsList.map((existing) =>
+        existing.id === item.id ? previousItem : existing,
+      )
       toast.error("Failed to update MR status")
     }
   }
@@ -2454,6 +2498,7 @@
     })
     const optimisticMemo = { ...memo, metadata: nextMetadata } as MemoItem
     syncMemoAcrossViews(optimisticMemo)
+    toast.success("Task updated")
 
     try {
       const res = await fetch(`/api/notes/${memo.id}`, {
@@ -2466,7 +2511,6 @@
       if (data?.memo) {
         syncMemoAcrossViews(data.memo as MemoItem)
       }
-      toast.success("Task updated")
     } catch {
       memos = prevMemos
       tasksMemos = prevTasks
@@ -2554,9 +2598,21 @@
       if (!res.ok) throw new Error("Failed to load attachments")
       const data = await res.json()
       if (seq !== latestAttachmentsSeq) return
-      attachmentItems = Array.isArray(data.items) ? data.items : []
+      const rawItems: NoteAttachmentItem[] = Array.isArray(data.items) ? data.items : []
+      const pendingItems =
+        pendingDeletedAttachmentIds.size > 0
+          ? rawItems.filter((entry) => pendingDeletedAttachmentIds.has(entry.id))
+          : []
+      attachmentItems =
+        pendingItems.length > 0
+          ? rawItems.filter((entry) => !pendingDeletedAttachmentIds.has(entry.id))
+          : rawItems
       if (data.counts) {
-        attachmentCounts = data.counts
+        let nextCounts: AttachmentsCounts = data.counts
+        for (const pendingItem of pendingItems) {
+          nextCounts = adjustAttachmentCounts(nextCounts, pendingItem, -1)
+        }
+        attachmentCounts = nextCounts
       }
       if (data.viewStats) {
         attachmentViewStats = data.viewStats
@@ -2663,7 +2719,13 @@
 
   async function handleDeleteUnusedAttachment(item: NoteAttachmentItem) {
     if (!item.assetId) return
+    if (pendingDeletedAttachmentIds.has(item.id)) return
     if (!confirm(`Delete unused file "${item.filename}" permanently?`)) return
+
+    const originalIndex = attachmentItems.findIndex((entry) => entry.id === item.id)
+    pendingDeletedAttachmentIds.add(item.id)
+    removeAttachmentFromState(item)
+    toast.success("Unused file deleted")
 
     try {
       const res = await fetch("/api/notes/attachments", {
@@ -2675,41 +2737,55 @@
       if (!res.ok) {
         throw new Error(data?.error || "Failed to delete unused file")
       }
-      removeAttachmentFromState(item)
-      toast.success("Unused file deleted")
-      void fetchAttachments({ silent: true })
+      pendingDeletedAttachmentIds.delete(item.id)
+      if (pendingDeletedAttachmentIds.size === 0) {
+        void fetchAttachments({ silent: true })
+      }
     } catch (err) {
+      pendingDeletedAttachmentIds.delete(item.id)
+      restoreAttachmentToState(item, originalIndex)
       toast.error(err instanceof Error ? err.message : "Failed to delete unused file")
+      if (pendingDeletedAttachmentIds.size === 0) {
+        void fetchAttachments({ silent: true })
+      }
+    }
+  }
+
+  function adjustAttachmentCounts(
+    counts: AttachmentsCounts,
+    item: NoteAttachmentItem,
+    delta: 1 | -1,
+  ): AttachmentsCounts {
+    const isLinkPreview = Boolean(item.isLinkPreview)
+    const step = (value: number) => Math.max(0, value + delta)
+    return {
+      ...counts,
+      all: isLinkPreview ? counts.all : step(counts.all),
+      media: !isLinkPreview && item.category === "media" ? step(counts.media) : counts.media,
+      audio: !isLinkPreview && item.category === "audio" ? step(counts.audio) : counts.audio,
+      documents:
+        !isLinkPreview && item.category === "documents" ? step(counts.documents) : counts.documents,
+      linkPreviews: isLinkPreview ? step(counts.linkPreviews) : counts.linkPreviews,
+      unused: item.isUnused ? step(counts.unused) : counts.unused,
     }
   }
 
   /** Drop a deleted attachment card immediately, then let the silent refresh reconcile counts. */
   function removeAttachmentFromState(item: NoteAttachmentItem) {
     attachmentItems = attachmentItems.filter((entry) => entry.id !== item.id)
-    const isLinkPreview = Boolean(item.isLinkPreview)
-    attachmentCounts = {
-      ...attachmentCounts,
-      all: isLinkPreview ? attachmentCounts.all : Math.max(0, attachmentCounts.all - 1),
-      media:
-        !isLinkPreview && item.category === "media"
-          ? Math.max(0, attachmentCounts.media - 1)
-          : attachmentCounts.media,
-      audio:
-        !isLinkPreview && item.category === "audio"
-          ? Math.max(0, attachmentCounts.audio - 1)
-          : attachmentCounts.audio,
-      documents:
-        !isLinkPreview && item.category === "documents"
-          ? Math.max(0, attachmentCounts.documents - 1)
-          : attachmentCounts.documents,
-      linkPreviews: isLinkPreview
-        ? Math.max(0, attachmentCounts.linkPreviews - 1)
-        : attachmentCounts.linkPreviews,
-      unused: item.isUnused ? Math.max(0, attachmentCounts.unused - 1) : attachmentCounts.unused,
-    }
+    attachmentCounts = adjustAttachmentCounts(attachmentCounts, item, -1)
     if (attachmentPreviewId === item.id) {
       setAttachmentPreviewId(null)
     }
+  }
+
+  function restoreAttachmentToState(item: NoteAttachmentItem, index: number) {
+    if (attachmentItems.some((entry) => entry.id === item.id)) return
+    const nextItems = [...attachmentItems]
+    const insertAt = index >= 0 && index <= nextItems.length ? index : 0
+    nextItems.splice(insertAt, 0, item)
+    attachmentItems = nextItems
+    attachmentCounts = adjustAttachmentCounts(attachmentCounts, item, 1)
   }
 
   function changeViewMode(mode: ViewMode) {
@@ -3608,6 +3684,7 @@
     if (filterOnlyPinned && !updated) {
       filteredTotal = Math.max(0, filteredTotal - 1)
     }
+    toast.success(updated ? "Pinned to top" : "Unpinned")
 
     try {
       const res = await fetch(`/api/notes/${memo.id}`, {
@@ -3620,7 +3697,6 @@
       if (data?.memo) {
         syncMemoAcrossViews(data.memo)
       }
-      toast.success(updated ? "Pinned to top" : "Unpinned")
       if (filterOnlyPinned) {
         void fetchMemos({ silent: true })
       }
@@ -3681,6 +3757,7 @@
   async function performDelete(id: string, deleteAttachments: boolean, permanent: boolean) {
     const previousMemos = memos
     const previousTasksMemos = tasksMemos
+    const previousCalendarMemos = calendarMemos
     const previousTrashMemos = trashMemos
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
@@ -3713,6 +3790,15 @@
         filteredTotal = Math.max(0, filteredTotal - 1)
       }
     }
+    calendarMemos = calendarMemos.filter((m) => m.id !== id)
+    if (drawerOpen && (drawerMemoId === id || drawerMemo?.id === id)) {
+      closeNoteRightDrawer()
+    }
+    toast.success(
+      permanent
+        ? `${isTask ? "Task" : "Note"} permanently deleted`
+        : `${isTask ? "Task" : "Note"} moved to Recycle Bin`,
+    )
 
     try {
       const params = new URLSearchParams()
@@ -3727,18 +3813,9 @@
         softDeleted?: boolean
         memo?: MemoItem | null
       }
-      calendarMemos = calendarMemos.filter((m) => m.id !== id)
-      if (drawerOpen && (drawerMemoId === id || drawerMemo?.id === id)) {
-        closeNoteRightDrawer()
-      }
       if (data.softDeleted && data.memo && activeView === "trash") {
         trashMemos = [data.memo, ...trashMemos.filter((m) => m.id !== id)]
       }
-      toast.success(
-        permanent || data.softDeleted === false
-          ? `${isTask ? "Task" : "Note"} permanently deleted`
-          : `${isTask ? "Task" : "Note"} moved to Recycle Bin`,
-      )
       fetchStats()
       if (activeView === "trash") {
         void fetchTrashMemos()
@@ -3746,6 +3823,7 @@
     } catch {
       memos = previousMemos
       tasksMemos = previousTasksMemos
+      calendarMemos = previousCalendarMemos
       trashMemos = previousTrashMemos
       stats = previousStats
       filteredTotal = previousFilteredTotal
@@ -3769,6 +3847,7 @@
         trashCount: Math.max(0, (stats.trashCount ?? 0) - 1),
       }
     }
+    toast.success(`${isTask ? "Task" : "Note"} restored`)
 
     try {
       const res = await fetch(`/api/notes/${memo.id}`, {
@@ -3777,7 +3856,6 @@
         body: JSON.stringify({ restore: true }),
       })
       if (!res.ok) throw new Error("Failed to restore")
-      toast.success(`${isTask ? "Task" : "Note"} restored`)
       fetchStats()
       if (activeView === "trash") {
         void fetchTrashMemos()
@@ -3796,24 +3874,26 @@
     isEmptyingTrash = true
     const previousTrash = trashMemos
     const previousStats = stats
+    const previousTrashStats = trashStats
     trashMemos = []
     stats = { ...stats, trashCount: 0 }
+    trashStats = {
+      total: 0,
+      pinnedCount: 0,
+      tasksCount: 0,
+      tags: [],
+      spaces: stats.spaces.map((sp) => ({ ...sp, count: 0 })),
+    }
+    toast.success("Recycle Bin emptied")
 
     try {
       const res = await fetch("/api/notes/trash", { method: "DELETE" })
       if (!res.ok) throw new Error("Failed to empty Recycle Bin")
-      toast.success("Recycle Bin emptied")
-      trashStats = {
-        total: 0,
-        pinnedCount: 0,
-        tasksCount: 0,
-        tags: [],
-        spaces: stats.spaces.map((sp) => ({ ...sp, count: 0 })),
-      }
       fetchStats()
     } catch {
       trashMemos = previousTrash
       stats = previousStats
+      trashStats = previousTrashStats
       toast.error("Failed to empty Recycle Bin")
     } finally {
       isEmptyingTrash = false
@@ -4544,7 +4624,17 @@
       toast.error("Unlock with your passcode first")
       return
     }
-    isSpaceActionLoading = true
+    const previousStats = stats
+    stats = {
+      ...stats,
+      spaces: stats.spaces.map((sp) => (sp.name === spaceName ? { ...sp, locked } : sp)),
+    }
+    toast.success(
+      locked
+        ? `Space "${spaceName}" locked (excluded from All Spaces)`
+        : `Space "${spaceName}" unlocked (included in All Spaces)`,
+    )
+
     try {
       const res = await fetch("/api/notes/spaces", {
         method: "POST",
@@ -4554,20 +4644,15 @@
       if (res.ok) {
         const data = await res.json()
         stats = data.stats ?? { ...stats, spaces: data.spaces }
-        toast.success(
-          locked
-            ? `Space "${spaceName}" locked (excluded from All Spaces)`
-            : `Space "${spaceName}" unlocked (included in All Spaces)`,
-        )
         fetchStats()
       } else {
         const errData = await res.json().catch(() => null)
+        stats = previousStats
         toast.error(errData?.message || "Failed to update space lock")
       }
     } catch {
+      stats = previousStats
       toast.error("Error updating space lock")
-    } finally {
-      isSpaceActionLoading = false
     }
   }
 
@@ -4581,7 +4666,20 @@
       editingSpaceName = null
       return
     }
-    isSpaceActionLoading = true
+    const previousStats = stats
+    const previousActiveSpace = activeSpace
+    stats = {
+      ...stats,
+      spaces: stats.spaces.map((sp) => (sp.name === oldName ? { ...sp, name: newName } : sp)),
+    }
+    if (activeSpace === oldName) {
+      activeSpace = newName
+      syncUrl()
+    }
+    editingSpaceName = null
+    renameSpaceInput = ""
+    toast.success(`Renamed to "${newName}"`)
+
     try {
       const res = await fetch("/api/notes/spaces", {
         method: "POST",
@@ -4591,22 +4689,23 @@
       if (res.ok) {
         const data = await res.json()
         stats = data.stats ?? { ...stats, spaces: data.spaces }
-        if (activeSpace === oldName) {
-          activeSpace = newName
-          syncUrl()
-        }
-        editingSpaceName = null
-        renameSpaceInput = ""
-        toast.success(`Renamed to "${newName}"`)
         fetchStats()
       } else {
         const errData = await res.json().catch(() => null)
+        stats = previousStats
+        if (activeSpace !== previousActiveSpace) {
+          activeSpace = previousActiveSpace
+          syncUrl()
+        }
         toast.error(errData?.message || "Failed to rename space")
       }
     } catch {
+      stats = previousStats
+      if (activeSpace !== previousActiveSpace) {
+        activeSpace = previousActiveSpace
+        syncUrl()
+      }
       toast.error("Error renaming space")
-    } finally {
-      isSpaceActionLoading = false
     }
   }
 
@@ -4629,7 +4728,29 @@
         ? `${DEFAULT_UNSPACED_SPACE_LABEL} (Default)`
         : targetName
     if (!confirm(`Merge all notes from "${sourceLabel}" into "${targetLabel}"?`)) return
-    isSpaceActionLoading = true
+
+    const previousStats = stats
+    const previousActiveSpace = activeSpace
+    const sourceCount =
+      sourceName === DEFAULT_UNSPACED_SPACE_ID
+        ? unspacedCount
+        : (stats.spaces.find((sp) => sp.name === sourceName)?.count ?? 0)
+    stats = {
+      ...stats,
+      spaces: stats.spaces
+        .filter((sp) => sp.name !== sourceName)
+        .map((sp) =>
+          sp.name === targetName ? { ...sp, count: sp.count + sourceCount } : sp,
+        ),
+    }
+    if (activeSpace === sourceName) {
+      activeSpace = targetName === DEFAULT_UNSPACED_SPACE_ID ? null : targetName
+      syncUrl()
+    }
+    mergingSpaceName = null
+    mergeTargetSpace = ""
+    toast.success(`Merged "${sourceLabel}" into "${targetLabel}"`)
+
     try {
       const res = await fetch("/api/notes/spaces", {
         method: "POST",
@@ -4639,22 +4760,23 @@
       if (res.ok) {
         const data = await res.json()
         stats = data.stats ?? { ...stats, spaces: data.spaces }
-        if (activeSpace === sourceName) {
-          activeSpace = targetName === DEFAULT_UNSPACED_SPACE_ID ? null : targetName
-          syncUrl()
-        }
-        mergingSpaceName = null
-        mergeTargetSpace = ""
-        toast.success(`Merged "${sourceLabel}" into "${targetLabel}"`)
         fetchStats()
       } else {
         const errData = await res.json().catch(() => null)
+        stats = previousStats
+        if (activeSpace !== previousActiveSpace) {
+          activeSpace = previousActiveSpace
+          syncUrl()
+        }
         toast.error(errData?.message || "Failed to merge spaces")
       }
     } catch {
+      stats = previousStats
+      if (activeSpace !== previousActiveSpace) {
+        activeSpace = previousActiveSpace
+        syncUrl()
+      }
       toast.error("Error merging spaces")
-    } finally {
-      isSpaceActionLoading = false
     }
   }
 
@@ -4674,7 +4796,18 @@
       if (!confirm(`Delete empty space "${spaceName}"?`)) return
     }
 
-    isSpaceActionLoading = true
+    const previousStats = stats
+    const previousActiveSpace = activeSpace
+    stats = {
+      ...stats,
+      spaces: stats.spaces.filter((sp) => sp.name !== spaceName),
+    }
+    if (activeSpace === spaceName) {
+      activeSpace = null
+      syncUrl()
+    }
+    toast.success(`Space "${spaceName}" removed`)
+
     try {
       const res = await fetch("/api/notes/spaces", {
         method: "POST",
@@ -4684,20 +4817,23 @@
       if (res.ok) {
         const data = await res.json()
         stats = data.stats ?? { ...stats, spaces: data.spaces }
-        if (activeSpace === spaceName) {
-          activeSpace = null
-          syncUrl()
-        }
-        toast.success(`Space "${spaceName}" removed`)
         fetchStats()
       } else {
         const errData = await res.json().catch(() => null)
+        stats = previousStats
+        if (activeSpace !== previousActiveSpace) {
+          activeSpace = previousActiveSpace
+          syncUrl()
+        }
         toast.error(errData?.message || "Failed to remove space")
       }
     } catch {
+      stats = previousStats
+      if (activeSpace !== previousActiveSpace) {
+        activeSpace = previousActiveSpace
+        syncUrl()
+      }
       toast.error("Error removing space")
-    } finally {
-      isSpaceActionLoading = false
     }
   }
 

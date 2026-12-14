@@ -270,20 +270,29 @@
 
   async function handleDelete() {
     if (!editingItem || isDeleting) return
+    const targetItem = editingItem
     isDeleting = true
     errorMsg = null
+
+    onDeleted(targetItem.id)
+    onClose()
+    toast.success(`Deleted "${targetItem.title}"`)
+
     try {
-      const res = await fetch(`/api/notes/schedule/${editingItem.id}`, { method: "DELETE" })
-      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string }
-      if (!res.ok || !data.ok) {
-        errorMsg = data.message ?? data.error ?? "Failed to delete item."
+      const res = await fetch(`/api/notes/schedule/${targetItem.id}`, { method: "DELETE" })
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        message?: string
+        error?: string
+      } | null
+      if (!res.ok || !data?.ok) {
+        onSaved(targetItem, true)
+        toast.error(data?.message ?? data?.error ?? "Failed to delete item.")
         return
       }
-      toast.success(`Deleted "${editingItem.title}"`)
-      onDeleted(editingItem.id)
-      onClose()
     } catch (err: unknown) {
-      errorMsg = err instanceof Error ? err.message : "Network error while deleting."
+      onSaved(targetItem, true)
+      toast.error(err instanceof Error ? err.message : "Network error while deleting.")
     } finally {
       isDeleting = false
     }
