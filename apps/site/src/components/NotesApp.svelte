@@ -141,6 +141,7 @@
     combineClipboardParts,
     consumeClipboardPrefill,
     formatClipboardProgressLabel,
+    getClipboardPermissionDeniedMessage,
     NOTES_CLIPBOARD_EVENT,
     readClipboardContent,
     replaceHtmlImagePlaceholder,
@@ -1543,6 +1544,7 @@
   let remoteRelease = $state<ReleaseSnapshot | null>(null)
   let isUpdatingApp = $state(false)
   let isCheckingUpdates = $state(false)
+  let isRefreshingData = $state(false)
   const hasAppUpdate = $derived(Boolean(waitingWorker || remoteRelease))
   const updateBadgeLabel = $derived(formatUpdateLabel(remoteRelease))
 
@@ -1550,6 +1552,8 @@
   let pendingAutoUpdate = false
   let lastNotifiedUpdateKey: string | null = null
   let lastUpdateCheckAt = 0
+  let lastAutoRefreshAt = 0
+  const AUTO_REFRESH_COOLDOWN_MS = 30_000
   let swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null
   let activeUpdateCheck: Promise<void> | null = null
   let updateFallbackTimer: ReturnType<typeof setTimeout> | null = null
@@ -2250,6 +2254,7 @@
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         void checkForPwaUpdates()
+        void refreshCurrentViewData()
       }
     }
     const handleWindowFocus = () => {
@@ -2257,6 +2262,7 @@
     }
     const handleWindowOnline = () => {
       void checkForPwaUpdates(true)
+      void refreshCurrentViewData()
     }
 
     document.addEventListener("visibilitychange", handleVisibilityChange)
@@ -3833,6 +3839,45 @@
     }
   }
 
+  async function refreshCurrentViewData(options: { manual?: boolean } = {}) {
+    const isManual = Boolean(options.manual)
+    if (isRefreshingData) return
+    if (!isManual && Date.now() - lastAutoRefreshAt < AUTO_REFRESH_COOLDOWN_MS) {
+      return
+    }
+    if (!isManual && activeView === "journal" && journalViewRef?.hasUnsavedChanges()) {
+      return
+    }
+
+    lastAutoRefreshAt = Date.now()
+    if (isManual) {
+      isRefreshingData = true
+      void checkForPwaUpdates(true)
+    }
+
+    try {
+      const tasks: Promise<unknown>[] = [fetchMemos({ silent: true })]
+      if (activeView === "tasks") {
+        tasks.push(fetchTasksMemos())
+      } else if (activeView === "calendar") {
+        tasks.push(fetchCalendarMemos(), fetchRelationships({ silent: true }))
+      } else if (activeView === "attachments") {
+        tasks.push(fetchAttachments({ silent: !isManual }))
+      } else if (activeView === "trash") {
+        tasks.push(fetchTrashMemos())
+      } else if (activeView === "people") {
+        tasks.push(fetchRelationships({ silent: !isManual }))
+      } else if (activeView === "goals") {
+        tasks.push(fetchGoals({ silent: !isManual }))
+      }
+      await Promise.allSettled(tasks)
+    } finally {
+      if (isManual) {
+        isRefreshingData = false
+      }
+    }
+  }
+
   async function copyNoteContent(id: string, content: string): Promise<boolean> {
     const ok = await copyToClipboard(content)
     if (ok) {
@@ -4055,12 +4100,12 @@
       const payload = await readClipboardContent()
       if (payload.unsupported) {
         toast.error("Clipboard access is not supported in this browser.")
-        if (mode === "modal") openNewNoteModal()
+        openNewNoteModal()
         return
       }
       if (payload.permissionDenied) {
-        toast.error("Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually.")
-        if (mode === "modal") openNewNoteModal()
+        toast.error(getClipboardPermissionDeniedMessage())
+        openNewNoteModal()
         return
       }
       if (!payload.text && payload.images.length === 0 && payload.htmlImages.length === 0) {
@@ -4179,10 +4224,12 @@
       const payload = await readClipboardContent()
       if (payload.unsupported) {
         toast.error("Clipboard access is not supported in this browser.")
+        focusModalEditor()
         return
       }
       if (payload.permissionDenied) {
-        toast.error("Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually.")
+        toast.error(getClipboardPermissionDeniedMessage())
+        focusModalEditor()
         return
       }
       if (!payload.text && payload.images.length === 0 && payload.htmlImages.length === 0) {
@@ -5277,6 +5324,34 @@
       </div>
 
       <div class="header-quick-tools">
+        <button
+          type="button"
+          class="refresh-header-btn"
+          class:is-refreshing={isRefreshingData}
+          disabled={isRefreshingData}
+          aria-label="Refresh notes data"
+          title="Refresh data"
+          onclick={() => void refreshCurrentViewData({ manual: true })}
+        >
+          <svg
+            class="refresh-header-icon"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          <span class="refresh-btn-label">{isRefreshingData ? "Refreshing..." : "Refresh"}</span>
+        </button>
         <button
           type="button"
           class="lunar-header-btn"
@@ -7613,11 +7688,9 @@
   /* Header: Sleek standalone app bar fixed at top of the notes workspace */
   .notes-header {
     flex-shrink: 0;
-    background: color-mix(in srgb, var(--color-surface) 94%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: var(--color-surface);
     border-bottom: 1px solid var(--color-border);
-    padding: 0.5rem 1rem;
+    padding: max(0.5rem, env(safe-area-inset-top, 0px)) 1rem 0.5rem;
     margin-bottom: 0;
     display: flex;
     justify-content: space-between;
@@ -7628,7 +7701,7 @@
   }
   :global(html[data-theme="dark"]) .notes-header,
   :global(html.dark) .notes-header {
-    background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+    background: var(--color-surface);
     border-bottom-color: var(--color-border);
   }
 
@@ -7872,6 +7945,8 @@
   button.new-note-btn.is-pressed {
     transform: scale(0.97) !important;
   }
+  .refresh-header-btn,
+  button.refresh-header-btn,
   .lunar-header-btn,
   button.lunar-header-btn,
   .clipboard-note-btn,
@@ -7898,6 +7973,8 @@
       transform var(--duration-press) var(--ease-out) !important;
     white-space: nowrap !important;
   }
+  .refresh-header-btn:hover:not(:disabled),
+  button.refresh-header-btn:hover:not(:disabled),
   .lunar-header-btn:hover:not(:disabled),
   button.lunar-header-btn:hover:not(:disabled),
   .clipboard-note-btn:hover:not(:disabled),
@@ -7906,11 +7983,28 @@
     border-color: var(--color-tertiary) !important;
     color: var(--color-tertiary) !important;
   }
+  .refresh-header-btn:disabled,
+  button.refresh-header-btn:disabled,
   .clipboard-note-btn:disabled,
   button.clipboard-note-btn:disabled {
     opacity: 0.55 !important;
     cursor: not-allowed !important;
   }
+  .refresh-header-btn.is-refreshing .refresh-header-icon {
+    animation: notes-refresh-spin 0.8s linear infinite;
+  }
+  @keyframes notes-refresh-spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  :global(html[data-theme="dark"]) .refresh-header-btn,
+  :global(html.dark) .refresh-header-btn,
+  :global(html[data-theme="dark"]) button.refresh-header-btn,
+  :global(html.dark) button.refresh-header-btn,
   :global(html[data-theme="dark"]) .lunar-header-btn,
   :global(html.dark) .lunar-header-btn,
   :global(html[data-theme="dark"]) button.lunar-header-btn,
@@ -7923,6 +8017,8 @@
     color: var(--color-primary) !important;
     border-color: var(--color-border-strong) !important;
   }
+  :global(html[data-theme="dark"]) .refresh-header-btn:hover:not(:disabled),
+  :global(html.dark) .refresh-header-btn:hover:not(:disabled),
   :global(html[data-theme="dark"]) .lunar-header-btn:hover:not(:disabled),
   :global(html.dark) .lunar-header-btn:hover:not(:disabled),
   :global(html[data-theme="dark"]) .clipboard-note-btn:hover:not(:disabled),
@@ -8147,6 +8243,8 @@
   }
 
   @media (max-width: 1360px) and (min-width: 900px) {
+    .refresh-header-btn,
+    button.refresh-header-btn,
     .lunar-header-btn,
     button.lunar-header-btn,
     .clipboard-note-btn,
@@ -8155,6 +8253,7 @@
       padding: 0 !important;
     }
 
+    .refresh-btn-label,
     .lunar-btn-label,
     .clipboard-note-label {
       display: none;
@@ -8491,7 +8590,7 @@
 
   @media (max-width: 899px) {
     .notes-header {
-      padding: 0.5rem 0.75rem;
+      padding: max(0.5rem, env(safe-area-inset-top, 0px)) 0.75rem 0.5rem;
       gap: 0.5rem;
     }
 
@@ -8613,7 +8712,7 @@
       align-items: center;
       align-items: safe center;
       gap: 0.45rem 0.4rem;
-      padding: 0.5rem 0.65rem;
+      padding: max(0.5rem, env(safe-area-inset-top, 0px)) 0.65rem 0.5rem;
     }
 
     .header-left {
@@ -8645,6 +8744,8 @@
       gap: 0.25rem;
     }
 
+    .refresh-header-btn,
+    button.refresh-header-btn,
     .lunar-header-btn,
     button.lunar-header-btn,
     .clipboard-note-btn,
@@ -8655,6 +8756,7 @@
       padding: 0 !important;
     }
 
+    .refresh-btn-label,
     .lunar-btn-label,
     .clipboard-note-label {
       display: none;

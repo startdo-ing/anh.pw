@@ -20,6 +20,7 @@
   import {
     type ClipboardCaptureMode,
     formatClipboardProgressLabel,
+    getClipboardPermissionDeniedMessage,
     NOTES_CLIPBOARD_EVENT,
     readClipboardContent,
     resolveClipboardPayloadToMarkdown,
@@ -266,7 +267,7 @@
       return
     }
     if (payload.permissionDenied) {
-      toast.error("Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually.")
+      toast.error(getClipboardPermissionDeniedMessage())
       if (mode === "modal") window.location.href = "/notes?dialog=new"
       return
     }

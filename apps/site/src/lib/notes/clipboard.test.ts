@@ -6,6 +6,7 @@ import {
   dataUriToImageFile,
   extensionForImageMime,
   formatClipboardProgressLabel,
+  getClipboardPermissionDeniedMessage,
   isClipboardPermissionError,
   normalizeClipboardText,
   readClipboardContent,
@@ -180,6 +181,11 @@ describe("notes clipboard helpers", () => {
       permissionDenied: false,
       unsupported: true,
     })
+  })
+
+  test("returns device-appropriate permission denied guidance", () => {
+    expect(getClipboardPermissionDeniedMessage(true)).toContain("Tap and hold")
+    expect(getClipboardPermissionDeniedMessage(false)).toContain("⌘V / Ctrl+V")
   })
 
   test("uploads concurrently, emits progress updates, and preserves direct image order", async () => {

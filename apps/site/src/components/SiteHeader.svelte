@@ -940,7 +940,7 @@
 
   .site-nav-panel {
     position: fixed;
-    inset: 56px 0 0 0;
+    inset: calc(56px + env(safe-area-inset-top, 0px)) 0 0 0;
     width: auto;
     height: auto;
     max-width: none;

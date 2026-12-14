@@ -494,9 +494,9 @@ h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--spacing-md);
-  height: 56px;
-  min-height: 56px;
+  padding: env(safe-area-inset-top, 0px) var(--spacing-md) 0;
+  height: calc(56px + env(safe-area-inset-top, 0px));
+  min-height: calc(56px + env(safe-area-inset-top, 0px));
   flex-shrink: 0;
   background: color-mix(in srgb, var(--color-surface) 85%, transparent);
   backdrop-filter: blur(12px);

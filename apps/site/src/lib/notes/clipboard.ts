@@ -87,6 +87,21 @@ export function isClipboardPermissionError(err: unknown): boolean {
   return name === "NotAllowedError" || name === "SecurityError"
 }
 
+export function isLikelyTouchDevice(): boolean {
+  if (typeof window === "undefined") return false
+  if (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) {
+    return true
+  }
+  return typeof navigator !== "undefined" && navigator.maxTouchPoints > 0
+}
+
+export function getClipboardPermissionDeniedMessage(isTouch = isLikelyTouchDevice()): string {
+  if (isTouch) {
+    return "Clipboard access blocked by browser. Tap and hold in the editor, then choose Paste."
+  }
+  return "Clipboard permission denied. Press ⌘V / Ctrl+V to paste manually."
+}
+
 export function formatClipboardProgressLabel(
   progress: ClipboardUploadProgress,
   noun = "clipboard",
