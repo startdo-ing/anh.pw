@@ -8036,18 +8036,20 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-shrink: 0;
     gap: 0.65rem;
-    padding: 0.5rem 0.75rem;
-    margin-bottom: 0.75rem;
-    border-radius: 10px;
-    border: 1px solid var(--color-border);
+    padding: 0.55rem 1rem;
+    margin: calc(var(--notes-listing-gap) * -1) calc(var(--notes-listing-gap) * -1) 0;
+    width: calc(100% + var(--notes-listing-gap) * 2);
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--color-border);
     background: var(--color-surface);
   }
 
   :global(html[data-theme="dark"]) .timeline-pulse-strip,
   :global(html.dark) .timeline-pulse-strip {
     background: #18181b;
-    border-color: rgba(255, 255, 255, 0.09);
+    border-bottom-color: rgba(255, 255, 255, 0.09);
   }
 
   .timeline-pulse-left {
