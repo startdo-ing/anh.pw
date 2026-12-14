@@ -1209,6 +1209,7 @@
   }
 
   .goal-card {
+    position: relative;
     border: 1px solid var(--color-border);
     border-radius: 12px;
     background: var(--color-surface);
@@ -1217,6 +1218,7 @@
     flex-direction: column;
     gap: 0.6rem;
     overflow: hidden;
+    cursor: pointer;
   }
 
   .goal-card.selected,
@@ -1269,6 +1271,8 @@
   }
 
   .g-token-badge {
+    position: relative;
+    z-index: 1;
     border: 1px solid var(--color-border);
     background: transparent;
     cursor: pointer;
@@ -1299,6 +1303,14 @@
     line-height: 1.3;
   }
 
+  .goal-title-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  .goal-card:hover .goal-title-btn,
   .goal-title-btn:hover {
     color: var(--color-tertiary);
   }
@@ -1380,6 +1392,8 @@
   }
 
   .goal-ms-label {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
@@ -1412,6 +1426,8 @@
   }
 
   .inline-checkin-box {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
@@ -1666,6 +1682,8 @@
   }
 
   .goal-card-footer {
+    position: relative;
+    z-index: 1;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: auto -1rem 0;
