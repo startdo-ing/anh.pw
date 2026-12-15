@@ -90,6 +90,7 @@
   let focusedYear = $state<number>(Number(todayDateStr.slice(0, 4)) || 2026)
   let focusedMonth = $state<number>(Number(todayDateStr.slice(5, 7)) || 1)
   let showActivityOverlay = $state(false)
+  let now = $state(new Date())
   let selectedMatrixIndex = $state<number | null>(null)
   let selectedInspection = $state.raw<PeriodInspectionResult | null>(null)
 
@@ -147,6 +148,17 @@
     },
   )
   const peopleList = $derived(workspace?.people ?? [])
+
+  $effect(() => {
+    const timer = setInterval(() => {
+      now = new Date()
+    }, 1000)
+    return () => clearInterval(timer)
+  })
+
+  const ageHours = $derived(String(now.getHours()).padStart(2, "0"))
+  const ageMinutes = $derived(String(now.getMinutes()).padStart(2, "0"))
+  const ageSeconds = $derived(String(now.getSeconds()).padStart(2, "0"))
 
   $effect(() => {
     if (profile && !hasInitializedZoom) {
@@ -885,6 +897,19 @@
         </div>
 
         <div class="life-header-actions">
+          {#if activeSection === "grid"}
+            <label class="life-toggle-chip">
+              <input type="checkbox" bind:checked={showActivityOverlay} />
+              <span>{t("life.heatToggle")}</span>
+            </label>
+            <button
+              type="button"
+              class="life-btn-primary life-btn-sm"
+              onclick={() => openQuickMilestoneForDate(selectedInspection?.jumpDateStr ?? todayDateStr)}
+            >
+              {t("life.addMilestoneBtn")}
+            </button>
+          {/if}
           <button
             type="button"
             class="life-btn-ghost"
@@ -932,8 +957,9 @@
       <div class="life-stats-grid">
         <div class="life-stat-card">
           <span class="life-stat-label">{t("life.currentAge")}</span>
-          <strong class="life-stat-value">
-            {stats.ageYears}y {stats.ageMonths}m {stats.ageDays}d
+          <strong class="life-stat-value life-stat-clock">
+            <span>{stats.ageYears}y {stats.ageMonths}m {stats.ageDays}d</span>
+            <span class="life-stat-hms">{ageHours}h {ageMinutes}m {ageSeconds}s</span>
           </strong>
           <span class="life-stat-sub">{t("life.ofYears", { count: stats.totalYears })}</span>
         </div>
@@ -962,6 +988,7 @@
     <!-- Primary Section Switcher -->
     <div class="life-section-bar">
       <SegmentedControl
+        aria-label={t("life.title")}
         value={activeSection}
         onValueChange={(v) => {
           if (v === "grid" || v === "story" || v === "bucket" || v === "people") {
@@ -983,6 +1010,7 @@
       <div class="life-grid-toolbar">
         <div class="life-zoom-controls">
           <SegmentedControl
+            aria-label="Zoom level"
             value={zoomLevel}
             onValueChange={(v) => {
               if (v === "years" || v === "months" || v === "weeks" || v === "days") {
@@ -1047,20 +1075,6 @@
               </span>
             {/if}
           </nav>
-        </div>
-
-        <div class="life-grid-right-tools">
-          <label class="life-toggle-chip">
-            <input type="checkbox" bind:checked={showActivityOverlay} />
-            <span>{t("life.heatToggle")}</span>
-          </label>
-          <button
-            type="button"
-            class="life-btn-primary life-btn-sm"
-            onclick={() => openQuickMilestoneForDate(selectedInspection?.jumpDateStr ?? todayDateStr)}
-          >
-            {t("life.addMilestoneBtn")}
-          </button>
         </div>
       </div>
 
@@ -2032,6 +2046,7 @@
 
   .life-header-actions {
     display: flex;
+    align-items: center;
     gap: 8px;
     flex-wrap: wrap;
   }
@@ -2069,46 +2084,150 @@
   .life-stats-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 14px;
+    gap: 12px;
+    margin-top: 16px;
   }
 
   .life-stat-card {
     background: var(--color-surface-subtle);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-    padding: 10px 12px;
+    padding: 14px 16px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    justify-content: space-between;
+    gap: 6px;
   }
 
   .life-stat-label {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
     color: var(--color-secondary);
     font-weight: 600;
   }
 
   .life-stat-value {
-    font-size: 1.05rem;
-    font-weight: 700;
+    font-size: clamp(1.35rem, 2vw, 1.7rem);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
     color: var(--color-primary);
     font-variant-numeric: tabular-nums;
   }
 
-  .life-stat-sub {
-    font-size: 0.74rem;
+  .life-stat-clock {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+
+  .life-stat-hms {
+    font-size: 0.72em;
+    font-weight: 600;
     color: var(--color-secondary);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  .life-stat-sub {
+    font-size: 0.78rem;
+    color: var(--color-secondary);
+    line-height: 1.35;
   }
 
   .life-section-bar {
-    display: flex;
+    width: 100%;
+  }
+
+  :global([data-slot="segmented-control"].life-segmented) {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    isolation: isolate;
+    background: var(--color-surface-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 4px;
+    gap: 4px;
+    box-shadow: var(--shadow-card);
+  }
+
+  :global([data-slot="segmented-control"].life-segmented.life-segmented-sm) {
+    display: inline-flex;
+    width: auto;
+    grid-template-columns: none;
+    border-radius: var(--radius-md);
+    padding: 3px;
+    gap: 2px;
+    box-shadow: none;
+  }
+
+  :global(.life-segmented [data-slot="segmented-control-item"]) {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px;
+    justify-content: center;
+    width: 100%;
+    background: transparent;
+    color: var(--color-secondary);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 8px 14px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    transition: color 150ms ease;
+  }
+
+  :global(.life-segmented.life-segmented-sm [data-slot="segmented-control-item"]) {
+    width: auto;
+    padding: 5px 11px;
+    font-size: 0.78rem;
+    border-radius: calc(var(--radius-md) - 2px);
+  }
+
+  :global(.life-segmented [data-slot="segmented-control-item"]:hover) {
+    color: var(--color-primary);
+    opacity: 1;
+  }
+
+  :global(.life-segmented [data-slot="segmented-control-item"][data-checked]) {
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+
+  :global(.life-segmented [data-slot="segmented-control-indicator"]) {
+    position: absolute;
+    z-index: 0;
+    top: var(--segmented-control-indicator-top);
+    left: var(--segmented-control-indicator-left);
+    width: var(--segmented-control-indicator-width);
+    height: var(--segmented-control-indicator-height);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 0 0 1px var(--color-border);
+    pointer-events: none;
+    transition-property: top, left, width, height;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-out);
+  }
+
+  :global(.life-segmented.life-segmented-sm [data-slot="segmented-control-indicator"]) {
+    border-radius: calc(var(--radius-md) - 2px);
+  }
+
+  :global(.life-segmented [data-slot="segmented-control-indicator"]:not([data-visible])) {
+    opacity: 0;
+  }
+
+  :global(.life-segmented [data-slot="segmented-control-indicator"][data-activation-direction="none"]) {
+    transition: none;
   }
 
   .life-grid-toolbar {
@@ -2117,6 +2236,7 @@
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
+    width: 100%;
   }
 
   .life-zoom-controls {
@@ -2164,30 +2284,57 @@
   .life-toggle-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
+    height: 34px;
+    box-sizing: border-box;
+    margin: 0;
     font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
     color: var(--color-secondary);
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    padding: 5px 10px;
+    padding: 0 12px;
     border-radius: 999px;
     cursor: pointer;
     user-select: none;
   }
 
+  .life-toggle-chip input[type="checkbox"] {
+    margin: 0;
+    width: 14px;
+    height: 14px;
+    accent-color: var(--color-primary);
+    flex-shrink: 0;
+  }
+
   .life-btn-primary,
   .life-btn-ghost,
   .life-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     border-radius: var(--radius-md);
     font-size: 0.82rem;
     font-weight: 500;
-    padding: 7px 13px;
+    line-height: 1;
+    padding: 8px 13px;
     cursor: pointer;
     transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
   }
 
+  .life-header-actions .life-btn-ghost,
+  .life-header-actions .life-btn-primary {
+    height: 34px;
+    padding: 0 12px;
+  }
+
   .life-btn-sm {
-    padding: 5px 10px;
+    height: 34px;
+    padding: 0 12px;
     font-size: 0.78rem;
   }
 
@@ -3024,6 +3171,10 @@
   }
 
   @media (max-width: 960px) {
+    :global([data-slot="segmented-control"].life-segmented:not(.life-segmented-sm)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .life-workspace-split[data-has-inspector="true"] {
       grid-template-columns: minmax(0, 1fr);
     }
