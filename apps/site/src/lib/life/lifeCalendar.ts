@@ -100,6 +100,19 @@ export interface LifeDayBlock {
   journalEntry: LifeJournalSnapshot | null
 }
 
+export interface LifeAllDayCell {
+  index: number
+  dateStr: string
+  dayOfLife: number
+  ageYear: number
+  state: LifeBlockState
+  chapterColor: LifeChapterColor | null
+  hasMilestone: boolean
+  milestoneCount: number
+  memoCount: number
+  hasJournal: boolean
+}
+
 export interface PeriodInspectionResult {
   title: string
   subtitle: string
@@ -598,6 +611,95 @@ export function buildWeekMatrix(
       memoCount: memoCountByWeek.get(i) ?? 0,
       hasJournal: journalWeeks.has(i),
     }
+  }
+
+  return cells
+}
+
+export function buildAllDayMatrix(
+  birthDateStr: string,
+  expectedLifespanYears: number,
+  todayDateStr: string,
+  chapters: LifeChapterDto[],
+  milestones: LifeMilestoneDto[],
+  activity: LifeActivitySummary,
+): LifeAllDayCell[] {
+  const totalYears = Math.min(120, Math.max(40, Math.round(expectedLifespanYears || 80)))
+  const estimatedEndDateStr = addYearsIso(birthDateStr, totalYears)
+  const birthMs = parseIsoDateUtc(birthDateStr).getTime()
+  const totalDays = Math.max(1, diffDaysIso(birthDateStr, estimatedEndDateStr))
+  const todayDayIndex = Math.floor((parseIsoDateUtc(todayDateStr).getTime() - birthMs) / MS_PER_DAY)
+
+  const milestoneCountByDay = new Map<number, number>()
+  for (const m of getPinnedMilestones(milestones)) {
+    const d = milestoneDate(m)
+    if (!d) continue
+    const idx = Math.floor((parseIsoDateUtc(d).getTime() - birthMs) / MS_PER_DAY)
+    if (idx >= 0 && idx < totalDays) {
+      milestoneCountByDay.set(idx, (milestoneCountByDay.get(idx) ?? 0) + 1)
+    }
+  }
+
+  const memoCountByDayIdx = new Map<number, number>()
+  for (const [dayStr, count] of Object.entries(activity.memoCountsByDay)) {
+    if (count <= 0) continue
+    const idx = Math.floor((parseIsoDateUtc(dayStr).getTime() - birthMs) / MS_PER_DAY)
+    if (idx >= 0 && idx < totalDays) {
+      memoCountByDayIdx.set(idx, count)
+    }
+  }
+
+  const journalDaySet = new Set<number>()
+  for (const j of activity.journalEntries) {
+    if (j.horizon === "day") {
+      const idx = Math.floor((parseIsoDateUtc(j.periodKey).getTime() - birthMs) / MS_PER_DAY)
+      if (idx >= 0 && idx < totalDays) journalDaySet.add(idx)
+    }
+  }
+
+  const chapterIntervals = chapters.map((ch) => {
+    const startIdx = Math.floor((parseIsoDateUtc(ch.startDateStr).getTime() - birthMs) / MS_PER_DAY)
+    const endDate = ch.endDateStr ?? todayDateStr
+    const endIdx = Math.floor((parseIsoDateUtc(endDate).getTime() - birthMs) / MS_PER_DAY)
+    return { startIdx, endIdx, color: ch.color }
+  })
+
+  const cells: LifeAllDayCell[] = new Array(totalDays)
+  const cursor = new Date(birthMs)
+
+  for (let i = 0; i < totalDays; i++) {
+    const y = cursor.getUTCFullYear()
+    const m = String(cursor.getUTCMonth() + 1).padStart(2, "0")
+    const d = String(cursor.getUTCDate()).padStart(2, "0")
+    const dateStr = `${y}-${m}-${d}`
+
+    let state: LifeBlockState = "future"
+    if (i < todayDayIndex) state = "past"
+    else if (i === todayDayIndex) state = "current"
+
+    let chapterColor: LifeChapterColor | null = null
+    for (const ci of chapterIntervals) {
+      if (i >= ci.startIdx && i <= ci.endIdx) {
+        chapterColor = ci.color
+      }
+    }
+
+    const milestoneCount = milestoneCountByDay.get(i) ?? 0
+
+    cells[i] = {
+      index: i,
+      dateStr,
+      dayOfLife: i + 1,
+      ageYear: Math.floor(i / 365.2425),
+      state,
+      chapterColor,
+      hasMilestone: milestoneCount > 0,
+      milestoneCount,
+      memoCount: memoCountByDayIdx.get(i) ?? 0,
+      hasJournal: journalDaySet.has(i),
+    }
+
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
   }
 
   return cells

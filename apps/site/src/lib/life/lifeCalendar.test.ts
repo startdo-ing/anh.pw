@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { buildLifeCalendarSvg } from "./exportGrid"
 import {
+  buildAllDayMatrix,
   buildDayBlocksForMonth,
   buildMonthBlocksForCalendarYear,
   buildWeekMatrix,
@@ -159,6 +160,23 @@ describe("lifeCalendar engine", () => {
     expect(today?.state).toBe("current")
     expect(today?.memoCount).toBe(3)
     expect(today?.journalEntry?.headline).toBe("Building Life Calendar")
+  })
+
+  it("builds full-life day matrix across entire lifespan", () => {
+    const allDays = buildAllDayMatrix(
+      "1995-05-10",
+      80,
+      "2026-12-15",
+      SAMPLE_CHAPTERS,
+      SAMPLE_MILESTONES,
+      EMPTY_ACTIVITY,
+    )
+    expect(allDays.length).toBeGreaterThan(29200)
+    const currentDays = allDays.filter((d) => d.state === "current")
+    expect(currentDays).toHaveLength(1)
+    expect(currentDays[0]?.dateStr).toBe("2026-12-15")
+    expect(currentDays[0]?.memoCount).toBe(3)
+    expect(currentDays[0]?.hasJournal).toBe(true)
   })
 
   it("inspects a period range across chapters, milestones, journals, goals, and memos", () => {

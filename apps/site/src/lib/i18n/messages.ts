@@ -320,6 +320,133 @@ export interface Messages {
   "toast.copiedNoteText": string
   "toast.copiedTitleAndLink": string
   "toast.copiedProjectLink": string
+
+  "life.navLabel": string
+  "life.title": string
+  "life.loading": string
+  "life.eyebrow": string
+  "life.setupTitle": string
+  "life.settingsTitle": string
+  "life.setupSub": string
+  "life.close": string
+  "life.birthDate": string
+  "life.expectedLifespan": string
+  "life.defaultZoom": string
+  "life.zoomYearsOption": string
+  "life.zoomMonthsOption": string
+  "life.zoomWeeksOption": string
+  "life.mottoLabel": string
+  "life.mottoPlaceholder": string
+  "life.saving": string
+  "life.saveChanges": string
+  "life.createCalendar": string
+  "life.exportSvg": string
+  "life.exportPng": string
+  "life.settings": string
+  "life.lived": string
+  "life.ahead": string
+  "life.yearsLeft": string
+  "life.currentAge": string
+  "life.ofYears": string
+  "life.weeks": string
+  "life.days": string
+  "life.remaining": string
+  "life.storyAndBucket": string
+  "life.chaptersCount": string
+  "life.peopleCount": string
+  "life.tabGrid": string
+  "life.tabStory": string
+  "life.tabBucket": string
+  "life.tabPeople": string
+  "life.zoomYears": string
+  "life.zoomMonths": string
+  "life.zoomWeeks": string
+  "life.zoomDays": string
+  "life.crumbLife": string
+  "life.ageLabel": string
+  "life.heatToggle": string
+  "life.addMilestoneBtn": string
+  "life.pinMilestoneTitle": string
+  "life.cancel": string
+  "life.milestonePlaceholder": string
+  "life.pin": string
+  "life.legendPast": string
+  "life.legendPresent": string
+  "life.legendFuture": string
+  "life.legendMilestone": string
+  "life.legendActivity": string
+  "life.hintYears": string
+  "life.hintMonths": string
+  "life.hintWeeks": string
+  "life.hintDays": string
+  "life.modeAll": string
+  "life.modeFocusedYear": string
+  "life.modeFocusedMonth": string
+  "life.prev": string
+  "life.next": string
+  "life.jumpToday": string
+  "life.zoomIntoMonths": string
+  "life.zoomIntoDays": string
+  "life.notesCount": string
+  "life.openJournal": string
+  "life.chaptersHeading": string
+  "life.milestonesHeading": string
+  "life.pinHere": string
+  "life.noMilestonesPeriod": string
+  "life.journalHeading": string
+  "life.goalsHeading": string
+  "life.chaptersDesc": string
+  "life.chapterTitlePlaceholder": string
+  "life.start": string
+  "life.endBlankOngoing": string
+  "life.chapterDescPlaceholder": string
+  "life.addChapter": string
+  "life.updateChapter": string
+  "life.noChapters": string
+  "life.present": string
+  "life.edit": string
+  "life.delete": string
+  "life.milestonesDesc": string
+  "life.milestoneTitlePlaceholder": string
+  "life.date": string
+  "life.category": string
+  "life.notePlaceholder": string
+  "life.pinMilestone": string
+  "life.updateMilestone": string
+  "life.noMilestones": string
+  "life.bucketTitle": string
+  "life.bucketDesc": string
+  "life.openActiveGoals": string
+  "life.bucketPlaceholder": string
+  "life.add": string
+  "life.adding": string
+  "life.all": string
+  "life.noBucketItems": string
+  "life.completedOn": string
+  "life.peopleTitle": string
+  "life.peopleDesc": string
+  "life.managePeople": string
+  "life.allCircles": string
+  "life.assumedLifespan": string
+  "life.noPeople": string
+  "life.goPeopleHub": string
+  "life.yearsLeftLabel": string
+  "life.weeksLeftLabel": string
+  "life.visitsLabel": string
+  "life.statePast": string
+  "life.stateCurrent": string
+  "life.stateFuture": string
+  "life.dayOfLife": string
+  "life.beforeBirth": string
+  "life.weekOfLife": string
+  "life.monthOfLife": string
+  "life.catPersonal": string
+  "life.catEducation": string
+  "life.catCareer": string
+  "life.catFamily": string
+  "life.catTravel": string
+  "life.catHealth": string
+  "life.catCreative": string
 }
 
 const en: Messages = {
@@ -664,6 +791,141 @@ const en: Messages = {
   "toast.copiedNoteText": "Copied note content!",
   "toast.copiedTitleAndLink": "Copied title & page link!",
   "toast.copiedProjectLink": "Copied project link!",
+
+  "life.navLabel": "Life",
+  "life.title": "Life Calendar",
+  "life.loading": "Loading Life Calendar…",
+  "life.eyebrow": "Memento Mori · Personal OS",
+  "life.setupTitle": "Set Up Your Life Calendar",
+  "life.settingsTitle": "Life Calendar Settings",
+  "life.setupSub":
+    "Visualize your lifespan as a living matrix of years, months, weeks, and days — connected to your notes, journal, goals, and people.",
+  "life.close": "Close",
+  "life.birthDate": "Birth Date",
+  "life.expectedLifespan": "Expected Lifespan (years)",
+  "life.defaultZoom": "Default Zoom Level",
+  "life.zoomYearsOption": "Years ({count} blocks)",
+  "life.zoomMonthsOption": "Months ({count} blocks)",
+  "life.zoomWeeksOption": "Weeks (~{count} blocks)",
+  "life.mottoLabel": "Personal Motto (optional)",
+  "life.mottoPlaceholder": "e.g. Four thousand weeks — spend them deliberately.",
+  "life.saving": "Saving…",
+  "life.saveChanges": "Save Changes",
+  "life.createCalendar": "Create My Life Calendar",
+  "life.exportSvg": "Export SVG",
+  "life.exportPng": "Export PNG",
+  "life.settings": "Settings",
+  "life.lived": "lived",
+  "life.ahead": "ahead",
+  "life.yearsLeft": "{count}y left",
+  "life.currentAge": "Current Age",
+  "life.ofYears": "of {count} years",
+  "life.weeks": "Weeks",
+  "life.days": "Days",
+  "life.remaining": "{count} remaining",
+  "life.storyAndBucket": "Story & Bucket List",
+  "life.chaptersCount": "{count} chapters",
+  "life.peopleCount": "{count} people",
+  "life.tabGrid": "Life Grid",
+  "life.tabStory": "Chapters & Milestones",
+  "life.tabBucket": "Bucket List",
+  "life.tabPeople": "People Timeline",
+  "life.zoomYears": "Years ({count})",
+  "life.zoomMonths": "Months ({count})",
+  "life.zoomWeeks": "Weeks ({count})",
+  "life.zoomDays": "Days ({count})",
+  "life.crumbLife": "Life ({count}y)",
+  "life.ageLabel": "Age {age}",
+  "life.heatToggle": "Notes & Journal Heat",
+  "life.addMilestoneBtn": "+ Milestone",
+  "life.pinMilestoneTitle": "Pin a Life Milestone",
+  "life.cancel": "Cancel",
+  "life.milestonePlaceholder": "e.g. Graduated university, First product launch…",
+  "life.pin": "Pin",
+  "life.legendPast": "Past",
+  "life.legendPresent": "Present",
+  "life.legendFuture": "Future",
+  "life.legendMilestone": "Milestone",
+  "life.legendActivity": "Notes / Journal",
+  "life.hintYears": "Click any year to inspect · Double-click to zoom into its 12 months.",
+  "life.hintMonths":
+    "Each block = 1 month of life. Hover to preview, click to inspect, double-click to zoom into that month's days.",
+  "life.hintWeeks":
+    "Each row = 1 year of age (52 weeks). Hover to preview, click to inspect, double-click to zoom into that month's days.",
+  "life.hintDays":
+    "Every single day of your lifespan. Hover to preview, click to inspect, double-click to open that month.",
+  "life.modeAll": "Full Life ({count})",
+  "life.modeFocusedYear": "Focused Year (12)",
+  "life.modeFocusedMonth": "Focused Month",
+  "life.prev": "← Prev",
+  "life.next": "Next →",
+  "life.jumpToday": "Jump to Today",
+  "life.zoomIntoMonths": "Zoom into Months →",
+  "life.zoomIntoDays": "Zoom into Days →",
+  "life.notesCount": "Notes ({count})",
+  "life.openJournal": "Open Journal",
+  "life.chaptersHeading": "Life Chapters",
+  "life.milestonesHeading": "Milestones ({count})",
+  "life.pinHere": "+ Pin here",
+  "life.noMilestonesPeriod": "No milestones pinned in this period.",
+  "life.journalHeading": "Journal Reflections",
+  "life.goalsHeading": "Goals in this Period",
+  "life.chaptersDesc":
+    "Color-code eras of your life across the grid (e.g. Childhood, University, Startup).",
+  "life.chapterTitlePlaceholder": "Chapter title (e.g. University, Saigon Era)",
+  "life.start": "Start",
+  "life.endBlankOngoing": "End (blank = ongoing)",
+  "life.chapterDescPlaceholder": "Short description (optional)",
+  "life.addChapter": "Add Chapter",
+  "life.updateChapter": "Update Chapter",
+  "life.noChapters": "No chapters yet. Add your first life era above.",
+  "life.present": "Present",
+  "life.edit": "Edit",
+  "life.delete": "Delete",
+  "life.milestonesDesc": "Pin defining dates — they appear as gold stars on your Life Grid.",
+  "life.milestoneTitlePlaceholder": "Milestone title",
+  "life.date": "Date",
+  "life.category": "Category",
+  "life.notePlaceholder": "Reflection or note (optional)",
+  "life.pinMilestone": "Pin Milestone",
+  "life.updateMilestone": "Update Milestone",
+  "life.noMilestones": "No milestones pinned yet.",
+  "life.bucketTitle": "Life Bucket List",
+  "life.bucketDesc":
+    "Things to experience before your blocks run out. Checking an item off automatically pins it to your Life Grid.",
+  "life.openActiveGoals": "Open Active Goals →",
+  "life.bucketPlaceholder": "e.g. See the Northern Lights, Write a book, Hike the Dolomites…",
+  "life.add": "Add",
+  "life.adding": "Adding…",
+  "life.all": "All",
+  "life.noBucketItems": "No bucket list items in this category yet.",
+  "life.completedOn": "Completed {date}",
+  "life.peopleTitle": "People Timeline",
+  "life.peopleDesc":
+    "Estimated time and visits remaining with loved ones, calculated automatically from birth years & contact cadence in your People hub.",
+  "life.managePeople": "Manage People →",
+  "life.allCircles": "All circles",
+  "life.assumedLifespan": "Assumed lifespan:",
+  "life.noPeople":
+    "No people with a birth year found in this circle yet. Add a birth year to anyone in your People hub to see remaining years, weeks, and visits here.",
+  "life.goPeopleHub": "Go to People Hub",
+  "life.yearsLeftLabel": "years left",
+  "life.weeksLeftLabel": "weeks left",
+  "life.visitsLabel": "visits (every {days}d)",
+  "life.statePast": "past",
+  "life.stateCurrent": "current",
+  "life.stateFuture": "future",
+  "life.dayOfLife": "Day #{day} of life",
+  "life.beforeBirth": "Before birth",
+  "life.weekOfLife": "Week #{week} of life · {start} → {end}",
+  "life.monthOfLife": "Age {age} · Month #{month}",
+  "life.catPersonal": "Personal",
+  "life.catEducation": "Education",
+  "life.catCareer": "Career",
+  "life.catFamily": "Family",
+  "life.catTravel": "Travel",
+  "life.catHealth": "Health",
+  "life.catCreative": "Creative",
 }
 
 const zh: Messages = {
@@ -997,6 +1259,133 @@ const zh: Messages = {
   "toast.copiedNoteText": "已复制笔记内容！",
   "toast.copiedTitleAndLink": "已复制标题与页面链接！",
   "toast.copiedProjectLink": "已复制项目链接！",
+
+  "life.navLabel": "人生",
+  "life.title": "人生日历",
+  "life.loading": "正在加载人生日历…",
+  "life.eyebrow": "Memento Mori · 个人系统",
+  "life.setupTitle": "设置你的人生日历",
+  "life.settingsTitle": "人生日历设置",
+  "life.setupSub": "将你的一生可视化为年、月、周、日的矩阵——并与笔记、日记、目标和人脉相连。",
+  "life.close": "关闭",
+  "life.birthDate": "出生日期",
+  "life.expectedLifespan": "预期寿命（年）",
+  "life.defaultZoom": "默认缩放层级",
+  "life.zoomYearsOption": "年（{count} 格）",
+  "life.zoomMonthsOption": "月（{count} 格）",
+  "life.zoomWeeksOption": "周（约 {count} 格）",
+  "life.mottoLabel": "个人座右铭（可选）",
+  "life.mottoPlaceholder": "例如：人生不过四千周，认真度过每一周。",
+  "life.saving": "保存中…",
+  "life.saveChanges": "保存更改",
+  "life.createCalendar": "创建我的人生日历",
+  "life.exportSvg": "导出 SVG",
+  "life.exportPng": "导出 PNG",
+  "life.settings": "设置",
+  "life.lived": "已度过",
+  "life.ahead": "剩余",
+  "life.yearsLeft": "剩 {count} 年",
+  "life.currentAge": "当前年龄",
+  "life.ofYears": "共 {count} 年",
+  "life.weeks": "周数",
+  "life.days": "天数",
+  "life.remaining": "剩余 {count}",
+  "life.storyAndBucket": "阶段与愿望清单",
+  "life.chaptersCount": "{count} 个阶段",
+  "life.peopleCount": "{count} 位联系人",
+  "life.tabGrid": "人生网格",
+  "life.tabStory": "阶段与里程碑",
+  "life.tabBucket": "愿望清单",
+  "life.tabPeople": "亲友时间线",
+  "life.zoomYears": "年 ({count})",
+  "life.zoomMonths": "月 ({count})",
+  "life.zoomWeeks": "周 ({count})",
+  "life.zoomDays": "日 ({count})",
+  "life.crumbLife": "一生 ({count}年)",
+  "life.ageLabel": "{age} 岁",
+  "life.heatToggle": "笔记与日记热力",
+  "life.addMilestoneBtn": "+ 里程碑",
+  "life.pinMilestoneTitle": "标记人生里程碑",
+  "life.cancel": "取消",
+  "life.milestonePlaceholder": "例如：大学毕业、发布第一个产品…",
+  "life.pin": "标记",
+  "life.legendPast": "已过",
+  "life.legendPresent": "当前",
+  "life.legendFuture": "未来",
+  "life.legendMilestone": "里程碑",
+  "life.legendActivity": "笔记 / 日记",
+  "life.hintYears": "点击查看详情 · 双击放大该年的 12 个月。",
+  "life.hintMonths": "每格代表生命中的 1 个月。悬停预览，点击查看，双击进入该月每日。",
+  "life.hintWeeks": "每行代表 1 岁（52 周）。悬停预览，点击查看，双击进入该月每日。",
+  "life.hintDays": "一生中的每一天。悬停预览，点击查看，双击打开该月。",
+  "life.modeAll": "一生全部 ({count})",
+  "life.modeFocusedYear": "单年视图 (12)",
+  "life.modeFocusedMonth": "单月视图",
+  "life.prev": "← 上一月",
+  "life.next": "下一月 →",
+  "life.jumpToday": "回到今天",
+  "life.zoomIntoMonths": "放大到月 →",
+  "life.zoomIntoDays": "放大到日 →",
+  "life.notesCount": "笔记 ({count})",
+  "life.openJournal": "打开日记",
+  "life.chaptersHeading": "人生阶段",
+  "life.milestonesHeading": "里程碑 ({count})",
+  "life.pinHere": "+ 在此标记",
+  "life.noMilestonesPeriod": "该时段暂无里程碑。",
+  "life.journalHeading": "日记回顾",
+  "life.goalsHeading": "该时段目标",
+  "life.chaptersDesc": "在网格上为人生不同时期着色（如童年、大学、创业）。",
+  "life.chapterTitlePlaceholder": "阶段名称（如：大学时代）",
+  "life.start": "开始",
+  "life.endBlankOngoing": "结束（留空表示进行中）",
+  "life.chapterDescPlaceholder": "简短描述（可选）",
+  "life.addChapter": "添加阶段",
+  "life.updateChapter": "更新阶段",
+  "life.noChapters": "暂无人生阶段，请先在上方添加。",
+  "life.present": "至今",
+  "life.edit": "编辑",
+  "life.delete": "删除",
+  "life.milestonesDesc": "标记重要日期——它们会在人生网格上显示为金色星标。",
+  "life.milestoneTitlePlaceholder": "里程碑标题",
+  "life.date": "日期",
+  "life.category": "分类",
+  "life.notePlaceholder": "感想或备注（可选）",
+  "life.pinMilestone": "添加里程碑",
+  "life.updateMilestone": "更新里程碑",
+  "life.noMilestones": "暂无里程碑。",
+  "life.bucketTitle": "人生愿望清单",
+  "life.bucketDesc": "在时间流逝前想体验的事。勾选完成后会自动标记到人生网格中。",
+  "life.openActiveGoals": "打开当前目标 →",
+  "life.bucketPlaceholder": "例如：看极光、写一本书、徒步多洛米蒂…",
+  "life.add": "添加",
+  "life.adding": "添加中…",
+  "life.all": "全部",
+  "life.noBucketItems": "该分类下暂无愿望。",
+  "life.completedOn": "完成于 {date}",
+  "life.peopleTitle": "亲友时间线",
+  "life.peopleDesc": "根据联系人中的出生年份与联系频率，自动估算与亲友相聚的剩余时间与次数。",
+  "life.managePeople": "管理联系人 →",
+  "life.allCircles": "全部圈层",
+  "life.assumedLifespan": "假设寿命：",
+  "life.noPeople": "当前圈层中暂无带出生年份的联系人。请在「联系人」中补充出生年份。",
+  "life.goPeopleHub": "前往联系人中心",
+  "life.yearsLeftLabel": "剩余年数",
+  "life.weeksLeftLabel": "剩余周数",
+  "life.visitsLabel": "次相聚（每 {days} 天）",
+  "life.statePast": "已过",
+  "life.stateCurrent": "当前",
+  "life.stateFuture": "未来",
+  "life.dayOfLife": "生命第 {day} 天",
+  "life.beforeBirth": "出生前",
+  "life.weekOfLife": "生命第 {week} 周 · {start} → {end}",
+  "life.monthOfLife": "{age} 岁 · 第 {month} 个月",
+  "life.catPersonal": "个人",
+  "life.catEducation": "学业",
+  "life.catCareer": "事业",
+  "life.catFamily": "家庭",
+  "life.catTravel": "旅行",
+  "life.catHealth": "健康",
+  "life.catCreative": "创作",
 }
 
 const vi: Messages = {
@@ -1341,6 +1730,142 @@ const vi: Messages = {
   "toast.copiedNoteText": "Đã chép nội dung ghi chú!",
   "toast.copiedTitleAndLink": "Đã chép tiêu đề & link bài!",
   "toast.copiedProjectLink": "Đã chép link dự án!",
+
+  "life.navLabel": "Cuộc đời",
+  "life.title": "Lịch Cuộc Đời",
+  "life.loading": "Đang tải Lịch Cuộc Đời…",
+  "life.eyebrow": "Memento Mori · Personal OS",
+  "life.setupTitle": "Thiết lập Lịch Cuộc Đời",
+  "life.settingsTitle": "Cài đặt Lịch Cuộc Đời",
+  "life.setupSub":
+    "Hình dung toàn bộ cuộc đời dưới dạng ma trận năm, tháng, tuần, ngày — kết nối trực tiếp với ghi chú, nhật ký, mục tiêu và các mối quan hệ.",
+  "life.close": "Đóng",
+  "life.birthDate": "Ngày sinh",
+  "life.expectedLifespan": "Tuổi thọ kỳ vọng (năm)",
+  "life.defaultZoom": "Mức phóng mặc định",
+  "life.zoomYearsOption": "Năm ({count} ô)",
+  "life.zoomMonthsOption": "Tháng ({count} ô)",
+  "life.zoomWeeksOption": "Tuần (~{count} ô)",
+  "life.mottoLabel": "Châm ngôn sống (tùy chọn)",
+  "life.mottoPlaceholder": "vd: Bốn nghìn tuần — hãy sống có chủ đích.",
+  "life.saving": "Đang lưu…",
+  "life.saveChanges": "Lưu thay đổi",
+  "life.createCalendar": "Tạo Lịch Cuộc Đời",
+  "life.exportSvg": "Xuất SVG",
+  "life.exportPng": "Xuất PNG",
+  "life.settings": "Cài đặt",
+  "life.lived": "đã sống",
+  "life.ahead": "phía trước",
+  "life.yearsLeft": "còn {count} năm",
+  "life.currentAge": "Tuổi hiện tại",
+  "life.ofYears": "trên {count} năm",
+  "life.weeks": "Số tuần",
+  "life.days": "Số ngày",
+  "life.remaining": "còn {count}",
+  "life.storyAndBucket": "Cột mốc & Bucket List",
+  "life.chaptersCount": "{count} chương",
+  "life.peopleCount": "{count} người",
+  "life.tabGrid": "Lưới Cuộc Đời",
+  "life.tabStory": "Giai đoạn & Cột mốc",
+  "life.tabBucket": "Bucket List",
+  "life.tabPeople": "Thời gian bên người thân",
+  "life.zoomYears": "Năm ({count})",
+  "life.zoomMonths": "Tháng ({count})",
+  "life.zoomWeeks": "Tuần ({count})",
+  "life.zoomDays": "Ngày ({count})",
+  "life.crumbLife": "Cuộc đời ({count}n)",
+  "life.ageLabel": "{age} tuổi",
+  "life.heatToggle": "Nhiệt Ghi chú & Nhật ký",
+  "life.addMilestoneBtn": "+ Cột mốc",
+  "life.pinMilestoneTitle": "Ghim cột mốc cuộc đời",
+  "life.cancel": "Hủy",
+  "life.milestonePlaceholder": "vd: Tốt nghiệp đại học, Ra mắt sản phẩm đầu tiên…",
+  "life.pin": "Ghim",
+  "life.legendPast": "Đã qua",
+  "life.legendPresent": "Hiện tại",
+  "life.legendFuture": "Tương lai",
+  "life.legendMilestone": "Cột mốc",
+  "life.legendActivity": "Ghi chú / Nhật ký",
+  "life.hintYears": "Nhấn vào một năm để xem chi tiết · Nhấn đúp để phóng to 12 tháng của năm đó.",
+  "life.hintMonths":
+    "Mỗi ô = 1 tháng cuộc đời. Di chuột để xem nhanh, nhấn để kiểm tra, nhấn đúp để mở các ngày của tháng.",
+  "life.hintWeeks":
+    "Mỗi hàng = 1 năm tuổi (52 tuần). Di chuột để xem nhanh, nhấn để kiểm tra, nhấn đúp để mở các ngày của tháng.",
+  "life.hintDays":
+    "Tất cả từng ngày trong cuộc đời. Di chuột để xem nhanh, nhấn để kiểm tra, nhấn đúp để mở tháng đó.",
+  "life.modeAll": "Cả đời ({count})",
+  "life.modeFocusedYear": "Theo năm (12)",
+  "life.modeFocusedMonth": "Theo tháng",
+  "life.prev": "← Trước",
+  "life.next": "Sau →",
+  "life.jumpToday": "Về hôm nay",
+  "life.zoomIntoMonths": "Phóng to Tháng →",
+  "life.zoomIntoDays": "Phóng to Ngày →",
+  "life.notesCount": "Ghi chú ({count})",
+  "life.openJournal": "Mở Nhật ký",
+  "life.chaptersHeading": "Giai đoạn cuộc đời",
+  "life.milestonesHeading": "Cột mốc ({count})",
+  "life.pinHere": "+ Ghim tại đây",
+  "life.noMilestonesPeriod": "Chưa có cột mốc nào trong giai đoạn này.",
+  "life.journalHeading": "Nhật ký",
+  "life.goalsHeading": "Mục tiêu trong giai đoạn",
+  "life.chaptersDesc":
+    "Tô màu các chương của cuộc đời trên lưới (vd: Tuổi thơ, Đại học, Khởi nghiệp).",
+  "life.chapterTitlePlaceholder": "Tên giai đoạn (vd: Đại học, Sài Gòn)",
+  "life.start": "Bắt đầu",
+  "life.endBlankOngoing": "Kết thúc (trống = đang tiếp diễn)",
+  "life.chapterDescPlaceholder": "Mô tả ngắn (tùy chọn)",
+  "life.addChapter": "Thêm giai đoạn",
+  "life.updateChapter": "Cập nhật giai đoạn",
+  "life.noChapters": "Chưa có giai đoạn nào. Hãy thêm chương đầu tiên ở trên.",
+  "life.present": "Hiện tại",
+  "life.edit": "Sửa",
+  "life.delete": "Xóa",
+  "life.milestonesDesc":
+    "Ghim các ngày đáng nhớ — chúng sẽ hiện thành ngôi sao vàng trên Lưới Cuộc Đời.",
+  "life.milestoneTitlePlaceholder": "Tên cột mốc",
+  "life.date": "Ngày",
+  "life.category": "Phân loại",
+  "life.notePlaceholder": "Cảm nghĩ hoặc ghi chú (tùy chọn)",
+  "life.pinMilestone": "Ghim cột mốc",
+  "life.updateMilestone": "Cập nhật cột mốc",
+  "life.noMilestones": "Chưa ghim cột mốc nào.",
+  "life.bucketTitle": "Bucket List Cuộc Đời",
+  "life.bucketDesc":
+    "Những điều muốn trải nghiệm trước khi thời gian trôi qua. Đánh dấu hoàn thành sẽ tự động ghim lên Lưới Cuộc Đời.",
+  "life.openActiveGoals": "Mở Mục tiêu →",
+  "life.bucketPlaceholder": "vd: Ngắm cực quang, Viết một cuốn sách, Leo Dolomites…",
+  "life.add": "Thêm",
+  "life.adding": "Đang thêm…",
+  "life.all": "Tất cả",
+  "life.noBucketItems": "Chưa có mục nào trong phân loại này.",
+  "life.completedOn": "Hoàn thành {date}",
+  "life.peopleTitle": "Thời gian bên người thân",
+  "life.peopleDesc":
+    "Ước tính thời gian và số lần gặp còn lại với người thân yêu, tự tính từ năm sinh & tần suất liên lạc trong mục Mối quan hệ.",
+  "life.managePeople": "Quản lý Mối quan hệ →",
+  "life.allCircles": "Tất cả vòng",
+  "life.assumedLifespan": "Tuổi thọ giả định:",
+  "life.noPeople":
+    "Chưa có ai có năm sinh trong vòng này. Hãy thêm năm sinh ở mục Mối quan hệ để xem thời gian còn lại.",
+  "life.goPeopleHub": "Đến Mối quan hệ",
+  "life.yearsLeftLabel": "năm còn lại",
+  "life.weeksLeftLabel": "tuần còn lại",
+  "life.visitsLabel": "lần gặp (mỗi {days} ngày)",
+  "life.statePast": "đã qua",
+  "life.stateCurrent": "hiện tại",
+  "life.stateFuture": "tương lai",
+  "life.dayOfLife": "Ngày thứ #{day} của cuộc đời",
+  "life.beforeBirth": "Trước ngày sinh",
+  "life.weekOfLife": "Tuần #{week} · {start} → {end}",
+  "life.monthOfLife": "{age} tuổi · Tháng #{month}",
+  "life.catPersonal": "Cá nhân",
+  "life.catEducation": "Học tập",
+  "life.catCareer": "Sự nghiệp",
+  "life.catFamily": "Gia đình",
+  "life.catTravel": "Du lịch",
+  "life.catHealth": "Sức khỏe",
+  "life.catCreative": "Sáng tạo",
 }
 
 export const MESSAGES: Record<Locale, Messages> = { en, zh, vi }

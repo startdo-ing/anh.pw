@@ -5254,7 +5254,7 @@
           <rect x="3" y="14" width="7" height="7" rx="1" />
           <rect x="14" y="14" width="7" height="7" rx="1" />
         </svg>
-        <span class="primary-view-label">Life</span>
+        <span class="primary-view-label">{messages["life.navLabel"]}</span>
       </button>
 
       <button
@@ -6265,6 +6265,7 @@
           workspace={lifeWorkspace}
           {todayDateStr}
           isLoading={isLoadingLife}
+          locale={resolvedLocale}
           onWorkspaceChange={(next) => {
             lifeWorkspace = next
             hasLoadedLife = true
@@ -8728,7 +8729,8 @@
     background: transparent;
   }
 
-  .feed-column.view-calendar {
+  .feed-column.view-calendar,
+  .feed-column.view-life {
     padding: var(--notes-listing-gap) var(--notes-listing-gap) 1.25rem;
     gap: 0.9rem;
   }

@@ -4,6 +4,7 @@
     SegmentedControlIndicator,
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control"
+  import { createTranslator, type Locale, localeToDateLocale } from "../lib/i18n"
   import { periodKeyForDate } from "../lib/journal/periods"
   import {
     buildLifeCalendarSvg,
@@ -11,6 +12,7 @@
     downloadSvgString,
   } from "../lib/life/exportGrid"
   import {
+    buildAllDayMatrix,
     buildAllMonthBlocks,
     buildDayBlocksForMonth,
     buildMonthBlocksForCalendarYear,
@@ -19,6 +21,8 @@
     computeLifeStats,
     computePeopleTimeline,
     inspectPeriodRange,
+    type LifeAllDayCell,
+    type LifeBlockState,
     type LifeDayBlock,
     type LifeMonthBlock,
     type LifeWeekCell,
@@ -40,12 +44,13 @@
     type LifeZoomLevel,
   } from "../lib/life/types"
   import { toast } from "../lib/toast"
-  import LifeWeeksCanvas from "./LifeWeeksCanvas.svelte"
+  import LifeMatrixCanvas, { type MatrixCellInput } from "./LifeMatrixCanvas.svelte"
 
   interface Props {
     workspace: LifeCalendarWorkspace | null
     todayDateStr: string
     isLoading: boolean
+    locale: Locale
     onWorkspaceChange: (next: LifeCalendarWorkspace) => void
     onOpenTimelineDate: (dateStr: string) => void
     onOpenReflection: (horizon: "day" | "week" | "month" | "quarter" | "year", periodKey: string) => void
@@ -59,6 +64,7 @@
     workspace,
     todayDateStr,
     isLoading,
+    locale,
     onWorkspaceChange,
     onOpenTimelineDate,
     onOpenReflection,
@@ -68,17 +74,23 @@
     onOpenGoalsView,
   }: Props = $props()
 
+  const translator = $derived(createTranslator(locale))
+  const t = $derived(translator.t)
+  const dateLocale = $derived(localeToDateLocale(locale))
+
   type LifeSection = "grid" | "story" | "bucket" | "people"
-  type MonthsDisplayMode = "year" | "all"
+  type MonthsDisplayMode = "all" | "year"
+  type DaysDisplayMode = "all" | "month"
 
   let activeSection = $state<LifeSection>("grid")
   let zoomLevel = $state<LifeZoomLevel>("weeks")
   let hasInitializedZoom = $state(false)
-  let monthsDisplayMode = $state<MonthsDisplayMode>("year")
+  let monthsDisplayMode = $state<MonthsDisplayMode>("all")
+  let daysDisplayMode = $state<DaysDisplayMode>("all")
   let focusedYear = $state<number>(Number(todayDateStr.slice(0, 4)) || 2026)
   let focusedMonth = $state<number>(Number(todayDateStr.slice(5, 7)) || 1)
   let showActivityOverlay = $state(false)
-  let selectedWeekIndex = $state<number | null>(null)
+  let selectedMatrixIndex = $state<number | null>(null)
   let selectedInspection = $state.raw<PeriodInspectionResult | null>(null)
 
   // Settings form state
@@ -136,7 +148,6 @@
   )
   const peopleList = $derived(workspace?.people ?? [])
 
-  // Sync default zoom once when profile loads
   $effect(() => {
     if (profile && !hasInitializedZoom) {
       zoomLevel = profile.defaultZoom
@@ -164,7 +175,7 @@
   })
 
   const focusedYearMonths = $derived.by(() => {
-    if (!profile) return []
+    if (!profile || zoomLevel !== "months" || monthsDisplayMode !== "year") return []
     return buildMonthBlocksForCalendarYear(
       focusedYear,
       profile.birthDateStr,
@@ -187,6 +198,21 @@
     )
   })
 
+  const allMonthMatrixCells = $derived.by((): MatrixCellInput[] => {
+    return allLifeMonths.map((b) => ({
+      index: b.index,
+      state: b.state,
+      chapterColor: b.chapterColor,
+      hasMilestone: b.milestoneCount > 0,
+      milestoneCount: b.milestoneCount,
+      memoCount: b.memoCount,
+      hasJournal: b.journalCount > 0,
+      tooltipTitle: `${monthShort(b.calendarMonth)} ${b.calendarYear}`,
+      tooltipBadge: t("life.ageLabel", { age: b.yearIndex }),
+      tooltipDates: `${b.startDateStr} → ${b.endDateStr}`,
+    }))
+  })
+
   const weekCells = $derived.by(() => {
     if (!profile) return []
     return buildWeekMatrix(
@@ -199,8 +225,50 @@
     )
   })
 
+  const weekMatrixCells = $derived.by((): MatrixCellInput[] => {
+    return weekCells.map((w) => ({
+      index: w.index,
+      state: w.state,
+      chapterColor: w.chapterColor,
+      hasMilestone: w.hasMilestone,
+      milestoneCount: w.milestoneCount,
+      memoCount: w.memoCount,
+      hasJournal: w.hasJournal,
+      tooltipTitle: `${t("life.ageLabel", { age: w.yearIndex })} · W${w.weekInYear + 1}`,
+      tooltipBadge: String(birthYear + w.yearIndex),
+      tooltipDates: `${w.startDateStr} → ${w.endDateStr}`,
+    }))
+  })
+
+  const allLifeDays = $derived.by(() => {
+    if (!profile || zoomLevel !== "days" || daysDisplayMode !== "all") return []
+    return buildAllDayMatrix(
+      profile.birthDateStr,
+      profile.expectedLifespanYears,
+      todayDateStr,
+      chapters,
+      milestones,
+      activity,
+    )
+  })
+
+  const allDayMatrixCells = $derived.by((): MatrixCellInput[] => {
+    return allLifeDays.map((d) => ({
+      index: d.index,
+      state: d.state,
+      chapterColor: d.chapterColor,
+      hasMilestone: d.hasMilestone,
+      milestoneCount: d.milestoneCount,
+      memoCount: d.memoCount,
+      hasJournal: d.hasJournal,
+      tooltipTitle: d.dateStr,
+      tooltipBadge: `#${d.dayOfLife.toLocaleString(dateLocale)}`,
+      tooltipDates: t("life.ageLabel", { age: d.ageYear }),
+    }))
+  })
+
   const focusedMonthDays = $derived.by(() => {
-    if (!profile || zoomLevel !== "days") return []
+    if (!profile || zoomLevel !== "days" || daysDisplayMode !== "month") return []
     return buildDayBlocksForMonth(
       profile.birthDateStr,
       focusedYear,
@@ -236,21 +304,48 @@
     return all.filter((e) => e.person.circle === peopleCircleFilter)
   })
 
-  const MONTH_NAMES = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ]
-  const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+  function monthLong(monthNum: number): string {
+    return new Intl.DateTimeFormat(dateLocale, { month: "long", timeZone: "UTC" }).format(
+      new Date(Date.UTC(2026, monthNum - 1, 1)),
+    )
+  }
+
+  function monthShort(monthNum: number): string {
+    return new Intl.DateTimeFormat(dateLocale, { month: "short", timeZone: "UTC" }).format(
+      new Date(Date.UTC(2026, monthNum - 1, 1)),
+    )
+  }
+
+  const weekdayHeaders = $derived.by(() => {
+    const fmt = new Intl.DateTimeFormat(dateLocale, { weekday: "short", timeZone: "UTC" })
+    // 2026-01-05 is a Monday
+    return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2026, 0, 5 + i))))
+  })
+
+  function categoryLabel(cat: LifeMilestoneCategory): string {
+    switch (cat) {
+      case "education":
+        return t("life.catEducation")
+      case "career":
+        return t("life.catCareer")
+      case "family":
+        return t("life.catFamily")
+      case "travel":
+        return t("life.catTravel")
+      case "health":
+        return t("life.catHealth")
+      case "creative":
+        return t("life.catCreative")
+      default:
+        return t("life.catPersonal")
+    }
+  }
+
+  function stateLabel(state: LifeBlockState): string {
+    if (state === "past") return t("life.statePast")
+    if (state === "current") return t("life.stateCurrent")
+    return t("life.stateFuture")
+  }
 
   function openSettingsPanel() {
     if (profile) {
@@ -309,9 +404,9 @@
   }
 
   function selectYearBlock(block: LifeYearBlock) {
-    selectedWeekIndex = null
+    selectedMatrixIndex = null
     selectedInspection = inspectPeriodRange({
-      title: `Age ${block.age} (${block.calendarYear})`,
+      title: `${t("life.ageLabel", { age: block.age })} (${block.calendarYear})`,
       subtitle: `${block.startDateStr} → ${block.endDateStr}`,
       startDateStr: block.startDateStr,
       endDateStr: block.endDateStr,
@@ -328,13 +423,17 @@
     focusedYear = calendarYear
     monthsDisplayMode = "year"
     zoomLevel = "months"
+    selectedMatrixIndex = null
   }
 
-  function selectMonthBlock(block: LifeMonthBlock) {
-    selectedWeekIndex = null
+  function selectMonthBlock(block: LifeMonthBlock, matrixIdx?: number) {
+    selectedMatrixIndex = matrixIdx ?? null
     selectedInspection = inspectPeriodRange({
-      title: `${MONTH_NAMES[block.calendarMonth - 1] ?? block.label} ${block.calendarYear}`,
-      subtitle: `Age ${block.yearIndex} · Month #${block.index + 1}`,
+      title: `${monthLong(block.calendarMonth)} ${block.calendarYear}`,
+      subtitle: t("life.monthOfLife", {
+        age: block.yearIndex,
+        month: block.index + 1,
+      }),
       startDateStr: block.startDateStr,
       endDateStr: block.endDateStr,
       todayDateStr,
@@ -349,15 +448,21 @@
   function drillIntoMonth(calendarYear: number, calendarMonth: number) {
     focusedYear = calendarYear
     focusedMonth = calendarMonth
+    daysDisplayMode = "month"
     zoomLevel = "days"
+    selectedMatrixIndex = null
   }
 
   function selectWeekCell(cell: LifeWeekCell) {
-    selectedWeekIndex = cell.index
+    selectedMatrixIndex = cell.index
     const weekPeriodKey = periodKeyForDate("week", cell.startDateStr)
     selectedInspection = inspectPeriodRange({
-      title: `Age ${cell.yearIndex} · Week ${cell.weekInYear + 1}`,
-      subtitle: `Week #${(cell.index + 1).toLocaleString()} of life · ${cell.startDateStr} → ${cell.endDateStr}`,
+      title: `${t("life.ageLabel", { age: cell.yearIndex })} · W${cell.weekInYear + 1}`,
+      subtitle: t("life.weekOfLife", {
+        week: (cell.index + 1).toLocaleString(dateLocale),
+        start: cell.startDateStr,
+        end: cell.endDateStr,
+      }),
       startDateStr: cell.startDateStr,
       endDateStr: cell.endDateStr,
       todayDateStr,
@@ -377,13 +482,37 @@
     }
   }
 
+  function selectAllDayCell(cell: LifeAllDayCell) {
+    selectedMatrixIndex = cell.index
+    selectedInspection = inspectPeriodRange({
+      title: cell.dateStr,
+      subtitle: t("life.dayOfLife", { day: cell.dayOfLife.toLocaleString(dateLocale) }),
+      startDateStr: cell.dateStr,
+      endDateStr: cell.dateStr,
+      todayDateStr,
+      chapters,
+      milestones,
+      activity,
+      journalHorizon: "day",
+      journalPeriodKey: cell.dateStr,
+    })
+  }
+
+  function drillDownAllDayCell(cell: LifeAllDayCell) {
+    const y = Number(cell.dateStr.slice(0, 4))
+    const m = Number(cell.dateStr.slice(5, 7))
+    if (Number.isFinite(y) && Number.isFinite(m)) {
+      drillIntoMonth(y, m)
+    }
+  }
+
   function selectDayBlock(day: LifeDayBlock) {
-    selectedWeekIndex = null
+    selectedMatrixIndex = null
     selectedInspection = inspectPeriodRange({
       title: day.dateStr,
       subtitle: day.isBeforeBirth
-        ? "Before birth"
-        : `Day #${day.dayOfLife.toLocaleString()} of life`,
+        ? t("life.beforeBirth")
+        : t("life.dayOfLife", { day: day.dayOfLife.toLocaleString(dateLocale) }),
       startDateStr: day.dateStr,
       endDateStr: day.dateStr,
       todayDateStr,
@@ -680,63 +809,49 @@
 
 <div class="life-view">
   {#if isLoading && !workspace}
-    <div class="life-loading">Loading Life Calendar…</div>
+    <div class="life-loading">{t("life.loading")}</div>
   {:else if !profile || showSettings}
-    <section class="life-setup-card" aria-label="Life Calendar setup">
+    <section class="life-setup-card" aria-label={t("life.settingsTitle")}>
       <div class="life-setup-head">
         <div>
-          <p class="life-eyebrow">Memento Mori · Personal OS</p>
+          <p class="life-eyebrow">{t("life.eyebrow")}</p>
           <h2 class="life-setup-title">
-            {profile ? "Life Calendar Settings" : "Set Up Your Life Calendar"}
+            {profile ? t("life.settingsTitle") : t("life.setupTitle")}
           </h2>
-          <p class="life-setup-sub">
-            Visualize your lifespan as a living matrix of years, months, weeks, and days — connected
-            to your notes, journal, goals, and people.
-          </p>
+          <p class="life-setup-sub">{t("life.setupSub")}</p>
         </div>
         {#if profile}
           <button type="button" class="life-btn-ghost" onclick={() => (showSettings = false)}>
-            Close
+            {t("life.close")}
           </button>
         {/if}
       </div>
 
       <form class="life-form-grid" onsubmit={saveProfile}>
         <label class="life-field">
-          <span>Birth Date</span>
-          <input
-            type="date"
-            bind:value={settingsBirthDate}
-            required
-            max={todayDateStr}
-          />
+          <span>{t("life.birthDate")}</span>
+          <input type="date" bind:value={settingsBirthDate} required max={todayDateStr} />
         </label>
 
         <label class="life-field">
-          <span>Expected Lifespan (years)</span>
-          <input
-            type="number"
-            min="40"
-            max="120"
-            bind:value={settingsLifespan}
-            required
-          />
+          <span>{t("life.expectedLifespan")}</span>
+          <input type="number" min="40" max="120" bind:value={settingsLifespan} required />
         </label>
 
         <label class="life-field">
-          <span>Default Zoom Level</span>
+          <span>{t("life.defaultZoom")}</span>
           <select bind:value={settingsDefaultZoom}>
-            <option value="weeks">Weeks (~4,160 blocks)</option>
-            <option value="years">Years (80 blocks)</option>
-            <option value="months">Months (960 blocks)</option>
+            <option value="weeks">{t("life.zoomWeeksOption", { count: settingsLifespan * 52 })}</option>
+            <option value="years">{t("life.zoomYearsOption", { count: settingsLifespan })}</option>
+            <option value="months">{t("life.zoomMonthsOption", { count: settingsLifespan * 12 })}</option>
           </select>
         </label>
 
         <label class="life-field life-field-wide">
-          <span>Personal Motto (optional)</span>
+          <span>{t("life.mottoLabel")}</span>
           <input
             type="text"
-            placeholder="e.g. Four thousand weeks — spend them deliberately."
+            placeholder={t("life.mottoPlaceholder")}
             maxlength="280"
             bind:value={settingsMotto}
           />
@@ -744,7 +859,11 @@
 
         <div class="life-form-actions life-field-wide">
           <button type="submit" class="life-btn-primary" disabled={isSavingProfile}>
-            {isSavingProfile ? "Saving…" : profile ? "Save Changes" : "Create My Life Calendar"}
+            {isSavingProfile
+              ? t("life.saving")
+              : profile
+                ? t("life.saveChanges")
+                : t("life.createCalendar")}
           </button>
         </div>
       </form>
@@ -755,7 +874,7 @@
       <div class="life-header-top">
         <div>
           <div class="life-title-row">
-            <h1 class="life-title">Life Calendar</h1>
+            <h1 class="life-title">{t("life.title")}</h1>
             <span class="life-span-pill">
               {stats.birthDateStr} → {stats.estimatedEndDateStr}
             </span>
@@ -771,21 +890,19 @@
             class="life-btn-ghost"
             disabled={isExporting}
             onclick={() => void handleExport("svg")}
-            title="Download standalone SVG poster"
           >
-            Export SVG
+            {t("life.exportSvg")}
           </button>
           <button
             type="button"
             class="life-btn-ghost"
             disabled={isExporting}
             onclick={() => void handleExport("png")}
-            title="Download high-res PNG poster"
           >
-            Export PNG
+            {t("life.exportPng")}
           </button>
           <button type="button" class="life-btn-ghost" onclick={openSettingsPanel}>
-            Settings
+            {t("life.settings")}
           </button>
         </div>
       </div>
@@ -794,13 +911,19 @@
       <div class="life-progress-wrap">
         <div class="life-progress-labels">
           <span>
-            <strong>{stats.percentLived.toFixed(1)}%</strong> lived
+            <strong>{stats.percentLived.toFixed(1)}%</strong> {t("life.lived")}
           </span>
           <span>
-            <strong>{(100 - stats.percentLived).toFixed(1)}%</strong> ahead ({stats.yearsRemaining}y left)
+            <strong>{(100 - stats.percentLived).toFixed(1)}%</strong> {t("life.ahead")} ({t("life.yearsLeft", { count: stats.yearsRemaining })})
           </span>
         </div>
-        <div class="life-progress-track" role="progressbar" aria-valuenow={Math.round(stats.percentLived)} aria-valuemin={0} aria-valuemax={100}>
+        <div
+          class="life-progress-track"
+          role="progressbar"
+          aria-valuenow={Math.round(stats.percentLived)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <div class="life-progress-fill" style:width="{stats.percentLived.toFixed(2)}%"></div>
         </div>
       </div>
@@ -808,28 +931,30 @@
       <!-- 4 Stat Cards -->
       <div class="life-stats-grid">
         <div class="life-stat-card">
-          <span class="life-stat-label">Current Age</span>
+          <span class="life-stat-label">{t("life.currentAge")}</span>
           <strong class="life-stat-value">
             {stats.ageYears}y {stats.ageMonths}m {stats.ageDays}d
           </strong>
-          <span class="life-stat-sub">of {stats.totalYears} years</span>
+          <span class="life-stat-sub">{t("life.ofYears", { count: stats.totalYears })}</span>
         </div>
         <div class="life-stat-card">
-          <span class="life-stat-label">Weeks</span>
-          <strong class="life-stat-value">{stats.weeksLived.toLocaleString()}</strong>
-          <span class="life-stat-sub">{stats.weeksRemaining.toLocaleString()} remaining</span>
+          <span class="life-stat-label">{t("life.weeks")}</span>
+          <strong class="life-stat-value">{stats.weeksLived.toLocaleString(dateLocale)}</strong>
+          <span class="life-stat-sub">{t("life.remaining", { count: stats.weeksRemaining.toLocaleString(dateLocale) })}</span>
         </div>
         <div class="life-stat-card">
-          <span class="life-stat-label">Days</span>
-          <strong class="life-stat-value">{stats.daysLived.toLocaleString()}</strong>
-          <span class="life-stat-sub">{stats.daysRemaining.toLocaleString()} remaining</span>
+          <span class="life-stat-label">{t("life.days")}</span>
+          <strong class="life-stat-value">{stats.daysLived.toLocaleString(dateLocale)}</strong>
+          <span class="life-stat-sub">{t("life.remaining", { count: stats.daysRemaining.toLocaleString(dateLocale) })}</span>
         </div>
         <div class="life-stat-card">
-          <span class="life-stat-label">Story &amp; Bucket List</span>
+          <span class="life-stat-label">{t("life.storyAndBucket")}</span>
           <strong class="life-stat-value">
             {pinnedMilestones.length} ★ · {bucketDoneCount}/{bucketItems.length}
           </strong>
-          <span class="life-stat-sub">{chapters.length} chapters · {peopleList.length} people</span>
+          <span class="life-stat-sub">
+            {t("life.chaptersCount", { count: chapters.length })} · {t("life.peopleCount", { count: peopleList.length })}
+          </span>
         </div>
       </div>
     </header>
@@ -846,10 +971,10 @@
         class="life-segmented"
       >
         <SegmentedControlIndicator />
-        <SegmentedControlItem value="grid">Life Grid</SegmentedControlItem>
-        <SegmentedControlItem value="story">Chapters &amp; Milestones</SegmentedControlItem>
-        <SegmentedControlItem value="bucket">Bucket List</SegmentedControlItem>
-        <SegmentedControlItem value="people">People Timeline</SegmentedControlItem>
+        <SegmentedControlItem value="grid">{t("life.tabGrid")}</SegmentedControlItem>
+        <SegmentedControlItem value="story">{t("life.tabStory")}</SegmentedControlItem>
+        <SegmentedControlItem value="bucket">{t("life.tabBucket")}</SegmentedControlItem>
+        <SegmentedControlItem value="people">{t("life.tabPeople")}</SegmentedControlItem>
       </SegmentedControl>
     </div>
 
@@ -862,15 +987,24 @@
             onValueChange={(v) => {
               if (v === "years" || v === "months" || v === "weeks" || v === "days") {
                 zoomLevel = v
+                selectedMatrixIndex = null
               }
             }}
             class="life-segmented life-segmented-sm"
           >
             <SegmentedControlIndicator />
-            <SegmentedControlItem value="years">Years ({stats.totalYears})</SegmentedControlItem>
-            <SegmentedControlItem value="months">Months</SegmentedControlItem>
-            <SegmentedControlItem value="weeks">Weeks ({stats.totalWeeks.toLocaleString()})</SegmentedControlItem>
-            <SegmentedControlItem value="days">Days</SegmentedControlItem>
+            <SegmentedControlItem value="years">
+              {t("life.zoomYears", { count: stats.totalYears })}
+            </SegmentedControlItem>
+            <SegmentedControlItem value="months">
+              {t("life.zoomMonths", { count: stats.totalMonths.toLocaleString(dateLocale) })}
+            </SegmentedControlItem>
+            <SegmentedControlItem value="weeks">
+              {t("life.zoomWeeks", { count: stats.totalWeeks.toLocaleString(dateLocale) })}
+            </SegmentedControlItem>
+            <SegmentedControlItem value="days">
+              {t("life.zoomDays", { count: stats.totalDays.toLocaleString(dateLocale) })}
+            </SegmentedControlItem>
           </SegmentedControl>
 
           <!-- Drill-down Breadcrumb -->
@@ -878,12 +1012,21 @@
             <button
               type="button"
               class="life-crumb"
-              data-active={zoomLevel === "years" || zoomLevel === "weeks"}
-              onclick={() => (zoomLevel = "years")}
+              data-active={
+                zoomLevel === "years" ||
+                zoomLevel === "weeks" ||
+                (zoomLevel === "months" && monthsDisplayMode === "all") ||
+                (zoomLevel === "days" && daysDisplayMode === "all")
+              }
+              onclick={() => {
+                monthsDisplayMode = "all"
+                daysDisplayMode = "all"
+                zoomLevel = "years"
+              }}
             >
-              Life ({stats.totalYears}y)
+              {t("life.crumbLife", { count: stats.totalYears })}
             </button>
-            {#if zoomLevel === "months" || zoomLevel === "days"}
+            {#if (zoomLevel === "months" && monthsDisplayMode === "year") || (zoomLevel === "days" && daysDisplayMode === "month")}
               <span class="life-crumb-sep">/</span>
               <button
                 type="button"
@@ -894,13 +1037,13 @@
                   zoomLevel = "months"
                 }}
               >
-                {focusedYear} (Age {Math.max(0, focusedYear - birthYear)})
+                {focusedYear} ({t("life.ageLabel", { age: Math.max(0, focusedYear - birthYear) })})
               </button>
             {/if}
-            {#if zoomLevel === "days"}
+            {#if zoomLevel === "days" && daysDisplayMode === "month"}
               <span class="life-crumb-sep">/</span>
               <span class="life-crumb" data-active="true">
-                {MONTH_NAMES[focusedMonth - 1]}
+                {monthLong(focusedMonth)}
               </span>
             {/if}
           </nav>
@@ -909,14 +1052,14 @@
         <div class="life-grid-right-tools">
           <label class="life-toggle-chip">
             <input type="checkbox" bind:checked={showActivityOverlay} />
-            <span>Notes &amp; Journal Heat</span>
+            <span>{t("life.heatToggle")}</span>
           </label>
           <button
             type="button"
             class="life-btn-primary life-btn-sm"
             onclick={() => openQuickMilestoneForDate(selectedInspection?.jumpDateStr ?? todayDateStr)}
           >
-            + Milestone
+            {t("life.addMilestoneBtn")}
           </button>
         </div>
       </div>
@@ -924,15 +1067,15 @@
       {#if showQuickMilestoneForm}
         <form class="life-inline-card" onsubmit={submitMilestone}>
           <div class="life-inline-card-head">
-            <strong>Pin a Life Milestone</strong>
+            <strong>{t("life.pinMilestoneTitle")}</strong>
             <button type="button" class="life-btn-ghost life-btn-sm" onclick={resetMilestoneForm}>
-              Cancel
+              {t("life.cancel")}
             </button>
           </div>
           <div class="life-form-row">
             <input
               type="text"
-              placeholder="e.g. Graduated university, First product launch…"
+              placeholder={t("life.milestonePlaceholder")}
               bind:value={milestoneTitle}
               required
               class="life-input-grow"
@@ -940,7 +1083,7 @@
             <input type="date" bind:value={milestoneDate} required />
             <select bind:value={milestoneCategory}>
               {#each LIFE_MILESTONE_CATEGORIES as cat (cat)}
-                <option value={cat}>{LIFE_MILESTONE_CATEGORY_META[cat].label}</option>
+                <option value={cat}>{categoryLabel(cat)}</option>
               {/each}
             </select>
             <input
@@ -951,7 +1094,7 @@
               aria-label="Icon"
             />
             <button type="submit" class="life-btn-primary life-btn-sm" disabled={isSavingMilestone}>
-              {isSavingMilestone ? "Saving…" : "Pin"}
+              {isSavingMilestone ? t("life.saving") : t("life.pin")}
             </button>
           </div>
         </form>
@@ -961,14 +1104,14 @@
         <div class="life-grid-surface">
           <!-- Legend -->
           <div class="life-legend-row">
-            <span class="life-legend-item"><i class="dot dot-past"></i> Past</span>
-            <span class="life-legend-item"><i class="dot dot-current"></i> Present</span>
-            <span class="life-legend-item"><i class="dot dot-future"></i> Future</span>
-            <span class="life-legend-item"><i class="dot dot-milestone"></i> Milestone</span>
+            <span class="life-legend-item"><i class="dot dot-past"></i> {t("life.legendPast")}</span>
+            <span class="life-legend-item"><i class="dot dot-current"></i> {t("life.legendPresent")}</span>
+            <span class="life-legend-item"><i class="dot dot-future"></i> {t("life.legendFuture")}</span>
+            <span class="life-legend-item"><i class="dot dot-milestone"></i> {t("life.legendMilestone")}</span>
             {#if showActivityOverlay}
-              <span class="life-legend-item"><i class="dot dot-activity"></i> Notes / Journal</span>
+              <span class="life-legend-item"><i class="dot dot-activity"></i> {t("life.legendActivity")}</span>
             {/if}
-            {#each chapters.slice(0, 5) as ch (ch.id)}
+            {#each chapters.slice(0, 6) as ch (ch.id)}
               <span class="life-legend-item">
                 <i class="dot" style:background={LIFE_CHAPTER_PALETTE[ch.color].fill}></i>
                 {ch.title}
@@ -976,9 +1119,9 @@
             {/each}
           </div>
 
-          <!-- LEVEL 1: YEARS (80 blocks) -->
+          <!-- LEVEL 1: YEARS (All N years, 100% width) -->
           {#if zoomLevel === "years"}
-            <div class="years-grid" role="grid" aria-label="Life in Years">
+            <div class="years-grid" role="grid" aria-label={t("life.zoomYears", { count: stats.totalYears })}>
               {#each yearBlocks as block (block.index)}
                 {@const palette = block.chapterColor ? LIFE_CHAPTER_PALETTE[block.chapterColor] : null}
                 <button
@@ -987,11 +1130,9 @@
                   data-state={block.state}
                   data-has-activity={showActivityOverlay && (block.memoCount > 0 || block.journalCount > 0)}
                   style:--ch-fill={palette?.fill ?? ""}
-                  style:--ch-soft={palette?.fillSoft ?? ""}
-                  style:--ch-border={palette?.border ?? ""}
                   onclick={() => selectYearBlock(block)}
                   ondblclick={() => drillIntoYear(block.calendarYear)}
-                  title="Age {block.age} ({block.calendarYear}){block.chapterTitle ? ` · ${block.chapterTitle}` : ''}"
+                  title="{t('life.ageLabel', { age: block.age })} ({block.calendarYear}){block.chapterTitle ? ` · ${block.chapterTitle}` : ''}"
                 >
                   <span class="year-cell-age">{block.age}</span>
                   <strong class="year-cell-cal">{block.calendarYear}</strong>
@@ -1006,9 +1147,9 @@
                 </button>
               {/each}
             </div>
-            <p class="life-grid-hint">Click any year to inspect · Double-click to zoom into its 12 months.</p>
+            <p class="life-grid-hint">{t("life.hintYears")}</p>
 
-          <!-- LEVEL 2: MONTHS -->
+          <!-- LEVEL 2: MONTHS (Full Life 960 blocks by default, 100% width) -->
           {:else if zoomLevel === "months"}
             <div class="months-subbar">
               <div class="months-nav">
@@ -1021,7 +1162,7 @@
                     ← {focusedYear - 1}
                   </button>
                   <strong class="months-focus-title">
-                    {focusedYear} · Age {Math.max(0, focusedYear - birthYear)}
+                    {focusedYear} · {t("life.ageLabel", { age: Math.max(0, focusedYear - birthYear) })}
                   </strong>
                   <button
                     type="button"
@@ -1032,7 +1173,7 @@
                   </button>
                 {:else}
                   <strong class="months-focus-title">
-                    All {stats.totalMonths.toLocaleString()} Months ({stats.totalYears} years × 12)
+                    {t("life.modeAll", { count: stats.totalMonths.toLocaleString(dateLocale) })}
                   </strong>
                 {/if}
               </div>
@@ -1041,23 +1182,45 @@
                 <button
                   type="button"
                   class="life-pill-btn"
-                  data-active={monthsDisplayMode === "year"}
-                  onclick={() => (monthsDisplayMode = "year")}
+                  data-active={monthsDisplayMode === "all"}
+                  onclick={() => (monthsDisplayMode = "all")}
                 >
-                  Focused Year (12)
+                  {t("life.modeAll", { count: stats.totalMonths.toLocaleString(dateLocale) })}
                 </button>
                 <button
                   type="button"
                   class="life-pill-btn"
-                  data-active={monthsDisplayMode === "all"}
-                  onclick={() => (monthsDisplayMode = "all")}
+                  data-active={monthsDisplayMode === "year"}
+                  onclick={() => (monthsDisplayMode = "year")}
                 >
-                  Full Life ({stats.totalMonths})
+                  {t("life.modeFocusedYear")}
                 </button>
               </div>
             </div>
 
-            {#if monthsDisplayMode === "year"}
+            {#if monthsDisplayMode === "all"}
+              <LifeMatrixCanvas
+                cells={allMonthMatrixCells}
+                cols={24}
+                rowAxisStep={5}
+                rowAxisMultiplier={2}
+                colRulerMarks={[1, 6, 12, 18, 24]}
+                selectedIndex={selectedMatrixIndex}
+                {showActivityOverlay}
+                notesLabel={t("life.notesCount", { count: "" }).replace("()", "").trim()}
+                journalLabel={t("life.journalHeading")}
+                ariaLabel={t("life.zoomMonths", { count: stats.totalMonths })}
+                onSelectCell={(idx) => {
+                  const block = allLifeMonths[idx]
+                  if (block) selectMonthBlock(block, idx)
+                }}
+                onDrillDownCell={(idx) => {
+                  const block = allLifeMonths[idx]
+                  if (block) drillIntoMonth(block.calendarYear, block.calendarMonth)
+                }}
+              />
+              <p class="life-grid-hint">{t("life.hintMonths")}</p>
+            {:else}
               <div class="months-year-grid">
                 {#each focusedYearMonths as block (block.monthKey)}
                   {@const palette = block.chapterColor ? LIFE_CHAPTER_PALETTE[block.chapterColor] : null}
@@ -1067,12 +1230,11 @@
                     data-state={block.state}
                     data-has-activity={showActivityOverlay && (block.memoCount > 0 || block.journalCount > 0)}
                     style:--ch-fill={palette?.fill ?? ""}
-                    style:--ch-soft={palette?.fillSoft ?? ""}
                     onclick={() => selectMonthBlock(block)}
                     ondblclick={() => drillIntoMonth(block.calendarYear, block.calendarMonth)}
                   >
                     <div class="month-card-head">
-                      <strong>{block.label}</strong>
+                      <strong>{monthShort(block.calendarMonth)}</strong>
                       <span class="month-card-num">{String(block.calendarMonth).padStart(2, "0")}</span>
                     </div>
                     {#if block.chapterTitle}
@@ -1083,7 +1245,7 @@
                         <span>{block.topMilestoneIcon} {block.milestoneCount}</span>
                       {/if}
                       {#if block.memoCount > 0}
-                        <span>{block.memoCount} notes</span>
+                        <span>{t("life.notesCount", { count: block.memoCount })}</span>
                       {/if}
                       {#if block.avgMood !== null}
                         <span>Mood {block.avgMood}/5</span>
@@ -1092,122 +1254,159 @@
                   </button>
                 {/each}
               </div>
-              <p class="life-grid-hint">Click a month to inspect · Double-click to drill down into Days.</p>
-            {:else}
-              <div class="months-all-grid" aria-label="All life months">
-                {#each allLifeMonths as block (block.index)}
-                  {@const palette = block.chapterColor ? LIFE_CHAPTER_PALETTE[block.chapterColor] : null}
+              <p class="life-grid-hint">{t("life.hintMonths")}</p>
+            {/if}
+
+          <!-- LEVEL 3: WEEKS (All ~4,160 blocks, 100% width) -->
+          {:else if zoomLevel === "weeks"}
+            <LifeMatrixCanvas
+              cells={weekMatrixCells}
+              cols={52}
+              rowAxisStep={5}
+              rowAxisMultiplier={1}
+              colRulerMarks={[1, 10, 20, 30, 40, 52]}
+              selectedIndex={selectedMatrixIndex}
+              {showActivityOverlay}
+              notesLabel={t("life.notesCount", { count: "" }).replace("()", "").trim()}
+              journalLabel={t("life.journalHeading")}
+              ariaLabel={t("life.zoomWeeks", { count: stats.totalWeeks })}
+              onSelectCell={(idx) => {
+                const cell = weekCells[idx]
+                if (cell) selectWeekCell(cell)
+              }}
+              onDrillDownCell={(idx) => {
+                const cell = weekCells[idx]
+                if (cell) drillDownWeekCell(cell)
+              }}
+            />
+            <p class="life-grid-hint">{t("life.hintWeeks")}</p>
+
+          <!-- LEVEL 4: DAYS (Full Life ~29,220 blocks by default, 100% width) -->
+          {:else}
+            <div class="months-subbar">
+              <div class="months-nav">
+                {#if daysDisplayMode === "month"}
                   <button
                     type="button"
-                    class="month-mini-cell"
-                    data-state={block.state}
-                    data-has-activity={showActivityOverlay && (block.memoCount > 0 || block.journalCount > 0)}
-                    style:--ch-fill={palette?.fill ?? ""}
-                    onclick={() => selectMonthBlock(block)}
-                    ondblclick={() => drillIntoMonth(block.calendarYear, block.calendarMonth)}
-                    title="{block.label} {block.calendarYear} (Age {block.yearIndex})"
+                    class="life-btn-ghost life-btn-sm"
+                    onclick={() => stepFocusedMonth(-1)}
                   >
-                    {#if block.milestoneCount > 0}
-                      <span class="mini-dot"></span>
-                    {/if}
+                    {t("life.prev")}
+                  </button>
+                  <strong class="months-focus-title">
+                    {monthLong(focusedMonth)} {focusedYear}
+                  </strong>
+                  <button
+                    type="button"
+                    class="life-btn-ghost life-btn-sm"
+                    onclick={() => stepFocusedMonth(1)}
+                  >
+                    {t("life.next")}
+                  </button>
+                  <button
+                    type="button"
+                    class="life-pill-btn"
+                    onclick={() => {
+                      focusedYear = Number(todayDateStr.slice(0, 4))
+                      focusedMonth = Number(todayDateStr.slice(5, 7))
+                    }}
+                  >
+                    {t("life.jumpToday")}
+                  </button>
+                {:else}
+                  <strong class="months-focus-title">
+                    {t("life.modeAll", { count: stats.totalDays.toLocaleString(dateLocale) })}
+                  </strong>
+                {/if}
+              </div>
+
+              <div class="months-mode-toggle">
+                <button
+                  type="button"
+                  class="life-pill-btn"
+                  data-active={daysDisplayMode === "all"}
+                  onclick={() => (daysDisplayMode = "all")}
+                >
+                  {t("life.modeAll", { count: stats.totalDays.toLocaleString(dateLocale) })}
+                </button>
+                <button
+                  type="button"
+                  class="life-pill-btn"
+                  data-active={daysDisplayMode === "month"}
+                  onclick={() => (daysDisplayMode = "month")}
+                >
+                  {t("life.modeFocusedMonth")}
+                </button>
+              </div>
+            </div>
+
+            {#if daysDisplayMode === "all"}
+              <LifeMatrixCanvas
+                cells={allDayMatrixCells}
+                cols={180}
+                rowAxisStep={10}
+                rowAxisMultiplier={1}
+                colRulerMarks={[]}
+                selectedIndex={selectedMatrixIndex}
+                {showActivityOverlay}
+                notesLabel={t("life.notesCount", { count: "" }).replace("()", "").trim()}
+                journalLabel={t("life.journalHeading")}
+                ariaLabel={t("life.zoomDays", { count: stats.totalDays })}
+                onSelectCell={(idx) => {
+                  const cell = allLifeDays[idx]
+                  if (cell) selectAllDayCell(cell)
+                }}
+                onDrillDownCell={(idx) => {
+                  const cell = allLifeDays[idx]
+                  if (cell) drillDownAllDayCell(cell)
+                }}
+              />
+              <p class="life-grid-hint">{t("life.hintDays")}</p>
+            {:else}
+              <div class="days-weekdays">
+                {#each weekdayHeaders as wd (wd)}
+                  <span>{wd}</span>
+                {/each}
+              </div>
+
+              <div class="days-grid">
+                {#if focusedMonthDays.length > 0}
+                  {#each Array(focusedMonthDays[0].weekdayIndex) as _, idx (idx)}
+                    <div class="day-spacer"></div>
+                  {/each}
+                {/if}
+                {#each focusedMonthDays as day (day.dateStr)}
+                  {@const palette = day.chapterColor ? LIFE_CHAPTER_PALETTE[day.chapterColor] : null}
+                  <button
+                    type="button"
+                    class="day-cell"
+                    data-state={day.state}
+                    data-before={day.isBeforeBirth}
+                    data-has-activity={showActivityOverlay && (day.memoCount > 0 || Boolean(day.journalEntry))}
+                    style:--ch-fill={palette?.fill ?? ""}
+                    onclick={() => selectDayBlock(day)}
+                  >
+                    <div class="day-cell-top">
+                      <strong>{day.dayOfMonth}</strong>
+                      {#if !day.isBeforeBirth}
+                        <span class="day-life-num">#{day.dayOfLife.toLocaleString(dateLocale)}</span>
+                      {/if}
+                    </div>
+                    <div class="day-cell-bottom">
+                      {#if day.milestones.length > 0}
+                        <span class="cell-star">{day.milestones[0].icon}</span>
+                      {/if}
+                      {#if day.memoCount > 0}
+                        <span class="cell-count">{day.memoCount}</span>
+                      {/if}
+                      {#if day.journalEntry}
+                        <span class="day-journal-dot" title={day.journalEntry.headline || t("life.journalHeading")}>●</span>
+                      {/if}
+                    </div>
                   </button>
                 {/each}
               </div>
             {/if}
-
-          <!-- LEVEL 3: WEEKS (High-DPI Canvas Matrix) -->
-          {:else if zoomLevel === "weeks"}
-            <LifeWeeksCanvas
-              cells={weekCells}
-              totalYears={stats.totalYears}
-              {birthYear}
-              selectedIndex={selectedWeekIndex}
-              {showActivityOverlay}
-              onSelectCell={selectWeekCell}
-              onDrillDownCell={drillDownWeekCell}
-            />
-            <p class="life-grid-hint">
-              Each row = 1 year of age (52 weeks). Hover to preview, click to inspect, double-click to zoom into that month's days.
-            </p>
-
-          <!-- LEVEL 4: DAYS (Focused Month Drill-Down) -->
-          {:else}
-            <div class="months-subbar">
-              <div class="months-nav">
-                <button
-                  type="button"
-                  class="life-btn-ghost life-btn-sm"
-                  onclick={() => stepFocusedMonth(-1)}
-                >
-                  ← Prev
-                </button>
-                <strong class="months-focus-title">
-                  {MONTH_NAMES[focusedMonth - 1]} {focusedYear}
-                </strong>
-                <button
-                  type="button"
-                  class="life-btn-ghost life-btn-sm"
-                  onclick={() => stepFocusedMonth(1)}
-                >
-                  Next →
-                </button>
-              </div>
-              <button
-                type="button"
-                class="life-pill-btn"
-                onclick={() => {
-                  focusedYear = Number(todayDateStr.slice(0, 4))
-                  focusedMonth = Number(todayDateStr.slice(5, 7))
-                }}
-              >
-                Jump to Today
-              </button>
-            </div>
-
-            <div class="days-weekdays">
-              {#each WEEKDAYS as wd (wd)}
-                <span>{wd}</span>
-              {/each}
-            </div>
-
-            <div class="days-grid">
-              {#if focusedMonthDays.length > 0}
-                {#each Array(focusedMonthDays[0].weekdayIndex) as _, idx (idx)}
-                  <div class="day-spacer"></div>
-                {/each}
-              {/if}
-              {#each focusedMonthDays as day (day.dateStr)}
-                {@const palette = day.chapterColor ? LIFE_CHAPTER_PALETTE[day.chapterColor] : null}
-                <button
-                  type="button"
-                  class="day-cell"
-                  data-state={day.state}
-                  data-before={day.isBeforeBirth}
-                  data-has-activity={showActivityOverlay && (day.memoCount > 0 || Boolean(day.journalEntry))}
-                  style:--ch-fill={palette?.fill ?? ""}
-                  style:--ch-soft={palette?.fillSoft ?? ""}
-                  onclick={() => selectDayBlock(day)}
-                >
-                  <div class="day-cell-top">
-                    <strong>{day.dayOfMonth}</strong>
-                    {#if !day.isBeforeBirth}
-                      <span class="day-life-num">#{day.dayOfLife.toLocaleString()}</span>
-                    {/if}
-                  </div>
-                  <div class="day-cell-bottom">
-                    {#if day.milestones.length > 0}
-                      <span class="cell-star">{day.milestones[0].icon}</span>
-                    {/if}
-                    {#if day.memoCount > 0}
-                      <span class="cell-count">{day.memoCount}n</span>
-                    {/if}
-                    {#if day.journalEntry}
-                      <span class="day-journal-dot" title={day.journalEntry.headline || "Journal entry"}>●</span>
-                    {/if}
-                  </div>
-                </button>
-              {/each}
-            </div>
           {/if}
         </div>
 
@@ -1217,7 +1416,7 @@
             <div class="inspector-head">
               <div>
                 <span class="inspector-state" data-state={selectedInspection.state}>
-                  {selectedInspection.state}
+                  {stateLabel(selectedInspection.state)}
                 </span>
                 <h3>{selectedInspection.title}</h3>
                 <p class="inspector-sub">{selectedInspection.subtitle}</p>
@@ -1227,7 +1426,7 @@
                 class="life-btn-ghost life-btn-sm"
                 onclick={() => {
                   selectedInspection = null
-                  selectedWeekIndex = null
+                  selectedMatrixIndex = null
                 }}
               >
                 ✕
@@ -1241,7 +1440,7 @@
                   class="life-btn-primary life-btn-sm"
                   onclick={() => drillIntoYear(Number(selectedInspection?.startDateStr.slice(0, 4)) || focusedYear)}
                 >
-                  Zoom into Months →
+                  {t("life.zoomIntoMonths")}
                 </button>
               {:else if zoomLevel === "months" || zoomLevel === "weeks"}
                 <button
@@ -1253,7 +1452,7 @@
                       Number(selectedInspection?.startDateStr.slice(5, 7)) || focusedMonth,
                     )}
                 >
-                  Zoom into Days →
+                  {t("life.zoomIntoDays")}
                 </button>
               {/if}
 
@@ -1262,7 +1461,7 @@
                 class="life-btn-ghost life-btn-sm"
                 onclick={() => onOpenTimelineDate(selectedInspection!.jumpDateStr)}
               >
-                Notes ({selectedInspection.memoCount})
+                {t("life.notesCount", { count: selectedInspection.memoCount })}
               </button>
 
               {#if selectedInspection.journalPeriodKey}
@@ -1275,14 +1474,14 @@
                       selectedInspection!.journalPeriodKey!,
                     )}
                 >
-                  Open Journal
+                  {t("life.openJournal")}
                 </button>
               {/if}
             </div>
 
             {#if selectedInspection.chapters.length > 0}
               <div class="inspector-block">
-                <h4>Life Chapters</h4>
+                <h4>{t("life.chaptersHeading")}</h4>
                 <div class="inspector-chips">
                   {#each selectedInspection.chapters as ch (ch.id)}
                     <span
@@ -1298,17 +1497,17 @@
 
             <div class="inspector-block">
               <div class="inspector-block-head">
-                <h4>Milestones ({selectedInspection.milestones.length})</h4>
+                <h4>{t("life.milestonesHeading", { count: selectedInspection.milestones.length })}</h4>
                 <button
                   type="button"
                   class="life-link-btn"
                   onclick={() => openQuickMilestoneForDate(selectedInspection!.jumpDateStr)}
                 >
-                  + Pin here
+                  {t("life.pinHere")}
                 </button>
               </div>
               {#if selectedInspection.milestones.length === 0}
-                <p class="inspector-empty">No milestones pinned in this period.</p>
+                <p class="inspector-empty">{t("life.noMilestonesPeriod")}</p>
               {:else}
                 <ul class="inspector-list">
                   {#each selectedInspection.milestones as m (m.id)}
@@ -1326,7 +1525,7 @@
 
             {#if selectedInspection.journalEntries.length > 0}
               <div class="inspector-block">
-                <h4>Journal Reflections</h4>
+                <h4>{t("life.journalHeading")}</h4>
                 <ul class="inspector-list">
                   {#each selectedInspection.journalEntries as j (j.id)}
                     <li>
@@ -1346,7 +1545,7 @@
 
             {#if selectedInspection.goals.length > 0}
               <div class="inspector-block">
-                <h4>Goals in this Period</h4>
+                <h4>{t("life.goalsHeading")}</h4>
                 <ul class="inspector-list">
                   {#each selectedInspection.goals as g (g.id)}
                     <li>
@@ -1370,29 +1569,28 @@
     <!-- SECTION 2: CHAPTERS & MILESTONES -->
     {:else if activeSection === "story"}
       <div class="life-story-grid">
-        <!-- Chapters Column -->
         <section class="life-panel">
           <div class="life-panel-head">
             <div>
-              <h2>Life Chapters</h2>
-              <p>Color-code eras of your life across the grid (e.g. Childhood, University, Startup).</p>
+              <h2>{t("life.chaptersHeading")}</h2>
+              <p>{t("life.chaptersDesc")}</p>
             </div>
           </div>
 
           <form class="life-stack-form" onsubmit={submitChapter}>
             <input
               type="text"
-              placeholder="Chapter title (e.g. University, Saigon Era)"
+              placeholder={t("life.chapterTitlePlaceholder")}
               bind:value={chapterTitle}
               required
             />
             <div class="life-form-two">
               <label class="life-field-mini">
-                <span>Start</span>
+                <span>{t("life.start")}</span>
                 <input type="date" bind:value={chapterStart} required />
               </label>
               <label class="life-field-mini">
-                <span>End (blank = ongoing)</span>
+                <span>{t("life.endBlankOngoing")}</span>
                 <input type="date" bind:value={chapterEnd} />
               </label>
             </div>
@@ -1411,16 +1609,20 @@
             </div>
             <input
               type="text"
-              placeholder="Short description (optional)"
+              placeholder={t("life.chapterDescPlaceholder")}
               bind:value={chapterDescription}
             />
             <div class="life-form-actions">
               <button type="submit" class="life-btn-primary life-btn-sm" disabled={isSavingChapter}>
-                {isSavingChapter ? "Saving…" : editingChapterId ? "Update Chapter" : "Add Chapter"}
+                {isSavingChapter
+                  ? t("life.saving")
+                  : editingChapterId
+                    ? t("life.updateChapter")
+                    : t("life.addChapter")}
               </button>
               {#if editingChapterId}
                 <button type="button" class="life-btn-ghost life-btn-sm" onclick={resetChapterForm}>
-                  Cancel
+                  {t("life.cancel")}
                 </button>
               {/if}
             </div>
@@ -1428,7 +1630,7 @@
 
           <div class="life-item-list">
             {#if chapters.length === 0}
-              <p class="life-empty-copy">No chapters yet. Add your first life era above.</p>
+              <p class="life-empty-copy">{t("life.noChapters")}</p>
             {:else}
               {#each chapters as ch (ch.id)}
                 <article class="life-list-card">
@@ -1439,7 +1641,7 @@
                   <div class="life-list-body">
                     <strong>{ch.title}</strong>
                     <span class="life-list-dates">
-                      {ch.startDateStr} → {ch.endDateStr ?? "Present"}
+                      {ch.startDateStr} → {ch.endDateStr ?? t("life.present")}
                     </span>
                     {#if ch.description}
                       <p class="life-list-note">{ch.description}</p>
@@ -1447,14 +1649,14 @@
                   </div>
                   <div class="life-list-actions">
                     <button type="button" class="life-link-btn" onclick={() => startEditChapter(ch)}>
-                      Edit
+                      {t("life.edit")}
                     </button>
                     <button
                       type="button"
                       class="life-link-btn life-link-danger"
                       onclick={() => void removeChapter(ch)}
                     >
-                      Delete
+                      {t("life.delete")}
                     </button>
                   </div>
                 </article>
@@ -1463,12 +1665,11 @@
           </div>
         </section>
 
-        <!-- Milestones Column -->
         <section class="life-panel">
           <div class="life-panel-head">
             <div>
-              <h2>Life Milestones</h2>
-              <p>Pin defining dates — they appear as gold stars on your Life Grid.</p>
+              <h2>{t("life.milestonesHeading", { count: pinnedMilestones.length })}</h2>
+              <p>{t("life.milestonesDesc")}</p>
             </div>
           </div>
 
@@ -1483,7 +1684,7 @@
               />
               <input
                 type="text"
-                placeholder="Milestone title"
+                placeholder={t("life.milestoneTitlePlaceholder")}
                 bind:value={milestoneTitle}
                 required
                 class="life-input-grow"
@@ -1491,11 +1692,11 @@
             </div>
             <div class="life-form-two">
               <label class="life-field-mini">
-                <span>Date</span>
+                <span>{t("life.date")}</span>
                 <input type="date" bind:value={milestoneDate} required />
               </label>
               <label class="life-field-mini">
-                <span>Category</span>
+                <span>{t("life.category")}</span>
                 <select
                   bind:value={milestoneCategory}
                   onchange={() => {
@@ -1503,23 +1704,27 @@
                   }}
                 >
                   {#each LIFE_MILESTONE_CATEGORIES as cat (cat)}
-                    <option value={cat}>{LIFE_MILESTONE_CATEGORY_META[cat].label}</option>
+                    <option value={cat}>{categoryLabel(cat)}</option>
                   {/each}
                 </select>
               </label>
             </div>
             <input
               type="text"
-              placeholder="Reflection or note (optional)"
+              placeholder={t("life.notePlaceholder")}
               bind:value={milestoneNote}
             />
             <div class="life-form-actions">
               <button type="submit" class="life-btn-primary life-btn-sm" disabled={isSavingMilestone}>
-                {isSavingMilestone ? "Saving…" : editingMilestoneId ? "Update Milestone" : "Pin Milestone"}
+                {isSavingMilestone
+                  ? t("life.saving")
+                  : editingMilestoneId
+                    ? t("life.updateMilestone")
+                    : t("life.pinMilestone")}
               </button>
               {#if editingMilestoneId}
                 <button type="button" class="life-btn-ghost life-btn-sm" onclick={resetMilestoneForm}>
-                  Cancel
+                  {t("life.cancel")}
                 </button>
               {/if}
             </div>
@@ -1527,7 +1732,7 @@
 
           <div class="life-item-list">
             {#if pinnedMilestones.length === 0}
-              <p class="life-empty-copy">No milestones pinned yet.</p>
+              <p class="life-empty-copy">{t("life.noMilestones")}</p>
             {:else}
               {#each pinnedMilestones as m (m.id)}
                 <article class="life-list-card">
@@ -1535,7 +1740,7 @@
                   <div class="life-list-body">
                     <strong>{m.title}</strong>
                     <span class="life-list-dates">
-                      {m.dateStr} · {LIFE_MILESTONE_CATEGORY_META[m.category].label}
+                      {m.dateStr} · {categoryLabel(m.category)}
                     </span>
                     {#if m.note}
                       <p class="life-list-note">{m.note}</p>
@@ -1543,14 +1748,14 @@
                   </div>
                   <div class="life-list-actions">
                     <button type="button" class="life-link-btn" onclick={() => startEditMilestone(m)}>
-                      Edit
+                      {t("life.edit")}
                     </button>
                     <button
                       type="button"
                       class="life-link-btn life-link-danger"
                       onclick={() => void removeMilestone(m)}
                     >
-                      Delete
+                      {t("life.delete")}
                     </button>
                   </div>
                 </article>
@@ -1565,32 +1770,29 @@
       <section class="life-panel">
         <div class="life-panel-head">
           <div>
-            <h2>Life Bucket List</h2>
-            <p>
-              Things to experience before your blocks run out. Checking an item off automatically
-              pins it to your Life Grid.
-            </p>
+            <h2>{t("life.bucketTitle")}</h2>
+            <p>{t("life.bucketDesc")}</p>
           </div>
           <button type="button" class="life-btn-ghost life-btn-sm" onclick={onOpenGoalsView}>
-            Open Active Goals →
+            {t("life.openActiveGoals")}
           </button>
         </div>
 
         <form class="life-form-row bucket-add-form" onsubmit={submitBucketItem}>
           <input
             type="text"
-            placeholder="e.g. See the Northern Lights, Write a book, Hike the Dolomites…"
+            placeholder={t("life.bucketPlaceholder")}
             bind:value={bucketTitle}
             required
             class="life-input-grow"
           />
           <select bind:value={bucketCategory}>
             {#each LIFE_MILESTONE_CATEGORIES as cat (cat)}
-              <option value={cat}>{LIFE_MILESTONE_CATEGORY_META[cat].label}</option>
+              <option value={cat}>{categoryLabel(cat)}</option>
             {/each}
           </select>
           <button type="submit" class="life-btn-primary life-btn-sm" disabled={isSavingBucket}>
-            {isSavingBucket ? "Adding…" : "Add"}
+            {isSavingBucket ? t("life.adding") : t("life.add")}
           </button>
         </form>
 
@@ -1601,7 +1803,7 @@
             data-active={bucketFilterCategory === "all"}
             onclick={() => (bucketFilterCategory = "all")}
           >
-            All ({bucketItems.length})
+            {t("life.all")} ({bucketItems.length})
           </button>
           {#each LIFE_MILESTONE_CATEGORIES as cat (cat)}
             <button
@@ -1610,14 +1812,14 @@
               data-active={bucketFilterCategory === cat}
               onclick={() => (bucketFilterCategory = cat)}
             >
-              {LIFE_MILESTONE_CATEGORY_META[cat].defaultIcon} {LIFE_MILESTONE_CATEGORY_META[cat].label}
+              {LIFE_MILESTONE_CATEGORY_META[cat].defaultIcon} {categoryLabel(cat)}
             </button>
           {/each}
         </div>
 
         <div class="life-item-list">
           {#if filteredBucketItems.length === 0}
-            <p class="life-empty-copy">No bucket list items in this category yet.</p>
+            <p class="life-empty-copy">{t("life.noBucketItems")}</p>
           {:else}
             {#each filteredBucketItems as item (item.id)}
               <article class="life-list-card bucket-card" data-done={item.isDone}>
@@ -1625,15 +1827,15 @@
                   type="checkbox"
                   checked={item.isDone}
                   onchange={() => void toggleBucketDone(item)}
-                  aria-label="Mark {item.title} completed"
+                  aria-label={item.title}
                 />
                 <span class="milestone-icon-box">{item.icon}</span>
                 <div class="life-list-body">
                   <strong class:bucket-done-title={item.isDone}>{item.title}</strong>
                   <span class="life-list-dates">
-                    {LIFE_MILESTONE_CATEGORY_META[item.category].label}
+                    {categoryLabel(item.category)}
                     {#if item.isDone && item.completedDateStr}
-                      · Completed {item.completedDateStr}
+                      · {t("life.completedOn", { date: item.completedDateStr })}
                     {/if}
                   </span>
                 </div>
@@ -1642,7 +1844,7 @@
                   class="life-link-btn life-link-danger"
                   onclick={() => void removeMilestone(item)}
                 >
-                  Delete
+                  {t("life.delete")}
                 </button>
               </article>
             {/each}
@@ -1655,14 +1857,11 @@
       <section class="life-panel">
         <div class="life-panel-head">
           <div>
-            <h2>People Timeline</h2>
-            <p>
-              Estimated time and visits remaining with loved ones, calculated automatically from
-              birth years &amp; contact cadence in your People hub.
-            </p>
+            <h2>{t("life.peopleTitle")}</h2>
+            <p>{t("life.peopleDesc")}</p>
           </div>
           <button type="button" class="life-btn-ghost life-btn-sm" onclick={onOpenPeopleView}>
-            Manage People →
+            {t("life.managePeople")}
           </button>
         </div>
 
@@ -1675,31 +1874,22 @@
                 data-active={peopleCircleFilter === circle}
                 onclick={() => (peopleCircleFilter = circle as typeof peopleCircleFilter)}
               >
-                {circle === "all" ? "All circles" : circle}
+                {circle === "all" ? t("life.allCircles") : circle}
               </button>
             {/each}
           </div>
 
           <label class="lifespan-slider-label">
-            <span>Assumed lifespan: <strong>{peopleAssumedLifespan}y</strong></span>
-            <input
-              type="range"
-              min="70"
-              max="95"
-              step="1"
-              bind:value={peopleAssumedLifespan}
-            />
+            <span>{t("life.assumedLifespan")} <strong>{peopleAssumedLifespan}y</strong></span>
+            <input type="range" min="70" max="95" step="1" bind:value={peopleAssumedLifespan} />
           </label>
         </div>
 
         {#if peopleEstimates.length === 0}
           <div class="life-empty-box">
-            <p>
-              No people with a birth year found in this circle yet. Add a birth year to anyone in
-              your <strong>People</strong> hub to see remaining years, weeks, and visits here.
-            </p>
+            <p>{t("life.noPeople")}</p>
             <button type="button" class="life-btn-primary life-btn-sm" onclick={onOpenPeopleView}>
-              Go to People Hub
+              {t("life.goPeopleHub")}
             </button>
           </div>
         {:else}
@@ -1715,28 +1905,25 @@
                     <strong>{est.person.name}</strong>
                     <span class="person-circle-badge">{est.person.circle}</span>
                   </div>
-                  <span class="person-age-tag">Age {est.ageYears}</span>
+                  <span class="person-age-tag">{t("life.ageLabel", { age: est.ageYears })}</span>
                 </div>
 
                 <div class="life-progress-track person-bar">
-                  <div
-                    class="life-progress-fill"
-                    style:width="{est.percentLived.toFixed(1)}%"
-                  ></div>
+                  <div class="life-progress-fill" style:width="{est.percentLived.toFixed(1)}%"></div>
                 </div>
 
                 <div class="person-metrics">
                   <div>
                     <strong>{est.remainingYears.toFixed(1)}y</strong>
-                    <span>years left</span>
+                    <span>{t("life.yearsLeftLabel")}</span>
                   </div>
                   <div>
-                    <strong>{est.remainingWeeks.toLocaleString()}</strong>
-                    <span>weeks left</span>
+                    <strong>{est.remainingWeeks.toLocaleString(dateLocale)}</strong>
+                    <span>{t("life.weeksLeftLabel")}</span>
                   </div>
                   <div>
-                    <strong>~{est.estimatedRemainingVisits.toLocaleString()}</strong>
-                    <span>visits (every {est.cadenceDays}d)</span>
+                    <strong>~{est.estimatedRemainingVisits.toLocaleString(dateLocale)}</strong>
+                    <span>{t("life.visitsLabel", { days: est.cadenceDays })}</span>
                   </div>
                 </div>
               </button>
@@ -1752,11 +1939,10 @@
   .life-view {
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    padding: 4px 0 48px;
-    max-width: 1180px;
-    margin: 0 auto;
+    gap: 16px;
+    padding: 0 0 40px;
     width: 100%;
+    min-width: 0;
   }
 
   .life-loading {
@@ -1766,7 +1952,6 @@
     font-size: 0.9rem;
   }
 
-  /* Setup & Header */
   .life-setup-card,
   .life-header,
   .life-panel,
@@ -1851,7 +2036,6 @@
     flex-wrap: wrap;
   }
 
-  /* Progress Bar */
   .life-progress-wrap {
     margin-top: 14px;
   }
@@ -1882,7 +2066,6 @@
     transition: width 300ms var(--ease-out);
   }
 
-  /* Stat Cards */
   .life-stats-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1920,7 +2103,6 @@
     color: var(--color-secondary);
   }
 
-  /* Controls & Buttons */
   .life-section-bar {
     display: flex;
     align-items: center;
@@ -2036,7 +2218,6 @@
     border-radius: 999px;
     padding: 4px 11px;
     font-size: 0.76rem;
-    text-transform: capitalize;
   }
 
   .life-pill-btn[data-active="true"] {
@@ -2063,12 +2244,12 @@
     color: var(--color-accent-rose);
   }
 
-  /* Workspace Split + Legend */
   .life-workspace-split {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     align-items: start;
+    width: 100%;
   }
 
   .life-workspace-split[data-has-inspector="true"] {
@@ -2133,6 +2314,7 @@
     display: grid;
     grid-template-columns: repeat(10, minmax(0, 1fr));
     gap: 8px;
+    width: 100%;
   }
 
   .year-cell {
@@ -2141,8 +2323,8 @@
     flex-direction: column;
     align-items: flex-start;
     justify-content: space-between;
-    min-height: 62px;
-    padding: 7px 8px;
+    min-height: 64px;
+    padding: 8px 10px;
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
@@ -2188,7 +2370,7 @@
   }
 
   .year-cell-cal {
-    font-size: 0.85rem;
+    font-size: 0.88rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -2212,7 +2394,7 @@
     background: color-mix(in oklab, var(--color-primary) 10%, transparent);
   }
 
-  /* Level 2: Months */
+  /* Level 2 & 4 subbar */
   .months-subbar {
     display: flex;
     justify-content: space-between;
@@ -2226,6 +2408,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    flex-wrap: wrap;
   }
 
   .months-focus-title {
@@ -2306,45 +2489,7 @@
     color: var(--color-secondary);
   }
 
-  .months-all-grid {
-    display: grid;
-    grid-template-columns: repeat(24, minmax(0, 1fr));
-    gap: 3px;
-  }
-
-  .month-mini-cell {
-    aspect-ratio: 1;
-    border-radius: 2px;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-    position: relative;
-    background: var(--color-surface-hover);
-  }
-
-  .month-mini-cell[data-state="past"] {
-    background: var(--ch-fill, var(--color-primary));
-    opacity: 0.75;
-  }
-
-  .month-mini-cell[data-state="current"] {
-    background: var(--color-tertiary);
-    opacity: 1;
-  }
-
-  .month-mini-cell[data-has-activity="true"] {
-    background: #16a34a;
-    opacity: 1;
-  }
-
-  .mini-dot {
-    position: absolute;
-    inset: 28%;
-    border-radius: 50%;
-    background: #fef08a;
-  }
-
-  /* Level 4: Days Grid */
+  /* Focused Month Days Grid */
   .days-weekdays,
   .days-grid {
     display: grid;
@@ -2756,7 +2901,6 @@
     margin: 8px 0;
   }
 
-  /* Bucket List */
   .bucket-add-form {
     margin: 14px 0 12px;
   }
@@ -2776,7 +2920,6 @@
     text-decoration: line-through;
   }
 
-  /* People Timeline */
   .people-controls {
     display: flex;
     justify-content: space-between;
