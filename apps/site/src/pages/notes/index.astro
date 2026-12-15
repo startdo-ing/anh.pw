@@ -6,6 +6,7 @@ import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
 import { periodKeyForDate } from "../../lib/journal/periods"
 import { parseUniqueKnowledgeRefs } from "../../lib/knowledge/refs"
 import { listGoals } from "../../lib/models/goals"
+import { getLifeCalendarWorkspace } from "../../lib/models/lifeCalendar"
 import {
   getJournalPeriodWorkspace,
   listRecentJournalEntries,
@@ -59,6 +60,7 @@ const [
   initialRelationships,
   initialJournal,
   initialGoals,
+  initialLife,
 ] = await Promise.all([
   listMemos({ ...filterOptions, excludeCompleted: true, limit: 50 }),
   countMemos({ ...filterOptions, excludeCompleted: true }),
@@ -142,6 +144,9 @@ const [
       })()
     : Promise.resolve(undefined),
   urlState.view === "goals" ? listGoals().catch(() => undefined) : Promise.resolve(undefined),
+  urlState.view === "life"
+    ? getLifeCalendarWorkspace().catch(() => undefined)
+    : Promise.resolve(undefined),
 ])
 const initialRefContents = [
   ...initialMemos.map((m) => m.content),
@@ -183,6 +188,7 @@ const initialResolvedRefs =
     initialRelationships={initialRelationships}
     initialJournal={initialJournal}
     initialGoals={initialGoals}
+    initialLife={initialLife}
     initialResolvedRefs={initialResolvedRefs}
     locale={Astro.locals.locale}
     isAdmin={Astro.locals.isAdmin === true}

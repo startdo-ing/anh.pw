@@ -201,7 +201,9 @@
   import NotesCalendarView from "./NotesCalendarView.svelte"
   import NotesGoalsView from "./NotesGoalsView.svelte"
   import NotesJournalView from "./NotesJournalView.svelte"
+  import NotesLifeView from "./NotesLifeView.svelte"
   import NotesPeopleView from "./NotesPeopleView.svelte"
+  import type { LifeCalendarWorkspace } from "../lib/life/types"
   import {
     enrichUnlinkedPersonMentionsHtml,
     restorePersonMentionPlaceholders,
@@ -249,6 +251,7 @@
       recentEntries: JournalEntryDto[]
     }
     initialGoals?: GoalSummaryDto[]
+    initialLife?: LifeCalendarWorkspace
     initialResolvedRefs?: Record<string, ResolvedKnowledgeRefLike>
     locale?: string
     isAdmin?: boolean
@@ -267,6 +270,7 @@
     initialRelationships,
     initialJournal,
     initialGoals,
+    initialLife,
     initialResolvedRefs,
     locale,
     isAdmin = false,
@@ -634,6 +638,11 @@
   let selectedGoalId = $state<string | null>(initialUrlState.goalId)
   let isGoalModalOpen = $state(false)
   let goalModalRef = $state<ReturnType<typeof GoalEditorModal> | null>(null)
+
+  // Life Calendar (Life Timeline Explorer)
+  let lifeWorkspace = $state.raw<LifeCalendarWorkspace | null>(untrack(() => initialLife ?? null))
+  let isLoadingLife = $state(false)
+  let hasLoadedLife = $state(Boolean(untrack(() => initialLife)))
   let newSpaceInput = $state("")
   let editingSpaceName = $state<string | null>(null)
   let renameSpaceInput = $state("")
@@ -954,6 +963,30 @@
     } finally {
       if (!options.silent) isLoadingGoals = false
     }
+  }
+
+  async function fetchLifeWorkspace(options: { silent?: boolean } = {}) {
+    if (!options.silent) isLoadingLife = true
+    try {
+      const res = await fetch("/api/notes/life")
+      if (!res.ok) return
+      const data = (await res.json()) as { ok?: boolean; workspace?: LifeCalendarWorkspace }
+      if (data.ok && data.workspace) {
+        lifeWorkspace = data.workspace
+        hasLoadedLife = true
+      }
+    } catch {
+      // Keep existing state
+    } finally {
+      if (!options.silent) isLoadingLife = false
+    }
+  }
+
+  function openTimelineDateFromLife(dateStr: string) {
+    activeView = "timeline"
+    activeDate = dateStr
+    syncUrl("push")
+    void fetchMemos()
   }
 
   function setSelectedGoalId(goalId: string | null) {
@@ -2375,6 +2408,8 @@
     } else if (view === "calendar") {
       void fetchCalendarMemos()
       if (!hasLoadedRelationships) void fetchRelationships({ silent: true })
+    } else if (view === "life") {
+      void fetchLifeWorkspace({ silent: hasLoadedLife })
     } else if (view === "tasks") {
       void fetchTasksMemos()
     } else if (view === "attachments") {
@@ -5204,6 +5239,26 @@
 
       <button
         type="button"
+        data-view="life"
+        class="primary-view-tab"
+        class:active={activeView === "life"}
+        role="tab"
+        aria-selected={activeView === "life"}
+        title="Life Calendar (Years, Months, Weeks & Days)"
+        aria-label="Life Calendar view"
+        onclick={() => switchPrimaryView("life")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+        </svg>
+        <span class="primary-view-label">Life</span>
+      </button>
+
+      <button
+        type="button"
         data-view="attachments"
         class="primary-view-tab"
         class:active={activeView === "attachments"}
@@ -6015,6 +6070,7 @@
       class="feed-column"
       class:view-single={(activeView === "timeline" || activeView === "tasks" || activeView === "trash") && viewMode === "single"}
       class:view-calendar={activeView === "calendar"}
+      class:view-life={activeView === "life"}
       class:view-journal={activeView === "journal"}
       class:view-goals={activeView === "goals"}
       class:view-people={activeView === "people"}
@@ -6203,6 +6259,22 @@
           onCreateLinkedTask={createTaskForGoal}
           onOpenMemo={(id) => void openNoteRightDrawer(id)}
           onOpenReflection={openReflectionFromGoal}
+        />
+      {:else if activeView === "life"}
+        <NotesLifeView
+          workspace={lifeWorkspace}
+          {todayDateStr}
+          isLoading={isLoadingLife}
+          onWorkspaceChange={(next) => {
+            lifeWorkspace = next
+            hasLoadedLife = true
+          }}
+          onOpenTimelineDate={openTimelineDateFromLife}
+          onOpenReflection={openReflectionFromGoal}
+          onOpenPerson={(id) => void openPersonFromAnywhere(id)}
+          onOpenGoal={(id) => void openGoalFromAnywhere(id)}
+          onOpenPeopleView={() => void switchPrimaryView("people")}
+          onOpenGoalsView={() => void switchPrimaryView("goals")}
         />
       {:else if activeView === "people"}
         <NotesPeopleView

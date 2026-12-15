@@ -15,6 +15,7 @@ export type NotesPrimaryView =
   | "goals"
   | "tasks"
   | "calendar"
+  | "life"
   | "attachments"
   | "trash"
 export type NotesViewMode = "single" | "2-col" | "3-col" | "auto"
@@ -82,6 +83,7 @@ const VALID_VIEWS = new Set<NotesPrimaryView>([
   "goals",
   "tasks",
   "calendar",
+  "life",
   "attachments",
   "trash",
 ])

@@ -758,6 +758,64 @@ export const goalCheckins = pgTable(
   (t) => [index("goal_checkins_goal_created_idx").on(t.goalId, t.createdAt)],
 )
 
+// ─── Personal OS: Life Calendar (Admin-Only) ─────────────────────────────────
+
+export const lifeCalendarProfile = pgTable("life_calendar_profile", {
+  id: text("id").primaryKey().default("default"),
+  birthDateStr: text("birth_date_str").notNull(),
+  expectedLifespanYears: smallint("expected_lifespan_years").notNull().default(80),
+  defaultZoom: text("default_zoom")
+    .$type<"years" | "months" | "weeks">()
+    .notNull()
+    .default("weeks"),
+  motto: text("motto").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const lifeChapters = pgTable(
+  "life_chapters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    startDateStr: text("start_date_str").notNull(),
+    endDateStr: text("end_date_str"),
+    color: text("color")
+      .$type<"indigo" | "emerald" | "amber" | "rose" | "sky" | "violet" | "teal" | "coral">()
+      .notNull()
+      .default("indigo"),
+    description: text("description").notNull().default(""),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("life_chapters_start_date_idx").on(t.startDateStr)],
+)
+
+export const lifeMilestones = pgTable(
+  "life_milestones",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    kind: text("kind").$type<"milestone" | "bucket">().notNull().default("milestone"),
+    dateStr: text("date_str"),
+    category: text("category")
+      .$type<"education" | "career" | "family" | "travel" | "health" | "creative" | "personal">()
+      .notNull()
+      .default("personal"),
+    icon: text("icon").notNull().default("★"),
+    note: text("note").notNull().default(""),
+    isDone: boolean("is_done").notNull().default(false),
+    completedDateStr: text("completed_date_str"),
+    linkedMemoId: uuid("linked_memo_id").references(() => memos.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("life_milestones_kind_date_idx").on(t.kind, t.dateStr),
+    index("life_milestones_linked_memo_idx").on(t.linkedMemoId),
+  ],
+)
+
 // ─── API Tokens (Agent / Automation Bearer Auth) ──────────────────────────────
 
 export const apiTokens = pgTable(
