@@ -192,6 +192,16 @@
     isEditing = false
   }
 
+  function discardDraft() {
+    if (isSaving || !isDirty) return
+    const hadEntry = Boolean(workspace?.entry)
+    moodPickerOpen = false
+    void journalEditor?.discardPendingAttachmentChanges?.()
+    applyLoadedEntry(workspace?.entry ?? null)
+    isEditing = false
+    toast.info(hadEntry ? "Changes discarded" : "New diary draft discarded")
+  }
+
   let showEvidencePane = $state(true)
   let collapsedSections = $state<Record<string, boolean>>({})
   let isLoading = $state(false)
@@ -720,9 +730,18 @@
       {#if isEditing}
         <button
           type="button"
+          class="j-sec-btn j-discard-btn"
+          disabled={isSaving || !isDirty}
+          title={workspace?.entry ? "Discard unsaved changes" : "Discard new diary draft"}
+          onclick={discardDraft}
+        >
+          Discard
+        </button>
+        <button
+          type="button"
           class="j-sec-btn"
           disabled={isSaving}
-          title="Switch to view mode"
+          title={isDirty ? "Save and switch to view mode" : "Switch to view mode"}
           onclick={() => void exitEditMode()}
         >
           View
@@ -1582,9 +1601,21 @@
     color: var(--color-tertiary);
   }
 
-  .j-nav-pill-btn:disabled {
+  .j-nav-pill-btn:disabled,
+  .j-sec-btn:disabled {
     opacity: 0.45;
     cursor: default;
+  }
+
+  .j-discard-btn:hover:not(:disabled) {
+    color: #dc2626;
+    border-color: color-mix(in srgb, #dc2626 40%, var(--color-border));
+  }
+
+  :global(html[data-theme="dark"]) .j-discard-btn:hover:not(:disabled),
+  :global(html.dark) .j-discard-btn:hover:not(:disabled) {
+    color: #f87171;
+    border-color: color-mix(in srgb, #f87171 45%, rgba(255, 255, 255, 0.12));
   }
 
   :global(html[data-theme="dark"]) .j-nav-icon-btn,
