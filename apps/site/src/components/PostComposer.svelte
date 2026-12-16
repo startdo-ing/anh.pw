@@ -14,7 +14,7 @@
   import KnowledgeRefEditorOverlay from "./KnowledgeRefEditorOverlay.svelte"
   import KnowledgeRefPickerModal from "./KnowledgeRefPickerModal.svelte"
   import { type ParsedKnowledgeRef, replaceKnowledgeRefAt } from "../lib/knowledge/refs"
-  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import MarkdownEditor from "./MarkdownEditor.svelte"
   import {
     createSitePreviewRenderer,
     editorAttachmentAdapter,

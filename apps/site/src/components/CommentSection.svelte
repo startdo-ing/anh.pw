@@ -1,6 +1,6 @@
 <script lang="ts">
   import SocialLoginButtons from "./SocialLoginButtons.svelte"
-  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import MarkdownEditor from "./MarkdownEditor.svelte"
   import { editorAttachmentAdapter, notifyEditorNotice } from "../lib/markdown/client"
   import { createEditorSanitizer, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
   import { readerLogoutUrl } from "../lib/auth/returnTo"
@@ -201,6 +201,7 @@
       >
         <MarkdownEditor
           bind:value={body}
+          mentions={false}
           name="comment-body"
           placeholder={messages["comments.placeholder"]}
           minHeight="140px"

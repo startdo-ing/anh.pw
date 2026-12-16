@@ -2,7 +2,7 @@
   import { tick, untrack } from "svelte"
   import type { Attachment } from "svelte/attachments"
   import type { Locale } from "../lib/i18n/locale"
-  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import MarkdownEditor from "./MarkdownEditor.svelte"
   import {
     createSitePreviewRenderer,
     editorAttachmentAdapter,

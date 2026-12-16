@@ -169,6 +169,14 @@
       }
     }
 
+    const onKeyUp = (e: Event) => {
+      const ke = e as KeyboardEvent
+      if (!attachedEl) return
+      if (ke.key === "ArrowLeft" || ke.key === "ArrowRight" || ke.key === "Home" || ke.key === "End") {
+        evaluateTarget(attachedEl)
+      }
+    }
+
     const onBlur = () => {
       setTimeout(() => {
         if (document.activeElement !== attachedEl) {
@@ -183,6 +191,7 @@
         attachedEl.removeEventListener("input", onInputOrClick)
         attachedEl.removeEventListener("click", onInputOrClick)
         attachedEl.removeEventListener("keydown", onKeyDown, true)
+        attachedEl.removeEventListener("keyup", onKeyUp)
         attachedEl.removeEventListener("blur", onBlur)
       }
       attachedEl = el
@@ -191,6 +200,7 @@
         el.addEventListener("input", onInputOrClick)
         el.addEventListener("click", onInputOrClick)
         el.addEventListener("keydown", onKeyDown, true)
+        el.addEventListener("keyup", onKeyUp)
         el.addEventListener("blur", onBlur)
       }
     }
@@ -269,7 +279,7 @@
 <style>
   .pmo-popover {
     position: fixed;
-    z-index: 120;
+    z-index: 1300;
     width: 276px;
     max-height: 280px;
     overflow-y: auto;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import MarkdownEditor from "./MarkdownEditor.svelte"
   import {
     createSitePreviewRenderer,
     editorAttachmentAdapter,
@@ -690,6 +690,7 @@
               <span>{kind === "mr" ? "Prep / Agenda" : "Event Notes"}</span>
               <MarkdownEditor
                 bind:value={agenda}
+                people={allPeople}
                 name="schedule-agenda"
                 placeholder={kind === "mr"
                   ? "Topics to discuss, questions to ask..."
@@ -709,6 +710,7 @@
                 <span>Post-Meeting Outcome (auto-updates attendee last-met when Done)</span>
                 <MarkdownEditor
                   bind:value={outcome}
+                  people={allPeople}
                   name="schedule-outcome"
                   placeholder="Key takeaways, decisions, next steps..."
                   minHeight="140px"
@@ -732,6 +734,7 @@
                     <span>Follow-up Tasks</span>
                     <MarkdownEditor
                       bind:value={followUpTaskText}
+                      people={allPeople}
                       name="schedule-followup"
                       placeholder="- [ ] Send recap deck&#10;- [ ] Intro to @Minh"
                       minHeight="110px"

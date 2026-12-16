@@ -24,6 +24,7 @@
     colRulerMarks?: number[]
     selectedIndex: number | null
     showActivityOverlay: boolean
+    fitHeight?: boolean
     notesLabel: string
     journalLabel: string
     ariaLabel: string
@@ -39,6 +40,7 @@
     colRulerMarks = [],
     selectedIndex,
     showActivityOverlay,
+    fitHeight = false,
     notesLabel,
     journalLabel,
     ariaLabel,
@@ -49,6 +51,7 @@
   let containerEl = $state<HTMLDivElement | null>(null)
   let canvasEl = $state<HTMLCanvasElement | null>(null)
   let containerWidth = $state(900)
+  let containerHeight = $state(0)
   let hoveredIndex = $state<number | null>(null)
   let hoverPos = $state({ x: 0, y: 0 })
 
@@ -61,14 +64,31 @@
 
   const metrics = $derived.by(() => {
     const usableW = Math.max(240, containerWidth - AXIS_LEFT - PAD_RIGHT)
-    const gap = cols >= 150 ? 1 : cols >= 48 ? 2 : 3
-    // Stretch cellSize cleanly so cols span 100% of usableW with zero wasted margin
-    const cellSize = Math.max(2.2, (usableW - gap * (cols - 1)) / cols)
-    const gridW = cols * cellSize + (cols - 1) * gap
-    const gridH = rows * cellSize + Math.max(0, rows - 1) * gap
+    const gapX = cols >= 150 ? 1 : cols >= 48 ? 2 : 3
+    // Stretch cellW cleanly so cols span 100% of usableW with zero wasted margin
+    const cellW = Math.max(2.2, (usableW - gapX * (cols - 1)) / cols)
+
+    let gapY = gapX
+    let cellH = cellW
+    if (fitHeight && containerHeight > 0) {
+      const usableH = Math.max(120, containerHeight - axisTop - PAD_BOTTOM)
+      let candidateH = (usableH - gapY * (rows - 1)) / rows
+      if (candidateH < 3 && gapY > 1) {
+        gapY = 1
+        candidateH = (usableH - gapY * (rows - 1)) / rows
+      }
+      if (candidateH < 2 && gapY > 0.5) {
+        gapY = 0.5
+        candidateH = (usableH - gapY * (rows - 1)) / rows
+      }
+      cellH = Math.min(cellW, Math.max(1.2, candidateH))
+    }
+
+    const gridW = cols * cellW + (cols - 1) * gapX
+    const gridH = rows * cellH + Math.max(0, rows - 1) * gapY
     const width = AXIS_LEFT + gridW + PAD_RIGHT
     const height = axisTop + gridH + PAD_BOTTOM
-    return { gap, cellSize, gridW, gridH, width, height }
+    return { gapX, gapY, cellW, cellH, gridW, gridH, width, height }
   })
 
   const hoveredCell = $derived(hoveredIndex !== null ? (cells[hoveredIndex] ?? null) : null)
@@ -87,7 +107,7 @@
     if (!ctx) return
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const { width, height, cellSize, gap } = metrics
+    const { width, height, cellW, cellH, gapX, gapY } = metrics
 
     canvas.width = Math.round(width * dpr)
     canvas.height = Math.round(height * dpr)
@@ -113,7 +133,7 @@
       for (const mark of colRulerMarks) {
         const col = mark - 1
         if (col < 0 || col >= cols) continue
-        const cx = AXIS_LEFT + col * (cellSize + gap) + cellSize / 2
+        const cx = AXIS_LEFT + col * (cellW + gapX) + cellW / 2
         ctx.fillText(String(mark), cx, axisTop - 5)
       }
     }
@@ -123,25 +143,26 @@
     ctx.textAlign = "right"
     ctx.textBaseline = "middle"
     for (let r = 0; r < rows; r += rowAxisStep) {
-      const cy = axisTop + r * (cellSize + gap) + cellSize / 2
+      const cy = axisTop + r * (cellH + gapY) + cellH / 2
       ctx.fillText(String(r * rowAxisMultiplier), AXIS_LEFT - 7, cy)
     }
 
-    const radius = cellSize >= 10 ? 3 : cellSize >= 6 ? 1.5 : 0.6
+    const minDim = Math.min(cellW, cellH)
+    const radius = minDim >= 10 ? 3 : minDim >= 6 ? 1.5 : minDim >= 3 ? 1 : 0.4
 
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i]
       const col = i % cols
       const row = Math.floor(i / cols)
-      const x = AXIS_LEFT + col * (cellSize + gap)
-      const y = axisTop + row * (cellSize + gap)
+      const x = AXIS_LEFT + col * (cellW + gapX)
+      const y = axisTop + row * (cellH + gapY)
       const chPalette = c.chapterColor ? LIFE_CHAPTER_PALETTE[c.chapterColor] : null
 
       ctx.beginPath()
       if (radius >= 1) {
-        ctx.roundRect(x, y, cellSize, cellSize, radius)
+        ctx.roundRect(x, y, cellW, cellH, radius)
       } else {
-        ctx.rect(x, y, cellSize, cellSize)
+        ctx.rect(x, y, cellW, cellH)
       }
 
       if (c.state === "current") {
@@ -167,16 +188,16 @@
           ctx.fillStyle = futureFill
           ctx.fill()
         }
-        if (cellSize >= 4.5) {
+        if (minDim >= 3.5) {
           ctx.strokeStyle = futureStroke
           ctx.lineWidth = 0.5
           ctx.stroke()
         }
       }
 
-      if (c.hasMilestone && cellSize >= 3.5) {
+      if (c.hasMilestone && minDim >= 2.5) {
         ctx.beginPath()
-        ctx.arc(x + cellSize / 2, y + cellSize / 2, Math.max(1.3, cellSize * 0.22), 0, Math.PI * 2)
+        ctx.arc(x + cellW / 2, y + cellH / 2, Math.max(1.1, minDim * 0.25), 0, Math.PI * 2)
         ctx.fillStyle = "#fef08a"
         ctx.fill()
         ctx.strokeStyle = "#92400e"
@@ -186,7 +207,7 @@
 
       if (selectedIndex === i || hoveredIndex === i) {
         ctx.beginPath()
-        ctx.roundRect(x - 1, y - 1, cellSize + 2, cellSize + 2, radius + 1)
+        ctx.roundRect(x - 1, y - 1, cellW + 2, cellH + 2, radius + 1)
         ctx.strokeStyle = selectionRing
         ctx.lineWidth = selectedIndex === i ? 1.8 : 1.2
         ctx.stroke()
@@ -202,9 +223,10 @@
     const y = clientY - rect.top - axisTop
     if (x < 0 || y < 0) return null
 
-    const step = metrics.cellSize + metrics.gap
-    const col = Math.floor(x / step)
-    const row = Math.floor(y / step)
+    const stepX = metrics.cellW + metrics.gapX
+    const stepY = metrics.cellH + metrics.gapY
+    const col = Math.floor(x / stepX)
+    const row = Math.floor(y / stepY)
     if (col < 0 || col >= cols || row < 0 || row >= rows) return null
 
     const idx = row * cols + col
@@ -240,10 +262,15 @@
   onMount(() => {
     if (!containerEl) return
     containerWidth = containerEl.clientWidth || 900
+    containerHeight = containerEl.clientHeight || 0
     const observer = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width
-      if (w && Math.abs(w - containerWidth) > 1) {
-        containerWidth = w
+      const rect = entries[0]?.contentRect
+      if (!rect) return
+      if (rect.width && Math.abs(rect.width - containerWidth) > 1) {
+        containerWidth = rect.width
+      }
+      if (rect.height !== undefined && Math.abs(rect.height - containerHeight) > 1) {
+        containerHeight = rect.height
       }
     })
     observer.observe(containerEl)
@@ -261,7 +288,7 @@
   })
 </script>
 
-<div class="matrix-canvas-shell" bind:this={containerEl}>
+<div class="matrix-canvas-shell" bind:this={containerEl} data-fit-height={fitHeight}>
   <canvas
     bind:this={canvasEl}
     class="matrix-canvas"
@@ -307,6 +334,15 @@
     position: relative;
     width: 100%;
     padding: 4px 0;
+  }
+
+  .matrix-canvas-shell[data-fit-height="true"] {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    padding: 0;
   }
 
   .matrix-canvas {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MarkdownEditor } from "@startdoing/markdown-editor"
+  import MarkdownEditor from "./MarkdownEditor.svelte"
   import {
     createSitePreviewRenderer,
     editorAttachmentAdapter,
@@ -466,6 +466,7 @@
               <span class="pm-field-label">🧠 Memory / Visual Cue (helps you recall their name)</span>
               <MarkdownEditor
                 bind:value={memoryCue}
+                people={allPeople}
                 name="memoryCue"
                 placeholder="e.g. Round glasses, works on Rust payments, has a golden retriever, met at coffee shop..."
                 minHeight="130px"
@@ -597,6 +598,7 @@
               <span class="pm-field-label">Background Notes</span>
               <MarkdownEditor
                 bind:value={notes}
+                people={allPeople}
                 name="notes"
                 placeholder="Context, interests, topics they care about..."
                 minHeight="160px"

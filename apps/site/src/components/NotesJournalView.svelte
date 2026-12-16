@@ -46,7 +46,6 @@
   } from "../lib/relationships/peopleHelpers"
   import { toast } from "../lib/toast"
   import MentionInput from "./MentionInput.svelte"
-  import PersonMentionOverlay from "./PersonMentionOverlay.svelte"
 
   interface Props {
     horizon: JournalHorizon
@@ -174,8 +173,8 @@
 
   function loadEditor() {
     if (EditorComponent) return
-    void import("@startdoing/markdown-editor").then((m) => {
-      EditorComponent = m.MarkdownEditor
+    void import("./MarkdownEditor.svelte").then((m) => {
+      EditorComponent = m.default
     })
   }
 
@@ -946,16 +945,8 @@
                 embedProviders={SITE_EMBED_PROVIDERS}
                 onNotice={notifyEditorNotice}
                 deferCleanup={true}
-              />
-              <PersonMentionOverlay
-                container={journalEditorHost}
-                value={draftBody}
                 {people}
-                format="token"
-                onChange={(next) => {
-                  draftBody = next
-                  notifyDirtyChange()
-                }}
+                onMentionSelect={() => notifyDirtyChange()}
               />
             </div>
           {:else}

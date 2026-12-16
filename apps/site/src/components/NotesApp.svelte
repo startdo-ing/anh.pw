@@ -214,7 +214,6 @@
   import PersonDossierDrawer from "./PersonDossierDrawer.svelte"
   import PersonEditorModal from "./PersonEditorModal.svelte"
   import PersonMentionHoverCard from "./PersonMentionHoverCard.svelte"
-  import PersonMentionOverlay from "./PersonMentionOverlay.svelte"
   import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
   import ScheduleItemModal from "./ScheduleItemModal.svelte"
   import NotesAppUtilities from "./NotesAppUtilities.svelte"
@@ -570,8 +569,8 @@
   let EditorComponent = $state.raw<any>(null)
   function loadEditor() {
     if (EditorComponent) return
-    void import("@startdoing/markdown-editor").then((m) => {
-      EditorComponent = m.MarkdownEditor
+    void import("./MarkdownEditor.svelte").then((m) => {
+      EditorComponent = m.default
     })
   }
   let modalTextarea = $state<HTMLTextAreaElement | null>(null)
@@ -7125,6 +7124,7 @@
               embedProviders={SITE_EMBED_PROVIDERS}
               onNotice={notifyEditorNotice}
               deferCleanup={true}
+              people={peopleList}
             />
             <KnowledgeRefEditorOverlay
               container={modalEditorHost}
@@ -7140,15 +7140,6 @@
           {:else}
             <div style="min-height: 280px"></div>
           {/if}
-          <PersonMentionOverlay
-            container={modalEditorHost}
-            value={modalContent}
-            people={peopleList}
-            format="token"
-            onChange={(next) => {
-              modalContent = next
-            }}
-          />
         </div>
 
         <NoteMetadataPanel
