@@ -1,33 +1,59 @@
 diff --git a/dist/AttachmentsPanel.svelte b/dist/AttachmentsPanel.svelte
-index 563867581e6c65d45a0113e5a106d9456714b836..f4681a4f3765ede6a23715316bcfff27a658b991 100644
+index 563867581e6c65d45a0113e5a106d9456714b836..eecc25ac22f5db7f7936fdb8cf9f50c5fcd41e92 100644
 --- a/dist/AttachmentsPanel.svelte
 +++ b/dist/AttachmentsPanel.svelte
-@@ -30,6 +30,7 @@
+@@ -1,9 +1,19 @@
+ <script lang="ts">
+   import {
+     type AttachmentCategory,
++    type AttachmentImageSizeInfo,
+     formatAttachmentBytes,
+     suggestRenamedFilename,
+   } from "./core/attachment-refs.js"
++  import {
++    IMAGE_SIZE_PRESET_NAMES,
++    IMAGE_SIZE_PRESETS,
++    MAX_FREE_IMAGE_WIDTH,
++    MIN_FREE_IMAGE_WIDTH,
++    type ImageSize,
++    clampFreeWidth,
++    isFreeImageSize,
++  } from "./core/image-size.js"
+ 
+   export interface EditorAttachmentItem {
+     url: string
+@@ -30,6 +40,9 @@
      onReplace: (item: EditorAttachmentItem, file: File) => Promise<void> | void
      onRemove: (item: EditorAttachmentItem) => Promise<void> | void
      onAddFile?: (file: File) => Promise<void> | void
 +    onAddFiles?: (files: File[]) => Promise<void> | void
++    imageSizesByUrl?: Map<string, AttachmentImageSizeInfo>
++    onSetImageSize?: (item: EditorAttachmentItem, size: ImageSize | null) => Promise<void> | void
      canRename?: boolean
      canReplace?: boolean
      /** MIME types for the replace / add file pickers. */
-@@ -45,6 +46,7 @@
+@@ -45,6 +58,9 @@
      onReplace,
      onRemove,
      onAddFile,
 +    onAddFiles,
++    imageSizesByUrl,
++    onSetImageSize,
      canRename = true,
      canReplace = true,
      accept = ["image/png", "image/jpeg", "image/webp", "image/gif"],
-@@ -56,6 +58,8 @@
+@@ -56,6 +72,10 @@
    let replaceTarget = $state<EditorAttachmentItem | null>(null)
    let replaceInputEl = $state<HTMLInputElement | null>(null)
    let addInputEl = $state<HTMLInputElement | null>(null)
 +  let isUploading = $state(false)
++  let customSizeUrl = $state<string | null>(null)
++  let customSizeDraft = $state("")
 +  const canAddFiles = $derived(!!onAddFiles || !!onAddFile)
  
    const ACCEPT_TYPES =
      "image/png,image/jpeg,image/gif,image/svg+xml,image/webp,image/avif,video/mp4,video/webm,video/quicktime,audio/*,application/pdf"
-@@ -109,10 +113,21 @@
+@@ -109,10 +129,21 @@
  
    async function handleAddFileChange(event: Event) {
      const input = event.currentTarget as HTMLInputElement
@@ -52,7 +78,7 @@ index 563867581e6c65d45a0113e5a106d9456714b836..f4681a4f3765ede6a23715316bcfff27
    }
  
    function selectStemOnFocus(node: HTMLInputElement) {
-@@ -136,10 +151,11 @@
+@@ -136,10 +167,11 @@
      onchange={handleReplaceFileChange}
    />
  
@@ -65,7 +91,7 @@ index 563867581e6c65d45a0113e5a106d9456714b836..f4681a4f3765ede6a23715316bcfff27
        accept={acceptAttr}
        class="sr-only"
        tabindex="-1"
-@@ -150,15 +166,16 @@
+@@ -150,15 +182,16 @@
    {#if items.length === 0}
      <div class="att-empty">
        <p class="att-empty__text">
@@ -85,7 +111,7 @@ index 563867581e6c65d45a0113e5a106d9456714b836..f4681a4f3765ede6a23715316bcfff27
          </button>
        {/if}
      </div>
-@@ -170,13 +187,14 @@
+@@ -170,13 +203,14 @@
            <span class="att-resolving">· Loading details…</span>
          {/if}
        </span>
@@ -102,7 +128,108 @@ index 563867581e6c65d45a0113e5a106d9456714b836..f4681a4f3765ede6a23715316bcfff27
          </button>
        {/if}
      </div>
-@@ -417,10 +435,15 @@
+@@ -298,6 +332,100 @@
+ 
+               <td class="att-cell-actions">
+                 <div class="att-actions">
++                  {#if onSetImageSize && item.category === "media" && !isVideo(item)}
++                    {@const sizeInfo = imageSizesByUrl?.get(item.url)}
++                    {#if sizeInfo && sizeInfo.count > 0}
++                      {@const isFree = !sizeInfo.mixed && isFreeImageSize(sizeInfo.size)}
++                      {@const showCustomInput = customSizeUrl === item.url || isFree}
++                      {@const selectValue = customSizeUrl === item.url
++                        ? "__custom__"
++                        : sizeInfo.mixed
++                          ? "__mixed__"
++                          : isFree
++                            ? "__custom__"
++                            : (sizeInfo.size ?? "auto")}
++                      <div
++                        class="att-size-control"
++                        title={`Update size for all ${sizeInfo.count} ${sizeInfo.count === 1 ? "usage" : "usages"} in this note`}
++                      >
++                        <select
++                          class="att-size-select"
++                          aria-label={`Image size for ${item.filename} (${sizeInfo.count} ${sizeInfo.count === 1 ? "usage" : "usages"})`}
++                          value={selectValue}
++                          disabled={isBusy}
++                          onchange={(e) => {
++                            const next = (e.currentTarget as HTMLSelectElement).value
++                            if (next === "__mixed__") return
++                            if (next === "__custom__") {
++                              customSizeUrl = item.url
++                              customSizeDraft = isFree && sizeInfo.size ? sizeInfo.size : ""
++                              return
++                            }
++                            if (customSizeUrl === item.url) customSizeUrl = null
++                            void onSetImageSize(item, next === "auto" ? null : (next as ImageSize))
++                          }}
++                        >
++                          {#if sizeInfo.mixed}
++                            <option value="__mixed__" disabled>Mixed ({sizeInfo.count}×)</option>
++                          {/if}
++                          <option value="auto">Auto</option>
++                          <option value="inline">Inline (text height)</option>
++                          {#each IMAGE_SIZE_PRESET_NAMES as preset (preset)}
++                            <option value={preset}>
++                              {preset} ({IMAGE_SIZE_PRESETS[preset]}px)
++                            </option>
++                          {/each}
++                          <option value="__custom__">
++                            {isFree && sizeInfo.size ? `Custom (${sizeInfo.size}px)` : "Custom px…"}
++                          </option>
++                        </select>
++                        {#if showCustomInput}
++                          <span class="att-size-custom">
++                            <input
++                              type="number"
++                              class="att-size-input"
++                              min={MIN_FREE_IMAGE_WIDTH}
++                              max={MAX_FREE_IMAGE_WIDTH}
++                              placeholder={isFree && sizeInfo.size ? sizeInfo.size : "px"}
++                              aria-label={`Custom width in pixels for ${item.filename}`}
++                              value={customSizeUrl === item.url ? customSizeDraft : (sizeInfo.size ?? "")}
++                              oninput={(e) => {
++                                if (customSizeUrl !== item.url) customSizeUrl = item.url
++                                customSizeDraft = (e.currentTarget as HTMLInputElement).value
++                              }}
++                              onkeydown={(e) => {
++                                if (e.key === "Enter") {
++                                  e.preventDefault()
++                                  const n = Number.parseInt(customSizeDraft, 10)
++                                  if (Number.isFinite(n)) {
++                                    customSizeUrl = null
++                                    void onSetImageSize(item, String(clampFreeWidth(n)) as ImageSize)
++                                  }
++                                } else if (e.key === "Escape") {
++                                  e.preventDefault()
++                                  customSizeUrl = null
++                                }
++                              }}
++                            />
++                            <button
++                              type="button"
++                              class="att-btn"
++                              disabled={isBusy}
++                              onclick={() => {
++                                const raw = customSizeUrl === item.url ? customSizeDraft : (sizeInfo.size ?? "")
++                                const n = Number.parseInt(raw, 10)
++                                if (!Number.isFinite(n)) return
++                                customSizeUrl = null
++                                void onSetImageSize(item, String(clampFreeWidth(n)) as ImageSize)
++                              }}
++                            >
++                              Set
++                            </button>
++                          </span>
++                        {/if}
++                      </div>
++                    {/if}
++                  {/if}
+                   {#if canRename}
+                     <button
+                       type="button"
+@@ -417,10 +545,15 @@
      transition: background-color 0.15s ease, border-color 0.15s ease;
    }
  
@@ -119,6 +246,53 @@ index 563867581e6c65d45a0113e5a106d9456714b836..f4681a4f3765ede6a23715316bcfff27
    .att-add-btn--compact {
      padding: 0.25rem 0.6rem;
      font-size: 0.75rem;
+@@ -621,11 +754,46 @@
+ 
+   .att-actions {
+     display: inline-flex;
++    flex-wrap: wrap;
+     align-items: center;
+     justify-content: flex-end;
+     gap: 0.35rem;
+   }
+ 
++  .att-size-control {
++    display: inline-flex;
++    align-items: center;
++    gap: 0.25rem;
++  }
++
++  .att-size-select {
++    padding: 0.23rem 0.4rem;
++    font-size: 0.75rem;
++    font-weight: 500;
++    border-radius: 5px;
++    border: 1px solid var(--carta-border, var(--md-border, #d1d9e0));
++    background: var(--carta-bg, var(--md-surface, #ffffff));
++    color: var(--carta-text, var(--md-text, #1f2328));
++    cursor: pointer;
++    max-width: 10rem;
++  }
++
++  .att-size-custom {
++    display: inline-flex;
++    align-items: center;
++    gap: 0.2rem;
++  }
++
++  .att-size-input {
++    width: 4.2rem;
++    padding: 0.2rem 0.35rem;
++    font-size: 0.75rem;
++    border-radius: 5px;
++    border: 1px solid var(--carta-border, var(--md-border, #d1d9e0));
++    background: var(--carta-bg, var(--md-surface, #ffffff));
++    color: var(--carta-text, var(--md-text, #1f2328));
++  }
++
+   .att-btn {
+     padding: 0.25rem 0.55rem;
+     font-size: 0.75rem;
 diff --git a/dist/AttachmentsPanel.svelte.d.ts b/dist/AttachmentsPanel.svelte.d.ts
 index 333a3c41183f592168e99d2f5a2785e1f741d554..9c9ab8a1b9b5dadf9c852807c53fb69bde821b38 100644
 --- a/dist/AttachmentsPanel.svelte.d.ts
@@ -132,10 +306,22 @@ index 333a3c41183f592168e99d2f5a2785e1f741d554..9c9ab8a1b9b5dadf9c852807c53fb69b
      canReplace?: boolean;
      /** MIME types for the replace / add file pickers. */
 diff --git a/dist/MarkdownEditor.svelte b/dist/MarkdownEditor.svelte
-index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a24bd9b73 100644
+index aac58f85981ce42472f31a5634415894ae9577f5..5c223367022a69a521328e46399e6c44013099ba 100644
 --- a/dist/MarkdownEditor.svelte
 +++ b/dist/MarkdownEditor.svelte
-@@ -36,6 +36,7 @@
+@@ -27,15 +27,19 @@
+     type EditorNotice,
+   } from "./core/types.js"
+   import {
++    type AttachmentImageSizeInfo,
+     classifyAttachmentCategory,
+     extractAttachmentRefs,
+     formatAttachmentExtLabel,
++    getAttachmentImageSizeInMarkdown,
+     removeAttachmentRefFromMarkdown,
+     renameAttachmentRefInMarkdown,
+     replaceAttachmentRefInMarkdown,
++    setAttachmentImageSizeInMarkdown,
    } from "./core/attachment-refs.js"
    import { convertClipboardHtmlToMarkdown } from "./core/clipboard-html.js"
    import {
@@ -143,7 +329,15 @@ index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a
      type EditorLinkMatch,
      findMarkdownLinksInText,
      hasLinkDetailsForLink,
-@@ -242,6 +243,9 @@
+@@ -59,6 +63,7 @@
+     type ImageSize,
+     clampFreeWidth,
+     findMarkdownImagesInText,
++    isFreeImageSize,
+     setImageSizeInText,
+   } from "./core/image-size.js"
+   import { sortSelectedRows } from "./core/sort-rows.js"
+@@ -242,6 +247,9 @@
    let previewHoverTarget = $state<LinkHoverTarget | null>(null)
  
    const editorLinks = $derived(findMarkdownLinksInText(value))
@@ -153,7 +347,7 @@ index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a
  
    const editorLinkActionPos = $derived.by(() => {
      if (!editorLinkAction || typeof window === "undefined") return null
-@@ -252,6 +256,7 @@
+@@ -252,6 +260,7 @@
          paneRight: editorLinkAction.paneRight,
          isEndOfLine: editorLinkAction.isEndOfLine,
          preferInlineRight: editorLinkAction.trigger === "hover",
@@ -161,7 +355,29 @@ index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a
        },
      )
    })
-@@ -765,29 +770,48 @@
+@@ -579,6 +588,21 @@
+     pendingDeletes = [...pendingDeletes, { assetId, url, filename }]
+   }
+ 
++  const attachmentImageSizes = $derived.by(() => {
++    const map = new Map<string, AttachmentImageSizeInfo>()
++    if (!f.imageSize) return map
++    for (const item of attachmentItems) {
++      if (item.category === "media") {
++        map.set(item.url, getAttachmentImageSizeInMarkdown(value, item.url))
++      }
++    }
++    return map
++  })
++
++  function handleSetAttachmentImageSize(item: EditorAttachmentItem, size: ImageSize | null) {
++    value = setAttachmentImageSizeInMarkdown(value, item.url, size)
++  }
++
+   async function handleRemoveAttachment(item: EditorAttachmentItem) {
+     busyAttachmentUrl = item.url
+     try {
+@@ -765,29 +789,48 @@
      }
    }
  
@@ -232,7 +448,43 @@ index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a
    }
  
    function selectEditorTab(next: EditorTab) {
-@@ -1684,6 +1708,48 @@
+@@ -1382,7 +1425,7 @@
+ 
+   const editorImages = $derived(findMarkdownImagesInText(value.replace(/\r\n/g, "\n")))
+   const imageMenuIsFree = $derived(
+-    imageMenu !== null && imageMenu.image.size !== null && !(imageMenu.image.size in IMAGE_SIZE_PRESETS),
++    imageMenu !== null && isFreeImageSize(imageMenu.image.size),
+   )
+ 
+   $effect(() => {
+@@ -1492,7 +1535,7 @@
+           const menuH = 40
+           const top = hit.top - menuH - 4 >= 8 ? hit.top - menuH - 4 : hit.bottom + 4
+           const left = Math.max(8, Math.min(hit.left, window.innerWidth - 380))
+-          imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
++          imageFreeWidth = isFreeImageSize(image.size) ? (image.size ?? "") : ""
+           imageMenu = { image, left, top, rect: hitRect }
+           return
+         }
+@@ -1510,7 +1553,7 @@
+           const menuH = 40
+           const top = hit.top - menuH - 4 >= 8 ? hit.top - menuH - 4 : hit.bottom + 4
+           const left = Math.max(8, Math.min(hit.left, window.innerWidth - 380))
+-          imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
++          imageFreeWidth = isFreeImageSize(image.size) ? (image.size ?? "") : ""
+           imageMenu = { image, left, top, rect: hitRect }
+         }, isInsideImageMenuCorridor(x, y) ? 240 : 160)
+         return
+@@ -1547,7 +1590,7 @@
+       const menuH = 44
+       const top = rect.top - menuH - 4 >= 8 ? rect.top - menuH - 4 : rect.bottom + 4
+       const left = Math.max(8, Math.min(rect.left, window.innerWidth - 300))
+-      imageFreeWidth = image.size && !(image.size in IMAGE_SIZE_PRESETS) ? image.size : ""
++      imageFreeWidth = isFreeImageSize(image.size) ? (image.size ?? "") : ""
+       imageMenu = { image, left, top, rect: hitRect }
+     }
+     const onCaret = () => {
+@@ -1684,6 +1727,48 @@
      }
    }
  
@@ -281,16 +533,35 @@ index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a
    function dataUriToFile(dataUri: string, index: number): File | null {
      const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUri)
      if (!m?.[1] || !m[2]) return null
-@@ -2667,7 +2733,7 @@
+@@ -2667,7 +2752,9 @@
                onRename={handleRenameAttachment}
                onReplace={handleReplaceAttachment}
                onRemove={handleRemoveAttachment}
 -              onAddFile={enableAttachment ? handleAddAttachmentFile : undefined}
 +              onAddFiles={enableAttachment ? handleAddAttachmentFiles : undefined}
++              imageSizesByUrl={attachmentImageSizes}
++              onSetImageSize={f.imageSize ? handleSetAttachmentImageSize : undefined}
              />
            </div>
          {/if}
-@@ -2828,32 +2894,46 @@
+@@ -2752,6 +2839,16 @@
+     }}
+   >
+     {#if imageMenu}
++      <button
++        type="button"
++        class="markdown-editor__image-menu-btn"
++        data-active={imageMenu.image.size === "inline"}
++        title="Inline (match text height)"
++        onmousedown={(e) => e.preventDefault()}
++        onclick={() => applyImageSize("inline")}
++      >
++        inline
++      </button>
+       {#each IMAGE_SIZE_PRESET_NAMES as preset (preset)}
+         <button
+           type="button"
+@@ -2828,32 +2925,46 @@
        }}
      >
        {#if editorLinkAction}
@@ -363,7 +634,24 @@ index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a
        {/if}
      </div>
  
-@@ -3745,6 +3825,12 @@
+@@ -3546,6 +3657,16 @@
+     border-radius: var(--md-radius, 8px);
+   }
+ 
++  .markdown-editor :global(.carta-theme__github .carta-renderer img[data-size="inline"]) {
++    height: 1.2em;
++    width: auto;
++    max-width: 100%;
++    display: inline-block;
++    vertical-align: middle;
++    margin: 0 0.1em;
++    border-radius: 0.2em;
++  }
++
+   .markdown-editor :global(.carta-theme__github .carta-renderer iframe) {
+     display: block;
+     margin: 1.25em 0;
+@@ -3745,6 +3866,12 @@
      display: block;
    }
  
@@ -376,6 +664,158 @@ index aac58f85981ce42472f31a5634415894ae9577f5..9a235afa931b7606df7a3b0ccf92374a
    .markdown-editor__link-action-btn {
      display: inline-flex;
      align-items: center;
+diff --git a/dist/core/attachment-refs.d.ts b/dist/core/attachment-refs.d.ts
+index 4afd1b9e1ea284736c5b9b2bdda3797de5f7435e..6c46af0d7d199305333ff192a66f9fdf7c4f1112 100644
+--- a/dist/core/attachment-refs.d.ts
++++ b/dist/core/attachment-refs.d.ts
+@@ -1,3 +1,4 @@
++import type { ImageSize } from "./image-size.js";
+ export type AttachmentCategory = "media" | "audio" | "documents";
+ /** Extract lowercase file extension (without dot) from a filename or URL. */
+ export declare function extractFileExtension(filenameOrUrl: string): string;
+@@ -26,3 +27,12 @@ export declare function removeAttachmentRefFromMarkdown(content: string, targetU
+ export declare function renameAttachmentRefInMarkdown(content: string, oldUrl: string, newUrl: string, newFilename: string): string;
+ /** Replace an attachment's URL (and optionally label/alt) across Markdown/HTML references. */
+ export declare function replaceAttachmentRefInMarkdown(content: string, oldUrl: string, newUrl: string, newFilename?: string): string;
++export interface AttachmentImageSizeInfo {
++    count: number;
++    size: ImageSize | null;
++    mixed: boolean;
++}
++/** Summarize the size state across all Markdown image usages pointing to `targetUrl`. */
++export declare function getAttachmentImageSizeInMarkdown(content: string, targetUrl: string): AttachmentImageSizeInfo;
++/** Update the size suffix on all Markdown image usages pointing to `targetUrl` (outside fenced code blocks). */
++export declare function setAttachmentImageSizeInMarkdown(content: string, targetUrl: string, size: ImageSize | null): string;
+diff --git a/dist/core/attachment-refs.js b/dist/core/attachment-refs.js
+index c7910c9d8ee85c5a787182b56355aa5f57d988aa..78f861b052644a863523467bcb255ed8e6b61b95 100644
+--- a/dist/core/attachment-refs.js
++++ b/dist/core/attachment-refs.js
+@@ -269,3 +269,35 @@ export function renameAttachmentRefInMarkdown(content, oldUrl, newUrl, newFilena
+ export function replaceAttachmentRefInMarkdown(content, oldUrl, newUrl, newFilename) {
+     return updateAttachmentRefsInMarkdown(content, oldUrl, newUrl, newFilename);
+ }
++/** Summarize the size state across all Markdown image usages pointing to `targetUrl`. */
++export function getAttachmentImageSizeInMarkdown(content, targetUrl) {
++    const url = targetUrl.trim();
++    if (!content || !url)
++        return { count: 0, size: null, mixed: false };
++    const escaped = escapeRegExp(url);
++    const mdImageRe = new RegExp(`!\\[([^\\]]*)\\]\\(${escaped}(?:\\s+"[^"]*")?\\)`, "g");
++    const sizes = [];
++    mapNonCodeMarkdownSegments(content, (segment) => {
++        for (const m of segment.matchAll(mdImageRe)) {
++            sizes.push(parseImageAlt(m[1] ?? "").size);
++        }
++        return segment;
++    });
++    if (sizes.length === 0)
++        return { count: 0, size: null, mixed: false };
++    const first = sizes[0] ?? null;
++    const mixed = sizes.some((s) => s !== first);
++    return { count: sizes.length, size: mixed ? null : first, mixed };
++}
++/** Update the size suffix on all Markdown image usages pointing to `targetUrl` (outside fenced code blocks). */
++export function setAttachmentImageSizeInMarkdown(content, targetUrl, size) {
++    const url = targetUrl.trim();
++    if (!content || !url)
++        return content;
++    const escaped = escapeRegExp(url);
++    const mdImageRe = new RegExp(`!\\[([^\\]]*)\\]\\(${escaped}((?:\\s+"[^"]*")?)\\)`, "g");
++    return mapNonCodeMarkdownSegments(content, (segment) => segment.replace(mdImageRe, (_, alt, titleSuffix) => {
++        const parsed = parseImageAlt(alt);
++        return `![${formatImageAlt(parsed.alt, size)}](${url}${titleSuffix ?? ""})`;
++    }));
++}
+diff --git a/dist/core/image-size.d.ts b/dist/core/image-size.d.ts
+index 34f63dc310f02de49ea0111434a4d825f24ab2de..3274acd76355c8e874bdfbfd7845686e18f2d234 100644
+--- a/dist/core/image-size.d.ts
++++ b/dist/core/image-size.d.ts
+@@ -1,6 +1,7 @@
+ /**
+  * Markdown image size syntax (Obsidian-style alias suffix on the alt text):
+  *
++ *   ![alt|inline](url)  inline, scaled to text height
+  *   ![alt|tiny](url)    ![alt|small](url)   ![alt|medium](url)   ![alt|large](url)
+  *   ![alt|350](url)     free size: width in px
+  *   ![|small](url)      empty alt is fine
+@@ -14,11 +15,12 @@ export declare const IMAGE_SIZE_PRESETS: {
+     readonly large: 720;
+ };
+ export type ImageSizePreset = keyof typeof IMAGE_SIZE_PRESETS;
+-/** A preset name, or a free width in px as a numeric string. */
+-export type ImageSize = ImageSizePreset | `${number}`;
++/** A preset name, `inline`, or a free width in px as a numeric string. */
++export type ImageSize = ImageSizePreset | "inline" | `${number}`;
+ export declare const IMAGE_SIZE_PRESET_NAMES: ImageSizePreset[];
+ export declare const MIN_FREE_IMAGE_WIDTH = 16;
+ export declare const MAX_FREE_IMAGE_WIDTH = 4000;
++export declare function isFreeImageSize(size: ImageSize | null): boolean;
+ export interface ParsedImageAlt {
+     alt: string;
+     size: ImageSize | null;
+diff --git a/dist/core/image-size.js b/dist/core/image-size.js
+index ed5925bea8b903e2ef8e2a0fa46fdddf39b9e809..ce47b32def553800319b014d7d1e84bb6bb5a7db 100644
+--- a/dist/core/image-size.js
++++ b/dist/core/image-size.js
+@@ -1,6 +1,7 @@
+ /**
+  * Markdown image size syntax (Obsidian-style alias suffix on the alt text):
+  *
++ *   ![alt|inline](url)  inline, scaled to text height
+  *   ![alt|tiny](url)    ![alt|small](url)   ![alt|medium](url)   ![alt|large](url)
+  *   ![alt|350](url)     free size: width in px
+  *   ![|small](url)      empty alt is fine
+@@ -16,7 +17,10 @@ export const IMAGE_SIZE_PRESETS = {
+ export const IMAGE_SIZE_PRESET_NAMES = Object.keys(IMAGE_SIZE_PRESETS);
+ export const MIN_FREE_IMAGE_WIDTH = 16;
+ export const MAX_FREE_IMAGE_WIDTH = 4000;
+-const SIZE_TOKEN_RE = /^(tiny|small|medium|large|\d{1,4})$/i;
++const SIZE_TOKEN_RE = /^(inline|tiny|small|medium|large|\d{1,4})$/i;
++export function isFreeImageSize(size) {
++    return size !== null && size !== "inline" && !(size in IMAGE_SIZE_PRESETS);
++}
+ export function parseImageAlt(rawAlt) {
+     const idx = rawAlt.lastIndexOf("|");
+     if (idx === -1)
+@@ -27,6 +31,9 @@ export function parseImageAlt(rawAlt) {
+     const altRaw = rawAlt.slice(0, idx);
+     const alt = /(?<!\\)\\$/.test(altRaw) ? altRaw.slice(0, -1) : altRaw;
+     const lower = token.toLowerCase();
++    if (lower === "inline") {
++        return { alt, size: "inline", width: null };
++    }
+     if (lower in IMAGE_SIZE_PRESETS) {
+         const preset = lower;
+         return { alt, size: preset, width: IMAGE_SIZE_PRESETS[preset] };
+@@ -79,7 +86,7 @@ export function setImageSizeInText(markdown, image, size) {
+         formatImageAlt(image.alt, size) +
+         markdown.slice(image.altEnd));
+ }
+-const SIZED_IMAGE_ALT_OR_CODE_RE = /(`+)[^\n]*?\1|!\[([^\]\n]*?)(?<!\\)\|(tiny|small|medium|large|\d{1,4})\s*\](?=\()/gi;
++const SIZED_IMAGE_ALT_OR_CODE_RE = /(`+)[^\n]*?\1|!\[([^\]\n]*?)(?<!\\)\|(inline|tiny|small|medium|large|\d{1,4})\s*\](?=\()/gi;
+ /**
+  * Escape the `|` of `![alt|size](url)` as `\|` so GFM tables don't treat it as a
+  * cell separator. Marked/remark unescapes it back, so the rendered alt still holds `|size`.
+@@ -158,11 +165,17 @@ export function applyImageSizesToHtml(html) {
+         if (!altMatch)
+             return tag;
+         const parsed = parseImageAlt(decodeAttr(altMatch[1] ?? "").replaceAll(IMAGE_SIZE_MARK, "|"));
+-        if (!parsed.size || parsed.width === null)
++        if (!parsed.size)
+             return tag;
+         const next = tag
+             .replace(ALT_ATTR_RE, `alt="${escapeAttr(parsed.alt)}"`)
+-            .replace(/\swidth="[^"]*"/i, "");
++            .replace(/\swidth="[^"]*"/i, "")
++            .replace(/\sdata-size="[^"]*"/i, "");
++        if (parsed.size === "inline") {
++            return next.replace(/^<img\b/i, `<img data-size="inline"`);
++        }
++        if (parsed.width === null)
++            return tag;
+         return next.replace(/^<img\b/i, `<img width="${clampFreeWidth(parsed.width)}"`);
+     });
+ }
 diff --git a/dist/core/link-details.d.ts b/dist/core/link-details.d.ts
 index fef5652f4a102a3883bb89dd5f4be5261bd87301..5558a896941fb0fbb94855c5ff509b9484fdc81c 100644
 --- a/dist/core/link-details.d.ts
@@ -536,3 +976,29 @@ index cc8e1e2dae88b22ed0edba735c6617809c193946..f2f3fed7ea5dc6111ba2616607b559fd
          approxHeight: 42,
          minHeight: 36,
          gap: 6,
+diff --git a/dist/core/render.js b/dist/core/render.js
+index 2e8d37621682290583aa4e6b48e8a2aa3d3682d0..f49afc27969b1b9d40104a8877ff4d02963e222e 100644
+--- a/dist/core/render.js
++++ b/dist/core/render.js
+@@ -95,7 +95,7 @@ export function sanitizePolicy(options = {}) {
+         attrs.push("allow", "allowfullscreen", "loading", "title", "class", "src");
+     }
+     if (f.imageSize)
+-        attrs.push("width");
++        attrs.push("width", "data-size");
+     if (f.linkPreview)
+         attrs.push(...LINK_DATA_ATTRS);
+     return {
+@@ -126,6 +126,12 @@ export function sanitizePolicy(options = {}) {
+                     node.removeAttribute("width");
+                 }
+             }
++            if (node.hasAttribute("data-size")) {
++                const val = node.getAttribute("data-size");
++                if (tag !== "IMG" || !f.imageSize || val !== "inline") {
++                    node.removeAttribute("data-size");
++                }
++            }
+             for (const name of LINK_DATA_ATTRS) {
+                 if (!node.hasAttribute(name))
+                     continue;

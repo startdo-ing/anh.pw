@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import {
+  applyImageSizesToHtml as pkgApplyImageSizesToHtml,
+  parseImageAlt as pkgParseImageAlt,
+} from "@startdoing/markdown-editor/render"
+import {
+  getAttachmentImageSizeInMarkdown,
+  setAttachmentImageSizeInMarkdown,
+} from "../../node_modules/@startdoing/markdown-editor/dist/core/attachment-refs.js"
+import {
   applyImageSizesToHtml,
   escapeImageSizePipes,
   findMarkdownImagesInText,
@@ -9,10 +17,12 @@ import {
 
 describe("imageSize", () => {
   test("parses presets and free widths", () => {
+    expect(parseImageAlt("cat|inline")).toEqual({ alt: "cat", size: "inline", width: null })
     expect(parseImageAlt("cat|small")).toEqual({ alt: "cat", size: "small", width: 240 })
     expect(parseImageAlt("cat\\|small")).toEqual({ alt: "cat", size: "small", width: 240 })
     expect(parseImageAlt("|350")).toEqual({ alt: "", size: "350", width: 350 })
     expect(parseImageAlt("a|b")).toEqual({ alt: "a|b", size: null, width: null })
+    expect(pkgParseImageAlt("icon|inline")).toEqual({ alt: "icon", size: "inline", width: null })
   })
 
   test("finds images and skips fenced code", () => {
@@ -33,11 +43,52 @@ describe("imageSize", () => {
     expect(setImageSizeInText(sized, again, null)).toBe(md)
   })
 
-  test("applies width to rendered html", () => {
+  test("applies width and inline size to rendered html", () => {
     const html = applyImageSizesToHtml('<p><img src="u.png" alt="cat|large"></p>')
     expect(html).toContain('alt="cat"')
     expect(html).toContain("width:720px")
+    const inlineHtml = applyImageSizesToHtml(
+      '<p>Hello <img src="u.png" alt="icon|inline"> world</p>',
+    )
+    expect(inlineHtml).toContain('alt="icon"')
+    expect(inlineHtml).toContain('data-size="inline"')
+    expect(inlineHtml).toContain("height:1.2em")
+    expect(pkgApplyImageSizesToHtml('<p><img src="u.png" alt="icon|inline"></p>')).toContain(
+      'data-size="inline"',
+    )
     expect(applyImageSizesToHtml('<img src="u" alt="plain">')).toBe('<img src="u" alt="plain">')
+  })
+
+  test("gets and updates all image usages for an attachment url", () => {
+    const md = [
+      'First ![one|small](/a.png) and second ![two|large](/a.png "title")',
+      "Other ![other|tiny](/b.png)",
+      "```",
+      "![ignored|small](/a.png)",
+      "```",
+    ].join("\n")
+
+    expect(getAttachmentImageSizeInMarkdown(md, "/a.png")).toEqual({
+      count: 2,
+      size: null,
+      mixed: true,
+    })
+
+    const updated = setAttachmentImageSizeInMarkdown(md, "/a.png", "inline")
+    expect(updated).toContain(
+      'First ![one|inline](/a.png) and second ![two|inline](/a.png "title")',
+    )
+    expect(updated).toContain("Other ![other|tiny](/b.png)")
+    expect(updated).toContain("![ignored|small](/a.png)")
+
+    expect(getAttachmentImageSizeInMarkdown(updated, "/a.png")).toEqual({
+      count: 2,
+      size: "inline",
+      mixed: false,
+    })
+
+    const cleared = setAttachmentImageSizeInMarkdown(updated, "/a.png", null)
+    expect(cleared).toContain('First ![one](/a.png) and second ![two](/a.png "title")')
   })
 
   test("escapes image size pipes outside code blocks and inline code", () => {

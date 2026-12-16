@@ -1,6 +1,7 @@
 /**
  * Markdown image size syntax (Obsidian-style alias suffix on the alt text):
  *
+ *   ![alt|inline](url)  inline, scaled to text height
  *   ![alt|tiny](url)    ![alt|small](url)   ![alt|medium](url)   ![alt|large](url)
  *   ![alt|350](url)     free size: width in px
  *   ![|small](url)      empty alt is fine
@@ -16,14 +17,14 @@ export const IMAGE_SIZE_PRESETS = {
 } as const
 
 export type ImageSizePreset = keyof typeof IMAGE_SIZE_PRESETS
-/** A preset name, or a free width in px as a numeric string. */
-export type ImageSize = ImageSizePreset | `${number}`
+/** A preset name, `inline`, or a free width in px as a numeric string. */
+export type ImageSize = ImageSizePreset | "inline" | `${number}`
 
 export const IMAGE_SIZE_PRESET_NAMES = Object.keys(IMAGE_SIZE_PRESETS) as ImageSizePreset[]
 export const MIN_FREE_IMAGE_WIDTH = 16
 export const MAX_FREE_IMAGE_WIDTH = 4000
 
-const SIZE_TOKEN_RE = /^(tiny|small|medium|large|\d{1,4})$/i
+const SIZE_TOKEN_RE = /^(inline|tiny|small|medium|large|\d{1,4})$/i
 
 export interface ParsedImageAlt {
   alt: string
@@ -40,6 +41,9 @@ export function parseImageAlt(rawAlt: string): ParsedImageAlt {
   const altRaw = rawAlt.slice(0, idx)
   const alt = /(?<!\\)\\$/.test(altRaw) ? altRaw.slice(0, -1) : altRaw
   const lower = token.toLowerCase()
+  if (lower === "inline") {
+    return { alt, size: "inline", width: null }
+  }
   if (lower in IMAGE_SIZE_PRESETS) {
     const preset = lower as ImageSizePreset
     return { alt, size: preset, width: IMAGE_SIZE_PRESETS[preset] }
@@ -114,7 +118,7 @@ export function setImageSizeInText(
 }
 
 const SIZED_IMAGE_ALT_OR_CODE_RE =
-  /(`+)[^\n]*?\1|!\[([^\]\n]*?)(?<!\\)\|(tiny|small|medium|large|\d{1,4})\s*\](?=\()/gi
+  /(`+)[^\n]*?\1|!\[([^\]\n]*?)(?<!\\)\|(inline|tiny|small|medium|large|\d{1,4})\s*\](?=\()/gi
 
 /**
  * Escape the `|` of `![alt|size](url)` as `\|` so GFM tables don't treat it as a
@@ -165,9 +169,20 @@ export function applyImageSizesToHtml(html: string): string {
     const altMatch = ALT_ATTR_RE.exec(tag)
     if (!altMatch) return tag
     const parsed = parseImageAlt(decodeAttr(altMatch[1] ?? ""))
-    if (!parsed.size || parsed.width === null) return tag
+    if (!parsed.size) return tag
 
-    let next = tag.replace(ALT_ATTR_RE, `alt="${escapeAttr(parsed.alt)}"`)
+    let next = tag
+      .replace(ALT_ATTR_RE, `alt="${escapeAttr(parsed.alt)}"`)
+      .replace(/\sdata-size="[^"]*"/i, "")
+    if (parsed.size === "inline") {
+      const inlineStyle =
+        "height:1.2em;width:auto;max-width:100%;display:inline-block;vertical-align:middle;"
+      next = /\bstyle="/i.test(next)
+        ? next.replace(/\bstyle="/i, `style="${inlineStyle}`)
+        : next.replace(/^<img\b/i, `<img style="${inlineStyle}"`)
+      return next.replace(/^<img\b/i, `<img data-size="inline"`)
+    }
+    if (parsed.width === null) return tag
     const sizeStyle = `width:${parsed.width}px;max-width:100%;height:auto;`
     next = /\bstyle="/i.test(next)
       ? next.replace(/\bstyle="/i, `style="${sizeStyle}`)

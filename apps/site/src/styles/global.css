@@ -1187,6 +1187,15 @@ label {
 .prose img[width] {
   height: auto;
 }
+.prose img[data-size="inline"] {
+  height: 1.2em;
+  width: auto;
+  max-width: 100%;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 0.1em;
+  border-radius: 0.2em;
+}
 .prose .md-embed {
   width: 100%;
   max-width: 720px;

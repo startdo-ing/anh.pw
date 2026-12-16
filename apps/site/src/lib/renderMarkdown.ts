@@ -92,6 +92,7 @@ const RENDER_SANITIZE_CONFIG = {
     "class",
     "width",
     "height",
+    "data-size",
     ...KNOWLEDGE_REF_SANITIZE_ATTRS,
     "data-link-title",
     "data-link-description",
