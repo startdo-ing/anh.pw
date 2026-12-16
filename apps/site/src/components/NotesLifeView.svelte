@@ -134,8 +134,11 @@
 
   // Export busy state
   let isExporting = $state(false)
+  let viewportWidth = $state(1200)
+  const isDesktop = $derived(viewportWidth >= 900)
 
   const profile = $derived(workspace?.profile ?? null)
+  const fitGridViewport = $derived(isDesktop && Boolean(profile) && !isLoading && activeSection === "grid")
   const chapters = $derived(workspace?.chapters ?? [])
   const milestones = $derived(workspace?.milestones ?? [])
   const activity = $derived(
@@ -819,7 +822,9 @@
   }
 </script>
 
-<div class="life-view">
+<svelte:window bind:innerWidth={viewportWidth} />
+
+<div class="life-view" data-fit-viewport={fitGridViewport}>
   {#if isLoading && !workspace}
     <div class="life-loading">{t("life.loading")}</div>
   {:else if !profile || showSettings}
@@ -1221,6 +1226,7 @@
                 colRulerMarks={[1, 6, 12, 18, 24]}
                 selectedIndex={selectedMatrixIndex}
                 {showActivityOverlay}
+                fitHeight={fitGridViewport}
                 notesLabel={t("life.notesCount", { count: "" }).replace("()", "").trim()}
                 journalLabel={t("life.journalHeading")}
                 ariaLabel={t("life.zoomMonths", { count: stats.totalMonths })}
@@ -1281,6 +1287,7 @@
               colRulerMarks={[1, 10, 20, 30, 40, 52]}
               selectedIndex={selectedMatrixIndex}
               {showActivityOverlay}
+              fitHeight={fitGridViewport}
               notesLabel={t("life.notesCount", { count: "" }).replace("()", "").trim()}
               journalLabel={t("life.journalHeading")}
               ariaLabel={t("life.zoomWeeks", { count: stats.totalWeeks })}
@@ -1363,6 +1370,7 @@
                 colRulerMarks={[]}
                 selectedIndex={selectedMatrixIndex}
                 {showActivityOverlay}
+                fitHeight={fitGridViewport}
                 notesLabel={t("life.notesCount", { count: "" }).replace("()", "").trim()}
                 journalLabel={t("life.journalHeading")}
                 ariaLabel={t("life.zoomDays", { count: stats.totalDays })}
@@ -3168,6 +3176,52 @@
     flex-direction: column;
     align-items: center;
     gap: 12px;
+  }
+
+  @media (min-width: 900px) {
+    .life-view[data-fit-viewport="true"] {
+      flex: 1;
+      height: 100%;
+      min-height: 0;
+      padding-bottom: 0;
+      overflow: hidden;
+    }
+
+    .life-view[data-fit-viewport="true"] .life-workspace-split {
+      flex: 1;
+      min-height: 0;
+      align-items: stretch;
+    }
+
+    .life-view[data-fit-viewport="true"] .life-grid-surface {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .life-view[data-fit-viewport="true"] .life-inspector {
+      max-height: 100%;
+      overflow-y: auto;
+    }
+
+    .life-view[data-fit-viewport="true"] .years-grid {
+      flex: 1;
+      min-height: 0;
+      grid-auto-rows: minmax(0, 1fr);
+    }
+
+    .life-view[data-fit-viewport="true"] .year-cell {
+      min-height: 0;
+    }
+
+    .life-view[data-fit-viewport="true"] .months-year-grid,
+    .life-view[data-fit-viewport="true"] .days-grid {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
   }
 
   @media (max-width: 960px) {
