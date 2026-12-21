@@ -22,6 +22,7 @@
   } from "../lib/relationships/scheduleResolver"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     people: PersonSummaryDto[]
@@ -647,8 +648,15 @@
       </div>
     </div>
   {:else if displayMode === "list"}
-    <div class="people-list">
-      {#each filteredPeople as person (person.id)}
+    <VirtualWindow
+      items={filteredPeople}
+      getKey={(person) => person.id}
+      layout="list"
+      estimateSize={72}
+      gap={0}
+      class="people-list"
+    >
+      {#snippet item(person)}
         {@const warmth = warmthById.get(person.id)}
         {@const bday = formatBirthdayLabel(person)}
         <div
@@ -716,12 +724,21 @@
             </button>
           </div>
         </div>
-      {/each}
-    </div>
+      {/snippet}
+    </VirtualWindow>
   {:else}
     <!-- Visual Cards Grid -->
-    <div class="people-cards-grid" data-layout={layoutMode}>
-      {#each filteredPeople as person (person.id)}
+    <VirtualWindow
+      items={filteredPeople}
+      getKey={(person) => person.id}
+      layout="grid"
+      columnCount={layoutMode === "single" ? 1 : layoutMode === "2-col" ? 2 : layoutMode === "3-col" ? 3 : 0}
+      minColumnWidth={280}
+      estimateSize={220}
+      gap={14}
+      class="people-cards-grid"
+    >
+      {#snippet item(person)}
         {@const warmth = warmthById.get(person.id)}
         {@const bday = formatBirthdayLabel(person)}
         {@const introducer = person.introducedByPersonId ? peopleById.get(person.introducedByPersonId) : null}
@@ -825,8 +842,8 @@
             </button>
           </div>
         </article>
-      {/each}
-    </div>
+      {/snippet}
+    </VirtualWindow>
   {/if}
   </div>
 </section>
@@ -1249,29 +1266,10 @@
   }
 
   /* Cards Grid */
-  .people-cards-grid {
+  :global(.people-cards-grid) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 0.85rem;
-  }
-
-  .people-cards-grid[data-layout="single"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .people-cards-grid[data-layout="2-col"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .people-cards-grid[data-layout="3-col"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  @media (max-width: 679px) {
-    .people-cards-grid[data-layout="2-col"],
-    .people-cards-grid[data-layout="3-col"] {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 
   .person-card {
@@ -1490,7 +1488,7 @@
   }
 
   /* List Mode */
-  .people-list {
+  :global(.people-list) {
     display: flex;
     flex-direction: column;
     border: 1px solid var(--color-border);
@@ -1499,8 +1497,8 @@
     overflow: hidden;
   }
 
-  :global(html[data-theme="dark"]) .people-list,
-  :global(html.dark) .people-list {
+  :global(html[data-theme="dark"] .people-list),
+  :global(html.dark .people-list) {
     background: #18181b;
     border-color: rgba(255, 255, 255, 0.09);
   }
@@ -1513,7 +1511,7 @@
     border-bottom: 1px solid var(--color-border);
   }
 
-  .people-list-row:last-child {
+  :global(.people-list > :last-child) .people-list-row {
     border-bottom: none;
   }
 

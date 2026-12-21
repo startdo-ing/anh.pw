@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte"
   import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface ArticleStatItem {
     slug: string
@@ -133,36 +134,46 @@
             <th>Language Breakdown</th>
           </tr>
         </thead>
-        <tbody>
-          {#each filteredArticles as art (art.slug)}
-            <tr>
-              <td>
-                <a href={`/posts/${art.slug}`} target="_blank" class="article-title-link">
-                  {art.title || art.slug} ↗
-                </a>
-              </td>
-              <td style="text-align: right; font-weight: 600;">{art.views.toLocaleString()}</td>
-              <td style="text-align: right;">{art.uniqueVisitors.toLocaleString()}</td>
-              <td style="text-align: right;" class="meta">{formatTime(art.avgTimeSeconds)}</td>
-              <td>
-                <div class="table-lang-breakdown">
-                  {#each Object.entries(art.viewsByLanguage) as [loc, v]}
-                    <span class="breakdown-chip">
-                      {localeFlag(loc as Locale) || "🌐"} {loc}: {v}
-                    </span>
-                  {/each}
-                </div>
-              </td>
-            </tr>
-          {/each}
-          {#if filteredArticles.length === 0}
+        {#if filteredArticles.length === 0}
+          <tbody>
             <tr>
               <td colspan="5" style="text-align: center; color: var(--color-secondary); padding: var(--spacing-lg);">
                 No article views recorded in this period yet.
               </td>
             </tr>
-          {/if}
-        </tbody>
+          </tbody>
+        {:else}
+          <VirtualWindow
+            items={filteredArticles}
+            getKey={(art) => art.slug}
+            layout="table"
+            estimateSize={56}
+            gap={0}
+            colSpan={5}
+          >
+            {#snippet item(art)}
+              <tr>
+                <td>
+                  <a href={`/posts/${art.slug}`} target="_blank" class="article-title-link">
+                    {art.title || art.slug} ↗
+                  </a>
+                </td>
+                <td style="text-align: right; font-weight: 600;">{art.views.toLocaleString()}</td>
+                <td style="text-align: right;">{art.uniqueVisitors.toLocaleString()}</td>
+                <td style="text-align: right;" class="meta">{formatTime(art.avgTimeSeconds)}</td>
+                <td>
+                  <div class="table-lang-breakdown">
+                    {#each Object.entries(art.viewsByLanguage) as [loc, v]}
+                      <span class="breakdown-chip">
+                        {localeFlag(loc as Locale) || "🌐"} {loc}: {v}
+                      </span>
+                    {/each}
+                  </div>
+                </td>
+              </tr>
+            {/snippet}
+          </VirtualWindow>
+        {/if}
       </table>
     </div>
   {/if}

@@ -23,6 +23,7 @@
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
   import ImageLightbox, { type LightboxImage } from "./ImageLightbox.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   export type DossierTab = "overview" | "notes" | "assets" | "activity"
 
@@ -1174,8 +1175,15 @@
             {#if displayedSchedule.length === 0}
               <p class="pd-muted">No appointments or events linked yet.</p>
     {:else}
-              <div class="pd-schedule-list">
-                {#each displayedSchedule as item (item.id)}
+              <VirtualWindow
+                items={displayedSchedule}
+                getKey={(item) => item.id}
+                layout="list"
+                estimateSize={88}
+                gap={8}
+                class="pd-schedule-list"
+              >
+                {#snippet item(item)}
                   <div class="pd-schedule-card">
                     <button
                       type="button"
@@ -1232,8 +1240,8 @@
                       {/if}
                     </div>
                   </div>
-                {/each}
-              </div>
+                {/snippet}
+              </VirtualWindow>
             {/if}
           </section>
           </TabsPanel>
@@ -1278,8 +1286,15 @@
                 No notes or tasks linked yet. Add one above or mention <code>@{person.name}</code> in any note.
               </p>
     {:else}
-              <div class="pd-memos-list">
-                {#each dossierMemos as memo (memo.id)}
+              <VirtualWindow
+                items={dossierMemos}
+                getKey={(memo) => memo.id}
+                layout="list"
+                estimateSize={88}
+                gap={8}
+                class="pd-memos-list"
+              >
+                {#snippet item(memo)}
                   {@const task = isTaskMemo(memo) ? resolveMemoTaskSummary(memo) : null}
                   <div class="pd-memo-row">
                     <button
@@ -1313,8 +1328,8 @@
                       {memo.streamScope === "contact" ? "Show in Notes" : "Contact-only"}
                     </button>
                   </div>
-                {/each}
-              </div>
+                {/snippet}
+              </VirtualWindow>
             {/if}
           </section>
           </TabsPanel>
@@ -1415,8 +1430,16 @@
             {#if photoAssets.length === 0}
               <p class="pd-muted">No photos uploaded yet.</p>
             {:else}
-              <div class="pd-photo-grid">
-                {#each photoAssets as asset (asset.id)}
+              <VirtualWindow
+                items={photoAssets}
+                getKey={(asset) => asset.id}
+                layout="grid"
+                minColumnWidth={145}
+                estimateSize={180}
+                gap={10}
+                class="pd-photo-grid"
+              >
+                {#snippet item(asset)}
                   {@const isCurrentAvatar = person.avatarMediaAssetId === asset.mediaAssetId}
                   {@const isEditingTags = editingTagsAssetId === asset.id}
                   <div class="pd-photo-card" data-editing-tags={isEditingTags ? "true" : "false"}>
@@ -1476,8 +1499,8 @@
                       </button>
                     </div>
                   </div>
-                {/each}
-              </div>
+                {/snippet}
+              </VirtualWindow>
             {/if}
           </section>
 
@@ -1486,8 +1509,15 @@
             {#if fileAssets.length === 0}
               <p class="pd-muted">No documents attached yet.</p>
             {:else}
-              <div class="pd-file-list">
-                {#each fileAssets as asset (asset.id)}
+              <VirtualWindow
+                items={fileAssets}
+                getKey={(asset) => asset.id}
+                layout="list"
+                estimateSize={72}
+                gap={8}
+                class="pd-file-list"
+              >
+                {#snippet item(asset)}
                   {@const isEditingTags = editingTagsAssetId === asset.id}
                   <div class="pd-file-row">
                     <div class="pd-file-info">
@@ -1534,8 +1564,8 @@
                       Remove
                     </button>
                   </div>
-                {/each}
-              </div>
+                {/snippet}
+              </VirtualWindow>
             {/if}
           </section>
           </TabsPanel>
@@ -1557,8 +1587,15 @@
                   <span class="pd-timeline-meta">{item.subtitle}</span>
                 {/if}
               {/snippet}
-              <div class="pd-timeline">
-                {#each activityTimeline as item (item.id)}
+              <VirtualWindow
+                items={activityTimeline}
+                getKey={(item) => item.id}
+                layout="list"
+                estimateSize={72}
+                gap={8}
+                class="pd-timeline"
+              >
+                {#snippet item(item)}
                   <div class="pd-timeline-item">
                     <span class="pd-timeline-date">{item.dateKey}</span>
                     {#if item.href}
@@ -1580,8 +1617,8 @@
                       </div>
                     {/if}
                   </div>
-                {/each}
-              </div>
+                {/snippet}
+              </VirtualWindow>
             {/if}
           </section>
           </TabsPanel>
@@ -2070,10 +2107,15 @@
     line-height: 1.5;
   }
 
-  .pd-schedule-list,
-  .pd-memos-list,
-  .pd-file-list,
-  .pd-timeline {
+  :global(.pd-schedule-list),
+  :global(.pd-file-list) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  :global(.pd-memos-list),
+  :global(.pd-timeline) {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -2320,7 +2362,7 @@
     color: var(--color-text);
   }
 
-  .pd-photo-grid {
+  :global(.pd-photo-grid) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
     gap: 0.65rem;

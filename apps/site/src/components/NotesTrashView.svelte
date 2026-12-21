@@ -2,6 +2,7 @@
   import type { MemoItem } from "../lib/models/memos"
   import { isTaskMemo } from "../lib/notes/metadata"
   import type { NotesViewMode } from "../lib/notes/urlState"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     memos: MemoItem[]
@@ -33,14 +34,6 @@
 
   const effectiveColumnCount = $derived(Math.max(1, Math.min(4, Math.floor(columnCount))))
 
-  const columnsData = $derived.by(() => {
-    const count = effectiveColumnCount
-    const cols: MemoItem[][] = Array.from({ length: count }, () => [])
-    memos.forEach((memo, index) => {
-      cols[index % count].push(memo)
-    })
-    return cols
-  })
 </script>
 
 {#snippet trashCard(memo: MemoItem)}
@@ -130,21 +123,33 @@
       <div class="trash-empty-desc">Notes and tasks you delete will appear here so you can restore or permanently delete them.</div>
     </div>
   {:else if effectiveColumnCount <= 1}
-    <div class="trash-list">
-      {#each memos as memo (memo.id)}
+    <VirtualWindow
+      items={memos}
+      getKey={(memo) => memo.id}
+      layout="list"
+      estimateSize={220}
+      gap={12}
+      class="trash-list"
+    >
+      {#snippet item(memo)}
         {@render trashCard(memo)}
-      {/each}
-    </div>
+      {/snippet}
+    </VirtualWindow>
   {:else}
-    <div class="trash-masonry-grid">
-      {#each columnsData as colMemos, colIndex (colIndex)}
-        <div class="trash-masonry-col">
-          {#each colMemos as memo (memo.id)}
-            {@render trashCard(memo)}
-          {/each}
-        </div>
-      {/each}
-    </div>
+    <VirtualWindow
+      items={memos}
+      getKey={(memo) => memo.id}
+      layout="masonry"
+      columnCount={effectiveColumnCount}
+      estimateSize={220}
+      gap={16}
+      class="trash-masonry-grid"
+      columnClass="trash-masonry-col"
+    >
+      {#snippet item(memo)}
+        {@render trashCard(memo)}
+      {/snippet}
+    </VirtualWindow>
   {/if}
   </div>
 </div>
@@ -276,13 +281,13 @@
     max-width: 28rem;
   }
 
-  .trash-list {
+  :global(.trash-list) {
     display: flex;
     flex-direction: column;
     gap: var(--notes-listing-gap, 0.75rem);
   }
 
-  .trash-masonry-grid {
+  :global(.trash-masonry-grid) {
     display: flex;
     gap: var(--notes-listing-gap, 1rem);
     align-items: flex-start;
@@ -290,7 +295,7 @@
     min-width: 0;
   }
 
-  .trash-masonry-col {
+  :global(.trash-masonry-col) {
     display: flex;
     flex-direction: column;
     gap: var(--notes-listing-gap, 1rem);
@@ -299,11 +304,11 @@
   }
 
   @media (max-width: 679px) {
-    .trash-masonry-grid {
+    :global(.trash-masonry-grid) {
       flex-direction: column;
     }
 
-    .trash-masonry-col {
+    :global(.trash-masonry-col) {
       width: 100%;
     }
   }

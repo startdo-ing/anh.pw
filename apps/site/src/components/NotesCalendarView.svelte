@@ -23,6 +23,7 @@
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
   import LinkHoverCard from "./LinkHoverCard.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     year: number
@@ -707,7 +708,15 @@
             {/if}
           </div>
         {:else}
-          {#each selectedDayNotes as memo (memo.id)}
+          <VirtualWindow
+            items={selectedDayNotes}
+            getKey={(memo) => memo.id}
+            layout="list"
+            estimateSize={180}
+            gap={12}
+            class="cal-day-notes-list"
+          >
+            {#snippet item(memo)}
             {@const isContentCopied =
               copiedContentNoteId === memo.id || localCopiedId === memo.id}
             {@const calTask = resolveMemoTaskSummary(memo)}
@@ -779,7 +788,8 @@
                 {@html renderMemoHtml(memo.content)}
               </div>
             </article>
-          {/each}
+            {/snippet}
+          </VirtualWindow>
         {/if}
       </div>
     </div>
@@ -1645,6 +1655,12 @@
 
   .cal-day-empty-cta:hover {
     background: var(--color-tertiary-hover, #b03e26);
+  }
+
+  :global(.cal-day-notes-list) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
   }
 
   .cal-day-note-card {

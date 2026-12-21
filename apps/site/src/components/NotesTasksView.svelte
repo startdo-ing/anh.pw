@@ -34,6 +34,7 @@
   import type { EnrichedTask, TaskViewDisplayMode } from "../lib/notes/taskTable"
   import { attachTaskReorder } from "../lib/notes/taskReorder"
   import NotesTasksTable from "./NotesTasksTable.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
   import type { NotesViewMode } from "../lib/notes/urlState"
   import {
     addDaysToDateKey,
@@ -188,15 +189,6 @@
   }
 
   const effectiveColumnCount = $derived(Math.max(1, Math.min(4, Math.floor(columnCount))))
-
-  function distributeTaskColumns(items: EnrichedTask[], count: number): EnrichedTask[][] {
-    const safeCount = Math.max(1, count)
-    const cols: EnrichedTask[][] = Array.from({ length: safeCount }, () => [])
-    items.forEach((item, index) => {
-      cols[index % safeCount].push(item)
-    })
-    return cols
-  }
 
   // Month sub-calendar navigation (for scope === "month")
   const initNow = new Date()
@@ -1122,22 +1114,33 @@
 
 {#snippet taskList(items: EnrichedTask[])}
   {#if effectiveColumnCount <= 1}
-    <div class="tasks-list">
-      {#each items as item (item.memo.id)}
-        {@render taskCard(item)}
-      {/each}
-    </div>
+    <VirtualWindow
+      {items}
+      getKey={(item) => item.memo.id}
+      layout="list"
+      estimateSize={180}
+      gap={10}
+      class="tasks-list"
+    >
+      {#snippet item(task)}
+        {@render taskCard(task)}
+      {/snippet}
+    </VirtualWindow>
   {:else}
-    {@const columns = distributeTaskColumns(items, effectiveColumnCount)}
-    <div class="tasks-masonry-grid">
-      {#each columns as colItems, colIndex (colIndex)}
-        <div class="tasks-masonry-col">
-          {#each colItems as item (item.memo.id)}
-            {@render taskCard(item)}
-          {/each}
-        </div>
-      {/each}
-    </div>
+    <VirtualWindow
+      {items}
+      getKey={(item) => item.memo.id}
+      layout="masonry"
+      columnCount={effectiveColumnCount}
+      estimateSize={180}
+      gap={12}
+      class="tasks-masonry-grid"
+      columnClass="tasks-masonry-col"
+    >
+      {#snippet item(task)}
+        {@render taskCard(task)}
+      {/snippet}
+    </VirtualWindow>
   {/if}
 {/snippet}
 
@@ -1692,9 +1695,17 @@
               {#if day.items.length === 0}
                 <div class="week-day-empty">No tasks</div>
               {:else}
-                {#each day.items as item (item.memo.id)}
-                  {@render taskCard(item)}
-                {/each}
+                <VirtualWindow
+                  items={day.items}
+                  getKey={(item) => item.memo.id}
+                  layout="list"
+                  estimateSize={160}
+                  gap={8}
+                >
+                  {#snippet item(task)}
+                    {@render taskCard(task)}
+                  {/snippet}
+                </VirtualWindow>
               {/if}
             </div>
           </div>
@@ -2570,14 +2581,14 @@
     color: var(--color-tertiary);
   }
 
-  .tasks-list {
+  :global(.tasks-list) {
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
     min-width: 0;
   }
 
-  .tasks-masonry-grid {
+  :global(.tasks-masonry-grid) {
     display: flex;
     gap: var(--notes-listing-gap, 0.75rem);
     align-items: flex-start;
@@ -2585,7 +2596,7 @@
     min-width: 0;
   }
 
-  .tasks-masonry-col {
+  :global(.tasks-masonry-col) {
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
@@ -2594,11 +2605,11 @@
   }
 
   @media (max-width: 679px) {
-    .tasks-masonry-grid {
+    :global(.tasks-masonry-grid) {
       flex-direction: column;
     }
 
-    .tasks-masonry-col {
+    :global(.tasks-masonry-col) {
       width: 100%;
     }
   }

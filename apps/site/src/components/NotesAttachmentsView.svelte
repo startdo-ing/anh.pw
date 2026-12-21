@@ -4,6 +4,7 @@
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
   import type { LightboxImage } from "./ImageLightbox.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     items: NoteAttachmentItem[]
@@ -201,8 +202,16 @@
       {#each groupedByMonth as group (group.key)}
         <div class="att-month-group">
           <div class="att-month-label">{group.label}</div>
-          <div class="att-cards-grid">
-            {#each group.items as item (item.id)}
+          <VirtualWindow
+            items={group.items}
+            getKey={(item) => item.id}
+            layout="grid"
+            minColumnWidth={220}
+            estimateSize={240}
+            gap={16}
+            class="att-cards-grid"
+          >
+            {#snippet item(item)}
               <article class="att-card">
                 <div class="att-preview-box">
                   {#if item.category === "media" && isVideoAttachment(item)}
@@ -363,8 +372,8 @@
                   </div>
                 </div>
               </article>
-            {/each}
-          </div>
+            {/snippet}
+          </VirtualWindow>
         </div>
       {/each}
     </div>
@@ -496,7 +505,7 @@
     border-bottom: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 65%, transparent);
   }
 
-  .att-cards-grid {
+  :global(.att-cards-grid) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 1rem;

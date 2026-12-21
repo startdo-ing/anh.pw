@@ -2,6 +2,7 @@
   import { getMemoMaturityInfo, type KnowledgeEntityType } from "../lib/knowledge/refs"
   import type { ShelfKind, ShelfStatus } from "../lib/models/shelf"
   import { sanitizeHttpUrl } from "../lib/notes/linkDetails"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   export interface ResolvedShelfLink {
     type: KnowledgeEntityType
@@ -100,8 +101,16 @@
   {#if filtered.length === 0}
     <div class="shelf-empty">No items match this filter yet.</div>
   {:else}
-    <div class="shelf-grid">
-      {#each filtered as item (item.id)}
+    <VirtualWindow
+      items={filtered}
+      getKey={(item) => item.id}
+      layout="grid"
+      minColumnWidth={280}
+      estimateSize={180}
+      gap={14}
+      class="shelf-grid"
+    >
+      {#snippet item(item)}
         {@const kindMeta = KIND_LABELS[item.kind]}
         {@const safeUrl = sanitizeHttpUrl(item.url)}
         <article class="shelf-card">
@@ -162,8 +171,8 @@
             </div>
           {/if}
         </article>
-      {/each}
-    </div>
+      {/snippet}
+    </VirtualWindow>
   {/if}
 </div>
 
@@ -217,7 +226,7 @@
     border-radius: 10px;
   }
 
-  .shelf-grid {
+  :global(.shelf-grid) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 14px;

@@ -25,6 +25,7 @@
   import { sortMemos } from "../lib/notes/listing"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import { toast } from "../lib/toast"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   type WorkspaceView = HomeWorkspaceView
   type FilterType = HomeFilterType
@@ -164,15 +165,6 @@
     if (contentWidth < 1300) return 3
     return 4
   })
-
-  function distributeLeftToRight<T>(list: T[], count: number): T[][] {
-    const safeCount = Math.max(1, count)
-    const cols: T[][] = Array.from({ length: safeCount }, () => [])
-    list.forEach((item, index) => {
-      cols[index % safeCount]!.push(item)
-    })
-    return cols
-  }
 
   const FALLBACK_QUOTES = [
     {
@@ -330,10 +322,6 @@
     spots.push({ kind: "spot-play", id: "spot-play" })
     return [...spots, ...feedEntries]
   })
-
-  const streamColumns = $derived.by(() => distributeLeftToRight(streamEntries, columnCount))
-  const filmColumns = $derived.by(() => distributeLeftToRight(filteredFilms, columnCount))
-  const noteColumns = $derived.by(() => distributeLeftToRight(filteredNotes, columnCount))
 
   // Track content box width for responsive left-to-right masonry
   $effect(() => {
@@ -1499,28 +1487,34 @@
               </div>
             {/if}
 
-            <div class="masonry-grid" class:masonry-grid--single={columnCount === 1}>
-              {#each streamColumns as colEntries, colIndex (colIndex)}
-                <div class="masonry-col">
-                  {#each colEntries as entry (entry.id)}
-                    {#if entry.kind === "spot-film" || entry.kind === "spot-quote" || entry.kind === "spot-play"}
-                      <div class="masonry-spot-item">
-                        {@render spotlightCard(entry.kind)}
-                      </div>
-                    {:else if entry.kind === "feed"}
-                      <BentoFeedCard
-                        item={entry.item}
-                        {columnMode}
-                        onOpenItem={openUnifiedItem}
-                        {onTagClick}
-                        {locale}
-                        {messages}
-                      />
-                    {/if}
-                  {/each}
-                </div>
-              {/each}
-            </div>
+            <VirtualWindow
+              items={streamEntries}
+              getKey={(entry) => entry.id}
+              layout="masonry"
+              {columnCount}
+              scrollRoot={contentScrollEl}
+              estimateSize={220}
+              gap={12}
+              class={columnCount === 1 ? "masonry-grid masonry-grid--single" : "masonry-grid"}
+              columnClass="masonry-col"
+            >
+              {#snippet item(entry)}
+                {#if entry.kind === "spot-film" || entry.kind === "spot-quote" || entry.kind === "spot-play"}
+                  <div class="masonry-spot-item">
+                    {@render spotlightCard(entry.kind)}
+                  </div>
+                {:else if entry.kind === "feed"}
+                  <BentoFeedCard
+                    item={entry.item}
+                    {columnMode}
+                    onOpenItem={openUnifiedItem}
+                    {onTagClick}
+                    {locale}
+                    {messages}
+                  />
+                {/if}
+              {/snippet}
+            </VirtualWindow>
 
             {#if activeType !== "note" && nextCursor}
               <div class="sentinel" bind:this={sentinelEl}></div>
@@ -1556,10 +1550,18 @@
             </button>
           </div>
 
-          <div class="masonry-grid" class:masonry-grid--single={columnCount === 1}>
-            {#each filmColumns as colFilms, colIndex (colIndex)}
-              <div class="masonry-col">
-                {#each colFilms as film (film.id)}
+          <VirtualWindow
+            items={filteredFilms}
+            getKey={(film) => film.id}
+            layout="masonry"
+            {columnCount}
+            scrollRoot={contentScrollEl}
+            estimateSize={280}
+            gap={12}
+            class={columnCount === 1 ? "masonry-grid masonry-grid--single" : "masonry-grid"}
+            columnClass="masonry-col"
+          >
+            {#snippet item(film)}
                   <article class="film-card hit-area-card" class:film-card--single={columnCount === 1}>
                     {#if film.thumbnailUrl}
                       <img class="film-card__bg" src={film.thumbnailUrl} alt={film.title} loading="lazy" />
@@ -1619,10 +1621,8 @@
                       {/if}
                     </div>
                   </article>
-                {/each}
-              </div>
-            {/each}
-          </div>
+            {/snippet}
+          </VirtualWindow>
         {:else if activeView === "notes"}
           <!-- PUBLIC NOTES GARDEN VIEW -->
           <div class="view-intro-box">
@@ -1640,22 +1640,28 @@
               <p>{messages["home.notesEmpty"]}</p>
             </div>
           {:else}
-            <div class="masonry-grid" class:masonry-grid--single={columnCount === 1}>
-              {#each noteColumns as colNotes, colIndex (colIndex)}
-                <div class="masonry-col">
-                  {#each colNotes as note (note.id)}
-                    <BentoFeedCard
-                      item={noteToBentoItem(note)}
-                      {columnMode}
-                      onOpenItem={openUnifiedItem}
-                      {onTagClick}
-                      {locale}
-                      {messages}
-                    />
-                  {/each}
-                </div>
-              {/each}
-            </div>
+            <VirtualWindow
+              items={filteredNotes}
+              getKey={(note) => note.id}
+              layout="masonry"
+              {columnCount}
+              scrollRoot={contentScrollEl}
+              estimateSize={220}
+              gap={12}
+              class={columnCount === 1 ? "masonry-grid masonry-grid--single" : "masonry-grid"}
+              columnClass="masonry-col"
+            >
+              {#snippet item(note)}
+                <BentoFeedCard
+                  item={noteToBentoItem(note)}
+                  {columnMode}
+                  onOpenItem={openUnifiedItem}
+                  {onTagClick}
+                  {locale}
+                  {messages}
+                />
+              {/snippet}
+            </VirtualWindow>
           {/if}
         {:else}
           <!-- PLAYGROUND / LABS VIEW -->
@@ -2968,19 +2974,19 @@
   }
 
   /* True Left-to-Right Fluid Masonry Grid (matching Notes workspace) */
-  .masonry-grid {
+  :global(.masonry-grid) {
     display: flex;
     gap: 12px;
     align-items: flex-start;
     width: 100%;
   }
 
-  .masonry-grid--single {
+  :global(.masonry-grid--single) {
     max-width: 780px;
     margin: 0 auto;
   }
 
-  .masonry-col {
+  :global(.masonry-col) {
     display: flex;
     flex-direction: column;
     gap: 12px;

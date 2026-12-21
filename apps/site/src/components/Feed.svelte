@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte"
   import FeedItem from "./FeedItem.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
   import FilterBar from "./FilterBar.svelte"
   import Heatmap from "./Heatmap.svelte"
   import TagCloud from "./TagCloud.svelte"
@@ -41,7 +42,7 @@
 
   const { initialTags = [], locale, messages }: Props = $props()
 
-  let items = $state<FeedItemData[]>([])
+  let items = $state.raw<FeedItemData[]>([])
   let nextCursor = $state<string | null>(null)
   let loading = $state(false)
   let loadingMore = $state(false)
@@ -228,9 +229,17 @@
         </p>
       </div>
     {:else}
-      {#each items as item (item.id)}
-        <FeedItem {item} onTagClick={onTagClick} {locale} {messages} />
-      {/each}
+      <VirtualWindow
+        {items}
+        getKey={(item) => item.id}
+        layout="list"
+        estimateSize={160}
+        gap={12}
+      >
+        {#snippet item(feedItem)}
+          <FeedItem item={feedItem} onTagClick={onTagClick} {locale} {messages} />
+        {/snippet}
+      </VirtualWindow>
 
       <!-- Infinite scroll sentinel -->
       {#if nextCursor}
