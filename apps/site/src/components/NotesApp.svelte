@@ -215,6 +215,7 @@
   import PersonEditorModal from "./PersonEditorModal.svelte"
   import PersonMentionHoverCard from "./PersonMentionHoverCard.svelte"
   import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
   import ScheduleItemModal from "./ScheduleItemModal.svelte"
   import NotesAppUtilities from "./NotesAppUtilities.svelte"
 
@@ -298,7 +299,7 @@
   )
 
   // State
-  let memos = $state<MemoItem[]>(sortMemos(initialMemos))
+  let memos = $state.raw<MemoItem[]>(sortMemos(initialMemos))
   let stats = $state<MemosStats>(initialStats)
   let filteredTotal = $state<number>(initialFilteredTotal ?? initialStats.total)
   let newContent = $state("")
@@ -332,14 +333,14 @@
   const ssrCalendar = untrack(() => initialCalendar)
   const ssrAttachments = untrack(() => initialAttachments)
   const ssrTrash = untrack(() => initialTrash)
-  let tasksMemos = $state<MemoItem[]>(ssrTasks ? sortMemos(ssrTasks.memos) : [])
+  let tasksMemos = $state.raw<MemoItem[]>(ssrTasks ? sortMemos(ssrTasks.memos) : [])
   let tasksMemoPeopleMap = $state<Record<string, Array<{ id: string; name: string; nickname: string | null; avatarUrl: string | null }>>>({})
   let tasksStats = $state<SidebarStats | null>(ssrTasks?.viewStats ?? null)
   let isLoadingTasks = $state(false)
   let taskScope = $state<TaskScope>(initialUrlState.taskScope)
   let taskView = $state<TaskViewDisplayMode>(initialUrlState.taskView)
   let taskPriorityFilter = $state<TaskPriority | null>(initialUrlState.taskPriority)
-  let calendarMemos = $state<MemoItem[]>(ssrCalendar ? sortMemos(ssrCalendar.memos) : [])
+  let calendarMemos = $state.raw<MemoItem[]>(ssrCalendar ? sortMemos(ssrCalendar.memos) : [])
   let calendarStats = $state<SidebarStats | null>(ssrCalendar?.viewStats ?? null)
   let isLoadingCalendar = $state(false)
   let calendarSelectedDate = $state<string | null>(initialUrlState.day)
@@ -358,7 +359,7 @@
   let attachmentFilter = $state<AttachmentFilter>(initialUrlState.att)
   let attachmentPreviewId = $state<string | null>(initialUrlState.preview)
   let isLoadingAttachments = $state(false)
-  let trashMemos = $state<MemoItem[]>(ssrTrash ? ssrTrash.memos : [])
+  let trashMemos = $state.raw<MemoItem[]>(ssrTrash ? ssrTrash.memos : [])
   let trashStats = $state<SidebarStats | null>(ssrTrash?.viewStats ?? null)
   let isLoadingTrash = $state(false)
   let isEmptyingTrash = $state(false)
@@ -2049,16 +2050,6 @@
     if (windowWidth < 1050) return 2
     if (windowWidth < 1440) return 3
     return 4
-  })
-
-  let columnsData = $derived.by(() => {
-    const count = columnCount
-    const cols: MemoItem[][] = Array.from({ length: count }, () => [])
-    const list = mobilePinnedPartition.feedMemos
-    list.forEach((memo, index) => {
-      cols[index % count].push(memo)
-    })
-    return cols
   })
 
   function applyUrlStateFromSearch(search: string) {
@@ -6434,14 +6425,7 @@
             </div>
           {/if}
         {:else}
-          <div
-            class="masonry-grid"
-            class:view-single={viewMode === "single"}
-            {@attach timelineHoverController.attachContainer}
-          >
-          {#each columnsData as columnMemos, colIndex (colIndex)}
-            <div class="masonry-col">
-              {#each columnMemos as memo (memo.id)}
+          {#snippet timelineMemoCard(memo: MemoItem)}
                 {@const isNoteTruncated = overflowingMemoIds.has(memo.id)}
                 {@const taskSummary = resolveMemoTaskSummary(memo)}
                 {@const cardGeo = (memo.metadata as { geo?: MemoGeoMeta } | null)?.geo ?? null}
@@ -6761,10 +6745,24 @@
                     </div>
                   {/if}
                 </article>
-              {/each}
-            </div>
-          {/each}
-        </div>
+          {/snippet}
+
+          <VirtualWindow
+            items={mobilePinnedPartition.feedMemos}
+            getKey={(memo) => memo.id}
+            layout="masonry"
+            {columnCount}
+            scrollRoot={feedScrollEl}
+            estimateSize={260}
+            gap={16}
+            class={viewMode === "single" ? "masonry-grid view-single" : "masonry-grid"}
+            columnClass="masonry-col"
+            attachRoot={timelineHoverController.attachContainer}
+          >
+            {#snippet item(memo)}
+              {@render timelineMemoCard(memo)}
+            {/snippet}
+          </VirtualWindow>
         {/if}
         {#if hasMoreMemos}
           <div class="load-more-sentinel" bind:this={loadMoreSentinelEl} aria-hidden="true"></div>
@@ -8769,7 +8767,7 @@
 
   .feed-column.view-single .composer-card,
   .feed-column.view-single .active-filters,
-  .feed-column.view-single .masonry-grid {
+  .feed-column.view-single :global(.masonry-grid) {
     width: 100%;
     max-width: none;
   }
@@ -9899,19 +9897,19 @@
   }
 
   /* Feed Layouts: True Left-to-Right Fluid Masonry Grid */
-  .masonry-grid {
+  :global(.masonry-grid) {
     display: flex;
     gap: var(--notes-listing-gap, 1rem);
     align-items: flex-start;
     width: 100%;
   }
 
-  .masonry-grid.view-single {
+  :global(.masonry-grid.view-single) {
     width: 100%;
     max-width: none;
   }
 
-  .masonry-col {
+  :global(.masonry-col) {
     display: flex;
     flex-direction: column;
     gap: var(--notes-listing-gap, 1rem);
@@ -9920,11 +9918,11 @@
   }
 
   @media (max-width: 679px) {
-    .masonry-grid {
+    :global(.masonry-grid) {
       flex-direction: column;
     }
 
-    .masonry-col {
+    :global(.masonry-col) {
       width: 100%;
     }
   }

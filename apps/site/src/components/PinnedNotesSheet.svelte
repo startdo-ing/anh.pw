@@ -7,6 +7,7 @@
   import { toast } from "../lib/toast"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import LinkHoverCard from "./LinkHoverCard.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     open: boolean
@@ -165,7 +166,14 @@
     </header>
 
     <div class="pinned-sheet-body" {@attach linkHoverController.attachContainer}>
-      {#each memos as memo (memo.id)}
+      <VirtualWindow
+        items={memos}
+        getKey={(memo) => memo.id}
+        layout="list"
+        estimateSize={180}
+        gap={12}
+      >
+        {#snippet item(memo)}
         {@const isContentCopied =
           copiedContentNoteId === memo.id || localCopiedId === memo.id}
         <article class="pinned-sheet-card">
@@ -286,7 +294,8 @@
             {@html renderMemoHtml(memo.content)}
           </div>
         </article>
-      {/each}
+        {/snippet}
+      </VirtualWindow>
 
       {#if hasMorePinned && onLoadMore}
         <button

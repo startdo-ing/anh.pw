@@ -34,6 +34,7 @@
     type TaskTableSortDir,
     type TaskTableSortKey,
   } from "../lib/notes/taskTable"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     items: EnrichedTask[]
@@ -545,8 +546,15 @@
             </th>
           </tr>
         </thead>
-        <tbody>
-          {#each sortedRows as item (item.memo.id)}
+        <VirtualWindow
+          items={sortedRows}
+          getKey={(item) => item.memo.id}
+          layout="table"
+          estimateSize={52}
+          gap={0}
+          colSpan={visibleColumnCount}
+        >
+          {#snippet item(item)}
             {@const memo = item.memo}
             {@const summary = item.summary}
             {@const title = extractTaskTitle(memo.content)}
@@ -827,8 +835,8 @@
                 </div>
               </td>
             </tr>
-          {/each}
-        </tbody>
+          {/snippet}
+        </VirtualWindow>
       </table>
     </div>
   {/if}

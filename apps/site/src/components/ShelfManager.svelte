@@ -4,6 +4,7 @@
   import type { ShelfItem, ShelfKind, ShelfLinkedRef, ShelfStatus } from "../lib/models/shelf"
   import { toast } from "../lib/toast"
   import KnowledgeRefPickerModal, { type KnowledgePickerItem } from "./KnowledgeRefPickerModal.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface LinkedRefDisplay extends ShelfLinkedRef {
     label?: string
@@ -269,8 +270,15 @@
     {#if items.length === 0}
       <p class="shelf-empty">Nothing on your shelf yet. Add your first book, paper, video, or podcast above.</p>
     {:else}
-      <div class="shelf-table">
-        {#each items as item (item.id)}
+      <VirtualWindow
+        {items}
+        getKey={(item) => item.id}
+        layout="list"
+        estimateSize={120}
+        gap={10}
+        class="shelf-table"
+      >
+        {#snippet item(item)}
           {@const kindInfo = KINDS.find((k) => k.value === item.kind)}
           {@const statusInfo = STATUSES.find((s) => s.value === item.status)}
           <article class="shelf-row">
@@ -317,8 +325,8 @@
               </button>
             </div>
           </article>
-        {/each}
-      </div>
+        {/snippet}
+      </VirtualWindow>
     {/if}
   </section>
 </div>
@@ -431,7 +439,7 @@
     font-size: 0.9rem;
   }
 
-  .shelf-table {
+  :global(.shelf-table) {
     display: flex;
     flex-direction: column;
     gap: 10px;

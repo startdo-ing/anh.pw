@@ -1,5 +1,6 @@
 <script lang="ts">
   import SocialLoginButtons from "./SocialLoginButtons.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
   import { editorAttachmentAdapter, notifyEditorNotice } from "../lib/markdown/client"
   import { createEditorSanitizer, SITE_EMBED_PROVIDERS } from "../lib/markdown/config"
@@ -38,6 +39,8 @@
   const showReaderSignOut = $derived(Boolean(readerAuth) && !adminAuth)
 
   const dateLocale = $derived(localeToDateLocale(locale))
+  let locationHash = $state(typeof window !== "undefined" ? window.location.hash : "")
+  const commentHashActive = $derived(locationHash.startsWith("#comment-"))
 
   let comments = $state<Comment[]>([])
   let loading = $state(true)
@@ -127,6 +130,8 @@
   }
 </script>
 
+<svelte:window onhashchange={() => (locationHash = window.location.hash)} />
+
 <section class="comments-section" aria-label={messages["comments.title"]}>
   <h2 class="comments-title">
     {messages["comments.title"]}{#if !loading} ({comments.length}){/if}
@@ -136,8 +141,16 @@
     <div class="skeleton" style="height:60px; margin-bottom:12px;"></div>
     <div class="skeleton" style="height:60px;"></div>
   {:else if comments.length > 0}
-    <div class="comment-list">
-      {#each comments as comment (comment.id)}
+    <VirtualWindow
+      items={comments}
+      getKey={(comment) => comment.id}
+      layout="list"
+      estimateSize={120}
+      gap={16}
+      minCount={commentHashActive ? comments.length + 1 : 16}
+      class="comment-list"
+    >
+      {#snippet item(comment)}
         <div
           class="comment"
           id={`comment-${comment.id}`}
@@ -167,8 +180,8 @@
           </div>
           <p class="comment__body">{comment.body}</p>
         </div>
-      {/each}
-    </div>
+      {/snippet}
+    </VirtualWindow>
   {:else}
     <p class="meta" style="margin-bottom:var(--spacing-md);">{messages["comments.empty"]}</p>
   {/if}
@@ -243,7 +256,7 @@
     margin-bottom: var(--spacing-md);
   }
 
-  .comment-list {
+  :global(.comment-list) {
     display: flex;
     flex-direction: column;
     gap: 16px;

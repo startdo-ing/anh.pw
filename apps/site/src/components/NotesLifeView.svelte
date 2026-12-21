@@ -45,6 +45,7 @@
   } from "../lib/life/types"
   import { toast } from "../lib/toast"
   import LifeMatrixCanvas, { type MatrixCellInput } from "./LifeMatrixCanvas.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     workspace: LifeCalendarWorkspace | null
@@ -1654,7 +1655,14 @@
             {#if chapters.length === 0}
               <p class="life-empty-copy">{t("life.noChapters")}</p>
             {:else}
-              {#each chapters as ch (ch.id)}
+              <VirtualWindow
+                items={chapters}
+                getKey={(ch) => ch.id}
+                layout="list"
+                estimateSize={88}
+                gap={8}
+              >
+                {#snippet item(ch)}
                 <article class="life-list-card">
                   <span
                     class="chapter-stripe"
@@ -1682,7 +1690,8 @@
                     </button>
                   </div>
                 </article>
-              {/each}
+                {/snippet}
+              </VirtualWindow>
             {/if}
           </div>
         </section>
@@ -1756,7 +1765,14 @@
             {#if pinnedMilestones.length === 0}
               <p class="life-empty-copy">{t("life.noMilestones")}</p>
             {:else}
-              {#each pinnedMilestones as m (m.id)}
+              <VirtualWindow
+                items={pinnedMilestones}
+                getKey={(m) => m.id}
+                layout="list"
+                estimateSize={88}
+                gap={8}
+              >
+                {#snippet item(m)}
                 <article class="life-list-card">
                   <span class="milestone-icon-box">{m.icon}</span>
                   <div class="life-list-body">
@@ -1781,7 +1797,8 @@
                     </button>
                   </div>
                 </article>
-              {/each}
+                {/snippet}
+              </VirtualWindow>
             {/if}
           </div>
         </section>
@@ -1843,7 +1860,14 @@
           {#if filteredBucketItems.length === 0}
             <p class="life-empty-copy">{t("life.noBucketItems")}</p>
           {:else}
-            {#each filteredBucketItems as item (item.id)}
+            <VirtualWindow
+              items={filteredBucketItems}
+              getKey={(item) => item.id}
+              layout="list"
+              estimateSize={80}
+              gap={8}
+            >
+              {#snippet item(item)}
               <article class="life-list-card bucket-card" data-done={item.isDone}>
                 <input
                   type="checkbox"
@@ -1869,7 +1893,8 @@
                   {t("life.delete")}
                 </button>
               </article>
-            {/each}
+              {/snippet}
+            </VirtualWindow>
           {/if}
         </div>
       </section>
@@ -1915,8 +1940,16 @@
             </button>
           </div>
         {:else}
-          <div class="people-cards-grid">
-            {#each peopleEstimates as est (est.person.id)}
+          <VirtualWindow
+            items={peopleEstimates}
+            getKey={(est) => est.person.id}
+            layout="grid"
+            minColumnWidth={270}
+            estimateSize={160}
+            gap={12}
+            class="people-cards-grid"
+          >
+            {#snippet item(est)}
               <button
                 type="button"
                 class="person-life-card"
@@ -1949,8 +1982,8 @@
                   </div>
                 </div>
               </button>
-            {/each}
-          </div>
+            {/snippet}
+          </VirtualWindow>
         {/if}
       </section>
     {/if}
@@ -3092,9 +3125,8 @@
     color: var(--color-secondary);
   }
 
-  .people-cards-grid {
+  :global(.people-cards-grid) {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
     gap: 12px;
   }
 

@@ -35,6 +35,7 @@
   import type { NotesViewMode } from "../lib/notes/urlState"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     goals: GoalSummaryDto[]
@@ -575,8 +576,17 @@
             <span class="pillar-count">({group.items.length})</span>
           </h2>
 
-          <div class="goal-cards-grid" data-layout={layoutMode}>
-            {#each group.items as goal (goal.id)}
+          <VirtualWindow
+            items={group.items}
+            getKey={(goal) => goal.id}
+            layout="grid"
+            columnCount={layoutMode === "single" ? 1 : layoutMode === "2-col" ? 2 : layoutMode === "3-col" ? 3 : 0}
+            minColumnWidth={330}
+            estimateSize={240}
+            gap={14}
+            class="goal-cards-grid"
+          >
+            {#snippet item(goal)}
               {@const pct = computeGoalProgressPercent(goal)}
               {@const staleness = computeGoalStaleness(goal, todayDateStr)}
               {@const parentGoal = goal.parentGoalId ? goalsById.get(goal.parentGoalId) : null}
@@ -736,8 +746,8 @@
                   </button>
                 </div>
               </article>
-            {/each}
-          </div>
+            {/snippet}
+          </VirtualWindow>
         </section>
       {/each}
     </div>
@@ -1202,29 +1212,9 @@
     opacity: 0.7;
   }
 
-  .goal-cards-grid {
+  :global(.goal-cards-grid) {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
     gap: 0.85rem;
-  }
-
-  .goal-cards-grid[data-layout="single"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .goal-cards-grid[data-layout="2-col"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .goal-cards-grid[data-layout="3-col"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  @media (max-width: 679px) {
-    .goal-cards-grid[data-layout="2-col"],
-    .goal-cards-grid[data-layout="3-col"] {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 
   .goal-card {

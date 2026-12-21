@@ -18,6 +18,7 @@
   import type { MediaUsageMap, MediaUsageRef, MediaUsageRole } from "../lib/models/mediaUsage"
   import { toast } from "../lib/toast"
   import CopyButton from "./CopyButton.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
 
   type KindOption = "image" | "video" | "pdf"
   type UsageOption = "used" | "unused"
@@ -42,7 +43,7 @@
   }: Props = $props()
 
   // Seed once from Astro props; uploads / filters mutate local state without a full reload.
-  let assets = $state<MediaLibraryAsset[]>(untrack(() => [...initialAssets]))
+  let assets = $state.raw<MediaLibraryAsset[]>(untrack(() => [...initialAssets]))
   let usageById = $state<MediaUsageMap>(untrack(() => ({ ...initialUsage })))
   let allTags = $state<MediaTag[]>(untrack(() => [...initialTags]))
   let nextCursorState = $state<string | null>(untrack(() => initialNextCursor))
@@ -785,8 +786,16 @@
         </div>
       </div>
     {:else}
-      <div class="media-grid">
-        {#each assets as asset (asset.id)}
+      <VirtualWindow
+        items={assets}
+        getKey={(asset) => asset.id}
+        layout="grid"
+        minColumnWidth={200}
+        estimateSize={260}
+        gap={16}
+        class="media-grid"
+      >
+        {#snippet item(asset)}
           {@const refs = refsFor(asset.id)}
           <div class="media-card" class:media-card--select={selectMode}>
             <!-- Thumb click is mouse-only; checkbox handles keyboard selection. -->
@@ -916,8 +925,8 @@
               </div>
             </div>
           </div>
-        {/each}
-      </div>
+        {/snippet}
+      </VirtualWindow>
       {#if hasMore}
         <div class="media-library__more">
           <button
@@ -1078,7 +1087,7 @@
     opacity: 0.85;
   }
 
-  .media-grid {
+  :global(.media-grid) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: var(--spacing-md);
