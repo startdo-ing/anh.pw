@@ -98,17 +98,25 @@
   export function openCreate(defaults?: {
     kind?: ScheduleItemKind
     dateStr?: string
+    endDateStr?: string
+    isAllDay?: boolean
     personIds?: string[]
   }) {
     const initialDate =
       defaults?.dateStr && parseIsoDateParts(defaults.dateStr) ? defaults.dateStr : todayDateStr
+    const initialEnd =
+      defaults?.endDateStr &&
+      parseIsoDateParts(defaults.endDateStr) &&
+      defaults.endDateStr > initialDate
+        ? defaults.endDateStr
+        : ""
     editingItem = null
     kind = defaults?.kind ?? "mr"
     title = ""
     mrStatus = "confirmed"
     dateStr = initialDate
-    endDateStr = ""
-    isAllDay = kind === "event"
+    endDateStr = initialEnd
+    isAllDay = defaults?.isAllDay ?? kind === "event"
     startTime = isAllDay ? "" : "10:00"
     endTime = isAllDay ? "" : "11:00"
     lastTimedStart = "10:00"
@@ -295,7 +303,7 @@
       title: title.trim() || editingItem.title,
       mrStatus: kind === "mr" ? mrStatus : "confirmed",
       dateStr: parseIsoDateParts(dateStr) ? dateStr : editingItem.dateStr,
-      endDateStr: kind === "event" && endDateStr ? endDateStr : null,
+      endDateStr: recurrence === "none" && endDateStr && endDateStr > dateStr ? endDateStr : null,
       startTime: isAllDay ? null : startTime || null,
       endTime: isAllDay ? null : endTime || null,
       location: location.trim() || null,
@@ -387,7 +395,7 @@
       title: cleanTitle,
       mrStatus: kind === "mr" ? mrStatus : "confirmed",
       dateStr,
-      endDateStr: kind === "event" && endDateStr ? endDateStr : null,
+      endDateStr: recurrence === "none" && endDateStr && endDateStr > dateStr ? endDateStr : null,
       startTime: isAllDay ? null : startTime || null,
       endTime: isAllDay ? null : endTime || null,
       recurrence: kind === "event" ? recurrence : "none",
@@ -623,6 +631,10 @@
                   <input type="text" bind:value={location} placeholder="Highlands Coffee or meet.google.com/..." />
                 </label>
               </div>
+              <label class="sm-field">
+                <span>End Date (multi-day optional)</span>
+                <input type="date" bind:value={endDateStr} min={dateStr} />
+              </label>
             {:else}
               <div class="sm-grid-2">
                 <label class="sm-field">

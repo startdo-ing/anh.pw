@@ -38,6 +38,24 @@ export interface ProjectedScheduleOccurrence {
   yearsCount: number | null
   attendees: ScheduleAttendeeRef[]
   isAllDay: boolean
+  spanStartDateStr: string
+  spanEndDateStr: string
+}
+
+function spanRange(
+  startDateStr: string,
+  endDateStr: string | null | undefined,
+): {
+  spanStartDateStr: string
+  spanEndDateStr: string
+} {
+  const spanEndDateStr = endDateStr && endDateStr >= startDateStr ? endDateStr : startDateStr
+  return { spanStartDateStr: startDateStr, spanEndDateStr }
+}
+
+function dateStrFromJd(jd: number): string {
+  const d = jdToDate(jd)
+  return formatIsoDateParts(d.year, d.month, d.day)
 }
 
 const WEEKDAY_LONG = [
@@ -114,6 +132,7 @@ export function projectScheduleOccurrences(params: {
 
       const overlapStart = Math.max(startJd, anchorJd)
       const overlapEnd = Math.min(endJd, spanEndJd)
+      const span = spanRange(item.dateStr, dateStrFromJd(spanEndJd))
       for (let jd = overlapStart; jd <= overlapEnd; jd += 1) {
         const d = jdToDate(jd)
         const occurrenceDateStr = formatIsoDateParts(d.year, d.month, d.day)
@@ -133,7 +152,8 @@ export function projectScheduleOccurrences(params: {
           lunarBadge: null,
           yearsCount: null,
           attendees: item.attendees,
-          isAllDay: !item.startTime || jd !== anchorJd,
+          isAllDay: !item.startTime,
+          ...span,
         })
       }
       continue
@@ -164,6 +184,7 @@ export function projectScheduleOccurrences(params: {
           yearsCount,
           attendees: item.attendees,
           isAllDay: !item.startTime,
+          ...spanRange(occDateStr, occDateStr),
         })
       }
       continue
@@ -210,6 +231,7 @@ export function projectScheduleOccurrences(params: {
           yearsCount,
           attendees: item.attendees,
           isAllDay: !item.startTime,
+          ...spanRange(solar.dateStr, solar.dateStr),
         })
       }
       continue
@@ -252,6 +274,7 @@ export function projectScheduleOccurrences(params: {
           yearsCount: null,
           attendees: item.attendees,
           isAllDay: !item.startTime,
+          ...spanRange(occDateStr, occDateStr),
         })
       }
     }
@@ -290,6 +313,7 @@ export function projectScheduleOccurrences(params: {
           yearsCount: age,
           attendees: [attendee],
           isAllDay: true,
+          ...spanRange(occDateStr, occDateStr),
         })
       }
     } else {
@@ -327,6 +351,7 @@ export function projectScheduleOccurrences(params: {
           yearsCount: age,
           attendees: [attendee],
           isAllDay: true,
+          ...spanRange(solar.dateStr, solar.dateStr),
         })
       }
     }
