@@ -1,26 +1,32 @@
 <script lang="ts">
   import { untrack } from "svelte"
+  import { createTranslator, type Locale, localeToDateLocale } from "../lib/i18n"
+  import type { MessageKey } from "../lib/i18n/messages"
   import {
     addDaysIso,
+    type DayLunarAlmanac,
+    DIA_CHI,
     diffDaysIso,
     getDayLunarAlmanac,
     getLeapMonthOfLunarYear,
     getLunarMonthLength,
     getUpcomingLunarMilestones,
-    getVietnameseLunarMonthName,
     LUNAR_MAX_YEAR,
     LUNAR_MIN_YEAR,
+    type LunarMilestoneOccurrence,
     lunarToSolar,
     parseIsoDateParts,
     resolveNextLunarOccurrences,
     solarToLunar,
-    weekdayFromJd,
+    THIEN_CAN,
+    TIET_KHI_24,
   } from "../lib/lunar/vietnameseLunar"
 
   interface Props {
     open: boolean
     initialDateStr?: string | null
     todayDateStr: string
+    locale: Locale
     onClose: () => void
     onOpenInCalendar: (dateStr: string) => void
     onOpenInTimeline: (dateStr: string) => void
@@ -31,6 +37,7 @@
     open,
     initialDateStr = null,
     todayDateStr,
+    locale,
     onClose,
     onOpenInCalendar,
     onOpenInTimeline,
@@ -39,38 +46,203 @@
 
   type LookupMode = "solar-to-lunar" | "lunar-to-solar"
 
-  const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
-  const WEEKDAY_LONG = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-  ] as const
-  const MONTH_LONG = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ] as const
+  const CAN_EN: Record<(typeof THIEN_CAN)[number], string> = {
+    Giáp: "Wood",
+    Ất: "Wood",
+    Bính: "Fire",
+    Đinh: "Fire",
+    Mậu: "Earth",
+    Kỷ: "Earth",
+    Canh: "Metal",
+    Tân: "Metal",
+    Nhâm: "Water",
+    Quý: "Water",
+  }
+  const CHI_EN: Record<(typeof DIA_CHI)[number], string> = {
+    Tý: "Rat",
+    Sửu: "Ox",
+    Dần: "Tiger",
+    Mão: "Rabbit",
+    Thìn: "Dragon",
+    Tỵ: "Snake",
+    Ngọ: "Horse",
+    Mùi: "Goat",
+    Thân: "Monkey",
+    Dậu: "Rooster",
+    Tuất: "Dog",
+    Hợi: "Pig",
+  }
+  const CAN_ZH: Record<(typeof THIEN_CAN)[number], string> = {
+    Giáp: "甲",
+    Ất: "乙",
+    Bính: "丙",
+    Đinh: "丁",
+    Mậu: "戊",
+    Kỷ: "己",
+    Canh: "庚",
+    Tân: "辛",
+    Nhâm: "壬",
+    Quý: "癸",
+  }
+  const CHI_ZH: Record<(typeof DIA_CHI)[number], string> = {
+    Tý: "子",
+    Sửu: "丑",
+    Dần: "寅",
+    Mão: "卯",
+    Thìn: "辰",
+    Tỵ: "巳",
+    Ngọ: "午",
+    Mùi: "未",
+    Thân: "申",
+    Dậu: "酉",
+    Tuất: "戌",
+    Hợi: "亥",
+  }
+  const TIET_KHI_EN: Record<(typeof TIET_KHI_24)[number], string> = {
+    "Xuân Phân": "Spring Equinox",
+    "Thanh Minh": "Clear and Bright",
+    "Cốc Vũ": "Grain Rain",
+    "Lập Hạ": "Start of Summer",
+    "Tiểu Mãn": "Grain Buds",
+    "Mang Chủng": "Grain in Ear",
+    "Hạ Chí": "Summer Solstice",
+    "Tiểu Thử": "Minor Heat",
+    "Đại Thử": "Major Heat",
+    "Lập Thu": "Start of Autumn",
+    "Xử Thử": "End of Heat",
+    "Bạch Lộ": "White Dew",
+    "Thu Phân": "Autumn Equinox",
+    "Hàn Lộ": "Cold Dew",
+    "Sương Giáng": "Frost Descent",
+    "Lập Đông": "Start of Winter",
+    "Tiểu Tuyết": "Minor Snow",
+    "Đại Tuyết": "Major Snow",
+    "Đông Chí": "Winter Solstice",
+    "Tiểu Hàn": "Minor Cold",
+    "Đại Hàn": "Major Cold",
+    "Lập Xuân": "Start of Spring",
+    "Vũ Thủy": "Rain Water",
+    "Kinh Trập": "Awakening of Insects",
+  }
+  const TIET_KHI_ZH: Record<(typeof TIET_KHI_24)[number], string> = {
+    "Xuân Phân": "春分",
+    "Thanh Minh": "清明",
+    "Cốc Vũ": "谷雨",
+    "Lập Hạ": "立夏",
+    "Tiểu Mãn": "小满",
+    "Mang Chủng": "芒种",
+    "Hạ Chí": "夏至",
+    "Tiểu Thử": "小暑",
+    "Đại Thử": "大暑",
+    "Lập Thu": "立秋",
+    "Xử Thử": "处暑",
+    "Bạch Lộ": "白露",
+    "Thu Phân": "秋分",
+    "Hàn Lộ": "寒露",
+    "Sương Giáng": "霜降",
+    "Lập Đông": "立冬",
+    "Tiểu Tuyết": "小雪",
+    "Đại Tuyết": "大雪",
+    "Đông Chí": "冬至",
+    "Tiểu Hàn": "小寒",
+    "Đại Hàn": "大寒",
+    "Lập Xuân": "立春",
+    "Vũ Thủy": "雨水",
+    "Kinh Trập": "惊蛰",
+  }
 
-  const LUNAR_MONTH_OPTIONS = Array.from({ length: 12 }, (_, idx) => {
-    const m = idx + 1
-    return {
-      value: m,
-      label: `${m} · ${getVietnameseLunarMonthName(m, false)}`,
+  const HOLIDAY_KEYS: Record<string, MessageKey> = {
+    "1-1": "lunar.holidayTet1",
+    "2-1": "lunar.holidayTet2",
+    "3-1": "lunar.holidayTet3",
+    "15-1": "lunar.holidayLantern",
+    "3-3": "lunar.holidayColdFood",
+    "10-3": "lunar.holidayHungKings",
+    "15-4": "lunar.holidayVesak",
+    "5-5": "lunar.holidayDoanNgo",
+    "15-7": "lunar.holidayVuLan",
+    "15-8": "lunar.holidayMidAutumn",
+    "23-12": "lunar.holidayKitchenGods",
+  }
+
+  const translator = $derived(createTranslator(locale))
+  const t = $derived(translator.t)
+  const dateLocale = $derived(localeToDateLocale(locale))
+
+  function localizeCanChi(value: string): string {
+    if (locale === "vi") return value
+    const leap = /\(nhuận\)\s*$/u.test(value)
+    const parts = value.replace(/\s*\(nhuận\)$/u, "").split(/\s+/)
+    if (locale === "zh") {
+      const stemBranch = parts
+        .map(
+          (part) =>
+            CAN_ZH[part as keyof typeof CAN_ZH] ?? CHI_ZH[part as keyof typeof CHI_ZH] ?? part,
+        )
+        .join("")
+      return leap ? `${stemBranch}（${t("lunar.leapTag")}）` : stemBranch
     }
-  })
+    const can = parts[0] ? (CAN_EN[parts[0] as keyof typeof CAN_EN] ?? parts[0]) : ""
+    const chi = parts[1] ? (CHI_EN[parts[1] as keyof typeof CHI_EN] ?? parts[1]) : ""
+    const stemBranch = [can, chi].filter(Boolean).join(" ")
+    return leap ? `${stemBranch} (${t("lunar.leapTag")})` : stemBranch
+  }
+
+  function localizeChi(chi: string): string {
+    if (locale === "zh") return CHI_ZH[chi as keyof typeof CHI_ZH] ?? chi
+    if (locale === "en") return CHI_EN[chi as keyof typeof CHI_EN] ?? chi
+    return chi
+  }
+
+  function localizeTietKhi(name: (typeof TIET_KHI_24)[number]): string {
+    if (locale === "en") return TIET_KHI_EN[name]
+    if (locale === "zh") return TIET_KHI_ZH[name]
+    return name
+  }
+
+  function lunarMonthName(month: number, isLeapMonth = false): string {
+    const base =
+      month === 1
+        ? t("lunar.month1")
+        : month === 12
+          ? t("lunar.month12")
+          : t("lunar.monthN", { n: month })
+    return isLeapMonth ? t("lunar.monthLeap", { month: base }) : base
+  }
+
+  function holidayLabel(almanac: DayLunarAlmanac): string | null {
+    if (!almanac.lunarHoliday) return null
+    if (
+      almanac.lunarMonth === 12 &&
+      almanac.lunarDay === almanac.monthLength &&
+      !almanac.isLeapMonth
+    ) {
+      return t("lunar.holidayGiaoThua")
+    }
+    const key = HOLIDAY_KEYS[`${almanac.lunarDay}-${almanac.lunarMonth}`]
+    return key ? t(key) : almanac.lunarHoliday
+  }
+
+  function formatUtcDate(
+    year: number,
+    month: number,
+    day: number,
+    options: Intl.DateTimeFormatOptions,
+  ): string {
+    return new Intl.DateTimeFormat(dateLocale, { ...options, timeZone: "UTC" }).format(
+      new Date(Date.UTC(year, month - 1, day)),
+    )
+  }
+
+  const lunarMonthOptions = $derived.by(() =>
+    Array.from({ length: 12 }, (_, idx) => {
+      const m = idx + 1
+      return {
+        value: m,
+        label: `${m} · ${lunarMonthName(m, false)}`,
+      }
+    }),
+  )
 
   function resolveInitialSolar(): string {
     const candidate = initialDateStr ?? todayDateStr
@@ -133,33 +305,59 @@
       lunarYearInput < LUNAR_MIN_YEAR ||
       lunarYearInput > LUNAR_MAX_YEAR
     ) {
-      return `Nhập năm âm lịch từ ${LUNAR_MIN_YEAR} đến ${LUNAR_MAX_YEAR}.`
+      return t("lunar.yearRangeError", { min: LUNAR_MIN_YEAR, max: LUNAR_MAX_YEAR })
     }
     if (selectedLunarMonthLength === 29 && lunarDayInput === 30) {
-      return `${getVietnameseLunarMonthName(lunarMonthInput, effectiveLunarLeap)} năm ${lunarYearInput} là tháng thiếu (chỉ có 29 ngày).`
+      return t("lunar.shortMonthError", {
+        month: lunarMonthName(lunarMonthInput, effectiveLunarLeap),
+        year: lunarYearInput,
+      })
     }
     if (!lunarToSolarResolution) {
-      return "Ngày âm lịch không hợp lệ."
+      return t("lunar.invalidDate")
     }
     return null
   })
 
   const formattedSolarLong = $derived.by(() => {
     if (!almanac) return ""
-    const weekday = WEEKDAY_LONG[weekdayFromJd(almanac.jd)]
-    const monthName = MONTH_LONG[almanac.solarMonth - 1]
-    return `${weekday}, ${monthName} ${almanac.solarDay}, ${almanac.solarYear}`
+    return formatUtcDate(almanac.solarYear, almanac.solarMonth, almanac.solarDay, {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    })
   })
 
   const relativeDaysLabel = $derived.by(() => {
     if (!activeSolarDateStr) return ""
     const diff = diffDaysIso(activeSolarDateStr, todayDateStr)
     if (diff === null) return ""
-    if (diff === 0) return "Today"
-    if (diff === 1) return "Tomorrow"
-    if (diff === -1) return "Yesterday"
-    return diff > 0 ? `in ${diff} days` : `${Math.abs(diff)} days ago`
+    if (diff === 0) return t("lunar.today")
+    if (diff === 1) return t("lunar.tomorrow")
+    if (diff === -1) return t("lunar.yesterday")
+    return diff > 0
+      ? t("lunar.inDays", { count: diff })
+      : t("lunar.daysAgo", { count: Math.abs(diff) })
   })
+
+  const isRelativeToday = $derived(activeSolarDateStr === todayDateStr)
+  const localizedHoliday = $derived(almanac ? holidayLabel(almanac) : null)
+  const lunarMonthLengthLabel = $derived(
+    almanac ? (almanac.monthLength === 30 ? t("lunar.monthFull") : t("lunar.monthShort")) : "",
+  )
+  const localizedLunarMonthLabel = $derived(
+    almanac ? lunarMonthName(almanac.lunarMonth, almanac.isLeapMonth) : "",
+  )
+  const localizedCanChiYear = $derived(almanac ? localizeCanChi(almanac.canChiYear) : "")
+  const localizedCanChiDay = $derived(almanac ? localizeCanChi(almanac.canChiDay) : "")
+  const localizedCanChiMonth = $derived.by(() => {
+    if (!almanac) return ""
+    if (locale !== "vi") return localizeCanChi(almanac.canChiMonth)
+    if (!almanac.isLeapMonth) return almanac.canChiMonth
+    return almanac.canChiMonth.replace(/\s*\(nhuận\)$/u, ` (${t("lunar.leapTag")})`)
+  })
+  const localizedTietKhi = $derived(almanac ? localizeTietKhi(almanac.tietKhi) : "")
 
   const upcomingMilestones = $derived(getUpcomingLunarMilestones(todayDateStr, 6))
 
@@ -180,7 +378,7 @@
   const recurrenceBadgeLabel = $derived.by(() => {
     const m = almanac ? almanac.lunarMonth : lunarMonthInput
     const d = almanac ? almanac.lunarDay : lunarDayInput
-    return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")} ÂL`
+    return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")} ${t("lunar.lunarAbbr")}`
   })
 
   function switchMode(nextMode: LookupMode) {
@@ -228,13 +426,33 @@
 
   function handleCreateNoteClick() {
     if (!activeSolarDateStr || !almanac) return
-    const holidaySuffix = almanac.lunarHoliday ? ` · ${almanac.lunarHoliday}` : ""
-    const prefill = `📅 ${activeSolarDateStr} (${almanac.lunarShortLabel} ÂL · ${almanac.canChiYear}${holidaySuffix})\n`
+    const holiday = holidayLabel(almanac)
+    const holidaySuffix = holiday ? ` · ${holiday}` : ""
+    const prefill = `📅 ${activeSolarDateStr} (${almanac.lunarShortLabel} ${t("lunar.lunarAbbr")} · ${localizeCanChi(almanac.canChiYear)}${holidaySuffix})\n`
     onCreateNoteForDate(activeSolarDateStr, prefill)
   }
 
-  function formatShortSolar(dateStr: string, weekdayIdx: number): string {
-    return `${WEEKDAY_SHORT[weekdayIdx]}, ${dateStr}`
+  function formatShortSolar(dateStr: string): string {
+    const parts = parseIsoDateParts(dateStr)
+    if (!parts) return dateStr
+    const weekday = formatUtcDate(parts.year, parts.month, parts.day, { weekday: "short" })
+    return `${weekday}, ${dateStr}`
+  }
+
+  function formatMilestoneTitle(item: LunarMilestoneOccurrence): string {
+    const dayAlmanac = getDayLunarAlmanac(item.solarDateStr)
+    if (!dayAlmanac) return item.title
+    if (item.kind === "holiday") {
+      return holidayLabel(dayAlmanac) ?? item.title
+    }
+    const monthName = lunarMonthName(dayAlmanac.lunarMonth, dayAlmanac.isLeapMonth)
+    return item.kind === "mung1"
+      ? t("lunar.mung1Of", { month: monthName })
+      : t("lunar.ramOf", { month: monthName })
+  }
+
+  function formatMilestoneLunarLabel(item: LunarMilestoneOccurrence): string {
+    return item.lunarLabel.replace(/\s*ÂL$/, ` ${t("lunar.lunarAbbr")}`)
   }
 
   function focusOnMount(node: HTMLElement) {
@@ -242,9 +460,9 @@
   }
 
   function formatMilestoneCountdown(daysUntil: number): string {
-    if (daysUntil === 0) return "Today"
-    if (daysUntil === 1) return "Tomorrow"
-    return `in ${daysUntil}d`
+    if (daysUntil === 0) return t("lunar.today")
+    if (daysUntil === 1) return t("lunar.tomorrow")
+    return t("lunar.inDaysShort", { count: daysUntil })
   }
 </script>
 
@@ -287,15 +505,15 @@
         <div class="lunar-header-title-wrap">
           <h2 id="lunar-modal-title" class="lunar-title">
             <span aria-hidden="true">🌙</span>
-            <span>Lunar Calendar & Converter</span>
+            <span>{t("lunar.title")}</span>
           </h2>
-          <span class="lunar-tz-badge">Âm lịch Việt Nam · UTC+7</span>
+          <span class="lunar-tz-badge">{t("lunar.tzBadge")}</span>
         </div>
         <button
           type="button"
           class="lunar-close-btn"
-          aria-label="Close Lunar Calendar lookup"
-          title="Close (Esc)"
+          aria-label={t("lunar.closeAria")}
+          title={t("lunar.closeTitle")}
           onclick={onClose}
         >
           ✕
@@ -304,7 +522,7 @@
 
       <div class="lunar-body">
         <!-- Mode Switcher -->
-        <div class="lunar-mode-bar" role="tablist" aria-label="Conversion direction">
+        <div class="lunar-mode-bar" role="tablist" aria-label={t("lunar.conversionDirectionAria")}>
           <button
             type="button"
             role="tab"
@@ -313,7 +531,7 @@
             aria-selected={mode === "solar-to-lunar"}
             onclick={() => switchMode("solar-to-lunar")}
           >
-            Solar → Lunar (Dương → Âm)
+            {t("lunar.modeSolarToLunar")}
           </button>
           <button
             type="button"
@@ -323,7 +541,7 @@
             aria-selected={mode === "lunar-to-solar"}
             onclick={() => switchMode("lunar-to-solar")}
           >
-            Lunar → Solar (Âm → Dương)
+            {t("lunar.modeLunarToSolar")}
           </button>
         </div>
 
@@ -331,7 +549,7 @@
         {#if mode === "solar-to-lunar"}
           <div class="lunar-input-row">
             <label class="lunar-field-label" for="lunar-solar-date-input">
-              <span>Solar date</span>
+              <span>{t("lunar.solarDate")}</span>
               <input
                 id="lunar-solar-date-input"
                 type="date"
@@ -343,14 +561,14 @@
                 }}
               />
             </label>
-            <div class="lunar-step-group" role="group" aria-label="Step date">
+            <div class="lunar-step-group" role="group" aria-label={t("lunar.stepDateAria")}>
               <button
                 type="button"
                 class="lunar-step-btn"
-                title="Previous day"
+                title={t("lunar.prevDay")}
                 onclick={() => stepSolarDays(-1)}
               >
-                ‹ Prev
+                {t("lunar.prev")}
               </button>
               <button
                 type="button"
@@ -358,15 +576,15 @@
                 disabled={solarInput === todayDateStr}
                 onclick={() => seedDate(todayDateStr)}
               >
-                Today
+                {t("lunar.today")}
               </button>
               <button
                 type="button"
                 class="lunar-step-btn"
-                title="Next day"
+                title={t("lunar.nextDay")}
                 onclick={() => stepSolarDays(1)}
               >
-                Next ›
+                {t("lunar.next")}
               </button>
             </div>
           </div>
@@ -374,7 +592,7 @@
           <div class="lunar-reverse-controls">
             <div class="lunar-reverse-fields">
               <label class="lunar-field-label" for="lunar-day-select">
-                <span>Ngày ÂL</span>
+                <span>{t("lunar.lunarDay")}</span>
                 <select
                   id="lunar-day-select"
                   class="lunar-select"
@@ -385,14 +603,16 @@
                 >
                   {#each Array.from({ length: 30 }, (_, i) => i + 1) as d (d)}
                     <option value={d}>
-                      Ngày {d}{d === 30 && selectedLunarMonthLength === 29 ? " (tháng thiếu)" : ""}
+                      {t("lunar.dayOption", { day: d })}{d === 30 && selectedLunarMonthLength === 29
+                        ? t("lunar.shortMonthSuffix")
+                        : ""}
                     </option>
                   {/each}
                 </select>
               </label>
 
               <label class="lunar-field-label" for="lunar-month-select">
-                <span>Tháng ÂL</span>
+                <span>{t("lunar.lunarMonth")}</span>
                 <select
                   id="lunar-month-select"
                   class="lunar-select"
@@ -402,14 +622,14 @@
                       Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10),
                     )}
                 >
-                  {#each LUNAR_MONTH_OPTIONS as opt (opt.value)}
+                  {#each lunarMonthOptions as opt (opt.value)}
                     <option value={opt.value}>{opt.label}</option>
                   {/each}
                 </select>
               </label>
 
               <label class="lunar-field-label" for="lunar-year-input">
-                <span>Năm ÂL</span>
+                <span>{t("lunar.lunarYear")}</span>
                 <input
                   id="lunar-year-input"
                   type="number"
@@ -432,13 +652,13 @@
                     lunarLeapInput = (e.currentTarget as HTMLInputElement).checked
                   }}
                 />
-                <span>Tháng nhuận</span>
+                <span>{t("lunar.leapMonth")}</span>
               </label>
               <span class="lunar-leap-hint">
                 {#if leapMonthForSelectedYear !== null}
-                  Năm {lunarYearInput} nhuận tháng {leapMonthForSelectedYear}
+                  {t("lunar.leapHint", { year: lunarYearInput, month: leapMonthForSelectedYear })}
                 {:else}
-                  Năm {lunarYearInput} không có tháng nhuận
+                  {t("lunar.noLeapHint", { year: lunarYearInput })}
                 {/if}
               </span>
             </div>
@@ -454,7 +674,7 @@
                       lunarDayInput = 29
                     }}
                   >
-                    Chọn ngày 29
+                    {t("lunar.chooseDay29")}
                   </button>
                 {/if}
               </div>
@@ -464,15 +684,15 @@
 
         <!-- Day Almanac Card -->
         {#if almanac}
-          <section class="lunar-almanac-card" aria-label="Day almanac details">
+          <section class="lunar-almanac-card" aria-label={t("lunar.almanacAria")}>
             <div class="almanac-split">
               <div class="almanac-col">
-                <span class="almanac-eyebrow">Solar · Dương lịch</span>
+                <span class="almanac-eyebrow">{t("lunar.solarEyebrow")}</span>
                 <div class="almanac-primary">{formattedSolarLong}</div>
                 <div class="almanac-sub-row">
                   <span class="almanac-iso">{almanac.solarDateStr}</span>
                   {#if relativeDaysLabel}
-                    <span class="almanac-rel-pill" data-today={relativeDaysLabel === "Today" || undefined}>
+                    <span class="almanac-rel-pill" data-today={isRelativeToday || undefined}>
                       {relativeDaysLabel}
                     </span>
                   {/if}
@@ -480,37 +700,37 @@
               </div>
 
               <div class="almanac-col almanac-col-lunar">
-                <span class="almanac-eyebrow">Lunar · Âm lịch</span>
+                <span class="almanac-eyebrow">{t("lunar.lunarEyebrow")}</span>
                 <div class="almanac-primary almanac-lunar-primary">
-                  {almanac.lunarShortLabel} ÂL
+                  {almanac.lunarShortLabel} {t("lunar.lunarAbbr")}
                   {#if almanac.isLeapMonth}
-                    <span class="almanac-tag-pill">Nhuận</span>
+                    <span class="almanac-tag-pill">{t("lunar.leapTag")}</span>
                   {/if}
                   {#if almanac.isMung1}
-                    <span class="almanac-tag-pill accent">Mùng 1</span>
+                    <span class="almanac-tag-pill accent">{t("lunar.mung1")}</span>
                   {:else if almanac.isRam}
-                    <span class="almanac-tag-pill accent">Rằm</span>
+                    <span class="almanac-tag-pill accent">{t("lunar.ram")}</span>
                   {/if}
                 </div>
                 <div class="almanac-sub-row">
-                  <span>{almanac.lunarMonthLabel} ({almanac.monthLengthLabel})</span>
+                  <span>{localizedLunarMonthLabel} ({lunarMonthLengthLabel})</span>
                   <span>·</span>
-                  <span>Năm {almanac.canChiYear}</span>
+                  <span>{t("lunar.yearOf", { name: localizedCanChiYear })}</span>
                 </div>
               </div>
             </div>
 
-            {#if almanac.lunarHoliday}
+            {#if localizedHoliday}
               <div class="almanac-holiday-bar">
                 <span aria-hidden="true">🏮</span>
-                <span>{almanac.lunarHoliday}</span>
+                <span>{localizedHoliday}</span>
               </div>
             {/if}
 
             <div class="almanac-meta-strip">
-              <span><strong>Ngày:</strong> {almanac.canChiDay}</span>
-              <span><strong>Tháng:</strong> {almanac.canChiMonth}</span>
-              <span><strong>Tiết khí:</strong> {almanac.tietKhi}</span>
+              <span><strong>{t("lunar.dayCanChi")}</strong> {localizedCanChiDay}</span>
+              <span><strong>{t("lunar.monthCanChi")}</strong> {localizedCanChiMonth}</span>
+              <span><strong>{t("lunar.tietKhi")}</strong> {localizedTietKhi}</span>
             </div>
 
             <div class="almanac-hoang-dao">
@@ -521,13 +741,13 @@
                 onclick={() => (showHoangDao = !showHoangDao)}
               >
                 <span class="hoang-dao-chevron" class:open={showHoangDao}>▸</span>
-                <span>Giờ Hoàng Đạo (6 khung giờ)</span>
+                <span>{t("lunar.hoangDao")}</span>
               </button>
               {#if showHoangDao}
                 <div class="hoang-dao-grid">
                   {#each almanac.hoangDaoHours as slot (slot.chi)}
                     <span class="hoang-dao-chip">
-                      <strong>{slot.chi}</strong> {slot.timeRange}
+                      <strong>{localizeChi(slot.chi)}</strong> {slot.timeRange}
                     </span>
                   {/each}
                 </div>
@@ -538,8 +758,8 @@
 
         <!-- Two-Column Reference Grid: Upcoming Milestones & Next 5 Years -->
         <div class="lunar-ref-grid">
-          <section class="lunar-ref-panel" aria-label="Upcoming Lunar milestones">
-            <h3 class="lunar-ref-heading">Sắp tới · Upcoming Markers</h3>
+          <section class="lunar-ref-panel" aria-label={t("lunar.upcomingAria")}>
+            <h3 class="lunar-ref-heading">{t("lunar.upcomingHeading")}</h3>
             <ul class="lunar-ref-list">
               {#each upcomingMilestones as item (item.solarDateStr)}
                 <li class="lunar-ref-item">
@@ -558,30 +778,30 @@
                         {:else}
                           🌕
                         {/if}
-                        {item.title}
+                        {formatMilestoneTitle(item)}
                       </span>
-                      <span class="ref-sub">{item.lunarLabel} → {item.solarDateStr}</span>
+                      <span class="ref-sub">{formatMilestoneLunarLabel(item)} → {item.solarDateStr}</span>
                     </span>
                     <span class="ref-countdown">{formatMilestoneCountdown(item.daysUntil)}</span>
                   </button>
                   <button
                     type="button"
                     class="lunar-ref-jump-btn"
-                    title="Jump to {item.solarDateStr} in Calendar"
-                    aria-label="Open {item.title} in Calendar"
+                    title={t("lunar.jumpCalendarTitle", { date: item.solarDateStr })}
+                    aria-label={t("lunar.openInCalendarAria", { title: formatMilestoneTitle(item) })}
                     onclick={() => onOpenInCalendar(item.solarDateStr)}
                   >
-                    Cal ↗
+                    {t("lunar.calJump")}
                   </button>
                 </li>
               {/each}
             </ul>
           </section>
 
-          <section class="lunar-ref-panel" aria-label="Next 5 years occurrences">
-            <h3 class="lunar-ref-heading">Tra cứu 5 năm · {recurrenceBadgeLabel}</h3>
+          <section class="lunar-ref-panel" aria-label={t("lunar.nextYearsAria")}>
+            <h3 class="lunar-ref-heading">{t("lunar.nextYearsHeading", { label: recurrenceBadgeLabel })}</h3>
             {#if nextFiveYearsOccurrences.length === 0}
-              <p class="lunar-ref-empty">Select a valid lunar date to see upcoming years.</p>
+              <p class="lunar-ref-empty">{t("lunar.selectValidDate")}</p>
             {:else}
               <ul class="lunar-ref-list">
                 {#each nextFiveYearsOccurrences as occ (occ.lunarYear)}
@@ -594,17 +814,17 @@
                     >
                       <span class="ref-main">
                         <span class="ref-title">
-                          {occ.lunarYear} · {occ.canChiYear}
+                          {occ.lunarYear} · {localizeCanChi(occ.canChiYear)}
                           {#if occ.adjustedTo29}
-                            <span class="ref-adjusted-tag">29 ÂL</span>
+                            <span class="ref-adjusted-tag">{t("lunar.adjustedDay")}</span>
                           {/if}
                         </span>
                         <span class="ref-sub">
-                          {formatShortSolar(occ.solarDateStr, occ.weekdayIndex)}
+                          {formatShortSolar(occ.solarDateStr)}
                         </span>
                       </span>
                       {#if occ.isWeekend}
-                        <span class="ref-weekend-pill">Weekend</span>
+                        <span class="ref-weekend-pill">{t("lunar.weekend")}</span>
                       {/if}
                     </button>
                   </li>
@@ -625,7 +845,7 @@
               if (activeSolarDateStr) onOpenInCalendar(activeSolarDateStr)
             }}
           >
-            Open in Calendar
+            {t("lunar.openInCalendar")}
           </button>
           <button
             type="button"
@@ -635,7 +855,7 @@
               if (activeSolarDateStr) onOpenInTimeline(activeSolarDateStr)
             }}
           >
-            Open in Timeline
+            {t("lunar.openInTimeline")}
           </button>
         </div>
         <button
@@ -644,7 +864,7 @@
           disabled={!activeSolarDateStr || !almanac}
           onclick={handleCreateNoteClick}
         >
-          + Note / Reminder on Date
+          {t("lunar.createNote")}
         </button>
       </footer>
     </div>
