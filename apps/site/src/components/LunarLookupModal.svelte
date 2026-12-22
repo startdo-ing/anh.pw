@@ -168,6 +168,7 @@
   const translator = $derived(createTranslator(locale))
   const t = $derived(translator.t)
   const dateLocale = $derived(localeToDateLocale(locale))
+  const htmlLang = $derived(translator.htmlLang)
 
   function localizeCanChi(value: string): string {
     if (locale === "vi") return value
@@ -329,6 +330,16 @@
     })
   })
 
+  const formattedSolarInput = $derived.by(() => {
+    const parts = parseIsoDateParts(solarInput)
+    if (!parts) return solarInput
+    return formatUtcDate(parts.year, parts.month, parts.day, {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+  })
+
   const relativeDaysLabel = $derived.by(() => {
     if (!activeSolarDateStr) return ""
     const diff = diffDaysIso(activeSolarDateStr, todayDateStr)
@@ -362,6 +373,7 @@
   const upcomingMilestones = $derived(getUpcomingLunarMilestones(todayDateStr, 6))
 
   const nextFiveYearsOccurrences = $derived.by(() => {
+    if (mode === "lunar-to-solar" && lunarInputError) return []
     const baseParts = parseIsoDateParts(todayDateStr)
     const fromYear = baseParts?.year ?? 2026
     const targetMonth = almanac ? almanac.lunarMonth : lunarMonthInput
@@ -378,7 +390,8 @@
   const recurrenceBadgeLabel = $derived.by(() => {
     const m = almanac ? almanac.lunarMonth : lunarMonthInput
     const d = almanac ? almanac.lunarDay : lunarDayInput
-    return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")} ${t("lunar.lunarAbbr")}`
+    const leap = almanac ? almanac.isLeapMonth : effectiveLunarLeap
+    return `${formatLunarDateLabel(d, m, leap)} ${t("lunar.lunarAbbr")}`
   })
 
   function switchMode(nextMode: LookupMode) {
@@ -428,7 +441,7 @@
     if (!activeSolarDateStr || !almanac) return
     const holiday = holidayLabel(almanac)
     const holidaySuffix = holiday ? ` · ${holiday}` : ""
-    const prefill = `📅 ${activeSolarDateStr} (${almanac.lunarShortLabel} ${t("lunar.lunarAbbr")} · ${localizeCanChi(almanac.canChiYear)}${holidaySuffix})\n`
+    const prefill = `📅 ${activeSolarDateStr} (${formatLunarDateLabel(almanac.lunarDay, almanac.lunarMonth, almanac.isLeapMonth)} ${t("lunar.lunarAbbr")} · ${localizeCanChi(almanac.canChiYear)}${holidaySuffix})\n`
     onCreateNoteForDate(activeSolarDateStr, prefill)
   }
 
@@ -451,8 +464,19 @@
       : t("lunar.ramOf", { month: monthName })
   }
 
+  function formatLunarDateLabel(day: number, month: number, isLeapMonth = false): string {
+    const base = `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`
+    return isLeapMonth ? `${base} ${t("lunar.leapTag")}` : base
+  }
+
+  function formatMonthLength(label: string): string {
+    return locale === "zh" ? `（${label}）` : ` (${label})`
+  }
+
   function formatMilestoneLunarLabel(item: LunarMilestoneOccurrence): string {
-    return item.lunarLabel.replace(/\s*ÂL$/, ` ${t("lunar.lunarAbbr")}`)
+    const dayAlmanac = getDayLunarAlmanac(item.solarDateStr)
+    if (!dayAlmanac) return item.lunarLabel.replace(/\s*ÂL$/, ` ${t("lunar.lunarAbbr")}`)
+    return `${formatLunarDateLabel(dayAlmanac.lunarDay, dayAlmanac.lunarMonth, dayAlmanac.isLeapMonth)} ${t("lunar.lunarAbbr")}`
   }
 
   function focusOnMount(node: HTMLElement) {
@@ -463,6 +487,14 @@
     if (daysUntil === 0) return t("lunar.today")
     if (daysUntil === 1) return t("lunar.tomorrow")
     return t("lunar.inDaysShort", { count: daysUntil })
+  }
+
+  function openSolarDatePicker(input: HTMLInputElement) {
+    try {
+      input.showPicker()
+    } catch {
+      input.focus()
+    }
   }
 </script>
 
@@ -490,7 +522,7 @@
       aria-modal="true"
       aria-labelledby="lunar-modal-title"
       tabindex="-1"
-      use:focusOnMount
+      {@attach focusOnMount}
       onkeydown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault()
@@ -526,8 +558,7 @@
           <button
             type="button"
             role="tab"
-            class="lunar-mode-tab"
-            class:active={mode === "solar-to-lunar"}
+            class={["lunar-mode-tab", { active: mode === "solar-to-lunar" }]}
             aria-selected={mode === "solar-to-lunar"}
             onclick={() => switchMode("solar-to-lunar")}
           >
@@ -536,8 +567,7 @@
           <button
             type="button"
             role="tab"
-            class="lunar-mode-tab"
-            class:active={mode === "lunar-to-solar"}
+            class={["lunar-mode-tab", { active: mode === "lunar-to-solar" }]}
             aria-selected={mode === "lunar-to-solar"}
             onclick={() => switchMode("lunar-to-solar")}
           >
@@ -550,16 +580,22 @@
           <div class="lunar-input-row">
             <label class="lunar-field-label" for="lunar-solar-date-input">
               <span>{t("lunar.solarDate")}</span>
-              <input
-                id="lunar-solar-date-input"
-                type="date"
-                class="lunar-date-input"
-                value={solarInput}
-                oninput={(e) => {
-                  const val = (e.currentTarget as HTMLInputElement).value
-                  if (val) seedDate(val)
-                }}
-              />
+              <div class="lunar-date-picker">
+                <span class="lunar-date-display" aria-hidden="true">{formattedSolarInput}</span>
+                <span class="lunar-date-icon" aria-hidden="true">▾</span>
+                <input
+                  id="lunar-solar-date-input"
+                  type="date"
+                  class="lunar-date-input"
+                  lang={htmlLang}
+                  value={solarInput}
+                  onclick={(e) => openSolarDatePicker(e.currentTarget)}
+                  oninput={(e) => {
+                    const val = (e.currentTarget as HTMLInputElement).value
+                    if (val) seedDate(val)
+                  }}
+                />
+              </div>
             </label>
             <div class="lunar-step-group" role="group" aria-label={t("lunar.stepDateAria")}>
               <button
@@ -643,7 +679,7 @@
             </div>
 
             <div class="lunar-leap-row">
-              <label class="lunar-leap-checkbox" class:disabled={!canToggleLeapMonth}>
+              <label class={["lunar-leap-checkbox", { disabled: !canToggleLeapMonth }]}>
                 <input
                   type="checkbox"
                   checked={effectiveLunarLeap}
@@ -655,10 +691,12 @@
                 <span>{t("lunar.leapMonth")}</span>
               </label>
               <span class="lunar-leap-hint">
-                {#if leapMonthForSelectedYear !== null}
-                  {t("lunar.leapHint", { year: lunarYearInput, month: leapMonthForSelectedYear })}
-                {:else}
-                  {t("lunar.noLeapHint", { year: lunarYearInput })}
+                {#if lunarYearInput >= LUNAR_MIN_YEAR && lunarYearInput <= LUNAR_MAX_YEAR}
+                  {#if leapMonthForSelectedYear !== null}
+                    {t("lunar.leapHint", { year: lunarYearInput, month: leapMonthForSelectedYear })}
+                  {:else}
+                    {t("lunar.noLeapHint", { year: lunarYearInput })}
+                  {/if}
                 {/if}
               </span>
             </div>
@@ -702,7 +740,8 @@
               <div class="almanac-col almanac-col-lunar">
                 <span class="almanac-eyebrow">{t("lunar.lunarEyebrow")}</span>
                 <div class="almanac-primary almanac-lunar-primary">
-                  {almanac.lunarShortLabel} {t("lunar.lunarAbbr")}
+                  {formatLunarDateLabel(almanac.lunarDay, almanac.lunarMonth)}
+                  {t("lunar.lunarAbbr")}
                   {#if almanac.isLeapMonth}
                     <span class="almanac-tag-pill">{t("lunar.leapTag")}</span>
                   {/if}
@@ -713,7 +752,7 @@
                   {/if}
                 </div>
                 <div class="almanac-sub-row">
-                  <span>{localizedLunarMonthLabel} ({lunarMonthLengthLabel})</span>
+                  <span>{localizedLunarMonthLabel}{formatMonthLength(lunarMonthLengthLabel)}</span>
                   <span>·</span>
                   <span>{t("lunar.yearOf", { name: localizedCanChiYear })}</span>
                 </div>
@@ -740,7 +779,7 @@
                 aria-expanded={showHoangDao}
                 onclick={() => (showHoangDao = !showHoangDao)}
               >
-                <span class="hoang-dao-chevron" class:open={showHoangDao}>▸</span>
+                <span class={["hoang-dao-chevron", { open: showHoangDao }]}>▸</span>
                 <span>{t("lunar.hoangDao")}</span>
               </button>
               {#if showHoangDao}
@@ -754,6 +793,10 @@
               {/if}
             </div>
           </section>
+        {:else}
+          <section class="lunar-almanac-card lunar-almanac-empty" aria-label={t("lunar.almanacAria")}>
+            <p class="lunar-ref-empty">{t("lunar.invalidDate")}</p>
+          </section>
         {/if}
 
         <!-- Two-Column Reference Grid: Upcoming Milestones & Next 5 Years -->
@@ -765,12 +808,11 @@
                 <li class="lunar-ref-item">
                   <button
                     type="button"
-                    class="lunar-ref-select-btn"
-                    class:selected={activeSolarDateStr === item.solarDateStr}
+                    class={["lunar-ref-select-btn", { selected: activeSolarDateStr === item.solarDateStr }]}
                     onclick={() => selectSolarDate(item.solarDateStr)}
                   >
                     <span class="ref-main">
-                      <span class="ref-title">
+                      <span class="ref-title" title={formatMilestoneTitle(item)}>
                         {#if item.kind === "holiday"}
                           🏮
                         {:else if item.kind === "mung1"}
@@ -799,7 +841,11 @@
           </section>
 
           <section class="lunar-ref-panel" aria-label={t("lunar.nextYearsAria")}>
-            <h3 class="lunar-ref-heading">{t("lunar.nextYearsHeading", { label: recurrenceBadgeLabel })}</h3>
+            <h3 class="lunar-ref-heading">
+              {almanac
+                ? t("lunar.nextYearsHeading", { label: recurrenceBadgeLabel })
+                : t("lunar.nextYearsAria")}
+            </h3>
             {#if nextFiveYearsOccurrences.length === 0}
               <p class="lunar-ref-empty">{t("lunar.selectValidDate")}</p>
             {:else}
@@ -808,8 +854,7 @@
                   <li class="lunar-ref-item">
                     <button
                       type="button"
-                      class="lunar-ref-select-btn"
-                      class:selected={activeSolarDateStr === occ.solarDateStr}
+                      class={["lunar-ref-select-btn", { selected: activeSolarDateStr === occ.solarDateStr }]}
                       onclick={() => selectSolarDate(occ.solarDateStr)}
                     >
                       <span class="ref-main">
@@ -1046,7 +1091,7 @@
     align-self: flex-end;
   }
 
-  .lunar-date-input,
+  .lunar-date-picker,
   .lunar-select,
   .lunar-year-input {
     height: 36px;
@@ -1059,10 +1104,48 @@
     font-family: inherit;
   }
 
-  :global(html[data-theme="dark"]) .lunar-date-input,
+  .lunar-date-picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .lunar-date-picker:focus-within {
+    outline: 2px solid color-mix(in srgb, var(--color-tertiary, #c84b31) 55%, transparent);
+    outline-offset: 1px;
+  }
+
+  .lunar-date-display {
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  .lunar-date-icon {
+    color: var(--color-secondary, #706a60);
+    font-size: 0.72rem;
+    pointer-events: none;
+  }
+
+  .lunar-date-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+    font: inherit;
+  }
+
+  :global(html[data-theme="dark"]) .lunar-date-picker,
   :global(html[data-theme="dark"]) .lunar-select,
   :global(html[data-theme="dark"]) .lunar-year-input,
-  :global(html.dark) .lunar-date-input,
+  :global(html.dark) .lunar-date-picker,
   :global(html.dark) .lunar-select,
   :global(html.dark) .lunar-year-input {
     background: #27272a;
@@ -1443,9 +1526,13 @@
   .ref-title {
     font-size: 0.79rem;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .lunar-almanac-empty {
+    min-height: 5.5rem;
+    justify-content: center;
   }
 
   .ref-sub {
@@ -1623,7 +1710,7 @@
   }
 
   @media (pointer: coarse) {
-    .lunar-date-input,
+    .lunar-date-picker,
     .lunar-select,
     .lunar-year-input {
       font-size: 16px;
