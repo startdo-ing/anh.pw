@@ -195,6 +195,11 @@
   let monthViewYear = $state(initNow.getFullYear())
   let monthViewZero = $state(initNow.getMonth())
   let selectedMonthDay = $state<string | null>(null)
+  let overdueCollapsed = $state(false)
+
+  function toggleOverdueCollapsed() {
+    overdueCollapsed = !overdueCollapsed
+  }
 
   // Shared top-layer reschedule popover
   let reschedulePopoverEl: HTMLDivElement | null = null
@@ -1543,10 +1548,23 @@
     {:else if scope === "month"}
       {#if monthViewData.overdue.length > 0}
         <div class="tasks-section">
-          <div class="tasks-section-header danger">
-            <span>🔥 Overdue ({monthViewData.overdue.length})</span>
-          </div>
-          {@render taskList(monthViewData.overdue)}
+          <button
+            type="button"
+            class="tasks-section-header danger tasks-section-toggle"
+            aria-expanded={!overdueCollapsed}
+            aria-controls="tasks-overdue-list"
+            onclick={toggleOverdueCollapsed}
+          >
+            <span class="tasks-section-toggle-main">
+              <span class={["tasks-section-chevron", { collapsed: overdueCollapsed }]} aria-hidden="true"></span>
+              <span>🔥 Overdue ({monthViewData.overdue.length})</span>
+            </span>
+          </button>
+          {#if !overdueCollapsed}
+            <div id="tasks-overdue-list">
+              {@render taskList(monthViewData.overdue)}
+            </div>
+          {/if}
         </div>
       {/if}
 
@@ -1662,10 +1680,23 @@
     {:else if scope === "week"}
       {#if weekViewData.overdue.length > 0}
         <div class="tasks-section">
-          <div class="tasks-section-header danger">
-            <span>🔥 Overdue ({weekViewData.overdue.length})</span>
-          </div>
-          {@render taskList(weekViewData.overdue)}
+          <button
+            type="button"
+            class="tasks-section-header danger tasks-section-toggle"
+            aria-expanded={!overdueCollapsed}
+            aria-controls="tasks-overdue-list"
+            onclick={toggleOverdueCollapsed}
+          >
+            <span class="tasks-section-toggle-main">
+              <span class={["tasks-section-chevron", { collapsed: overdueCollapsed }]} aria-hidden="true"></span>
+              <span>🔥 Overdue ({weekViewData.overdue.length})</span>
+            </span>
+          </button>
+          {#if !overdueCollapsed}
+            <div id="tasks-overdue-list">
+              {@render taskList(weekViewData.overdue)}
+            </div>
+          {/if}
         </div>
       {/if}
 
@@ -1731,17 +1762,40 @@
         <div class="tasks-sections-stack">
           {#each agendaSections as section (section.id)}
             <div class="tasks-section">
-              <div class="tasks-section-header {section.tone ?? ''}">
-                <span>
-                  <span aria-hidden="true">{section.icon}</span>
-                  {section.title}
-                </span>
-                <span class="section-count">{section.items.length}</span>
-              </div>
-              {#if section.items.length === 0 && section.emptyHint}
-                <div class="tasks-empty small">{section.emptyHint}</div>
+              {#if section.id === "overdue"}
+                <button
+                  type="button"
+                  class="tasks-section-header danger tasks-section-toggle"
+                  aria-expanded={!overdueCollapsed}
+                  aria-controls="tasks-overdue-list"
+                  onclick={toggleOverdueCollapsed}
+                >
+                  <span class="tasks-section-toggle-main">
+                    <span class={["tasks-section-chevron", { collapsed: overdueCollapsed }]} aria-hidden="true"></span>
+                    <span aria-hidden="true">{section.icon}</span>
+                    {section.title}
+                  </span>
+                  <span class="section-count">{section.items.length}</span>
+                </button>
               {:else}
-                {@render taskList(section.items)}
+                <div class="tasks-section-header {section.tone ?? ''}">
+                  <span>
+                    <span aria-hidden="true">{section.icon}</span>
+                    {section.title}
+                  </span>
+                  <span class="section-count">{section.items.length}</span>
+                </div>
+              {/if}
+              {#if section.id !== "overdue" || !overdueCollapsed}
+                {#if section.items.length === 0 && section.emptyHint}
+                  <div class="tasks-empty small">{section.emptyHint}</div>
+                {:else if section.id === "overdue"}
+                  <div id="tasks-overdue-list">
+                    {@render taskList(section.items)}
+                  </div>
+                {:else}
+                  {@render taskList(section.items)}
+                {/if}
               {/if}
             </div>
           {/each}
@@ -2520,6 +2574,48 @@
     font-weight: 700;
     color: var(--color-primary, #0f172a);
     padding: 0.2rem 0.25rem;
+  }
+
+  .tasks-section-toggle {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    padding: 0.28rem 0.35rem;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+
+  .tasks-section-toggle:hover,
+  .tasks-section-toggle:active {
+    opacity: 1;
+    transform: none;
+    background: color-mix(in srgb, var(--color-accent-rose) 10%, transparent);
+  }
+
+  .tasks-section-toggle-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .tasks-section-chevron {
+    width: 0.42rem;
+    height: 0.42rem;
+    flex: 0 0 auto;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform 120ms ease;
+  }
+
+  .tasks-section-chevron.collapsed {
+    transform: rotate(-45deg);
   }
 
   .tasks-section-header.danger {
