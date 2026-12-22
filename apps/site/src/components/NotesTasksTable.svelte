@@ -848,6 +848,8 @@
     flex-direction: column;
     gap: 0.65rem;
     min-width: 0;
+    container-type: inline-size;
+    container-name: tasks-table;
   }
 
   .tasks-table-filterbar {
@@ -915,13 +917,18 @@
   .table-filter-controls {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.4rem;
+    flex: 1 1 28rem;
     flex-wrap: wrap;
+    min-width: 0;
   }
 
   .table-filter-select,
   .table-chip-btn,
   :global(.table-columns-btn) {
+    width: auto;
+    max-width: 100%;
     height: 32px;
     padding: 0 0.6rem;
     border-radius: 8px;
@@ -936,6 +943,11 @@
     align-items: center;
     gap: 0.3rem;
     white-space: nowrap;
+  }
+
+  .table-filter-select {
+    min-width: 8.75rem;
+    padding-right: 1.6rem;
   }
 
   .table-chip-btn.active {
@@ -1007,7 +1019,12 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    margin: 0;
     font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-primary);
     cursor: pointer;
     padding: 0.2rem 0.25rem;
     border-radius: 6px;
@@ -1219,8 +1236,10 @@
   }
 
   .table-inline-select {
+    width: auto;
+    max-width: 100%;
     height: 26px;
-    padding: 0 0.4rem;
+    padding: 0 1.35rem 0 0.4rem;
     border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
@@ -1426,5 +1445,47 @@
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
+  }
+
+  @container tasks-table (max-width: 980px) {
+    .tasks-table-filterbar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: stretch;
+    }
+
+    .table-search-box {
+      max-width: none;
+      min-width: 0;
+    }
+
+    .table-filter-controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      justify-content: stretch;
+      flex: none;
+    }
+
+    .table-filter-select,
+    .table-chip-btn,
+    :global(.table-columns-btn) {
+      width: 100%;
+      min-width: 0;
+      justify-content: center;
+    }
+
+    .table-filter-select {
+      justify-content: flex-start;
+    }
+
+    .table-filter-controls > :global(.table-columns-btn:last-child:nth-child(odd)) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container tasks-table (max-width: 560px) {
+    .table-filter-controls {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>
