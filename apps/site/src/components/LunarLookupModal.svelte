@@ -1352,6 +1352,8 @@
     background: transparent;
     color: var(--color-secondary, #706a60);
     cursor: pointer;
+    justify-content: center;
+    text-align: center;
     transition: background-color 140ms ease, color 140ms ease;
   }
 
