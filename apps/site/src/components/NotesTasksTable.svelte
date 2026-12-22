@@ -6,6 +6,7 @@
     PopoverTitle,
     PopoverTrigger,
   } from "@ui-sdk/svelte/popover"
+  import type { Attachment } from "svelte/attachments"
   import type { MemoItem } from "../lib/models/memos"
   import {
     formatDueBadgeLabel,
@@ -83,6 +84,72 @@
   let spaceFilter = $state("all")
   let tagFilter = $state("all")
   let onlyPinned = $state(false)
+
+  let tableScrollEl: HTMLDivElement | null = null
+  let tableOverflow = $state(false)
+  let tableThumbWidth = $state(100)
+  let tableThumbOffset = $state(0)
+  let tableScrollRatio = $state(0)
+
+  function syncTableScroll(node: HTMLDivElement) {
+    const maxScroll = node.scrollWidth - node.clientWidth
+    tableOverflow = maxScroll > 1
+    if (maxScroll <= 1) {
+      tableThumbWidth = 100
+      tableThumbOffset = 0
+      tableScrollRatio = 0
+      return
+    }
+    const widthPct = Math.max(14, (node.clientWidth / node.scrollWidth) * 100)
+    tableThumbWidth = widthPct
+    tableScrollRatio = node.scrollLeft / maxScroll
+    tableThumbOffset = tableScrollRatio * (100 - widthPct)
+  }
+
+  const bindTableScroll: Attachment<HTMLDivElement> = (node) => {
+    tableScrollEl = node
+    const update = () => syncTableScroll(node)
+    node.addEventListener("scroll", update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    const table = node.querySelector("table")
+    if (table) observer.observe(table)
+    update()
+    return () => {
+      node.removeEventListener("scroll", update)
+      observer.disconnect()
+      if (tableScrollEl === node) tableScrollEl = null
+    }
+  }
+
+  function scrollTableFromTrack(event: PointerEvent) {
+    const track = event.currentTarget
+    const node = tableScrollEl
+    if (!(track instanceof HTMLDivElement) || !node) return
+    const rect = track.getBoundingClientRect()
+    const style = getComputedStyle(track)
+    const padLeft = Number.parseFloat(style.paddingLeft) || 0
+    const padRight = Number.parseFloat(style.paddingRight) || 0
+    const innerWidth = rect.width - padLeft - padRight
+    const maxScroll = node.scrollWidth - node.clientWidth
+    if (maxScroll <= 0 || innerWidth <= 0) return
+    const apply = (clientX: number) => {
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left - padLeft) / innerWidth))
+      const next = ratio * maxScroll
+      node.scrollLeft = maxScroll - next < 6 ? maxScroll : next
+    }
+    apply(event.clientX)
+    track.setPointerCapture(event.pointerId)
+    const move = (next: PointerEvent) => apply(next.clientX)
+    const stop = () => {
+      track.removeEventListener("pointermove", move)
+      track.removeEventListener("pointerup", stop)
+      track.removeEventListener("pointercancel", stop)
+    }
+    track.addEventListener("pointermove", move)
+    track.addEventListener("pointerup", stop)
+    track.addEventListener("pointercancel", stop)
+  }
 
   let sortKey = $state<TaskTableSortKey>("default")
   let sortDir = $state<TaskTableSortDir>("asc")
@@ -450,7 +517,8 @@
       </div>
     </div>
   {:else}
-    <div class="tasks-table-scroll">
+    <div class="tasks-table-shell">
+    <div id="tasks-table-scroll" class="tasks-table-scroll" {@attach bindTableScroll}>
       <table class="tasks-table">
         <thead>
           <tr>
@@ -839,6 +907,44 @@
         </VirtualWindow>
       </table>
     </div>
+    {#if tableOverflow}
+      <div
+        class="tasks-table-hscroll"
+        role="scrollbar"
+        tabindex="0"
+        aria-label="Scroll task columns"
+        aria-controls="tasks-table-scroll"
+        aria-orientation="horizontal"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(tableScrollRatio * 100)}
+        onpointerdown={scrollTableFromTrack}
+        onkeydown={(event) => {
+          const node = tableScrollEl
+          if (!node) return
+          if (event.key === "ArrowRight") {
+            event.preventDefault()
+            node.scrollLeft += 80
+          } else if (event.key === "ArrowLeft") {
+            event.preventDefault()
+            node.scrollLeft -= 80
+          } else if (event.key === "Home") {
+            event.preventDefault()
+            node.scrollLeft = 0
+          } else if (event.key === "End") {
+            event.preventDefault()
+            node.scrollLeft = node.scrollWidth
+          }
+        }}
+      >
+        <div
+          class="tasks-table-hscroll-thumb"
+          style:width="{tableThumbWidth}%"
+          style:margin-left="{tableThumbOffset}%"
+        ></div>
+      </div>
+    {/if}
+    </div>
   {/if}
 </div>
 
@@ -1066,21 +1172,55 @@
     background: var(--color-tertiary-soft);
   }
 
-  .tasks-table-scroll {
+  .tasks-table-shell {
     width: 100%;
-    overflow-x: auto;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
     border-radius: 12px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     box-shadow: var(--shadow-card);
   }
 
-  .tasks-table {
+  .tasks-table-scroll {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .tasks-table-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tasks-table-hscroll {
+    height: 14px;
+    padding: 4px 0;
+    box-sizing: border-box;
+    background: var(--color-surface-subtle);
+    border-top: 1px solid var(--color-border);
+    cursor: pointer;
+  }
+
+  .tasks-table-hscroll-thumb {
+    height: 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-secondary) 55%, transparent);
+  }
+
+  .tasks-table-hscroll:hover .tasks-table-hscroll-thumb {
+    background: color-mix(in srgb, var(--color-secondary) 75%, transparent);
+  }
+
+  .tasks-table {
+    width: max-content;
+    min-width: 100%;
     border-collapse: collapse;
     text-align: left;
     font-size: 0.82rem;
-    min-width: 720px;
   }
 
   .tasks-table thead th {
@@ -1147,6 +1287,11 @@
   .col-done {
     width: 40px;
     text-align: center;
+  }
+
+  .col-actions {
+    min-width: 8.5rem;
+    white-space: nowrap;
   }
 
   .table-check-btn {
@@ -1345,11 +1490,16 @@
     color: var(--color-tertiary);
   }
 
+  .col-tags {
+    min-width: 9.5rem;
+    max-width: 14rem;
+  }
+
   .table-tags-list {
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem;
-    max-width: 200px;
+    max-width: 14rem;
   }
 
   .table-geo-link,
