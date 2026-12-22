@@ -1,5 +1,5 @@
 export const VIRTUAL_WINDOW_MIN_COUNT = 16
-export const VIRTUAL_WINDOW_OVERSCAN_PX = 640
+export const VIRTUAL_WINDOW_OVERSCAN_VIEWPORTS = 3
 export const VIRTUAL_WINDOW_INITIAL_COUNT = 24
 export const VIRTUAL_WINDOW_DEFAULT_ESTIMATE = 220
 export const VIRTUAL_WINDOW_DEFAULT_GAP = 16
@@ -19,6 +19,17 @@ export interface PrefixOffsets {
 
 export function measuredOrEstimate(measured: number | undefined, estimate: number): number {
   return measured && measured > 0 ? measured : estimate
+}
+
+export function resolveOverscanPx(
+  viewportSize: number,
+  options?: { overscanPx?: number; overscanViewports?: number },
+): number {
+  if (options?.overscanPx != null && Number.isFinite(options.overscanPx)) {
+    return Math.max(0, options.overscanPx)
+  }
+  const viewports = options?.overscanViewports ?? VIRTUAL_WINDOW_OVERSCAN_VIEWPORTS
+  return Math.max(0, viewportSize) * Math.max(0, viewports)
 }
 
 export function buildPrefixOffsets(

@@ -7,6 +7,7 @@ import {
   distributeLeftToRight,
   gridRowCount,
   measuredOrEstimate,
+  resolveOverscanPx,
 } from "./virtualWindow"
 
 describe("virtual window math", () => {
@@ -20,6 +21,13 @@ describe("virtual window math", () => {
     const { offsets, totalSize } = buildPrefixOffsets(3, () => 100, 10)
     expect(offsets).toEqual([0, 110, 220, 320])
     expect(totalSize).toBe(320)
+  })
+
+  test("resolveOverscanPx pre-renders multiple viewports unless a pixel override is set", () => {
+    expect(resolveOverscanPx(800)).toBe(2400)
+    expect(resolveOverscanPx(700, { overscanViewports: 2 })).toBe(1400)
+    expect(resolveOverscanPx(800, { overscanPx: 640 })).toBe(640)
+    expect(resolveOverscanPx(0)).toBe(0)
   })
 
   test("computeVirtualRange windows items around the viewport with overscan", () => {
@@ -36,6 +44,22 @@ describe("virtual window math", () => {
     expect(range.padStart).toBe(400)
     expect(range.padEnd).toBe(1300)
     expect(range.totalSize).toBe(2000)
+  })
+
+  test("computeVirtualRange keeps several mobile viewports of notes mounted", () => {
+    const { offsets } = buildPrefixOffsets(40, () => 260, 16)
+    const viewportSize = 700
+    const range = computeVirtualRange({
+      count: 40,
+      offsets,
+      scrollOffset: 2800,
+      viewportSize,
+      overscanPx: resolveOverscanPx(viewportSize),
+    })
+    const renderedPx = (offsets[range.end] ?? 0) - (offsets[range.start] ?? 0)
+    expect(range.start).toBeGreaterThan(0)
+    expect(range.end).toBeLessThan(40)
+    expect(renderedPx).toBeGreaterThanOrEqual(viewportSize * 5)
   })
 
   test("computeVirtualRange keeps a spacer when scrolled past the list", () => {
