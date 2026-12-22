@@ -437,6 +437,10 @@ html:has(.site-body--app),
   overflow: hidden;
 }
 
+[data-sonner-toast].toast-open-recycle {
+  cursor: pointer;
+}
+
 /* ── Layout Shells ── */
 .shell {
   max-width: var(--content-width);

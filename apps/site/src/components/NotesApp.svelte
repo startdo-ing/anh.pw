@@ -1392,8 +1392,26 @@
     activeCardMenuId = activeCardMenuId === id ? null : id
   }
 
+  const RECYCLE_BIN_TOAST_ID = "note-moved-to-recycle-bin"
+
+  function openRecycleBinFromToast() {
+    toast.dismiss(RECYCLE_BIN_TOAST_ID)
+    void switchPrimaryView("trash")
+  }
+
   function handleWindowClick(e: MouseEvent) {
     const target = e.target as HTMLElement
+
+    const recycleToast = target.closest<HTMLElement>("[data-sonner-toast].toast-open-recycle")
+    if (
+      recycleToast &&
+      !target.closest("[data-close-button]") &&
+      recycleToast.getAttribute("data-swiping") !== "true" &&
+      recycleToast.getAttribute("data-swiped") !== "true"
+    ) {
+      openRecycleBinFromToast()
+      return
+    }
 
     // Handle code block copy button clicks
     const copyBtn = target.closest<HTMLButtonElement>(".copy-code-btn")
@@ -1430,6 +1448,18 @@
   function handleWindowKeydown(e: KeyboardEvent) {
     if (lightboxOpenIndex !== null) {
       return
+    }
+
+    if (e.key === "Enter" || e.key === " ") {
+      const focused = document.activeElement
+      if (
+        focused instanceof HTMLElement &&
+        focused.matches("[data-sonner-toast].toast-open-recycle")
+      ) {
+        e.preventDefault()
+        openRecycleBinFromToast()
+        return
+      }
     }
 
     // 1. Ctrl+F / Cmd+F: Focus search input
@@ -3819,11 +3849,15 @@
     if (drawerOpen && (drawerMemoId === id || drawerMemo?.id === id)) {
       closeNoteRightDrawer()
     }
-    toast.success(
-      permanent
-        ? `${isTask ? "Task" : "Note"} permanently deleted`
-        : `${isTask ? "Task" : "Note"} moved to Recycle Bin`,
-    )
+    if (permanent) {
+      toast.success(`${isTask ? "Task" : "Note"} permanently deleted`)
+    } else {
+      toast.success(`${isTask ? "Task" : "Note"} moved to Recycle Bin`, {
+        id: RECYCLE_BIN_TOAST_ID,
+        class: "toast-open-recycle",
+        description: "Open Recycle Bin",
+      })
+    }
 
     try {
       const params = new URLSearchParams()
@@ -3852,6 +3886,7 @@
       trashMemos = previousTrashMemos
       stats = previousStats
       filteredTotal = previousFilteredTotal
+      toast.dismiss(RECYCLE_BIN_TOAST_ID)
       toast.error("Failed to delete note")
     }
   }
