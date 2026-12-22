@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte"
+  import { tick, untrack } from "svelte"
   import {
     Popover,
     PopoverContent,
@@ -368,7 +368,10 @@
       name: DAY_HAN_VIET[locale][day] ?? "",
     })
     return day === 30 && selectedLunarMonthLength === 29
-      ? `${named}${t("lunar.shortMonthSuffix")}`
+      ? t("lunar.dayOptionNamedShort", {
+          day: t("lunar.dayOption", { day }),
+          name: DAY_HAN_VIET[locale][day] ?? "",
+        })
       : named
   }
 
@@ -639,12 +642,27 @@
   function openYearDecade(start: number) {
     yearPickerDecade = start
     yearPickerLayer = "year"
+    void focusYearPickerChoice()
+  }
+
+  function showYearDecades() {
+    yearPickerLayer = "decade"
+    void focusYearPickerChoice()
+  }
+
+  async function focusYearPickerChoice() {
+    await tick()
+    const popover = document.querySelector(".lunar-year-popover")
+    const current = popover?.querySelector<HTMLButtonElement>(".lunar-year-choice.current")
+    const first = popover?.querySelector<HTMLButtonElement>(".lunar-year-choice")
+    ;(current ?? first)?.focus()
   }
 
   function handleYearPickerOpenChange(nextOpen: boolean) {
     if (nextOpen) {
       yearPickerLayer = "decade"
       yearPickerDecade = Math.floor(lunarYearInput / 10) * 10
+      void focusYearPickerChoice()
     }
   }
 
@@ -710,9 +728,14 @@
 </script>
 
 <svelte:window
+  onkeydowncapture={(e) => {
+    if (!open || e.key !== "Escape" || !yearPickerOpen) return
+    e.preventDefault()
+    e.stopPropagation()
+    yearPickerOpen = false
+  }}
   onkeydown={(e) => {
     if (open && e.key === "Escape") {
-      if (yearPickerOpen) return
       e.preventDefault()
       e.stopPropagation()
       onClose()
@@ -736,13 +759,7 @@
       tabindex="-1"
       {@attach focusOnMount}
       onkeydown={(e) => {
-        if (e.key === "Escape") {
-          if (yearPickerOpen) return
-          e.preventDefault()
-          e.stopPropagation()
-          onClose()
-          return
-        }
+        if (e.key === "Escape") return
         e.stopPropagation()
       }}
     >
@@ -867,9 +884,7 @@
                         <button
                           type="button"
                           class="lunar-year-back"
-                          onclick={() => {
-                            yearPickerLayer = "decade"
-                          }}
+                          onclick={() => showYearDecades()}
                         >
                           {t("lunar.backToDecades")}
                         </button>
@@ -1373,6 +1388,11 @@
     align-self: flex-end;
   }
 
+  .lunar-field-label > span {
+    text-transform: uppercase;
+    letter-spacing: var(--letter-spacing-label, 0.02em);
+  }
+
   .lunar-date-picker,
   .lunar-select {
     height: 36px;
@@ -1382,6 +1402,7 @@
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
     font-size: 0.86rem;
+    font-weight: 600;
     font-family: inherit;
   }
 
@@ -1398,6 +1419,7 @@
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
     font-size: 0.86rem;
+    font-weight: 600;
     font-family: inherit;
     cursor: pointer;
     text-align: left;
@@ -1470,6 +1492,18 @@
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
     box-shadow: var(--shadow-modal, 0 16px 40px rgba(0, 0, 0, 0.16));
+  }
+
+  @media (max-width: 679px) {
+    :global(.lunar-year-popover[data-presentation="popover"]) {
+      width: calc(100vw - 1.5rem);
+      max-width: calc(100vw - 1.5rem);
+    }
+
+    :global(.lunar-year-popover[data-presentation="sheet"]) {
+      width: 100%;
+      max-width: 100%;
+    }
   }
 
   :global(html[data-theme="dark"] .lunar-year-popover),

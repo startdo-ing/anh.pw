@@ -471,13 +471,13 @@ export interface Messages {
   "lunar.lunarYear": string
   "lunar.dayOption": string
   "lunar.dayOptionNamed": string
+  "lunar.dayOptionNamedShort": string
   "lunar.monthOption": string
   "lunar.yearValue": string
   "lunar.decadeRange": string
   "lunar.pickDecade": string
   "lunar.pickYear": string
   "lunar.backToDecades": string
-  "lunar.shortMonthSuffix": string
   "lunar.leapMonth": string
   "lunar.leapHint": string
   "lunar.noLeapHint": string
@@ -1041,13 +1041,13 @@ const en: Messages = {
   "lunar.lunarYear": "Lunar year",
   "lunar.dayOption": "Day {day}",
   "lunar.dayOptionNamed": "{day} ({name})",
+  "lunar.dayOptionNamedShort": "{day} ({name}, short month)",
   "lunar.monthOption": "{month} ({name})",
   "lunar.yearValue": "{year} ({name})",
   "lunar.decadeRange": "{start}–{end}",
   "lunar.pickDecade": "Choose a decade",
   "lunar.pickYear": "Choose a year",
   "lunar.backToDecades": "Back to decades",
-  "lunar.shortMonthSuffix": " (short month)",
   "lunar.leapMonth": "Leap month",
   "lunar.leapHint": "Leap month in {year}: month {month}",
   "lunar.noLeapHint": "{year} has no leap month",
@@ -1592,13 +1592,13 @@ const zh: Messages = {
   "lunar.lunarYear": "农历年",
   "lunar.dayOption": "{day}日",
   "lunar.dayOptionNamed": "{day}（{name}）",
+  "lunar.dayOptionNamedShort": "{day}（{name}，小月）",
   "lunar.monthOption": "{month}（{name}）",
   "lunar.yearValue": "{year}（{name}）",
   "lunar.decadeRange": "{start}–{end}",
   "lunar.pickDecade": "选择年代",
   "lunar.pickYear": "选择年份",
   "lunar.backToDecades": "返回年代",
-  "lunar.shortMonthSuffix": "（小月）",
   "lunar.leapMonth": "闰月",
   "lunar.leapHint": "{year}年闰{month}月",
   "lunar.noLeapHint": "{year}年无闰月",
@@ -2163,13 +2163,13 @@ const vi: Messages = {
   "lunar.lunarYear": "Năm ÂL",
   "lunar.dayOption": "Ngày {day}",
   "lunar.dayOptionNamed": "{day} ({name})",
+  "lunar.dayOptionNamedShort": "{day} ({name}, tháng thiếu)",
   "lunar.monthOption": "{month} ({name})",
   "lunar.yearValue": "{year} ({name})",
   "lunar.decadeRange": "{start}–{end}",
   "lunar.pickDecade": "Chọn thập niên",
   "lunar.pickYear": "Chọn năm",
   "lunar.backToDecades": "Về thập niên",
-  "lunar.shortMonthSuffix": " (tháng thiếu)",
   "lunar.leapMonth": "Tháng nhuận",
   "lunar.leapHint": "Năm {year} nhuận tháng {month}",
   "lunar.noLeapHint": "Năm {year} không có tháng nhuận",
