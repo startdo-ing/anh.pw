@@ -1063,8 +1063,10 @@
 
             {#if sunTimes?.sunrise && sunTimes.sunset}
               <div class="almanac-sun-strip">
-                <span><strong>{t("lunar.sunrise")}</strong> {sunTimes.sunrise}</span>
-                <span><strong>{t("lunar.sunset")}</strong> {sunTimes.sunset}</span>
+                <div class="almanac-sun-times">
+                  <span><strong>{t("lunar.sunrise")}</strong> {sunTimes.sunrise}</span>
+                  <span><strong>{t("lunar.sunset")}</strong> {sunTimes.sunset}</span>
+                </div>
                 <span class="almanac-sun-place">{t("lunar.sunPlace")}</span>
               </div>
             {/if}
@@ -1803,11 +1805,19 @@
 
   .almanac-sun-strip {
     display: flex;
-    align-items: center;
-    gap: 0.9rem;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.12rem;
     font-size: 0.79rem;
     color: var(--color-secondary, #706a60);
+  }
+
+  .almanac-sun-times {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.9rem;
+    flex-wrap: wrap;
   }
 
   .almanac-sun-strip strong {
@@ -1816,7 +1826,15 @@
   }
 
   .almanac-sun-place {
-    margin-left: auto;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--color-primary, #191918);
+    letter-spacing: 0.01em;
+  }
+
+  :global(html[data-theme="dark"]) .almanac-sun-place,
+  :global(html.dark) .almanac-sun-place {
+    color: #f4f4f5;
   }
 
   :global(html[data-theme="dark"]) .almanac-sun-strip strong,
