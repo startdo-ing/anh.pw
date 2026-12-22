@@ -269,6 +269,49 @@ describe("scheduleResolver", () => {
     expect(decRam).toHaveLength(1)
     expect(decRam[0]?.occurrenceDateStr).toBe("2026-12-23")
     expect(decRam[0]?.lunarBadge).toBe("15/11 ÂL")
+    expect(febOcc[0]?.isAllDay).toBe(true)
+    expect(decRam[0]?.isAllDay).toBe(true)
+  })
+
+  test("treats missing start time as all-day and keeps timed MRs on the clock", () => {
+    const allDayMr = makeScheduleItem({
+      id: "mr-all-day",
+      title: "Offsite workshop",
+      dateStr: "2026-12-18",
+      startTime: null,
+      endTime: null,
+    })
+    const timedMr = makeScheduleItem({
+      id: "mr-timed",
+      dateStr: "2026-12-18",
+      startTime: "14:00",
+      endTime: "15:00",
+    })
+    const multiDayEvent = makeScheduleItem({
+      id: "ev-trip",
+      kind: "event",
+      title: "Da Nang Trip",
+      dateStr: "2026-12-20",
+      endDateStr: "2026-12-22",
+      startTime: null,
+      endTime: null,
+      attendees: [],
+    })
+
+    const occurrences = projectScheduleOccurrences({
+      items: [allDayMr, timedMr, multiDayEvent],
+      people: [],
+      startDateStr: "2026-12-18",
+      endDateStr: "2026-12-22",
+    })
+
+    expect(occurrences.map((o) => [o.occurrenceKey, o.isAllDay, o.startTime])).toEqual([
+      ["mr:mr-all-day:2026-12-18", true, null],
+      ["mr:mr-timed:2026-12-18", false, "14:00"],
+      ["event:ev-trip:2026-12-20", true, null],
+      ["event:ev-trip:2026-12-21", true, null],
+      ["event:ev-trip:2026-12-22", true, null],
+    ])
   })
 
   test("generates clean copyable MR invite text and valid RFC 5545 .ics", () => {
@@ -323,5 +366,33 @@ describe("scheduleResolver", () => {
     for (const rawLine of lateIcs.split("\r\n")) {
       expect(encoder.encode(rawLine).length).toBeLessThanOrEqual(75)
     }
+  })
+
+  test("exports all-day MRs and multi-day events as DATE values", () => {
+    const allDayMr = makeScheduleItem({
+      title: "Offsite workshop",
+      dateStr: "2026-12-18",
+      startTime: null,
+      endTime: null,
+    })
+    const invite = buildMrInviteText(allDayMr)
+    expect(invite).toContain("All day / TBD")
+
+    const allDayIcs = buildScheduleIcs(allDayMr)
+    expect(allDayIcs).toContain("DTSTART;VALUE=DATE:20261218\r\n")
+    expect(allDayIcs).toContain("DTEND;VALUE=DATE:20261219\r\n")
+
+    const trip = makeScheduleItem({
+      kind: "event",
+      title: "Da Nang Trip",
+      dateStr: "2026-12-20",
+      endDateStr: "2026-12-22",
+      startTime: null,
+      endTime: null,
+      attendees: [],
+    })
+    const tripIcs = buildScheduleIcs(trip)
+    expect(tripIcs).toContain("DTSTART;VALUE=DATE:20261220\r\n")
+    expect(tripIcs).toContain("DTEND;VALUE=DATE:20261223\r\n")
   })
 })

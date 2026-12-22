@@ -63,8 +63,12 @@
   let mrStatus = $state<MrStatus>("confirmed")
   let dateStr = $state("")
   let endDateStr = $state("")
+  let isAllDay = $state(false)
   let startTime = $state("")
   let endTime = $state("")
+  let lastTimedStart = $state("10:00")
+  let lastTimedEnd = $state("11:00")
+  let scheduleTimingTouched = $state(false)
   let recurrence = $state<ScheduleRecurrence>("none")
   let lunarMonth = $state(1)
   let lunarDay = $state(1)
@@ -104,8 +108,12 @@
     mrStatus = "confirmed"
     dateStr = initialDate
     endDateStr = ""
-    startTime = kind === "mr" ? "10:00" : ""
-    endTime = kind === "mr" ? "11:00" : ""
+    isAllDay = kind === "event"
+    startTime = isAllDay ? "" : "10:00"
+    endTime = isAllDay ? "" : "11:00"
+    lastTimedStart = "10:00"
+    lastTimedEnd = "11:00"
+    scheduleTimingTouched = false
     recurrence = "none"
     seedLunarFromSolar(initialDate)
     originYear = ""
@@ -128,8 +136,12 @@
     mrStatus = item.mrStatus
     dateStr = item.dateStr
     endDateStr = item.endDateStr ?? ""
+    isAllDay = !item.startTime
     startTime = item.startTime ?? ""
     endTime = item.endTime ?? ""
+    lastTimedStart = item.startTime ?? "10:00"
+    lastTimedEnd = item.endTime ?? "11:00"
+    scheduleTimingTouched = true
     recurrence = item.recurrence
     if (item.lunarMonth && item.lunarDay) {
       lunarMonth = item.lunarMonth
@@ -164,8 +176,8 @@
         icon: kind === "mr" ? "🤝" : "📅",
         description:
           kind === "mr"
-            ? "Title, date, time, status, and meeting location."
-            : "Title, date, time, recurrence, and event location.",
+            ? "Title, date, time or all day, status, and meeting location."
+            : "Title, date, time or all day, recurrence, and event location.",
       },
       {
         id: "people",
@@ -227,6 +239,42 @@
     })
   })
 
+  function setAllDay(next: boolean) {
+    scheduleTimingTouched = true
+    if (next) {
+      if (startTime) lastTimedStart = startTime
+      if (endTime) lastTimedEnd = endTime
+      startTime = ""
+      endTime = ""
+      isAllDay = true
+      return
+    }
+    isAllDay = false
+    startTime = lastTimedStart || "10:00"
+    endTime = lastTimedEnd || "11:00"
+  }
+
+  function applyKind(nextKind: ScheduleItemKind) {
+    kind = nextKind
+    if (nextKind === "mr") {
+      recurrence = "none"
+    } else if (activeSection === "outcome") {
+      activeSection = "basics"
+    }
+    if (editingItem || scheduleTimingTouched) return
+    if (nextKind === "event") {
+      isAllDay = true
+      startTime = ""
+      endTime = ""
+      return
+    }
+    isAllDay = false
+    startTime = "10:00"
+    endTime = "11:00"
+    lastTimedStart = "10:00"
+    lastTimedEnd = "11:00"
+  }
+
   function toggleAttendee(personId: string) {
     if (selectedPersonIds.includes(personId)) {
       selectedPersonIds = selectedPersonIds.filter((id) => id !== personId)
@@ -248,8 +296,8 @@
       mrStatus: kind === "mr" ? mrStatus : "confirmed",
       dateStr: parseIsoDateParts(dateStr) ? dateStr : editingItem.dateStr,
       endDateStr: kind === "event" && endDateStr ? endDateStr : null,
-      startTime: startTime || null,
-      endTime: endTime || null,
+      startTime: isAllDay ? null : startTime || null,
+      endTime: isAllDay ? null : endTime || null,
       location: location.trim() || null,
       agenda: agenda.trim(),
       attendees: selectedPeopleList.map((p) => ({
@@ -312,7 +360,12 @@
       activeSection = "basics"
       return
     }
-    if (startTime && endTime && !endDateStr && endTime <= startTime) {
+    if (!isAllDay && !startTime) {
+      errorMsg = "Start time is required, or mark this as all day."
+      activeSection = "basics"
+      return
+    }
+    if (!isAllDay && startTime && endTime && !endDateStr && endTime <= startTime) {
       errorMsg = "End time must be after start time."
       activeSection = "basics"
       return
@@ -335,8 +388,8 @@
       mrStatus: kind === "mr" ? mrStatus : "confirmed",
       dateStr,
       endDateStr: kind === "event" && endDateStr ? endDateStr : null,
-      startTime: startTime || null,
-      endTime: endTime || null,
+      startTime: isAllDay ? null : startTime || null,
+      endTime: isAllDay ? null : endTime || null,
       recurrence: kind === "event" ? recurrence : "none",
       lunarMonth: kind === "event" && recurrence === "yearly_lunar" ? lunarMonth : null,
       lunarDay:
@@ -480,10 +533,7 @@
                 class="sm-kind-tab"
                 class:active={kind === "mr"}
                 aria-selected={kind === "mr"}
-                onclick={() => {
-                  kind = "mr"
-                  recurrence = "none"
-                }}
+                onclick={() => applyKind("mr")}
               >
                 🤝 Appointment (MR)
               </button>
@@ -493,10 +543,7 @@
                 class="sm-kind-tab"
                 class:active={kind === "event"}
                 aria-selected={kind === "event"}
-                onclick={() => {
-                  kind = "event"
-                  if (activeSection === "outcome") activeSection = "basics"
-                }}
+                onclick={() => applyKind("event")}
               >
                 📅 Event / Milestone
               </button>
@@ -516,7 +563,7 @@
             </label>
 
             <!-- Date & Time -->
-            <div class="sm-grid-3">
+            <div class={isAllDay ? "sm-grid-1" : "sm-grid-3"}>
               <label class="sm-field">
                 <span>{recurrence === "none" ? "Date *" : "Anchor Solar Date *"}</span>
                 <input
@@ -532,15 +579,34 @@
                   }}
                 />
               </label>
-              <label class="sm-field">
-                <span>Start Time</span>
-                <input type="time" bind:value={startTime} />
-              </label>
-              <label class="sm-field">
-                <span>End Time</span>
-                <input type="time" bind:value={endTime} />
-              </label>
+              {#if !isAllDay}
+                <label class="sm-field">
+                  <span>Start Time</span>
+                  <input
+                    type="time"
+                    bind:value={startTime}
+                    oninput={() => (scheduleTimingTouched = true)}
+                  />
+                </label>
+                <label class="sm-field">
+                  <span>End Time</span>
+                  <input
+                    type="time"
+                    bind:value={endTime}
+                    oninput={() => (scheduleTimingTouched = true)}
+                  />
+                </label>
+              {/if}
             </div>
+
+            <label class="sm-all-day-toggle">
+              <input
+                type="checkbox"
+                checked={isAllDay}
+                onchange={(e) => setAllDay((e.currentTarget as HTMLInputElement).checked)}
+              />
+              <span>All day</span>
+            </label>
 
             {#if kind === "mr"}
               <div class="sm-grid-2">
@@ -1095,6 +1161,23 @@
     gap: 0.65rem;
   }
 
+  .sm-grid-1 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+
+  .sm-all-day-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: fit-content;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-primary);
+    cursor: pointer;
+  }
+
   .sm-field {
     display: flex;
     flex-direction: column;
@@ -1338,6 +1421,7 @@
 
     .sm-grid-2,
     .sm-grid-3,
+    .sm-grid-1,
     .sm-lunar-fields {
       grid-template-columns: 1fr;
     }
