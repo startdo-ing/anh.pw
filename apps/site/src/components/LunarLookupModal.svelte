@@ -1055,41 +1055,43 @@
               </div>
             {/if}
 
-            <div class="almanac-meta-strip">
-              <span><strong>{t("lunar.dayCanChi")}</strong> {localizedCanChiDay}</span>
-              <span><strong>{t("lunar.monthCanChi")}</strong> {localizedCanChiMonth}</span>
-              <span><strong>{t("lunar.tietKhi")}</strong> {localizedTietKhi}</span>
-            </div>
-
-            {#if sunTimes?.sunrise && sunTimes.sunset}
-              <div class="almanac-sun-strip">
-                <div class="almanac-sun-times">
-                  <span><strong>{t("lunar.sunrise")}</strong> {sunTimes.sunrise}</span>
-                  <span><strong>{t("lunar.sunset")}</strong> {sunTimes.sunset}</span>
-                </div>
-                <span class="almanac-sun-place">{t("lunar.sunPlace")}</span>
+            <div class="almanac-detail">
+              <div class="almanac-meta-strip">
+                <span><strong>{t("lunar.dayCanChi")}</strong> {localizedCanChiDay}</span>
+                <span><strong>{t("lunar.monthCanChi")}</strong> {localizedCanChiMonth}</span>
+                <span><strong>{t("lunar.tietKhi")}</strong> {localizedTietKhi}</span>
               </div>
-            {/if}
 
-            <div class="almanac-hoang-dao">
-              <button
-                type="button"
-                class="hoang-dao-toggle"
-                aria-expanded={showHoangDao}
-                onclick={() => (showHoangDao = !showHoangDao)}
-              >
-                <span class={["hoang-dao-chevron", { open: showHoangDao }]}>▸</span>
-                <span>{t("lunar.hoangDao")}</span>
-              </button>
-              {#if showHoangDao}
-                <div class="hoang-dao-grid">
-                  {#each almanac.hoangDaoHours as slot (slot.chi)}
-                    <span class="hoang-dao-chip">
-                      <strong>{localizeChi(slot.chi)}</strong> {slot.timeRange}
-                    </span>
-                  {/each}
+              {#if sunTimes?.sunrise && sunTimes.sunset}
+                <div class="almanac-sun-strip">
+                  <div class="almanac-sun-times">
+                    <span><strong>{t("lunar.sunrise")}</strong> {sunTimes.sunrise}</span>
+                    <span><strong>{t("lunar.sunset")}</strong> {sunTimes.sunset}</span>
+                  </div>
+                  <span class="almanac-sun-place">{t("lunar.sunPlace")}</span>
                 </div>
               {/if}
+
+              <div class="almanac-hoang-dao">
+                <button
+                  type="button"
+                  class="hoang-dao-toggle"
+                  aria-expanded={showHoangDao}
+                  onclick={() => (showHoangDao = !showHoangDao)}
+                >
+                  <span class={["hoang-dao-chevron", { open: showHoangDao }]}>▸</span>
+                  <span>{t("lunar.hoangDao")}</span>
+                </button>
+                {#if showHoangDao}
+                  <div class="hoang-dao-grid">
+                    {#each almanac.hoangDaoHours as slot (slot.chi)}
+                      <span class="hoang-dao-chip">
+                        <strong>{localizeChi(slot.chi)}</strong> {slot.timeRange}
+                      </span>
+                    {/each}
+                  </div>
+                {/if}
+              </div>
             </div>
           </section>
         {:else}
@@ -1782,6 +1784,15 @@
     align-self: flex-start;
   }
 
+  .almanac-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.45rem 0.85rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--color-border, rgba(101, 93, 83, 0.14));
+    align-items: start;
+  }
+
   .almanac-meta-strip {
     display: flex;
     align-items: center;
@@ -1789,8 +1800,7 @@
     flex-wrap: wrap;
     font-size: 0.79rem;
     color: var(--color-secondary, #706a60);
-    padding-top: 0.45rem;
-    border-top: 1px solid var(--color-border, rgba(101, 93, 83, 0.14));
+    grid-column: 1;
   }
 
   .almanac-meta-strip strong {
@@ -1810,6 +1820,10 @@
     gap: 0.12rem;
     font-size: 0.79rem;
     color: var(--color-secondary, #706a60);
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    padding-left: 0.85rem;
+    border-left: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
   }
 
   .almanac-sun-times {
@@ -1846,6 +1860,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
+    grid-column: 1;
   }
 
   .hoang-dao-toggle {
@@ -2146,6 +2161,7 @@
     }
 
     .almanac-split,
+    .almanac-detail,
     .lunar-ref-grid,
     .lunar-reverse-fields {
       grid-template-columns: 1fr;
@@ -2156,6 +2172,17 @@
       padding-top: 0.65rem;
       border-left: none;
       border-top: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
+    }
+
+    .almanac-sun-strip {
+      grid-column: 1;
+      grid-row: auto;
+      padding-left: 0;
+      border-left: none;
+    }
+
+    .almanac-hoang-dao {
+      grid-column: 1;
     }
 
     .lunar-footer {
