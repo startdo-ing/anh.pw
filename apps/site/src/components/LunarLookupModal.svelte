@@ -1,5 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte"
+  import {
+    Popover,
+    PopoverContent,
+    PopoverTitle,
+    PopoverTrigger,
+  } from "@ui-sdk/svelte/popover"
   import { createTranslator, type Locale, localeToDateLocale } from "../lib/i18n"
   import type { MessageKey } from "../lib/i18n/messages"
   import {
@@ -7,6 +13,7 @@
     type DayLunarAlmanac,
     DIA_CHI,
     diffDaysIso,
+    getCanChiYear,
     getDayLunarAlmanac,
     getLeapMonthOfLunarYear,
     getLunarMonthLength,
@@ -21,6 +28,7 @@
     THIEN_CAN,
     TIET_KHI_24,
   } from "../lib/lunar/vietnameseLunar"
+  import { getHoChiMinhSunTimes } from "../lib/lunar/sunTimes"
 
   interface Props {
     open: boolean
@@ -151,6 +159,142 @@
     "Kinh Trập": "惊蛰",
   }
 
+  const MONTH_HAN_VIET: Record<Locale, readonly string[]> = {
+    vi: [
+      "",
+      "Tháng Giêng",
+      "Tháng Hai",
+      "Tháng Ba",
+      "Tháng Tư",
+      "Tháng Năm",
+      "Tháng Sáu",
+      "Tháng Bảy",
+      "Tháng Tám",
+      "Tháng Chín",
+      "Tháng Mười",
+      "Tháng Một",
+      "Tháng Chạp",
+    ],
+    en: [
+      "",
+      "Giêng",
+      "Hai",
+      "Ba",
+      "Tư",
+      "Năm",
+      "Sáu",
+      "Bảy",
+      "Tám",
+      "Chín",
+      "Mười",
+      "Một",
+      "Chạp",
+    ],
+    zh: ["", "正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "腊月"],
+  }
+
+  const DAY_HAN_VIET: Record<Locale, readonly string[]> = {
+    vi: [
+      "",
+      "Mùng một",
+      "Mùng hai",
+      "Mùng ba",
+      "Mùng bốn",
+      "Mùng năm",
+      "Mùng sáu",
+      "Mùng bảy",
+      "Mùng tám",
+      "Mùng chín",
+      "Mùng mười",
+      "Mười một",
+      "Mười hai",
+      "Mười ba",
+      "Mười bốn",
+      "Rằm",
+      "Mười sáu",
+      "Mười bảy",
+      "Mười tám",
+      "Mười chín",
+      "Hai mươi",
+      "Hăm mốt",
+      "Hăm hai",
+      "Hăm ba",
+      "Hăm bốn",
+      "Hăm lăm",
+      "Hăm sáu",
+      "Hăm bảy",
+      "Hăm tám",
+      "Hăm chín",
+      "Ba mươi",
+    ],
+    en: [
+      "",
+      "Mùng một",
+      "Mùng hai",
+      "Mùng ba",
+      "Mùng bốn",
+      "Mùng năm",
+      "Mùng sáu",
+      "Mùng bảy",
+      "Mùng tám",
+      "Mùng chín",
+      "Mùng mười",
+      "Mười một",
+      "Mười hai",
+      "Mười ba",
+      "Mười bốn",
+      "Rằm",
+      "Mười sáu",
+      "Mười bảy",
+      "Mười tám",
+      "Mười chín",
+      "Hai mươi",
+      "Hăm mốt",
+      "Hăm hai",
+      "Hăm ba",
+      "Hăm bốn",
+      "Hăm lăm",
+      "Hăm sáu",
+      "Hăm bảy",
+      "Hăm tám",
+      "Hăm chín",
+      "Ba mươi",
+    ],
+    zh: [
+      "",
+      "初一",
+      "初二",
+      "初三",
+      "初四",
+      "初五",
+      "初六",
+      "初七",
+      "初八",
+      "初九",
+      "初十",
+      "十一",
+      "十二",
+      "十三",
+      "十四",
+      "十五",
+      "十六",
+      "十七",
+      "十八",
+      "十九",
+      "二十",
+      "廿一",
+      "廿二",
+      "廿三",
+      "廿四",
+      "廿五",
+      "廿六",
+      "廿七",
+      "廿八",
+      "廿九",
+      "三十",
+    ],
+  }
+
   const HOLIDAY_KEYS: Record<string, MessageKey> = {
     "1-1": "lunar.holidayTet1",
     "2-1": "lunar.holidayTet2",
@@ -211,6 +355,31 @@
     return isLeapMonth ? t("lunar.monthLeap", { month: base }) : base
   }
 
+  function lunarMonthPickerLabel(month: number): string {
+    return t("lunar.monthOption", {
+      month: t("lunar.monthN", { n: month }),
+      name: MONTH_HAN_VIET[locale][month] ?? "",
+    })
+  }
+
+  function lunarDayPickerLabel(day: number): string {
+    const named = t("lunar.dayOptionNamed", {
+      day: t("lunar.dayOption", { day }),
+      name: DAY_HAN_VIET[locale][day] ?? "",
+    })
+    return day === 30 && selectedLunarMonthLength === 29
+      ? `${named}${t("lunar.shortMonthSuffix")}`
+      : named
+  }
+
+  function formatLunarYearLabel(year: number): string {
+    return t("lunar.yearValue", { year, name: localizeCanChi(getCanChiYear(year)) })
+  }
+
+  function formatDecadeLabel(start: number, end: number): string {
+    return start === end ? String(start) : t("lunar.decadeRange", { start, end })
+  }
+
   function holidayLabel(almanac: DayLunarAlmanac): string | null {
     if (!almanac.lunarHoliday) return null
     if (
@@ -240,10 +409,36 @@
       const m = idx + 1
       return {
         value: m,
-        label: `${m} · ${lunarMonthName(m, false)}`,
+        label: lunarMonthPickerLabel(m),
       }
     }),
   )
+
+  const lunarDayOptions = $derived.by(() =>
+    Array.from({ length: 30 }, (_, idx) => {
+      const day = idx + 1
+      return {
+        value: day,
+        label: lunarDayPickerLabel(day),
+      }
+    }),
+  )
+
+  const lunarYearDecades = $derived.by(() => {
+    const decades: { start: number; end: number }[] = []
+    for (let start = LUNAR_MIN_YEAR; start <= LUNAR_MAX_YEAR; start += 10) {
+      decades.push({ start, end: Math.min(start + 9, LUNAR_MAX_YEAR) })
+    }
+    return decades
+  })
+
+  const yearsInSelectedDecade = $derived.by(() => {
+    const start = Math.max(yearPickerDecade, LUNAR_MIN_YEAR)
+    const end = Math.min(yearPickerDecade + 9, LUNAR_MAX_YEAR)
+    const years: number[] = []
+    for (let year = start; year <= end; year += 1) years.push(year)
+    return years
+  })
 
   function resolveInitialSolar(): string {
     const candidate = initialDateStr ?? todayDateStr
@@ -261,6 +456,9 @@
   let lunarDayInput = $state(initLunar?.lunarDay ?? 1)
   let lunarLeapInput = $state(initLunar?.isLeapMonth ?? false)
   let showHoangDao = $state(false)
+  let yearPickerOpen = $state(false)
+  let yearPickerLayer = $state<"decade" | "year">("decade")
+  let yearPickerDecade = $state(Math.floor((initLunar?.lunarYear ?? 2026) / 10) * 10)
 
   /** Seed the converter to a specific Gregorian ISO date string ("YYYY-MM-DD"). */
   export function seedDate(dateStr: string) {
@@ -369,6 +567,9 @@
     return almanac.canChiMonth.replace(/\s*\(nhuận\)$/u, ` (${t("lunar.leapTag")})`)
   })
   const localizedTietKhi = $derived(almanac ? localizeTietKhi(almanac.tietKhi) : "")
+  const sunTimes = $derived(
+    almanac ? getHoChiMinhSunTimes(almanac.solarYear, almanac.solarMonth, almanac.solarDay) : null,
+  )
 
   const upcomingMilestones = $derived(getUpcomingLunarMilestones(todayDateStr, 6))
 
@@ -427,13 +628,23 @@
     }
   }
 
-  function handleLunarYearChange(rawValue: string) {
-    const parsed = Number.parseInt(rawValue, 10)
-    if (!Number.isNaN(parsed)) {
-      lunarYearInput = parsed
-      if (getLeapMonthOfLunarYear(parsed) !== lunarMonthInput) {
-        lunarLeapInput = false
-      }
+  function selectLunarYear(year: number) {
+    lunarYearInput = year
+    if (getLeapMonthOfLunarYear(year) !== lunarMonthInput) {
+      lunarLeapInput = false
+    }
+    yearPickerOpen = false
+  }
+
+  function openYearDecade(start: number) {
+    yearPickerDecade = start
+    yearPickerLayer = "year"
+  }
+
+  function handleYearPickerOpenChange(nextOpen: boolean) {
+    if (nextOpen) {
+      yearPickerLayer = "decade"
+      yearPickerDecade = Math.floor(lunarYearInput / 10) * 10
     }
   }
 
@@ -501,6 +712,7 @@
 <svelte:window
   onkeydown={(e) => {
     if (open && e.key === "Escape") {
+      if (yearPickerOpen) return
       e.preventDefault()
       e.stopPropagation()
       onClose()
@@ -525,6 +737,7 @@
       {@attach focusOnMount}
       onkeydown={(e) => {
         if (e.key === "Escape") {
+          if (yearPickerOpen) return
           e.preventDefault()
           e.stopPropagation()
           onClose()
@@ -627,25 +840,83 @@
         {:else}
           <div class="lunar-reverse-controls">
             <div class="lunar-reverse-fields">
-              <label class="lunar-field-label" for="lunar-day-select">
-                <span>{t("lunar.lunarDay")}</span>
-                <select
-                  id="lunar-day-select"
-                  class="lunar-select"
-                  value={lunarDayInput}
-                  onchange={(e) => {
-                    lunarDayInput = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
-                  }}
+              <div class="lunar-field-label">
+                <span id="lunar-year-label">{t("lunar.lunarYear")}</span>
+                <Popover
+                  bind:open={yearPickerOpen}
+                  onOpenChange={handleYearPickerOpenChange}
+                  presentation="auto"
                 >
-                  {#each Array.from({ length: 30 }, (_, i) => i + 1) as d (d)}
-                    <option value={d}>
-                      {t("lunar.dayOption", { day: d })}{d === 30 && selectedLunarMonthLength === 29
-                        ? t("lunar.shortMonthSuffix")
-                        : ""}
-                    </option>
-                  {/each}
-                </select>
-              </label>
+                  <PopoverTrigger
+                    id="lunar-year-trigger"
+                    class="lunar-year-trigger"
+                    aria-labelledby="lunar-year-label"
+                  >
+                    <span>{formatLunarYearLabel(lunarYearInput)}</span>
+                    <span class="lunar-year-trigger-icon" aria-hidden="true">▾</span>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    class="lunar-year-popover"
+                    side="bottom"
+                    align="start"
+                    sideOffset={6}
+                    collisionPadding={12}
+                  >
+                    <div class="lunar-year-popover-head">
+                      {#if yearPickerLayer === "year"}
+                        <button
+                          type="button"
+                          class="lunar-year-back"
+                          onclick={() => {
+                            yearPickerLayer = "decade"
+                          }}
+                        >
+                          {t("lunar.backToDecades")}
+                        </button>
+                      {/if}
+                      <PopoverTitle class="lunar-year-popover-title">
+                        {yearPickerLayer === "decade"
+                          ? t("lunar.pickDecade")
+                          : formatDecadeLabel(
+                              yearPickerDecade,
+                              Math.min(yearPickerDecade + 9, LUNAR_MAX_YEAR),
+                            )}
+                      </PopoverTitle>
+                    </div>
+                    {#if yearPickerLayer === "decade"}
+                      <div class="lunar-year-grid lunar-year-grid-decades">
+                        {#each lunarYearDecades as decade (decade.start)}
+                          <button
+                            type="button"
+                            class={[
+                              "lunar-year-choice",
+                              {
+                                current:
+                                  lunarYearInput >= decade.start && lunarYearInput <= decade.end,
+                              },
+                            ]}
+                            onclick={() => openYearDecade(decade.start)}
+                          >
+                            {formatDecadeLabel(decade.start, decade.end)}
+                          </button>
+                        {/each}
+                      </div>
+                    {:else}
+                      <div class="lunar-year-grid lunar-year-grid-years">
+                        {#each yearsInSelectedDecade as year (year)}
+                          <button
+                            type="button"
+                            class={["lunar-year-choice", { current: year === lunarYearInput }]}
+                            onclick={() => selectLunarYear(year)}
+                          >
+                            {formatLunarYearLabel(year)}
+                          </button>
+                        {/each}
+                      </div>
+                    {/if}
+                  </PopoverContent>
+                </Popover>
+              </div>
 
               <label class="lunar-field-label" for="lunar-month-select">
                 <span>{t("lunar.lunarMonth")}</span>
@@ -664,17 +935,20 @@
                 </select>
               </label>
 
-              <label class="lunar-field-label" for="lunar-year-input">
-                <span>{t("lunar.lunarYear")}</span>
-                <input
-                  id="lunar-year-input"
-                  type="number"
-                  class="lunar-year-input"
-                  min={LUNAR_MIN_YEAR}
-                  max={LUNAR_MAX_YEAR}
-                  value={lunarYearInput}
-                  oninput={(e) => handleLunarYearChange((e.currentTarget as HTMLInputElement).value)}
-                />
+              <label class="lunar-field-label" for="lunar-day-select">
+                <span>{t("lunar.lunarDay")}</span>
+                <select
+                  id="lunar-day-select"
+                  class="lunar-select"
+                  value={lunarDayInput}
+                  onchange={(e) => {
+                    lunarDayInput = Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10)
+                  }}
+                >
+                  {#each lunarDayOptions as opt (opt.value)}
+                    <option value={opt.value}>{opt.label}</option>
+                  {/each}
+                </select>
               </label>
             </div>
 
@@ -771,6 +1045,14 @@
               <span><strong>{t("lunar.monthCanChi")}</strong> {localizedCanChiMonth}</span>
               <span><strong>{t("lunar.tietKhi")}</strong> {localizedTietKhi}</span>
             </div>
+
+            {#if sunTimes?.sunrise && sunTimes.sunset}
+              <div class="almanac-sun-strip">
+                <span><strong>{t("lunar.sunrise")}</strong> {sunTimes.sunrise}</span>
+                <span><strong>{t("lunar.sunset")}</strong> {sunTimes.sunset}</span>
+                <span class="almanac-sun-place">{t("lunar.sunPlace")}</span>
+              </div>
+            {/if}
 
             <div class="almanac-hoang-dao">
               <button
@@ -1092,8 +1374,7 @@
   }
 
   .lunar-date-picker,
-  .lunar-select,
-  .lunar-year-input {
+  .lunar-select {
     height: 36px;
     padding: 0 0.65rem;
     border-radius: 7px;
@@ -1102,6 +1383,29 @@
     color: var(--color-primary, #191918);
     font-size: 0.86rem;
     font-family: inherit;
+  }
+
+  :global(.lunar-year-trigger) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    width: 100%;
+    height: 36px;
+    padding: 0 0.65rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+    font-size: 0.86rem;
+    font-family: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .lunar-year-trigger-icon {
+    color: var(--color-secondary, #706a60);
+    font-size: 0.72rem;
   }
 
   .lunar-date-picker {
@@ -1144,13 +1448,94 @@
 
   :global(html[data-theme="dark"]) .lunar-date-picker,
   :global(html[data-theme="dark"]) .lunar-select,
-  :global(html[data-theme="dark"]) .lunar-year-input,
   :global(html.dark) .lunar-date-picker,
-  :global(html.dark) .lunar-select,
-  :global(html.dark) .lunar-year-input {
+  :global(html.dark) .lunar-select {
     background: #27272a;
     color: #f4f4f5;
     border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :global(html[data-theme="dark"] .lunar-year-trigger),
+  :global(html.dark .lunar-year-trigger) {
+    background: #27272a;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :global(.lunar-year-popover) {
+    width: min(22rem, calc(100vw - 1.5rem));
+    padding: 0.75rem;
+    border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
+    border-radius: 10px;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #191918);
+    box-shadow: var(--shadow-modal, 0 16px 40px rgba(0, 0, 0, 0.16));
+  }
+
+  :global(html[data-theme="dark"] .lunar-year-popover),
+  :global(html.dark .lunar-year-popover) {
+    background: #18181b;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .lunar-year-popover-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+  }
+
+  :global(.lunar-year-popover-title) {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .lunar-year-back {
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.22));
+    background: transparent;
+    color: var(--color-secondary, #706a60);
+    border-radius: 6px;
+    padding: 0.2rem 0.45rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .lunar-year-grid {
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .lunar-year-grid-decades {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .lunar-year-grid-years {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lunar-year-choice {
+    min-height: 36px;
+    padding: 0.35rem 0.45rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
+    background: var(--color-surface-subtle, #faf8f4);
+    color: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .lunar-year-choice:hover {
+    background: var(--color-surface-hover, #f0ebe1);
+  }
+
+  .lunar-year-choice.current {
+    border-color: color-mix(in srgb, var(--color-tertiary, #c84b31) 40%, transparent);
+    background: var(--color-tertiary-soft, rgba(200, 75, 49, 0.1));
   }
 
   .lunar-step-group {
@@ -1376,6 +1761,29 @@
 
   :global(html[data-theme="dark"]) .almanac-meta-strip strong,
   :global(html.dark) .almanac-meta-strip strong {
+    color: #f4f4f5;
+  }
+
+  .almanac-sun-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+    font-size: 0.79rem;
+    color: var(--color-secondary, #706a60);
+  }
+
+  .almanac-sun-strip strong {
+    color: var(--color-primary, #191918);
+    font-weight: 600;
+  }
+
+  .almanac-sun-place {
+    margin-left: auto;
+  }
+
+  :global(html[data-theme="dark"]) .almanac-sun-strip strong,
+  :global(html.dark) .almanac-sun-strip strong {
     color: #f4f4f5;
   }
 
@@ -1711,8 +2119,11 @@
 
   @media (pointer: coarse) {
     .lunar-date-picker,
-    .lunar-select,
-    .lunar-year-input {
+    .lunar-select {
+      font-size: 16px;
+    }
+
+    :global(.lunar-year-trigger) {
       font-size: 16px;
     }
   }

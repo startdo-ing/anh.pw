@@ -470,6 +470,13 @@ export interface Messages {
   "lunar.lunarMonth": string
   "lunar.lunarYear": string
   "lunar.dayOption": string
+  "lunar.dayOptionNamed": string
+  "lunar.monthOption": string
+  "lunar.yearValue": string
+  "lunar.decadeRange": string
+  "lunar.pickDecade": string
+  "lunar.pickYear": string
+  "lunar.backToDecades": string
   "lunar.shortMonthSuffix": string
   "lunar.leapMonth": string
   "lunar.leapHint": string
@@ -491,6 +498,9 @@ export interface Messages {
   "lunar.dayCanChi": string
   "lunar.monthCanChi": string
   "lunar.tietKhi": string
+  "lunar.sunrise": string
+  "lunar.sunset": string
+  "lunar.sunPlace": string
   "lunar.hoangDao": string
   "lunar.upcomingAria": string
   "lunar.upcomingHeading": string
@@ -1030,6 +1040,13 @@ const en: Messages = {
   "lunar.lunarMonth": "Lunar month",
   "lunar.lunarYear": "Lunar year",
   "lunar.dayOption": "Day {day}",
+  "lunar.dayOptionNamed": "{day} ({name})",
+  "lunar.monthOption": "{month} ({name})",
+  "lunar.yearValue": "{year} ({name})",
+  "lunar.decadeRange": "{start}–{end}",
+  "lunar.pickDecade": "Choose a decade",
+  "lunar.pickYear": "Choose a year",
+  "lunar.backToDecades": "Back to decades",
   "lunar.shortMonthSuffix": " (short month)",
   "lunar.leapMonth": "Leap month",
   "lunar.leapHint": "Leap month in {year}: month {month}",
@@ -1051,6 +1068,9 @@ const en: Messages = {
   "lunar.dayCanChi": "Day:",
   "lunar.monthCanChi": "Month:",
   "lunar.tietKhi": "Solar term:",
+  "lunar.sunrise": "Sunrise:",
+  "lunar.sunset": "Sunset:",
+  "lunar.sunPlace": "Ho Chi Minh City",
   "lunar.hoangDao": "Auspicious hours (6 slots)",
   "lunar.upcomingAria": "Upcoming lunar milestones",
   "lunar.upcomingHeading": "Upcoming",
@@ -1571,6 +1591,13 @@ const zh: Messages = {
   "lunar.lunarMonth": "农历月",
   "lunar.lunarYear": "农历年",
   "lunar.dayOption": "{day}日",
+  "lunar.dayOptionNamed": "{day}（{name}）",
+  "lunar.monthOption": "{month}（{name}）",
+  "lunar.yearValue": "{year}（{name}）",
+  "lunar.decadeRange": "{start}–{end}",
+  "lunar.pickDecade": "选择年代",
+  "lunar.pickYear": "选择年份",
+  "lunar.backToDecades": "返回年代",
   "lunar.shortMonthSuffix": "（小月）",
   "lunar.leapMonth": "闰月",
   "lunar.leapHint": "{year}年闰{month}月",
@@ -1592,6 +1619,9 @@ const zh: Messages = {
   "lunar.dayCanChi": "日柱：",
   "lunar.monthCanChi": "月柱：",
   "lunar.tietKhi": "节气：",
+  "lunar.sunrise": "日出：",
+  "lunar.sunset": "日落：",
+  "lunar.sunPlace": "胡志明市",
   "lunar.hoangDao": "黄道吉时（6个时辰）",
   "lunar.upcomingAria": "即将到来的农历节点",
   "lunar.upcomingHeading": "即将到来",
@@ -2132,6 +2162,13 @@ const vi: Messages = {
   "lunar.lunarMonth": "Tháng ÂL",
   "lunar.lunarYear": "Năm ÂL",
   "lunar.dayOption": "Ngày {day}",
+  "lunar.dayOptionNamed": "{day} ({name})",
+  "lunar.monthOption": "{month} ({name})",
+  "lunar.yearValue": "{year} ({name})",
+  "lunar.decadeRange": "{start}–{end}",
+  "lunar.pickDecade": "Chọn thập niên",
+  "lunar.pickYear": "Chọn năm",
+  "lunar.backToDecades": "Về thập niên",
   "lunar.shortMonthSuffix": " (tháng thiếu)",
   "lunar.leapMonth": "Tháng nhuận",
   "lunar.leapHint": "Năm {year} nhuận tháng {month}",
@@ -2153,6 +2190,9 @@ const vi: Messages = {
   "lunar.dayCanChi": "Ngày:",
   "lunar.monthCanChi": "Tháng:",
   "lunar.tietKhi": "Tiết khí:",
+  "lunar.sunrise": "Mặt trời mọc:",
+  "lunar.sunset": "Mặt trời lặn:",
+  "lunar.sunPlace": "TP. Hồ Chí Minh",
   "lunar.hoangDao": "Giờ Hoàng Đạo (6 khung giờ)",
   "lunar.upcomingAria": "Các mốc âm lịch sắp tới",
   "lunar.upcomingHeading": "Sắp tới",
