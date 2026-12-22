@@ -8,7 +8,7 @@
     VIRTUAL_WINDOW_DEFAULT_GAP,
     VIRTUAL_WINDOW_INITIAL_COUNT,
     VIRTUAL_WINDOW_MIN_COUNT,
-    VIRTUAL_WINDOW_OVERSCAN_PX,
+    VIRTUAL_WINDOW_OVERSCAN_VIEWPORTS,
     buildPrefixOffsets,
     columnCountFromWidth,
     computeInitialRange,
@@ -19,6 +19,7 @@
     measureScrollWindow,
     measuredOrEstimate,
     readGapPx,
+    resolveOverscanPx,
     type VirtualRange,
   } from "../lib/ui/virtualWindow"
 
@@ -43,6 +44,7 @@
     estimateSize?: number
     gap?: number
     overscanPx?: number
+    overscanViewports?: number
     minCount?: number
     initialCount?: number
     scrollRoot?: HTMLElement | Window | null
@@ -61,7 +63,8 @@
     minColumnWidth = 240,
     estimateSize = VIRTUAL_WINDOW_DEFAULT_ESTIMATE,
     gap = VIRTUAL_WINDOW_DEFAULT_GAP,
-    overscanPx = VIRTUAL_WINDOW_OVERSCAN_PX,
+    overscanPx,
+    overscanViewports = VIRTUAL_WINDOW_OVERSCAN_VIEWPORTS,
     minCount = VIRTUAL_WINDOW_MIN_COUNT,
     initialCount = VIRTUAL_WINDOW_INITIAL_COUNT,
     scrollRoot = null,
@@ -82,6 +85,9 @@
   const sizes = new SvelteMap<string, number>()
 
   const shouldVirtualize = $derived(items.length > minCount)
+  const resolvedOverscanPx = $derived(
+    resolveOverscanPx(viewportSize, { overscanPx, overscanViewports }),
+  )
   const resolvedColumnCount = $derived.by(() => {
     if (layout === "grid") {
       if (columnCount > 0) {
@@ -113,7 +119,7 @@
       offsets,
       scrollOffset: offset,
       viewportSize: viewport,
-      overscanPx,
+      overscanPx: resolvedOverscanPx,
     })
   }
 
@@ -176,7 +182,7 @@
       offsets,
       scrollOffset,
       viewportSize,
-      overscanPx,
+      overscanPx: resolvedOverscanPx,
     })
   })
 
