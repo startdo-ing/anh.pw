@@ -1562,7 +1562,8 @@
     font-size: 0.76rem;
     font-weight: 600;
     cursor: pointer;
-    text-align: left;
+    justify-content: center;
+    text-align: center;
   }
 
   .lunar-year-choice:hover {
