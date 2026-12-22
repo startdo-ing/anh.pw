@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/svelte/menu"
   import {
     Popover,
     PopoverClose,
@@ -550,7 +551,7 @@
           items={sortedRows}
           getKey={(item) => item.memo.id}
           layout="table"
-          estimateSize={52}
+          estimateSize={64}
           gap={0}
           colSpan={visibleColumnCount}
         >
@@ -793,46 +794,63 @@
               {/if}
 
               <td class="col-actions">
-                <div class="table-row-actions">
-                  <button
-                    type="button"
-                    class="table-action-btn"
-                    title="Open in drawer"
-                    aria-label="Open task in drawer"
-                    onclick={() => onViewMemo(memo)}
+                <Menu>
+                  <MenuTrigger
+                    class="table-row-menu-btn"
+                    aria-label="Task actions"
+                    title="Task actions"
                   >
-                    ↗
-                  </button>
-                  <button
-                    type="button"
-                    class="table-action-btn"
-                    title="Edit task"
-                    aria-label="Edit task"
-                    onclick={() => onEditMemo(memo)}
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    type="button"
-                    class={["table-action-btn", { copied: isCopied }]}
-                    title={isCopied ? "Copied!" : "Copy note"}
-                    aria-label={isCopied ? "Copied" : "Copy note"}
-                    onclick={() => void onCopyMemo(memo)}
-                  >
-                    {isCopied ? "✓" : "📋"}
-                  </button>
-                  {#if onDeleteMemo}
-                    <button
-                      type="button"
-                      class="table-action-btn danger"
-                      title="Delete task"
-                      aria-label="Delete task"
-                      onclick={() => void onDeleteMemo(memo)}
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
                     >
-                      🗑️
-                    </button>
-                  {/if}
-                </div>
+                      <circle cx="12" cy="5" r="1.8" />
+                      <circle cx="12" cy="12" r="1.8" />
+                      <circle cx="12" cy="19" r="1.8" />
+                    </svg>
+                  </MenuTrigger>
+                  <MenuContent
+                    class="table-row-menu"
+                    side="bottom"
+                    align="end"
+                    sideOffset={6}
+                    aria-label="Task actions"
+                  >
+                    <MenuItem
+                      value="open"
+                      class="table-row-menu-item"
+                      onSelect={() => onViewMemo(memo)}
+                    >
+                      Open
+                    </MenuItem>
+                    <MenuItem
+                      value="edit"
+                      class="table-row-menu-item"
+                      onSelect={() => onEditMemo(memo)}
+                    >
+                      Edit
+                    </MenuItem>
+                    <MenuItem
+                      value="copy"
+                      class="table-row-menu-item"
+                      onSelect={() => void onCopyMemo(memo)}
+                    >
+                      {isCopied ? "Copied" : "Copy"}
+                    </MenuItem>
+                    {#if onDeleteMemo}
+                      <MenuItem
+                        value="delete"
+                        class="table-row-menu-item danger"
+                        onSelect={() => void onDeleteMemo(memo)}
+                      >
+                        Delete
+                      </MenuItem>
+                    {/if}
+                  </MenuContent>
+                </Menu>
               </td>
             </tr>
           {/snippet}
@@ -848,14 +866,15 @@
     flex-direction: column;
     gap: 0.65rem;
     min-width: 0;
+    container-type: inline-size;
+    container-name: tasks-table;
   }
 
   .tasks-table-filterbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0.55rem;
     padding: 0.65rem 0.8rem;
     border-radius: 12px;
     border: 1px solid var(--color-border);
@@ -867,9 +886,8 @@
     position: relative;
     display: flex;
     align-items: center;
-    flex: 1 1 210px;
-    min-width: 170px;
-    max-width: 320px;
+    min-width: 0;
+    max-width: none;
   }
 
   .table-search-icon {
@@ -913,15 +931,23 @@
   }
 
   .table-filter-controls {
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
     gap: 0.4rem;
-    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .table-filter-controls > :global(*) {
+    min-width: 0;
   }
 
   .table-filter-select,
   .table-chip-btn,
   :global(.table-columns-btn) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     height: 32px;
     padding: 0 0.6rem;
     border-radius: 8px;
@@ -934,8 +960,14 @@
     cursor: pointer;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.3rem;
     white-space: nowrap;
+  }
+
+  .table-filter-select {
+    justify-content: flex-start;
+    padding-right: 1.6rem;
   }
 
   .table-chip-btn.active {
@@ -1007,7 +1039,12 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    margin: 0;
     font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-primary);
     cursor: pointer;
     padding: 0.2rem 0.25rem;
     border-radius: 6px;
@@ -1051,27 +1088,32 @@
 
   .tasks-table-scroll {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow-x: auto;
+    overflow-y: hidden;
     border-radius: 12px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     box-shadow: var(--shadow-card);
+    scrollbar-width: thin;
   }
 
   .tasks-table {
     width: 100%;
-    border-collapse: collapse;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0 0.5rem;
     text-align: left;
     font-size: 0.82rem;
-    min-width: 720px;
   }
 
   .tasks-table thead th {
     position: sticky;
     top: 0;
     z-index: 2;
-    padding: 0.55rem 0.65rem;
-    font-size: 0.74rem;
+    padding: 0.5rem 0.45rem;
+    font-size: 0.7rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -1104,17 +1146,25 @@
     opacity: 0.65;
   }
 
-  .tasks-table tbody td {
-    padding: 0.52rem 0.65rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);
+  .tasks-table-row td {
+    padding: 0.62rem 0.55rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    background: var(--color-surface);
     vertical-align: middle;
   }
 
-  .tasks-table-row:last-child td {
-    border-bottom: none;
+  .tasks-table-row td:first-child {
+    border-left: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    border-radius: 10px 0 0 10px;
   }
 
-  .tasks-table-row:hover {
+  .tasks-table-row td:last-child {
+    border-right: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    border-radius: 0 10px 10px 0;
+  }
+
+  .tasks-table-row:hover td {
     background: var(--color-surface-hover);
   }
 
@@ -1123,12 +1173,47 @@
     opacity: 0.62;
   }
 
-  .tasks-table-row.overdue {
-    background: color-mix(in srgb, #ef4444 4%, transparent);
+  .tasks-table-row.overdue td {
+    background: color-mix(in srgb, #ef4444 4%, var(--color-surface));
   }
 
   .col-done {
-    width: 40px;
+    width: 2.2rem;
+    text-align: center;
+  }
+
+  .col-status {
+    width: 7.8rem;
+  }
+
+  .col-priority {
+    width: 7.5rem;
+  }
+
+  .col-due {
+    width: 6rem;
+  }
+
+  .col-checklist {
+    width: 5.8rem;
+  }
+
+  .col-space {
+    width: 4.4rem;
+  }
+
+  .col-location {
+    width: 6.4rem;
+  }
+
+  .col-date {
+    width: 5.6rem;
+  }
+
+  .col-actions {
+    width: 2.8rem;
+    white-space: nowrap;
+    overflow: visible;
     text-align: center;
   }
 
@@ -1168,8 +1253,19 @@
   }
 
   .col-task {
-    min-width: 220px;
-    max-width: 380px;
+    width: auto;
+    min-width: 9rem;
+  }
+
+  .col-task,
+  .col-status,
+  .col-priority,
+  .col-due,
+  .col-checklist,
+  .col-space,
+  .col-location,
+  .col-date {
+    overflow: hidden;
   }
 
   .table-task-cell {
@@ -1219,8 +1315,10 @@
   }
 
   .table-inline-select {
+    width: auto;
+    max-width: 100%;
     height: 26px;
-    padding: 0 0.4rem;
+    padding: 0 1.35rem 0 0.4rem;
     border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
@@ -1309,6 +1407,7 @@
   .table-space-pill,
   .table-tag-pill {
     height: 22px;
+    max-width: 100%;
     padding: 0 0.45rem;
     border-radius: 6px;
     border: 1px solid var(--color-border);
@@ -1317,6 +1416,9 @@
     font-size: 0.72rem;
     font-weight: 600;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 0 0 auto;
     cursor: pointer;
   }
 
@@ -1326,11 +1428,16 @@
     color: var(--color-tertiary);
   }
 
+  .col-tags {
+    width: 11.2rem;
+  }
+
   .table-tags-list {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
-    max-width: 200px;
+    align-items: center;
+    gap: 0.45rem;
+    max-width: 100%;
   }
 
   .table-geo-link,
@@ -1352,40 +1459,133 @@
     font-variant-numeric: tabular-nums;
   }
 
+  @container tasks-table (max-width: 899px) {
+    .tasks-table {
+      width: max-content;
+      min-width: 100%;
+      table-layout: auto;
+    }
+
+    .col-task {
+      width: 11rem;
+      min-width: 11rem;
+      max-width: 11rem;
+    }
+
+    .col-done,
+    .col-task,
+    .col-actions {
+      position: sticky;
+      z-index: 1;
+      background: var(--color-surface);
+    }
+
+    .col-done {
+      left: 0;
+    }
+
+    .col-task {
+      left: 2.2rem;
+      box-shadow: 8px 0 8px -8px color-mix(in srgb, var(--color-primary) 18%, transparent);
+    }
+
+    .col-actions {
+      right: 0;
+      box-shadow: -8px 0 8px -8px color-mix(in srgb, var(--color-primary) 18%, transparent);
+    }
+
+    .tasks-table thead .col-done,
+    .tasks-table thead .col-task,
+    .tasks-table thead .col-actions {
+      z-index: 3;
+      background: var(--color-surface-subtle);
+    }
+
+    .tasks-table-row:hover .col-done,
+    .tasks-table-row:hover .col-task,
+    .tasks-table-row:hover .col-actions {
+      background: var(--color-surface-hover);
+    }
+
+    .tasks-table-row.overdue .col-done,
+    .tasks-table-row.overdue .col-task,
+    .tasks-table-row.overdue .col-actions {
+      background: color-mix(in srgb, #ef4444 4%, var(--color-surface));
+    }
+  }
+
   .table-muted {
     color: var(--color-secondary);
     opacity: 0.6;
   }
 
-  .table-row-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-  }
-
-  .table-action-btn {
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
+  :global(.table-row-menu-btn) {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--color-secondary);
-    font-size: 0.78rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
   }
 
-  .table-action-btn:hover {
+  :global(.table-row-menu-btn:hover),
+  :global(.table-row-menu-btn[data-popup-open]),
+  :global(.table-row-menu-btn[aria-expanded="true"]) {
     background: var(--color-surface-subtle);
     border-color: var(--color-border);
     color: var(--color-primary);
   }
 
-  .table-action-btn.danger:hover {
+  :global(.table-row-menu) {
+    min-width: 148px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  :global(.table-row-menu-item) {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: auto;
+    justify-content: flex-start;
+    text-align: left;
+    padding: 0.45rem 0.6rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  :global(.table-row-menu-item:hover),
+  :global(.table-row-menu-item[data-highlighted]) {
+    background: var(--color-surface-hover);
+    color: var(--color-primary);
+  }
+
+  :global(.table-row-menu-item.danger) {
     color: #dc2626;
-    border-color: color-mix(in srgb, #ef4444 40%, transparent);
+  }
+
+  :global(.table-row-menu-item.danger:hover),
+  :global(.table-row-menu-item.danger[data-highlighted]) {
+    background: color-mix(in srgb, #ef4444 10%, transparent);
+    color: #dc2626;
   }
 
   .tasks-table-empty {
@@ -1426,5 +1626,23 @@
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
+  }
+
+  @container tasks-table (max-width: 720px) {
+    .table-filter-controls {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container tasks-table (max-width: 460px) {
+    .table-filter-controls {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .col-task {
+      width: 8.5rem;
+      min-width: 8.5rem;
+      max-width: 8.5rem;
+    }
   }
 </style>
