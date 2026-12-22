@@ -312,6 +312,15 @@ describe("scheduleResolver", () => {
       ["event:ev-trip:2026-12-21", true, null],
       ["event:ev-trip:2026-12-22", true, null],
     ])
+    expect(
+      occurrences
+        .filter((o) => o.scheduleItemId === "ev-trip")
+        .map((o) => [o.spanStartDateStr, o.spanEndDateStr]),
+    ).toEqual([
+      ["2026-12-20", "2026-12-22"],
+      ["2026-12-20", "2026-12-22"],
+      ["2026-12-20", "2026-12-22"],
+    ])
   })
 
   test("generates clean copyable MR invite text and valid RFC 5545 .ics", () => {

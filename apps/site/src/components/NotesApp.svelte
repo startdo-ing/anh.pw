@@ -1090,6 +1090,8 @@
   function openCreateScheduleModal(defaults?: {
     kind?: ScheduleItemKind
     dateStr?: string
+    endDateStr?: string
+    isAllDay?: boolean
     personIds?: string[]
   }) {
     scheduleModalRef?.openCreate(defaults)
@@ -6348,6 +6350,14 @@
           onOpenScheduleItem={openScheduleOccurrence}
           onOpenPerson={openPersonFromAnywhere}
           onCreateMrOnDate={(d) => openCreateScheduleModal({ kind: "mr", dateStr: d })}
+          onCreateEventOnRange={(startDateStr, endDateStr) =>
+            openCreateScheduleModal({
+              kind: "event",
+              dateStr: startDateStr,
+              endDateStr,
+              isAllDay: true,
+            })
+          }
           onOpenDiaryOnDate={openDiaryForDate}
           locale={resolvedLocale}
           onViewMemo={(m) => void openNoteRightDrawer(m.id)}

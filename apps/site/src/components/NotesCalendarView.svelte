@@ -12,6 +12,15 @@
   import type { ProjectedScheduleOccurrence } from "../lib/relationships/scheduleResolver"
   import { stripMarkdownForPreview } from "../lib/notes/attachments"
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
+  import {
+    allDayOccurrencesOnDate,
+    chunkCalendarWeeks,
+    collectAllDaySpans,
+    dateInRange,
+    layoutWeekAllDayBars,
+    normalizeDateRange,
+    timedOccurrencesByDate,
+  } from "../lib/notes/calendarLayout"
   import { getMemoCalendarDateKeys, sortMemos } from "../lib/notes/listing"
   import type { TaskDropPosition } from "../lib/notes/taskList"
   import { attachTaskReorder } from "../lib/notes/taskReorder"
@@ -58,6 +67,7 @@
     onOpenScheduleItem?: (occurrence: ProjectedScheduleOccurrence) => void
     onOpenPerson?: (personId: string) => void
     onCreateMrOnDate?: (dateStr: string) => void
+    onCreateEventOnRange?: (startDateStr: string, endDateStr: string) => void
     onOpenDiaryOnDate?: (dateStr: string) => void
     locale: Locale
   }
@@ -89,6 +99,7 @@
     onOpenScheduleItem,
     onOpenPerson,
     onCreateMrOnDate,
+    onCreateEventOnRange,
     onOpenDiaryOnDate,
     locale,
   }: Props = $props()
@@ -223,6 +234,9 @@
     return grouped
   })
 
+  const allDaySpans = $derived(collectAllDaySpans(scheduleOccurrences))
+  const timedByDate = $derived(timedOccurrencesByDate(scheduleOccurrences))
+
   interface FullCalendarCell {
     day: number
     dateStr: string
@@ -285,6 +299,119 @@
   )
 
   const weekRows = $derived(Math.max(1, Math.ceil(calendarCells.length / 7)))
+  const calendarWeeks = $derived(chunkCalendarWeeks(calendarCells))
+  const weekLayouts = $derived.by(() =>
+    calendarWeeks.map((week) =>
+      layoutWeekAllDayBars(
+        week.map((cell) => cell.dateStr),
+        allDaySpans,
+      ),
+    ),
+  )
+
+  const TIMED_CHIP_LIMIT = 3
+  const NOTE_SNIPPET_LIMIT = 2
+
+  let dragPointerId = $state<number | null>(null)
+  let dragAnchorDate = $state<string | null>(null)
+  let dragHoverDate = $state<string | null>(null)
+  let dragMoved = $state(false)
+
+  const dragRange = $derived.by(() => {
+    if (!dragAnchorDate || !dragHoverDate || !dragMoved) return null
+    return normalizeDateRange(dragAnchorDate, dragHoverDate)
+  })
+
+  function dateFromPointTarget(target: EventTarget | null): string | null {
+    if (!(target instanceof Element)) return null
+    return target.closest("[data-date]")?.getAttribute("data-date") ?? null
+  }
+
+  function dateFromPointer(e: PointerEvent): string | null {
+    const fromTarget = dateFromPointTarget(e.target)
+    if (fromTarget) return fromTarget
+    const hit = document.elementFromPoint(e.clientX, e.clientY)
+    const fromHit = dateFromPointTarget(hit)
+    if (fromHit) return fromHit
+    const band =
+      (e.target instanceof Element ? e.target.closest(".cal-week-allday") : null) ??
+      (hit instanceof Element ? hit.closest(".cal-week-allday") : null)
+    if (!(band instanceof HTMLElement)) return null
+    const rect = band.getBoundingClientRect()
+    if (rect.width <= 0) return null
+    const col = Math.min(6, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * 7)))
+    const slot = band.querySelectorAll("[data-date]")[col]
+    return slot?.getAttribute("data-date") ?? null
+  }
+
+  function resetDrag() {
+    dragPointerId = null
+    dragAnchorDate = null
+    dragHoverDate = null
+    dragMoved = false
+  }
+
+  function handleGridPointerDown(e: PointerEvent) {
+    if (e.button !== 0) return
+    const target = e.target
+    if (target instanceof Element && target.closest("button, a, input, textarea, select")) return
+    const dateStr = dateFromPointer(e)
+    if (!dateStr) return
+    dragPointerId = e.pointerId
+    dragAnchorDate = dateStr
+    dragHoverDate = dateStr
+    dragMoved = false
+    const grid = e.currentTarget
+    if (grid instanceof HTMLElement) {
+      grid.setPointerCapture(e.pointerId)
+    }
+  }
+
+  function handleGridPointerMove(e: PointerEvent) {
+    if (dragPointerId !== e.pointerId || !dragAnchorDate) return
+    const dateStr = dateFromPointer(e)
+    if (!dateStr) return
+    if (dateStr !== dragAnchorDate) dragMoved = true
+    dragHoverDate = dateStr
+  }
+
+  function handleGridPointerUp(e: PointerEvent) {
+    if (dragPointerId !== e.pointerId) return
+    const range = dragRange
+    const moved = dragMoved
+    const anchor = dragAnchorDate
+    resetDrag()
+    if (moved && range && onCreateEventOnRange) {
+      onCreateEventOnRange(range.startDateStr, range.endDateStr)
+      return
+    }
+    if (anchor) setSelectedDate(anchor)
+  }
+
+  function handleGridPointerCancel(e: PointerEvent) {
+    if (dragPointerId !== e.pointerId) return
+    resetDrag()
+  }
+
+  function openScheduleOccurrence(occ: ProjectedScheduleOccurrence) {
+    if (occ.source === "birthday" && occ.personId) {
+      onOpenPerson?.(occ.personId)
+      return
+    }
+    onOpenScheduleItem?.(occ)
+  }
+
+  function dayTimedItems(dateStr: string): ProjectedScheduleOccurrence[] {
+    return timedByDate[dateStr] ?? []
+  }
+
+  function dayOverflowCount(dateStr: string, weekIndex: number, noteCount: number): number {
+    const timed = dayTimedItems(dateStr)
+    const notesHidden = Math.max(0, noteCount - NOTE_SNIPPET_LIMIT)
+    const timedHidden = Math.max(0, timed.length - TIMED_CHIP_LIMIT)
+    const allDayHidden = weekLayouts[weekIndex]?.overflowByDate[dateStr] ?? 0
+    return notesHidden + timedHidden + allDayHidden
+  }
 
   const selectedDayNotes = $derived.by(() => {
     if (!selectedDateStr) return []
@@ -293,7 +420,9 @@
 
   const selectedDaySchedule = $derived.by(() => {
     if (!selectedDateStr) return []
-    return scheduleByDate[selectedDateStr] ?? []
+    const timed = timedByDate[selectedDateStr] ?? []
+    const allDay = allDayOccurrencesOnDate(allDaySpans, selectedDateStr).map((span) => span.occurrence)
+    return [...allDay, ...timed]
   })
 
   const selectedDayAlmanac = $derived(selectedDateStr ? getDayLunarAlmanac(selectedDateStr) : null)
@@ -321,7 +450,14 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === "Escape" && selectedDateStr && !hasUpperModalOpen && !e.defaultPrevented) {
+    if (e.key !== "Escape" || hasUpperModalOpen || e.defaultPrevented) return
+    if (dragPointerId !== null) {
+      e.preventDefault()
+      e.stopPropagation()
+      resetDrag()
+      return
+    }
+    if (selectedDateStr) {
       e.preventDefault()
       e.stopPropagation()
       setSelectedDate(null)
@@ -336,6 +472,9 @@
       <span class="cal-view-count">
         {totalMonthNotes} {totalMonthNotes === 1 ? "note" : "notes"}
       </span>
+      {#if onCreateEventOnRange}
+        <span class="cal-view-hint">Drag across days to add an event</span>
+      {/if}
       {#if isLoading}
         <span class="cal-loading-pill">Loading…</span>
       {/if}
@@ -344,8 +483,7 @@
     <div class="cal-view-controls">
       <button
         type="button"
-        class="cal-ctrl-lunar-btn"
-        class:active={showLunar}
+        class={["cal-ctrl-lunar-btn", { active: showLunar }]}
         aria-pressed={showLunar}
         title={t("lunar.toggleDatesTitle")}
         onclick={toggleShowLunar}
@@ -403,91 +541,195 @@
       <span>SAT</span>
     </div>
 
-    <div class="cal-view-grid" role="grid" aria-label="{monthTitle} notes" style:--cal-rows={weekRows}>
-      {#each calendarCells as cell, idx (cell.dateStr)}
-        <div
-          class="cal-view-cell"
-          class:other-month={!cell.isCurrentMonth}
-          class:today={cell.isToday}
-          class:has-notes={cell.count > 0}
-          class:last-row={idx >= calendarCells.length - 7}
-          data-level={getCellHeatLevel(cell.count)}
-          role="gridcell"
-          tabindex="0"
-          aria-label="{cell.dateStr} ({cell.lunar.shortTitle}): {cell.count} note{cell.count === 1 ? '' : 's'}"
-          onclick={() => setSelectedDate(cell.dateStr)}
-          onkeydown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault()
-              setSelectedDate(cell.dateStr)
-            }
-          }}
-        >
-          <div class="cal-cell-top">
-            <span class="cal-cell-day" class:today-pill={cell.isToday}>{cell.day}</span>
-            <div class="cal-cell-top-right">
-              {#if showLunar}
-                <span
-                  class="cal-cell-lunar"
-                  data-mung1={cell.lunar.isMung1 || undefined}
-                  data-ram={cell.lunar.isRam || undefined}
-                  title={cell.lunar.shortTitle}
-                >
-                  {cell.lunar.label}{#if cell.lunar.isRam}<span class="cal-ram-dot" aria-hidden="true">●</span>{/if}
-                </span>
-              {/if}
-              {#if cell.count > 1}
-                <span class="cal-cell-badge" title="{cell.count} notes">{cell.count}</span>
-              {/if}
-            </div>
-          </div>
-
-          <div class="cal-cell-snippets">
-            {#if showLunar && cell.lunar.holiday}
-              <span class="cal-lunar-holiday-pill" title={cell.lunar.holiday}>
-                🏮 {cell.lunar.holiday}
-              </span>
-            {/if}
-            {#each cell.scheduleItems.slice(0, 2) as occ (occ.occurrenceKey)}
-              <button
-                type="button"
-                class="cal-schedule-chip"
-                data-source={occ.source}
-                title={occ.title}
-                onclick={(e) => {
-                  e.stopPropagation()
-                  if (occ.source === "birthday" && occ.personId) {
-                    onOpenPerson?.(occ.personId)
-                  } else {
-                    onOpenScheduleItem?.(occ)
+    <div
+      class={["cal-view-grid", { "is-dragging": dragMoved }]}
+      role="grid"
+      tabindex="-1"
+      aria-label="{monthTitle} notes"
+      style:--cal-rows={weekRows}
+      onpointerdown={handleGridPointerDown}
+      onpointermove={handleGridPointerMove}
+      onpointerup={handleGridPointerUp}
+      onpointercancel={handleGridPointerCancel}
+    >
+      {#each calendarWeeks as week, weekIndex (week[0]?.dateStr ?? weekIndex)}
+        {@const layout = weekLayouts[weekIndex]}
+        <div class={["cal-week", { "last-row": weekIndex === calendarWeeks.length - 1 }]} role="row">
+          <div class="cal-week-heads">
+            {#each week as cell, dayIndex (cell.dateStr)}
+              <div
+                class={[
+                  "cal-day-head",
+                  {
+                    "other-month": !cell.isCurrentMonth,
+                    today: cell.isToday,
+                    weekend: dayIndex === 0 || dayIndex === 6,
+                    "in-drag-range": Boolean(
+                      dragRange &&
+                        dateInRange(cell.dateStr, dragRange.startDateStr, dragRange.endDateStr),
+                    ),
+                  },
+                ]}
+                data-date={cell.dateStr}
+                data-level={getCellHeatLevel(cell.count)}
+                role="gridcell"
+                tabindex="0"
+                aria-label="{cell.dateStr} ({cell.lunar.shortTitle}): {cell.count} note{cell.count === 1 ? '' : 's'}"
+                onkeydown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    setSelectedDate(cell.dateStr)
                   }
                 }}
               >
-                {occ.source === "birthday" ? "🎂" : occ.source === "mr" ? "🤝" : "📅"}
-                {#if occ.startTime}
-                  <span class="cal-schedule-time">{occ.startTime}</span>
-                {/if}
-                {occ.title}
-              </button>
+                <div class="cal-cell-top">
+                  <span class={["cal-cell-day", { "today-pill": cell.isToday }]}>{cell.day}</span>
+                  <div class="cal-cell-top-right">
+                    {#if showLunar}
+                      <span
+                        class="cal-cell-lunar"
+                        data-mung1={cell.lunar.isMung1 || undefined}
+                        data-ram={cell.lunar.isRam || undefined}
+                        title={cell.lunar.shortTitle}
+                      >
+                        {cell.lunar.label}{#if cell.lunar.isRam}<span class="cal-ram-dot" aria-hidden="true">●</span>{/if}
+                      </span>
+                    {/if}
+                    {#if cell.count > 1}
+                      <span class="cal-cell-badge" title="{cell.count} notes">{cell.count}</span>
+                    {/if}
+                  </div>
+                </div>
+              </div>
             {/each}
-            {#each cell.notes.slice(0, Math.max(0, 2 - Math.min(2, cell.scheduleItems.length))) as memo (memo.id)}
-              <button
-                type="button"
-                class="cal-note-snippet"
-                title="Open note in right drawer"
-                onclick={(e) => {
-                  e.stopPropagation()
-                  ;(onViewMemo ?? onEditMemo)(memo)
-                }}
+          </div>
+
+          {#if layout && layout.laneCount > 0}
+            <div class="cal-week-allday" style:--lanes={layout.laneCount}>
+              {#each week as cell, dayIndex (cell.dateStr)}
+                <div
+                  class={[
+                    "cal-allday-slot",
+                    {
+                      "other-month": !cell.isCurrentMonth,
+                      today: cell.isToday,
+                      weekend: dayIndex === 0 || dayIndex === 6,
+                      "in-drag-range": Boolean(
+                        dragRange &&
+                          dateInRange(cell.dateStr, dragRange.startDateStr, dragRange.endDateStr),
+                      ),
+                    },
+                  ]}
+                  data-date={cell.dateStr}
+                  data-level={getCellHeatLevel(cell.count)}
+                  style:grid-column={dayIndex + 1}
+                  style:grid-row="1 / -1"
+                ></div>
+              {/each}
+              {#each layout.bars as bar (bar.key)}
+                <button
+                  type="button"
+                  class={[
+                    "cal-span-bar",
+                    {
+                      "continues-left": bar.continuesLeft,
+                      "continues-right": bar.continuesRight,
+                    },
+                  ]}
+                  data-source={bar.span.occurrence.source}
+                  title="{bar.span.occurrence.title} · {bar.span.startDateStr}{bar.span.endDateStr !== bar.span.startDateStr ? ` → ${bar.span.endDateStr}` : ''} · All day"
+                  style:grid-column="{bar.startCol + 1} / {bar.endCol + 2}"
+                  style:grid-row={bar.lane + 1}
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    openScheduleOccurrence(bar.span.occurrence)
+                  }}
+                >
+                  <span class="cal-span-bar-label">
+                    {bar.span.occurrence.source === "birthday"
+                      ? "🎂"
+                      : bar.span.occurrence.source === "mr"
+                        ? "🤝"
+                        : "📅"}
+                    {bar.span.occurrence.title}
+                  </span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+
+          <div class="cal-week-bodies">
+            {#each week as cell, dayIndex (cell.dateStr)}
+              {@const timedItems = dayTimedItems(cell.dateStr)}
+              {@const overflowCount = dayOverflowCount(cell.dateStr, weekIndex, cell.count)}
+              <div
+                class={[
+                  "cal-day-body",
+                  {
+                    "other-month": !cell.isCurrentMonth,
+                    today: cell.isToday,
+                    weekend: dayIndex === 0 || dayIndex === 6,
+                    "in-drag-range": Boolean(
+                      dragRange &&
+                        dateInRange(cell.dateStr, dragRange.startDateStr, dragRange.endDateStr),
+                    ),
+                  },
+                ]}
+                data-date={cell.dateStr}
+                data-level={getCellHeatLevel(cell.count)}
               >
-                {stripMarkdownForPreview(memo.content, 72) || "Untitled note"}
-              </button>
+                <div class="cal-cell-snippets">
+                  {#if showLunar && cell.lunar.holiday}
+                    <span class="cal-lunar-holiday-pill" title={cell.lunar.holiday}>
+                      🏮 {cell.lunar.holiday}
+                    </span>
+                  {/if}
+                  {#each timedItems.slice(0, TIMED_CHIP_LIMIT) as occ (occ.occurrenceKey)}
+                    <button
+                      type="button"
+                      class="cal-schedule-chip"
+                      data-source={occ.source}
+                      title="{occ.startTime ? `${occ.startTime} ` : ''}{occ.title}"
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        openScheduleOccurrence(occ)
+                      }}
+                    >
+                      {occ.source === "mr" ? "🤝" : "📅"}
+                      {#if occ.startTime}
+                        <span class="cal-schedule-time">{occ.startTime}</span>
+                      {/if}
+                      {occ.title}
+                    </button>
+                  {/each}
+                  {#each cell.notes.slice(0, NOTE_SNIPPET_LIMIT) as memo (memo.id)}
+                    <button
+                      type="button"
+                      class="cal-note-snippet"
+                      title="Open note in right drawer"
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        ;(onViewMemo ?? onEditMemo)(memo)
+                      }}
+                    >
+                      {stripMarkdownForPreview(memo.content, 72) || "Untitled note"}
+                    </button>
+                  {/each}
+                  {#if overflowCount > 0}
+                    <button
+                      type="button"
+                      class="cal-more-indicator"
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        setSelectedDate(cell.dateStr)
+                      }}
+                    >
+                      +{overflowCount} more
+                    </button>
+                  {/if}
+                </div>
+              </div>
             {/each}
-            {#if cell.count + cell.scheduleItems.length > 2}
-              <span class="cal-more-indicator">
-                +{cell.count + cell.scheduleItems.length - 2} more
-              </span>
-            {/if}
           </div>
         </div>
       {/each}
@@ -504,6 +746,7 @@
     <div
       class="cal-day-modal"
       role="dialog"
+      tabindex="-1"
       aria-modal="true"
       aria-label="Notes on {selectedDateLabel}"
       onkeydown={(e) => {
@@ -681,6 +924,9 @@
                       {:else}
                         All day
                       {/if}
+                      {#if occ.spanEndDateStr > occ.spanStartDateStr}
+                        · {occ.spanStartDateStr} → {occ.spanEndDateStr}
+                      {/if}
                       {#if occ.lunarBadge}
                         · 🌙 {occ.lunarBadge}
                       {/if}
@@ -757,8 +1003,7 @@
                 <div class="cal-day-note-actions" role="group" aria-label="Note actions">
                   <button
                     type="button"
-                    class="cal-day-edit-btn"
-                    class:copied={isContentCopied}
+                    class={["cal-day-edit-btn", { copied: isContentCopied }]}
                     title={isContentCopied ? "Note copied to clipboard!" : "Copy note"}
                     onclick={() => void handleCopyMemo(memo)}
                   >
@@ -869,6 +1114,12 @@
     padding: 0.16rem 0.55rem;
     border-radius: 9999px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    color: var(--color-secondary, #64748b);
+  }
+
+  .cal-view-hint {
+    font-size: 0.72rem;
+    font-weight: 500;
     color: var(--color-secondary, #64748b);
   }
 
@@ -1001,86 +1252,218 @@
 
   .cal-view-grid {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
     grid-template-rows: repeat(var(--cal-rows, 5), minmax(96px, 1fr));
-    grid-auto-rows: minmax(96px, 1fr);
+    flex: 1;
+    min-height: 0;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .cal-view-grid.is-dragging {
+    cursor: crosshair;
+  }
+
+  .cal-week {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  .cal-week-bodies {
     flex: 1;
     min-height: 0;
   }
 
-  .cal-view-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    padding: 0.45rem 0.55rem;
+  .cal-week.last-row {
+    border-bottom: none;
+  }
+
+  :global(html[data-theme="dark"]) .cal-week,
+  :global(html.dark) .cal-week {
+    border-bottom-color: rgba(255, 255, 255, 0.07);
+  }
+
+  .cal-week-heads,
+  .cal-week-bodies,
+  .cal-week-allday {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .cal-week-allday {
+    grid-template-rows: repeat(var(--lanes, 1), 18px);
+    gap: 2px 0;
+    padding: 0;
+    min-width: 0;
+    cursor: pointer;
+  }
+
+  .cal-allday-slot {
+    min-width: 0;
     border-right: 1px solid var(--color-border, #e2e8f0);
-    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    cursor: pointer;
+  }
+
+  .cal-allday-slot:nth-child(7n) {
+    border-right: none;
+  }
+
+  .cal-span-bar {
+    position: relative;
+    z-index: 1;
+  }
+
+  .cal-day-head,
+  .cal-day-body {
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    border-right: 1px solid var(--color-border, #e2e8f0);
     cursor: pointer;
     transition: background 0.15s ease;
   }
 
-  .cal-view-cell:nth-child(7n) {
+  .cal-day-head:nth-child(7n),
+  .cal-day-body:nth-child(7n) {
     border-right: none;
   }
 
-  .cal-view-cell.last-row {
-    border-bottom: none;
+  :global(html[data-theme="dark"]) .cal-day-head,
+  :global(html[data-theme="dark"]) .cal-day-body,
+  :global(html.dark) .cal-day-head,
+  :global(html.dark) .cal-day-body {
+    border-right-color: rgba(255, 255, 255, 0.07);
   }
 
-  :global(html[data-theme="dark"]) .cal-view-cell,
-  :global(html.dark) .cal-view-cell {
-    border-color: rgba(255, 255, 255, 0.07);
+  .cal-day-head {
+    padding: 0.4rem 0.55rem 0.2rem;
   }
 
-  .cal-view-cell.has-notes {
-    cursor: pointer;
+  .cal-day-body {
+    display: flex;
+    flex-direction: column;
+    padding: 0.15rem 0.45rem 0.4rem;
+    overflow: hidden;
   }
 
-  .cal-view-cell[data-level="1"] {
+  .cal-day-head.weekend,
+  .cal-day-body.weekend,
+  .cal-allday-slot.weekend {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
+  }
+
+  .cal-day-head[data-level="1"],
+  .cal-day-body[data-level="1"] {
     background: rgba(14, 165, 233, 0.07);
   }
-  .cal-view-cell[data-level="2"] {
+  .cal-day-head[data-level="2"],
+  .cal-day-body[data-level="2"] {
     background: rgba(14, 165, 233, 0.14);
   }
-  .cal-view-cell[data-level="3"] {
+  .cal-day-head[data-level="3"],
+  .cal-day-body[data-level="3"] {
     background: rgba(2, 132, 199, 0.22);
   }
-  .cal-view-cell[data-level="4"] {
+  .cal-day-head[data-level="4"],
+  .cal-day-body[data-level="4"] {
     background: rgba(3, 105, 161, 0.32);
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .cal-view-cell:hover {
-      background: color-mix(in srgb, var(--color-secondary, #64748b) 5%, transparent);
-    }
+  .cal-day-head.today,
+  .cal-day-body.today,
+  .cal-allday-slot.today {
+    background: color-mix(in srgb, var(--color-tertiary) 8%, transparent);
+  }
 
-    .cal-view-cell.has-notes:hover {
-      filter: brightness(0.97);
+  .cal-day-head.in-drag-range,
+  .cal-day-body.in-drag-range,
+  .cal-allday-slot.in-drag-range {
+    background: color-mix(in srgb, var(--color-tertiary) 16%, transparent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .cal-day-head:hover,
+    .cal-day-body:hover {
+      background: color-mix(in srgb, var(--color-secondary, #64748b) 7%, transparent);
     }
   }
 
-  :global(html[data-theme="dark"]) .cal-view-cell[data-level="1"],
-  :global(html.dark) .cal-view-cell[data-level="1"] {
+  :global(html[data-theme="dark"]) .cal-day-head[data-level="1"],
+  :global(html[data-theme="dark"]) .cal-day-body[data-level="1"],
+  :global(html.dark) .cal-day-head[data-level="1"],
+  :global(html.dark) .cal-day-body[data-level="1"] {
     background: rgba(56, 189, 248, 0.08);
   }
-  :global(html[data-theme="dark"]) .cal-view-cell[data-level="2"],
-  :global(html.dark) .cal-view-cell[data-level="2"] {
+  :global(html[data-theme="dark"]) .cal-day-head[data-level="2"],
+  :global(html[data-theme="dark"]) .cal-day-body[data-level="2"],
+  :global(html.dark) .cal-day-head[data-level="2"],
+  :global(html.dark) .cal-day-body[data-level="2"] {
     background: rgba(56, 189, 248, 0.16);
   }
-  :global(html[data-theme="dark"]) .cal-view-cell[data-level="3"],
-  :global(html.dark) .cal-view-cell[data-level="3"] {
+  :global(html[data-theme="dark"]) .cal-day-head[data-level="3"],
+  :global(html[data-theme="dark"]) .cal-day-body[data-level="3"],
+  :global(html.dark) .cal-day-head[data-level="3"],
+  :global(html.dark) .cal-day-body[data-level="3"] {
     background: rgba(14, 165, 233, 0.24);
   }
-  :global(html[data-theme="dark"]) .cal-view-cell[data-level="4"],
-  :global(html.dark) .cal-view-cell[data-level="4"] {
+  :global(html[data-theme="dark"]) .cal-day-head[data-level="4"],
+  :global(html[data-theme="dark"]) .cal-day-body[data-level="4"],
+  :global(html.dark) .cal-day-head[data-level="4"],
+  :global(html.dark) .cal-day-body[data-level="4"] {
     background: rgba(2, 132, 199, 0.34);
   }
 
-  .cal-view-cell.other-month {
+  .cal-day-head.other-month,
+  .cal-day-body.other-month,
+  .cal-allday-slot.other-month {
     opacity: 0.45;
+  }
+
+  .cal-span-bar {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin: 0 3px;
+    padding: 0 0.35rem;
+    border: none;
+    border-radius: 4px;
+    background: var(--color-accent-emerald-soft, rgba(21, 128, 61, 0.12));
+    color: var(--color-accent-emerald, #15803d);
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+  }
+
+  .cal-span-bar[data-source="mr"] {
+    background: var(--color-accent-cobalt-soft, rgba(37, 99, 235, 0.1));
+    color: var(--color-accent-cobalt, #2563eb);
+  }
+
+  .cal-span-bar[data-source="birthday"] {
+    background: var(--color-accent-amber-soft, rgba(180, 83, 9, 0.12));
+    color: var(--color-accent-amber, #b45309);
+  }
+
+  .cal-span-bar.continues-left {
+    margin-left: 0;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  .cal-span-bar.continues-right {
+    margin-right: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .cal-span-bar-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .cal-cell-top {
@@ -1342,9 +1725,16 @@
   }
 
   .cal-more-indicator {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    text-align: left;
     font-size: 0.7rem;
     font-weight: 600;
     color: var(--color-tertiary);
+    cursor: pointer;
   }
 
   :global(html[data-theme="dark"]) .cal-more-indicator,
@@ -1853,15 +2243,30 @@
 
     .cal-view-grid {
       grid-template-rows: repeat(var(--cal-rows, 5), minmax(0, 1fr));
-      grid-auto-rows: minmax(0, 1fr);
       flex: 1 1 0;
       min-height: 0;
     }
 
-    .cal-view-cell {
-      padding: 0.22rem 0.25rem;
-      gap: 0.18rem;
-      min-height: 0;
+    .cal-day-head {
+      padding: 0.2rem 0.25rem 0.1rem;
+    }
+
+    .cal-day-body {
+      padding: 0.08rem 0.2rem 0.2rem;
+    }
+
+    .cal-week-allday {
+      grid-template-rows: repeat(var(--lanes, 1), 15px);
+    }
+
+    .cal-span-bar {
+      font-size: 0.6rem;
+      line-height: 15px;
+      padding: 0 0.2rem;
+    }
+
+    .cal-view-hint {
+      display: none;
     }
 
     .cal-cell-day {
