@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte"
+  import { createTranslator, type Locale } from "../lib/i18n"
   import type { MemoItem } from "../lib/models/memos"
   import {
     type CompactLunarCell,
@@ -58,6 +59,7 @@
     onOpenPerson?: (personId: string) => void
     onCreateMrOnDate?: (dateStr: string) => void
     onOpenDiaryOnDate?: (dateStr: string) => void
+    locale: Locale
   }
 
   const {
@@ -88,7 +90,11 @@
     onOpenPerson,
     onCreateMrOnDate,
     onOpenDiaryOnDate,
+    locale,
   }: Props = $props()
+
+  const translator = $derived(createTranslator(locale))
+  const t = $derived(translator.t)
 
   const SHOW_LUNAR_STORAGE_KEY = "notes_calendar_show_lunar"
   let showLunar = $state(true)
@@ -341,20 +347,20 @@
         class="cal-ctrl-lunar-btn"
         class:active={showLunar}
         aria-pressed={showLunar}
-        title="Toggle Vietnamese Lunar dates (Âm lịch)"
+        title={t("lunar.toggleDatesTitle")}
         onclick={toggleShowLunar}
       >
         <span aria-hidden="true">🌙</span>
-        <span class="cal-ctrl-lunar-label">Âm lịch</span>
+        <span class="cal-ctrl-lunar-label">{t("lunar.navLabel")}</span>
       </button>
       {#if onOpenLunarLookup}
         <button
           type="button"
           class="cal-ctrl-today-btn cal-ctrl-converter-btn"
-          title="Open Lunar Calendar Converter & Lookup (Alt+L)"
+          title={t("lunar.openTitle")}
           onclick={() => onOpenLunarLookup(selectedDateStr ?? todayDateStr)}
         >
-          ⇄ Lookup
+          ⇄ {t("lunar.navLabel")}
         </button>
       {/if}
       <button

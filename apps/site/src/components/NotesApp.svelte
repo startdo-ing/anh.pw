@@ -5536,14 +5536,14 @@
         <button
           type="button"
           class="lunar-header-btn"
-          aria-label="Open Vietnamese Lunar Calendar and Converter"
-          title="Vietnamese Lunar Calendar & Converter (Alt+L)"
+          aria-label={messages["lunar.openAria"]}
+          title={messages["lunar.openTitle"]}
           onclick={() => openLunarLookup()}
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
           </svg>
-          <span class="lunar-btn-label">Âm lịch</span>
+          <span class="lunar-btn-label">{messages["lunar.navLabel"]}</span>
         </button>
         <button
           type="button"
@@ -6314,6 +6314,7 @@
           onOpenPerson={openPersonFromAnywhere}
           onCreateMrOnDate={(d) => openCreateScheduleModal({ kind: "mr", dateStr: d })}
           onOpenDiaryOnDate={openDiaryForDate}
+          locale={resolvedLocale}
           onViewMemo={(m) => void openNoteRightDrawer(m.id)}
           onEditMemo={(m) => startEdit(m)}
           onCopyMemo={(m) => copyNoteContent(m.id, m.content)}
@@ -7802,6 +7803,7 @@
     open={isLunarModalOpen}
     initialDateStr={calendarSelectedDate ?? activeDate}
     todayDateStr={formatDateKey(calendarNow)}
+    locale={resolvedLocale}
     onClose={closeLunarLookup}
     onOpenInCalendar={jumpToDateInCalendar}
     onOpenInTimeline={(d) => {

@@ -447,6 +447,97 @@ export interface Messages {
   "life.catTravel": string
   "life.catHealth": string
   "life.catCreative": string
+
+  "lunar.navLabel": string
+  "lunar.openAria": string
+  "lunar.openTitle": string
+  "lunar.toggleDatesTitle": string
+  "lunar.title": string
+  "lunar.tzBadge": string
+  "lunar.closeAria": string
+  "lunar.closeTitle": string
+  "lunar.conversionDirectionAria": string
+  "lunar.modeSolarToLunar": string
+  "lunar.modeLunarToSolar": string
+  "lunar.solarDate": string
+  "lunar.stepDateAria": string
+  "lunar.prevDay": string
+  "lunar.prev": string
+  "lunar.today": string
+  "lunar.next": string
+  "lunar.nextDay": string
+  "lunar.lunarDay": string
+  "lunar.lunarMonth": string
+  "lunar.lunarYear": string
+  "lunar.dayOption": string
+  "lunar.dayOptionNamed": string
+  "lunar.dayOptionNamedShort": string
+  "lunar.monthOption": string
+  "lunar.yearValue": string
+  "lunar.decadeRange": string
+  "lunar.pickDecade": string
+  "lunar.pickYear": string
+  "lunar.backToDecades": string
+  "lunar.leapMonth": string
+  "lunar.leapHint": string
+  "lunar.noLeapHint": string
+  "lunar.yearRangeError": string
+  "lunar.shortMonthError": string
+  "lunar.invalidDate": string
+  "lunar.chooseDay29": string
+  "lunar.almanacAria": string
+  "lunar.solarEyebrow": string
+  "lunar.lunarEyebrow": string
+  "lunar.lunarAbbr": string
+  "lunar.leapTag": string
+  "lunar.mung1": string
+  "lunar.ram": string
+  "lunar.monthFull": string
+  "lunar.monthShort": string
+  "lunar.yearOf": string
+  "lunar.dayCanChi": string
+  "lunar.monthCanChi": string
+  "lunar.tietKhi": string
+  "lunar.sunrise": string
+  "lunar.sunset": string
+  "lunar.sunPlace": string
+  "lunar.hoangDao": string
+  "lunar.upcomingAria": string
+  "lunar.upcomingHeading": string
+  "lunar.nextYearsAria": string
+  "lunar.nextYearsHeading": string
+  "lunar.selectValidDate": string
+  "lunar.weekend": string
+  "lunar.adjustedDay": string
+  "lunar.jumpCalendarTitle": string
+  "lunar.openInCalendarAria": string
+  "lunar.calJump": string
+  "lunar.openInCalendar": string
+  "lunar.openInTimeline": string
+  "lunar.createNote": string
+  "lunar.tomorrow": string
+  "lunar.yesterday": string
+  "lunar.inDays": string
+  "lunar.daysAgo": string
+  "lunar.inDaysShort": string
+  "lunar.month1": string
+  "lunar.month12": string
+  "lunar.monthN": string
+  "lunar.monthLeap": string
+  "lunar.mung1Of": string
+  "lunar.ramOf": string
+  "lunar.holidayTet1": string
+  "lunar.holidayTet2": string
+  "lunar.holidayTet3": string
+  "lunar.holidayLantern": string
+  "lunar.holidayColdFood": string
+  "lunar.holidayHungKings": string
+  "lunar.holidayVesak": string
+  "lunar.holidayDoanNgo": string
+  "lunar.holidayVuLan": string
+  "lunar.holidayMidAutumn": string
+  "lunar.holidayKitchenGods": string
+  "lunar.holidayGiaoThua": string
 }
 
 const en: Messages = {
@@ -926,6 +1017,97 @@ const en: Messages = {
   "life.catTravel": "Travel",
   "life.catHealth": "Health",
   "life.catCreative": "Creative",
+
+  "lunar.navLabel": "Lunar",
+  "lunar.openAria": "Open lunar calendar and converter",
+  "lunar.openTitle": "Lunar calendar and converter (Alt+L)",
+  "lunar.toggleDatesTitle": "Show lunar dates",
+  "lunar.title": "Lunar Calendar & Converter",
+  "lunar.tzBadge": "Vietnamese lunar calendar · UTC+7",
+  "lunar.closeAria": "Close lunar calendar lookup",
+  "lunar.closeTitle": "Close (Esc)",
+  "lunar.conversionDirectionAria": "Conversion direction",
+  "lunar.modeSolarToLunar": "Solar → Lunar",
+  "lunar.modeLunarToSolar": "Lunar → Solar",
+  "lunar.solarDate": "Solar date",
+  "lunar.stepDateAria": "Step date",
+  "lunar.prevDay": "Previous day",
+  "lunar.prev": "‹ Prev",
+  "lunar.today": "Today",
+  "lunar.next": "Next ›",
+  "lunar.nextDay": "Next day",
+  "lunar.lunarDay": "Lunar day",
+  "lunar.lunarMonth": "Lunar month",
+  "lunar.lunarYear": "Lunar year",
+  "lunar.dayOption": "Day {day}",
+  "lunar.dayOptionNamed": "{day} ({name})",
+  "lunar.dayOptionNamedShort": "{day} ({name}, short month)",
+  "lunar.monthOption": "{month} ({name})",
+  "lunar.yearValue": "{year} ({name})",
+  "lunar.decadeRange": "{start}–{end}",
+  "lunar.pickDecade": "Choose a decade",
+  "lunar.pickYear": "Choose a year",
+  "lunar.backToDecades": "Back to decades",
+  "lunar.leapMonth": "Leap month",
+  "lunar.leapHint": "Leap month in {year}: month {month}",
+  "lunar.noLeapHint": "{year} has no leap month",
+  "lunar.yearRangeError": "Enter a lunar year from {min} to {max}.",
+  "lunar.shortMonthError": "{month} of {year} is a short month with only 29 days.",
+  "lunar.invalidDate": "That lunar date is not valid.",
+  "lunar.chooseDay29": "Use day 29",
+  "lunar.almanacAria": "Day almanac details",
+  "lunar.solarEyebrow": "Solar",
+  "lunar.lunarEyebrow": "Lunar",
+  "lunar.lunarAbbr": "lunar",
+  "lunar.leapTag": "Leap",
+  "lunar.mung1": "New moon",
+  "lunar.ram": "Full moon",
+  "lunar.monthFull": "30 days",
+  "lunar.monthShort": "29 days",
+  "lunar.yearOf": "Year {name}",
+  "lunar.dayCanChi": "Day:",
+  "lunar.monthCanChi": "Month:",
+  "lunar.tietKhi": "Solar term:",
+  "lunar.sunrise": "Sunrise:",
+  "lunar.sunset": "Sunset:",
+  "lunar.sunPlace": "Ho Chi Minh City",
+  "lunar.hoangDao": "Auspicious hours (6 slots)",
+  "lunar.upcomingAria": "Upcoming lunar milestones",
+  "lunar.upcomingHeading": "Upcoming",
+  "lunar.nextYearsAria": "Next 5 years occurrences",
+  "lunar.nextYearsHeading": "Next 5 years · {label}",
+  "lunar.selectValidDate": "Select a valid lunar date to see upcoming years.",
+  "lunar.weekend": "Weekend",
+  "lunar.adjustedDay": "Day 29",
+  "lunar.jumpCalendarTitle": "Jump to {date} in Calendar",
+  "lunar.openInCalendarAria": "Open {title} in Calendar",
+  "lunar.calJump": "Cal ↗",
+  "lunar.openInCalendar": "Open in Calendar",
+  "lunar.openInTimeline": "Open in Timeline",
+  "lunar.createNote": "+ Note / Reminder on Date",
+  "lunar.tomorrow": "Tomorrow",
+  "lunar.yesterday": "Yesterday",
+  "lunar.inDays": "in {count} days",
+  "lunar.daysAgo": "{count} days ago",
+  "lunar.inDaysShort": "in {count}d",
+  "lunar.month1": "Month 1",
+  "lunar.month12": "Month 12",
+  "lunar.monthN": "Month {n}",
+  "lunar.monthLeap": "Leap {month}",
+  "lunar.mung1Of": "New moon, {month}",
+  "lunar.ramOf": "Full moon, {month}",
+  "lunar.holidayTet1": "Lunar New Year's Day",
+  "lunar.holidayTet2": "Second day of Lunar New Year",
+  "lunar.holidayTet3": "Third day of Lunar New Year",
+  "lunar.holidayLantern": "Lantern Festival",
+  "lunar.holidayColdFood": "Cold Food Festival",
+  "lunar.holidayHungKings": "Hung Kings' Festival",
+  "lunar.holidayVesak": "Vesak",
+  "lunar.holidayDoanNgo": "Double Fifth Festival",
+  "lunar.holidayVuLan": "Vu Lan Festival",
+  "lunar.holidayMidAutumn": "Mid-Autumn Festival",
+  "lunar.holidayKitchenGods": "Kitchen Gods' Day",
+  "lunar.holidayGiaoThua": "Lunar New Year's Eve",
 }
 
 const zh: Messages = {
@@ -1386,6 +1568,97 @@ const zh: Messages = {
   "life.catTravel": "旅行",
   "life.catHealth": "健康",
   "life.catCreative": "创作",
+
+  "lunar.navLabel": "农历",
+  "lunar.openAria": "打开农历与换算",
+  "lunar.openTitle": "农历与换算 (Alt+L)",
+  "lunar.toggleDatesTitle": "显示农历日期",
+  "lunar.title": "农历与换算",
+  "lunar.tzBadge": "越南农历 · UTC+7",
+  "lunar.closeAria": "关闭农历查询",
+  "lunar.closeTitle": "关闭 (Esc)",
+  "lunar.conversionDirectionAria": "换算方向",
+  "lunar.modeSolarToLunar": "公历 → 农历",
+  "lunar.modeLunarToSolar": "农历 → 公历",
+  "lunar.solarDate": "公历日期",
+  "lunar.stepDateAria": "切换日期",
+  "lunar.prevDay": "前一天",
+  "lunar.prev": "‹ 上一天",
+  "lunar.today": "今天",
+  "lunar.next": "下一天 ›",
+  "lunar.nextDay": "后一天",
+  "lunar.lunarDay": "农历日",
+  "lunar.lunarMonth": "农历月",
+  "lunar.lunarYear": "农历年",
+  "lunar.dayOption": "{day}日",
+  "lunar.dayOptionNamed": "{day}（{name}）",
+  "lunar.dayOptionNamedShort": "{day}（{name}，小月）",
+  "lunar.monthOption": "{month}（{name}）",
+  "lunar.yearValue": "{year}（{name}）",
+  "lunar.decadeRange": "{start}–{end}",
+  "lunar.pickDecade": "选择年代",
+  "lunar.pickYear": "选择年份",
+  "lunar.backToDecades": "返回年代",
+  "lunar.leapMonth": "闰月",
+  "lunar.leapHint": "{year}年闰{month}月",
+  "lunar.noLeapHint": "{year}年无闰月",
+  "lunar.yearRangeError": "请输入 {min} 到 {max} 之间的农历年份。",
+  "lunar.shortMonthError": "{year}年{month}是小月，只有29天。",
+  "lunar.invalidDate": "农历日期无效。",
+  "lunar.chooseDay29": "改选29日",
+  "lunar.almanacAria": "当日农历详情",
+  "lunar.solarEyebrow": "公历",
+  "lunar.lunarEyebrow": "农历",
+  "lunar.lunarAbbr": "农历",
+  "lunar.leapTag": "闰",
+  "lunar.mung1": "初一",
+  "lunar.ram": "十五",
+  "lunar.monthFull": "大月",
+  "lunar.monthShort": "小月",
+  "lunar.yearOf": "{name}年",
+  "lunar.dayCanChi": "日柱：",
+  "lunar.monthCanChi": "月柱：",
+  "lunar.tietKhi": "节气：",
+  "lunar.sunrise": "日出：",
+  "lunar.sunset": "日落：",
+  "lunar.sunPlace": "胡志明市",
+  "lunar.hoangDao": "黄道吉时（6个时辰）",
+  "lunar.upcomingAria": "即将到来的农历节点",
+  "lunar.upcomingHeading": "即将到来",
+  "lunar.nextYearsAria": "未来五年对应日期",
+  "lunar.nextYearsHeading": "未来五年 · {label}",
+  "lunar.selectValidDate": "请选择有效的农历日期以查看未来年份。",
+  "lunar.weekend": "周末",
+  "lunar.adjustedDay": "29日",
+  "lunar.jumpCalendarTitle": "在日历中跳转到 {date}",
+  "lunar.openInCalendarAria": "在日历中打开{title}",
+  "lunar.calJump": "日历 ↗",
+  "lunar.openInCalendar": "在日历中打开",
+  "lunar.openInTimeline": "在时间线中打开",
+  "lunar.createNote": "+ 在此日期添加笔记 / 提醒",
+  "lunar.tomorrow": "明天",
+  "lunar.yesterday": "昨天",
+  "lunar.inDays": "{count}天后",
+  "lunar.daysAgo": "{count}天前",
+  "lunar.inDaysShort": "{count}天后",
+  "lunar.month1": "正月",
+  "lunar.month12": "腊月",
+  "lunar.monthN": "{n}月",
+  "lunar.monthLeap": "闰{month}",
+  "lunar.mung1Of": "{month}初一",
+  "lunar.ramOf": "{month}十五",
+  "lunar.holidayTet1": "春节初一",
+  "lunar.holidayTet2": "春节初二",
+  "lunar.holidayTet3": "春节初三",
+  "lunar.holidayLantern": "元宵节",
+  "lunar.holidayColdFood": "寒食节",
+  "lunar.holidayHungKings": "雄王祭祖日",
+  "lunar.holidayVesak": "佛诞",
+  "lunar.holidayDoanNgo": "端午节",
+  "lunar.holidayVuLan": "盂兰节",
+  "lunar.holidayMidAutumn": "中秋节",
+  "lunar.holidayKitchenGods": "灶王节",
+  "lunar.holidayGiaoThua": "除夕",
 }
 
 const vi: Messages = {
@@ -1866,6 +2139,97 @@ const vi: Messages = {
   "life.catTravel": "Du lịch",
   "life.catHealth": "Sức khỏe",
   "life.catCreative": "Sáng tạo",
+
+  "lunar.navLabel": "Âm lịch",
+  "lunar.openAria": "Mở lịch âm và công cụ đổi lịch",
+  "lunar.openTitle": "Lịch âm và đổi lịch (Alt+L)",
+  "lunar.toggleDatesTitle": "Hiện ngày âm lịch",
+  "lunar.title": "Lịch âm & Đổi lịch",
+  "lunar.tzBadge": "Âm lịch Việt Nam · UTC+7",
+  "lunar.closeAria": "Đóng tra cứu lịch âm",
+  "lunar.closeTitle": "Đóng (Esc)",
+  "lunar.conversionDirectionAria": "Chiều đổi lịch",
+  "lunar.modeSolarToLunar": "Dương → Âm",
+  "lunar.modeLunarToSolar": "Âm → Dương",
+  "lunar.solarDate": "Ngày dương lịch",
+  "lunar.stepDateAria": "Đổi ngày",
+  "lunar.prevDay": "Ngày trước",
+  "lunar.prev": "‹ Trước",
+  "lunar.today": "Hôm nay",
+  "lunar.next": "Sau ›",
+  "lunar.nextDay": "Ngày sau",
+  "lunar.lunarDay": "Ngày ÂL",
+  "lunar.lunarMonth": "Tháng ÂL",
+  "lunar.lunarYear": "Năm ÂL",
+  "lunar.dayOption": "Ngày {day}",
+  "lunar.dayOptionNamed": "{day} ({name})",
+  "lunar.dayOptionNamedShort": "{day} ({name}, tháng thiếu)",
+  "lunar.monthOption": "{month} ({name})",
+  "lunar.yearValue": "{year} ({name})",
+  "lunar.decadeRange": "{start}–{end}",
+  "lunar.pickDecade": "Chọn thập niên",
+  "lunar.pickYear": "Chọn năm",
+  "lunar.backToDecades": "Về thập niên",
+  "lunar.leapMonth": "Tháng nhuận",
+  "lunar.leapHint": "Năm {year} nhuận tháng {month}",
+  "lunar.noLeapHint": "Năm {year} không có tháng nhuận",
+  "lunar.yearRangeError": "Nhập năm âm lịch từ {min} đến {max}.",
+  "lunar.shortMonthError": "{month} năm {year} là tháng thiếu (chỉ có 29 ngày).",
+  "lunar.invalidDate": "Ngày âm lịch không hợp lệ.",
+  "lunar.chooseDay29": "Chọn ngày 29",
+  "lunar.almanacAria": "Chi tiết lịch ngày",
+  "lunar.solarEyebrow": "Dương lịch",
+  "lunar.lunarEyebrow": "Âm lịch",
+  "lunar.lunarAbbr": "ÂL",
+  "lunar.leapTag": "Nhuận",
+  "lunar.mung1": "Mùng 1",
+  "lunar.ram": "Rằm",
+  "lunar.monthFull": "Đủ",
+  "lunar.monthShort": "Thiếu",
+  "lunar.yearOf": "Năm {name}",
+  "lunar.dayCanChi": "Ngày:",
+  "lunar.monthCanChi": "Tháng:",
+  "lunar.tietKhi": "Tiết khí:",
+  "lunar.sunrise": "Mặt trời mọc:",
+  "lunar.sunset": "Mặt trời lặn:",
+  "lunar.sunPlace": "TP. Hồ Chí Minh",
+  "lunar.hoangDao": "Giờ Hoàng Đạo (6 khung giờ)",
+  "lunar.upcomingAria": "Các mốc âm lịch sắp tới",
+  "lunar.upcomingHeading": "Sắp tới",
+  "lunar.nextYearsAria": "Các năm tới",
+  "lunar.nextYearsHeading": "Tra cứu 5 năm · {label}",
+  "lunar.selectValidDate": "Chọn ngày âm lịch hợp lệ để xem các năm tới.",
+  "lunar.weekend": "Cuối tuần",
+  "lunar.adjustedDay": "29 ÂL",
+  "lunar.jumpCalendarTitle": "Nhảy tới {date} trên Lịch",
+  "lunar.openInCalendarAria": "Mở {title} trên Lịch",
+  "lunar.calJump": "Lịch ↗",
+  "lunar.openInCalendar": "Mở trên Lịch",
+  "lunar.openInTimeline": "Mở trên dòng thời gian",
+  "lunar.createNote": "+ Ghi chú / Nhắc vào ngày này",
+  "lunar.tomorrow": "Ngày mai",
+  "lunar.yesterday": "Hôm qua",
+  "lunar.inDays": "sau {count} ngày",
+  "lunar.daysAgo": "{count} ngày trước",
+  "lunar.inDaysShort": "sau {count} ngày",
+  "lunar.month1": "Tháng Giêng",
+  "lunar.month12": "Tháng Chạp",
+  "lunar.monthN": "Tháng {n}",
+  "lunar.monthLeap": "{month} nhuận",
+  "lunar.mung1Of": "Mùng 1 {month}",
+  "lunar.ramOf": "Rằm {month}",
+  "lunar.holidayTet1": "Mùng 1 Tết Nguyên Đán",
+  "lunar.holidayTet2": "Mùng 2 Tết",
+  "lunar.holidayTet3": "Mùng 3 Tết",
+  "lunar.holidayLantern": "Tết Nguyên Tiêu (Rằm tháng Giêng)",
+  "lunar.holidayColdFood": "Tết Hàn Thực",
+  "lunar.holidayHungKings": "Giỗ Tổ Hùng Vương",
+  "lunar.holidayVesak": "Lễ Phật Đản",
+  "lunar.holidayDoanNgo": "Tết Đoan Ngọ",
+  "lunar.holidayVuLan": "Lễ Vu Lan (Rằm tháng Bảy)",
+  "lunar.holidayMidAutumn": "Tết Trung Thu",
+  "lunar.holidayKitchenGods": "Ông Công Ông Táo",
+  "lunar.holidayGiaoThua": "Giao Thừa (Tất Niên)",
 }
 
 export const MESSAGES: Record<Locale, Messages> = { en, zh, vi }
