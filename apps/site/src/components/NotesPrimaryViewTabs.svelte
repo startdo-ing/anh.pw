@@ -208,7 +208,7 @@
     <PopoverContent
       class="primary-view-more-popover"
       side="bottom"
-      align="end"
+      align="center"
       sideOffset={8}
       collisionPadding={12}
     >
