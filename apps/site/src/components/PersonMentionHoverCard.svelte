@@ -319,7 +319,7 @@
     z-index: 130;
     width: 290px;
     padding: 0.75rem;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #e5e7eb);
     background: var(--color-surface, #fff);
     color: var(--color-text, #111827);
@@ -391,7 +391,7 @@
   .pmhc-chip {
     font-size: 0.72rem;
     padding: 0.14rem 0.45rem;
-    border-radius: 999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
   }
 
@@ -419,7 +419,7 @@
 
   .pmhc-btn {
     padding: 0.28rem 0.58rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: inherit;

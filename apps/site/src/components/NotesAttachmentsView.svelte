@@ -478,7 +478,7 @@
   .att-empty-state {
     padding: 3rem 1.5rem;
     text-align: center;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px dashed var(--color-border, #cbd5e1);
     color: var(--color-secondary, #64748b);
     font-size: 0.92rem;
@@ -515,7 +515,7 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 12px;
+    border-radius: 8px;
     overflow: hidden;
     background: var(--color-surface, #ffffff);
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
@@ -571,7 +571,7 @@
     font-size: 0.7rem;
     font-weight: 700;
     padding: 0.18rem 0.5rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: rgba(15, 23, 42, 0.78);
     color: #ffffff;
   }
@@ -652,7 +652,7 @@
     align-items: center;
     gap: 0.2rem;
     padding: 0.08rem 0.42rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     font-size: 0.68rem;
     font-weight: 600;
     background: var(--color-accent-teal-soft);
@@ -706,7 +706,7 @@
     font-weight: 600;
     font-family: inherit;
     padding: 0.18rem 0.58rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: transparent;
     color: var(--color-primary, #0f172a);
@@ -765,7 +765,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--color-secondary, #64748b);
@@ -824,7 +824,7 @@
     display: flex;
     flex-direction: column;
     background: var(--color-surface, #ffffff);
-    border-radius: 14px;
+    border-radius: 10px;
     overflow: hidden;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   }
@@ -866,7 +866,7 @@
 
   .att-lightbox-btn {
     padding: 0.32rem 0.68rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: transparent;
     color: inherit;
@@ -879,7 +879,7 @@
   .att-lightbox-close {
     width: 30px;
     height: 30px;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: transparent;
     color: inherit;
@@ -898,7 +898,7 @@
   .att-lightbox-media {
     max-width: 100%;
     max-height: 75vh;
-    border-radius: 8px;
+    border-radius: 6px;
     object-fit: contain;
   }
 </style>

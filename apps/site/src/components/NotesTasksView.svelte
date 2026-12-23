@@ -1910,7 +1910,7 @@
     min-width: 0;
     height: 36px;
     padding: 0 0.7rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -1961,7 +1961,7 @@
     max-height: min(340px, var(--available-height, 340px));
     overflow-y: auto;
     padding: 0.35rem;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -1987,7 +1987,7 @@
     justify-content: space-between;
     gap: 0.65rem;
     padding: 0.5rem 0.6rem;
-    border-radius: 8px;
+    border-radius: 6px;
     font-size: 0.84rem;
     font-weight: 600;
     line-height: 1.2;
@@ -2043,7 +2043,7 @@
     height: 36px;
     padding: 0;
     flex-shrink: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -2095,7 +2095,7 @@
     max-height: var(--available-height, 80vh);
     overflow-y: auto;
     padding: 0.8rem;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -2194,7 +2194,7 @@
   .tasks-config-chip {
     min-height: 32px;
     padding: 0.3rem 0.65rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -2334,7 +2334,7 @@
     flex: none;
     padding: 0.45rem 0.7rem;
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
     background: transparent;
     color: var(--color-secondary, #64748b);
     font-size: 0.82rem;
@@ -2404,7 +2404,7 @@
     display: inline-flex;
     align-items: center;
     padding: 2px;
-    border-radius: 9px;
+    border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface-subtle);
     gap: 2px;
@@ -2413,7 +2413,7 @@
   .tasks-display-btn {
     height: 28px;
     padding: 0 0.6rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: none;
     background: transparent;
     color: var(--color-secondary);
@@ -2441,7 +2441,7 @@
     height: 36px;
     padding: 0;
     flex-shrink: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -2465,7 +2465,7 @@
     max-width: 100%;
     height: 34px;
     padding: 0 0.65rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -2520,7 +2520,7 @@
     flex-shrink: 0;
     height: 34px;
     padding: 0 0.85rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: none;
     background: var(--color-tertiary);
     color: var(--color-on-primary);
@@ -2580,7 +2580,7 @@
     width: 100%;
     margin: 0;
     border: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -2660,7 +2660,7 @@
 
   .tasks-inline-cta {
     padding: 0.25rem 0.6rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-tertiary);
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
@@ -2718,7 +2718,7 @@
     box-sizing: border-box;
     min-width: 0;
     container-type: inline-size;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
     padding: var(--task-card-pt) var(--task-card-px) var(--task-card-pb);
@@ -2813,7 +2813,7 @@
     min-width: 0;
     height: 26px;
     padding: 0 0.65rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     display: inline-flex;
     align-items: center;
     gap: 0.32rem;
@@ -2873,7 +2873,7 @@
   .task-pending-cancel-btn {
     height: 26px;
     padding: 0 0.65rem;
-    border-radius: 9999px;
+    border-radius: 6px;
     border: 1px solid color-mix(in srgb, var(--color-primary, #191918) 20%, transparent);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
@@ -2958,7 +2958,7 @@
     flex: 1 1 88px;
     min-width: 72px;
     height: 26px;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: var(--color-surface-subtle);
     border: 1px solid var(--color-border);
     display: inline-flex;
@@ -3211,7 +3211,7 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.14rem 0.5rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     font-size: 0.72rem;
     font-weight: 600;
     line-height: 1.25;
@@ -3366,7 +3366,7 @@
     padding: 0;
     margin: 0.65rem calc(-1 * var(--task-card-px)) calc(-1 * var(--task-card-pb));
     border-top: 1px solid var(--color-border);
-    border-radius: 0 0 11px 11px;
+    border-radius: 0 0 7px 7px;
     background: var(--color-surface-subtle);
     overflow: hidden;
   }
@@ -3664,7 +3664,7 @@
     gap: 0.5rem;
     min-width: 0;
     padding: 0.75rem;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: color-mix(in srgb, var(--color-neutral, #f8fafc) 50%, var(--color-surface, #ffffff));
   }
@@ -3742,7 +3742,7 @@
     display: flex;
     flex-direction: column;
     flex: 1 0 auto;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
     overflow: hidden;
@@ -4012,7 +4012,7 @@
     padding: 2.5rem 1rem;
     text-align: center;
     color: var(--color-secondary);
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px dashed var(--color-border-strong);
     background: var(--color-surface-subtle);
   }
@@ -4024,7 +4024,7 @@
   .tasks-empty-cta {
     margin-top: 0.6rem;
     padding: 0.45rem 0.9rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: none;
     background: var(--color-tertiary);
     color: var(--color-on-primary);
@@ -4039,7 +4039,7 @@
     margin: 0;
     width: 240px;
     padding: 0.75rem;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -4078,7 +4078,7 @@
     width: 100%;
     text-align: left;
     padding: 0.35rem 0.55rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: transparent;
     color: inherit;
@@ -4112,7 +4112,7 @@
     min-width: 0;
     height: 32px;
     padding: 0 0.45rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, #cbd5e1);
     background: var(--color-neutral, #f8fafc);
     color: inherit;
@@ -4135,7 +4135,7 @@
     flex-shrink: 0;
     height: 32px;
     padding: 0 0.65rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: none;
     background: var(--color-tertiary);
     color: var(--color-on-primary);

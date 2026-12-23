@@ -373,7 +373,7 @@
   .quick-block {
     min-height: 0;
     overflow: hidden;
-    border-radius: 18px;
+    border-radius: 8px;
     padding: clamp(0.7rem, 1.6vh, 1.05rem);
     background: var(--color-surface, #fff);
     box-shadow: 0 1px 0 color-mix(in srgb, #1c1917 6%, transparent);
@@ -513,7 +513,7 @@
     display: grid;
     gap: 0.12rem;
     padding: 0.45rem 0.55rem;
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface-subtle, #faf8f4);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
@@ -563,7 +563,7 @@
     text-align: left;
     border: 0;
     background: var(--color-surface-subtle, #faf8f4);
-    border-radius: 10px;
+    border-radius: 6px;
     padding: 0.38rem 0.5rem;
     cursor: pointer;
     font: inherit;
@@ -592,7 +592,7 @@
   .quick-stat-grid button {
     border: 0;
     background: var(--color-surface-subtle, #faf8f4);
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 0.55rem 0.5rem;
     cursor: pointer;
     font: inherit;

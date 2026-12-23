@@ -1062,7 +1062,7 @@
     min-height: 540px;
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 14px;
+    border-radius: 8px;
     overflow: hidden;
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
   }
@@ -1112,7 +1112,7 @@
     font-size: 0.76rem;
     font-weight: 600;
     padding: 0.16rem 0.55rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: var(--color-secondary, #64748b);
   }
@@ -1134,7 +1134,7 @@
   .cal-ctrl-lunar-btn {
     position: relative;
     height: 30px;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
@@ -1561,7 +1561,7 @@
 
   .cal-day-mr-btn {
     padding: 0.35rem 0.68rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border-strong);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -1597,7 +1597,7 @@
     gap: 0.55rem;
     text-align: left;
     padding: 0.5rem 0.7rem;
-    border-radius: 9px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle, #faf8f4);
     color: inherit;
@@ -1667,7 +1667,7 @@
     font-size: 0.68rem;
     font-weight: 700;
     padding: 0.08rem 0.38rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: rgba(15, 23, 42, 0.1);
     color: var(--color-primary, #0f172a);
   }
@@ -1762,7 +1762,7 @@
     flex-direction: column;
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 14px;
+    border-radius: 10px;
     overflow: hidden;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
   }
@@ -1807,7 +1807,7 @@
 
   .cal-day-new-btn {
     padding: 0.35rem 0.7rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: none;
     background: var(--color-tertiary);
     color: var(--color-on-primary, #ffffff);
@@ -1822,7 +1822,7 @@
 
   .cal-day-timeline-btn {
     padding: 0.35rem 0.7rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-tertiary);
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
@@ -1876,7 +1876,7 @@
     font-size: 0.7rem;
     font-weight: 700;
     padding: 0.1rem 0.45rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
   }
@@ -1976,7 +1976,7 @@
     width: 30px;
     height: 30px;
     padding: 0;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: transparent;
     color: var(--color-secondary, #64748b);
@@ -2040,7 +2040,7 @@
 
   .cal-day-empty-cta {
     padding: 0.45rem 0.9rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: none;
     background: var(--color-tertiary);
     color: var(--color-on-primary, #ffffff);
@@ -2063,7 +2063,7 @@
     flex: 0 0 auto;
     padding: 0.85rem 1rem;
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 10px;
+    border-radius: 6px;
     background: var(--color-surface, #ffffff);
     overflow: hidden;
   }
@@ -2107,7 +2107,7 @@
   .cal-day-chip {
     font-size: 0.72rem;
     padding: 0.12rem 0.45rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: var(--color-secondary, #64748b);
   }
@@ -2186,7 +2186,7 @@
       min-height: 0;
       height: 100%;
       flex: 1 1 0;
-      border-radius: 10px;
+      border-radius: 6px;
     }
 
     .cal-view-toolbar {

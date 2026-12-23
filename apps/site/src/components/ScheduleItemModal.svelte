@@ -901,7 +901,7 @@
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
     border: 1px solid var(--color-border-strong);
-    border-radius: 14px;
+    border-radius: 10px;
     box-shadow: var(--shadow-modal);
     overflow: hidden;
   }
@@ -978,7 +978,7 @@
     width: 30px;
     height: 30px;
     padding: 0;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
@@ -1016,7 +1016,7 @@
     width: 100%;
     padding: 0.52rem 0.65rem;
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
     background: transparent;
     color: var(--color-secondary);
     font-size: 0.82rem;
@@ -1115,7 +1115,7 @@
 
   .sm-error {
     padding: 0.55rem 0.75rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
     font-size: 0.82rem;
@@ -1127,7 +1127,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.3rem;
     padding: 0.25rem;
-    border-radius: 9px;
+    border-radius: 6px;
     background: var(--color-neutral, #f5f2eb);
     border: 1px solid var(--color-border);
   }
@@ -1208,7 +1208,7 @@
     width: 100%;
     box-sizing: border-box;
     padding: 0.45rem 0.65rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border-strong);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -1234,7 +1234,7 @@
   .sm-lunar-box {
     border: 1px solid color-mix(in srgb, var(--color-tertiary) 30%, var(--color-border));
     background: var(--color-surface-subtle, #faf8f4);
-    border-radius: 9px;
+    border-radius: 6px;
     padding: 0.7rem 0.8rem;
     display: flex;
     flex-direction: column;
@@ -1267,7 +1267,7 @@
 
   .sm-preview-chip {
     padding: 0.14rem 0.48rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
     font-weight: 600;
@@ -1276,7 +1276,7 @@
 
   .sm-attendees-box {
     border: 1px solid var(--color-border);
-    border-radius: 9px;
+    border-radius: 6px;
     padding: 0.65rem 0.75rem;
     display: flex;
     flex-direction: column;
@@ -1312,7 +1312,7 @@
     align-items: center;
     gap: 0.3rem;
     padding: 0.22rem 0.55rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -1367,7 +1367,7 @@
   .sm-save-btn {
     height: 34px;
     padding: 0 0.75rem;
-    border-radius: 7px;
+    border-radius: 5px;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;

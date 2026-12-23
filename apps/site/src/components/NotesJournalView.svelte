@@ -1496,7 +1496,7 @@
   .journal-horizons {
     display: inline-flex;
     padding: 0.2rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-neutral);
     border: 1px solid var(--color-border);
   }
@@ -1561,7 +1561,7 @@
   .j-sec-btn,
   .j-primary-btn {
     height: 32px;
-    border-radius: 7px;
+    border-radius: 5px;
     font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
@@ -1771,7 +1771,7 @@
     width: 28px;
     height: 28px;
     padding: 0;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
@@ -1882,7 +1882,7 @@
   .j-recent-card {
     min-width: 0;
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface);
     padding: 1rem 1.1rem;
     display: flex;
@@ -1907,7 +1907,7 @@
     font-size: 0.76rem;
     color: var(--color-secondary);
     padding: 0.45rem 0.65rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface-subtle, #faf8f4);
   }
 
@@ -1933,7 +1933,7 @@
     min-width: 220px;
     height: 40px;
     padding: 0 0.75rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border-strong);
     background: var(--color-surface-subtle, #faf8f4);
     color: var(--color-primary);
@@ -1956,7 +1956,7 @@
     padding: 0;
     width: 34px;
     height: 34px;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -1987,7 +1987,7 @@
   :global(.j-mood-popover) {
     width: max-content;
     padding: 0.65rem;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -2016,7 +2016,7 @@
     width: 38px;
     height: 38px;
     padding: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
     color: var(--color-primary);
@@ -2200,7 +2200,7 @@
     gap: 0.35rem;
     max-width: 240px;
     padding: 0.28rem 0.6rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle, #faf8f4);
     color: var(--color-primary);
@@ -2264,7 +2264,7 @@
     font-size: 0.72rem;
     font-weight: 700;
     padding: 0.1rem 0.48rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
   }
@@ -2288,7 +2288,7 @@
     align-items: flex-start;
     gap: 0.4rem;
     padding: 0.45rem 0.55rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface-subtle, #faf8f4);
     border: 1px solid var(--color-border);
   }
@@ -2349,7 +2349,7 @@
 
   .ev-goal-card {
     padding: 0.5rem 0.6rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle, #faf8f4);
     display: flex;
@@ -2562,7 +2562,7 @@
     align-items: center;
     gap: 0.35rem;
     padding: 0.2rem 0.55rem 0.2rem 0.25rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle, #faf8f4);
     color: var(--color-primary);
@@ -2617,7 +2617,7 @@
     width: 100%;
     min-width: 0;
     padding: 0.35rem 0.45rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid transparent;
     background: transparent;
     color: inherit;
@@ -2643,7 +2643,7 @@
 
   .ev-coach-btn {
     padding: 0.28rem 0.65rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid color-mix(in srgb, var(--color-tertiary) 45%, transparent);
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
@@ -2680,7 +2680,7 @@
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.45rem 0.55rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface-subtle, #faf8f4);
     border: 1px solid var(--color-border);
     font-size: 0.8rem;

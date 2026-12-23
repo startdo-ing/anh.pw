@@ -8281,7 +8281,7 @@
     padding: 0.2rem 0.55rem;
     background: rgba(16, 185, 129, 0.15);
     color: #047857;
-    border-radius: 9999px;
+    border-radius: 4px;
     border: 1px solid rgba(16, 185, 129, 0.3);
     white-space: nowrap;
   }
@@ -8300,7 +8300,7 @@
     box-sizing: border-box;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     padding: 3px;
-    border-radius: 8px;
+    border-radius: 6px;
   }
 
   :global(html[data-theme="dark"]) .view-switcher,
@@ -8424,7 +8424,7 @@
     font-size: 0.82rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     border: none !important;
     cursor: pointer !important;
     transition:
@@ -8465,7 +8465,7 @@
     font-size: 0.8rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     border: 1px solid color-mix(in srgb, var(--color-border, #cbd5e1) 85%, transparent) !important;
     cursor: pointer !important;
     transition:
@@ -8579,7 +8579,7 @@
     align-items: center;
     gap: 0.3rem;
     padding: 0.22rem 0.55rem;
-    border-radius: 9999px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle, #faf8f4);
     color: var(--color-primary);
@@ -8631,7 +8631,7 @@
     color: var(--color-on-primary);
     font-size: 0.8rem;
     font-weight: 600;
-    border-radius: 8px;
+    border-radius: 6px;
     border: none;
     cursor: pointer;
     transition: opacity 0.2s;
@@ -8652,7 +8652,7 @@
     color: #ffffff;
     font-size: 0.8rem;
     font-weight: 600;
-    border-radius: 8px;
+    border-radius: 6px;
     border: none;
     cursor: pointer;
     transition:
@@ -8698,7 +8698,7 @@
     box-sizing: border-box;
     padding: 0 1.85rem 0 1.95rem;
     font-size: 0.82rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid color-mix(in srgb, var(--color-border, #cbd5e1) 85%, transparent);
     background: var(--color-surface-subtle, #f8fafc);
     color: inherit;
@@ -8788,7 +8788,7 @@
     height: 34px !important;
     background: transparent !important;
     border: 1px solid transparent !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     padding: 0 !important;
     color: var(--color-secondary, #64748b) !important;
     cursor: pointer !important;
@@ -8957,7 +8957,7 @@
     flex-shrink: 0;
     padding: 0.2rem 0.55rem !important;
     border: none !important;
-    border-radius: 9999px !important;
+    border-radius: 6px !important;
     background: #16a34a !important;
     color: #ffffff !important;
     font-size: 0.7rem !important;
@@ -9403,7 +9403,7 @@
     width: 100%;
     box-sizing: border-box;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 3px;
     gap: 3px;
   }
@@ -9538,7 +9538,7 @@
     padding: 0.1rem 0.4rem !important;
     font-size: 0.68rem !important;
     font-weight: 600 !important;
-    border-radius: 9999px !important;
+    border-radius: 6px !important;
     background: var(--color-tertiary-soft) !important;
     color: var(--color-tertiary) !important;
     border: 1px solid color-mix(in oklab, var(--color-tertiary) 38%, transparent) !important;
@@ -9562,7 +9562,7 @@
     min-inline-size: 40px !important;
     min-block-size: 28px !important;
     padding: 0 0.5rem !important;
-    border-radius: 7px !important;
+    border-radius: 5px !important;
     background: transparent !important;
     border: 1px solid var(--color-border, #e2e8f0) !important;
     color: var(--color-secondary, #64748b) !important;
@@ -9633,7 +9633,7 @@
     position: relative !important;
     aspect-ratio: 1 !important;
     padding: 0 !important;
-    border-radius: 7px !important;
+    border-radius: 5px !important;
     border: 1px solid transparent !important;
     background: transparent !important;
     color: var(--color-primary, #0f172a) !important;
@@ -9859,7 +9859,7 @@
   .composer-card {
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 1rem;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
     margin-bottom: 1.5rem;
@@ -9919,7 +9919,7 @@
     background: var(--color-tertiary);
     color: var(--color-on-primary);
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
     cursor: pointer;
   }
   .submit-btn:disabled {
@@ -9937,7 +9937,7 @@
     padding: 0.55rem 0.9rem;
     background: var(--color-surface);
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 10px;
+    border-radius: 6px;
   }
 
   :global(html[data-theme="dark"]) .active-filters,
@@ -9963,7 +9963,7 @@
     font-weight: 600 !important;
     font-family: inherit !important;
     line-height: 1.4 !important;
-    border-radius: 9999px !important;
+    border-radius: 6px !important;
     border: 1px solid color-mix(in oklab, var(--color-tertiary) 55%, transparent) !important;
     background: var(--color-tertiary-soft) !important;
     color: var(--color-tertiary) !important;
@@ -10101,7 +10101,7 @@
     box-sizing: border-box;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     padding: 2px;
-    border-radius: 8px;
+    border-radius: 6px;
   }
   :global(html[data-theme="dark"]) .vis-segmented-control,
   :global(html.dark) .vis-segmented-control {
@@ -10246,7 +10246,7 @@
     position: relative;
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 0.9rem var(--memo-card-px) var(--memo-card-pb);
     transition: box-shadow 0.2s, transform 0.15s, border-color 0.15s;
     display: flex;
@@ -10457,7 +10457,7 @@
     padding: 0;
     border-left: 1px solid var(--color-border, #e2e8f0);
     border-bottom: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 0 11px 0 10px;
+    border-radius: 0 7px 0 6px;
     overflow: hidden;
     background: color-mix(in srgb, var(--color-surface, #ffffff) 96%, transparent);
     backdrop-filter: blur(8px);
@@ -10579,13 +10579,13 @@
     align-items: stretch;
     margin: 0.45rem calc(-1 * var(--memo-card-px)) calc(-1 * var(--memo-card-pb));
     border-top: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 0 0 11px 11px;
+    border-radius: 0 0 7px 7px;
     overflow: hidden;
   }
 
   .memo-card.pinned .memo-full-note-row {
     border-top-color: color-mix(in srgb, #0284c7 35%, var(--color-border, #e2e8f0));
-    border-radius: 0 0 10px 10px;
+    border-radius: 0 0 6px 6px;
   }
 
   .memo-full-note-btn,
@@ -10825,7 +10825,7 @@
     top: var(--drop-top, 0px);
     height: var(--drop-height, 36px);
     box-sizing: border-box;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1.5px dashed rgba(2, 132, 199, 0.58);
     background: rgba(2, 132, 199, 0.08);
     pointer-events: none;
@@ -10852,7 +10852,7 @@
     box-sizing: border-box;
     margin: 0.28rem 0;
     padding: 0.44rem 0.7rem 0.44rem 1.9rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
     cursor: pointer;
@@ -11085,7 +11085,7 @@
   :global(.memo-html-content .code-block-wrapper) {
     position: relative;
     margin: 0.65rem 0;
-    border-radius: 8px;
+    border-radius: 6px;
     overflow: hidden;
     background: #0f172a;
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -11184,7 +11184,7 @@
   :global(.memo-html-content pre:not(.code-block-wrapper pre)) {
     margin: 0.6rem 0;
     padding: 0.85rem 1rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: #0f172a;
     color: #f8fafc;
     overflow-x: auto;
@@ -11223,7 +11223,7 @@
   :global(.memo-html-content img) {
     max-width: 100%;
     height: auto;
-    border-radius: 8px;
+    border-radius: 6px;
     margin: 0.5rem 0;
     border: 1px solid var(--color-border, #e2e8f0);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -11273,7 +11273,7 @@
     font-size: 0.8rem !important;
     font-weight: 600 !important;
     font-family: inherit !important;
-    border-radius: 9999px !important;
+    border-radius: 4px !important;
     border: 1px solid #cbd5e1 !important;
     background: #f1f5f9 !important;
     color: #0369a1 !important;
@@ -11312,7 +11312,7 @@
   .edit-area textarea {
     width: 100%;
     padding: 0.5rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border, #cbd5e1);
     font-family: inherit;
     font-size: 0.95rem;
@@ -11429,7 +11429,7 @@
     color: var(--color-primary, #0f172a);
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #cbd5e1);
-    border-radius: 8px;
+    border-radius: 6px;
     outline: none;
     cursor: pointer;
     transition: border-color 0.15s ease;
@@ -11469,7 +11469,7 @@
     font-size: 0.85rem;
     font-family: inherit;
     border: 1px solid var(--color-border, #cbd5e1);
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
     outline: none;
@@ -11495,7 +11495,7 @@
     background: #0284c7 !important;
     color: #ffffff !important;
     border: none !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     cursor: pointer !important;
     white-space: nowrap !important;
     transition:
@@ -11527,7 +11527,7 @@
     font-size: 0.85rem;
     color: var(--color-secondary, #64748b);
     border: 1px dashed var(--color-border, #cbd5e1);
-    border-radius: 8px;
+    border-radius: 6px;
   }
   .space-manager-item {
     display: flex;
@@ -11537,7 +11537,7 @@
     padding: 0.5rem 0.75rem;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, transparent);
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 8px;
+    border-radius: 6px;
     gap: 0.5rem;
   }
   .space-template-assign {
@@ -11575,7 +11575,7 @@
     color: #0369a1;
     background: #e0f2fe;
     padding: 0.1rem 0.4rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     white-space: nowrap;
   }
   :global(html[data-theme="dark"]) .space-default-badge,
@@ -11591,7 +11591,7 @@
     color: #b45309;
     background: #fef3c7;
     padding: 0.1rem 0.4rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     white-space: nowrap;
   }
   :global(html[data-theme="dark"]) .space-locked-badge,
@@ -11727,7 +11727,7 @@
     width: 100%;
     max-width: 420px;
     padding: 1.75rem 1.75rem 1.5rem;
-    border-radius: 22px;
+    border-radius: 10px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
     box-shadow: 0 12px 36px rgba(28, 25, 23, 0.07);
@@ -11835,7 +11835,7 @@
 
   .space-passcode-panel {
     padding: 0.75rem 0.85rem;
-    border-radius: 10px;
+    border-radius: 6px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-bg, #f8fafc);
     display: flex;
@@ -11866,7 +11866,7 @@
     font-size: 0.72rem;
     font-weight: 500;
     padding: 0.12rem 0.45rem;
-    border-radius: 999px;
+    border-radius: 4px;
     background: #e2e8f0;
     color: #475569;
   }
@@ -12016,7 +12016,7 @@
     font-weight: 500 !important;
     font-family: inherit !important;
     padding: 0.2rem 0.5rem !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     border: 1px solid var(--color-border, #e2e8f0) !important;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, transparent) !important;
     cursor: pointer !important;
@@ -12102,7 +12102,7 @@
     max-height: calc(100dvh - 16px);
     background: var(--color-surface, #ffffff);
     border: 1px solid var(--color-border, #cbd5e1);
-    border-radius: 14px;
+    border-radius: 10px;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.22);
     display: flex;
     flex-direction: column;
@@ -12183,7 +12183,7 @@
     height: 32px;
     padding: 0 !important;
     border: 1px solid var(--color-border, #cbd5e1) !important;
-    border-radius: 8px;
+    border-radius: 6px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
     color: var(--color-primary, #0f172a) !important;
     cursor: pointer;
@@ -12366,7 +12366,7 @@
     justify-content: center !important;
     border: 1px solid transparent !important;
     background: transparent !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     cursor: pointer !important;
     padding: 0 !important;
     line-height: 1 !important;
@@ -12558,7 +12558,7 @@
     max-height: 480px;
     box-sizing: border-box;
     border: 1px solid var(--color-border, #cbd5e1);
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 0.85rem;
     font-size: 0.95rem;
     line-height: 1.6;
@@ -12607,7 +12607,7 @@
   }
 
   .modal-pin-btn {
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 0.35rem 0.65rem;
     font-size: 0.85rem;
     cursor: pointer;
@@ -12652,7 +12652,7 @@
   button.dialog-cancel-btn {
     background: transparent !important;
     border: 1px solid var(--color-border, #cbd5e1) !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     padding: 0.4rem 0.85rem !important;
     font-size: 0.85rem !important;
     font-weight: 500 !important;
@@ -12675,7 +12675,7 @@
     background: #0284c7 !important;
     color: #ffffff !important;
     border: none !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     padding: 0.45rem 1.15rem !important;
     font-size: 0.85rem !important;
     font-weight: 600 !important;
@@ -12717,7 +12717,7 @@
     padding: 0.45rem 0.95rem !important;
     font-size: 0.85rem !important;
     font-weight: 600 !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     border: 1px solid #bae6fd !important;
     background: #e0f2fe !important;
     color: #0369a1 !important;
@@ -12811,7 +12811,7 @@
     padding: 0.5rem 1.1rem !important;
     font-size: 0.85rem !important;
     font-weight: 600 !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     border: 1px solid var(--color-border, #cbd5e1) !important;
     background: var(--color-surface, #ffffff) !important;
     color: var(--color-primary, #0f172a) !important;
@@ -12846,7 +12846,7 @@
     padding: 0.4rem 0.9rem !important;
     font-size: 0.82rem !important;
     font-weight: 500 !important;
-    border-radius: 9999px !important;
+    border-radius: 6px !important;
     border: none !important;
     background: transparent !important;
     color: var(--color-secondary, #64748b) !important;
@@ -12897,7 +12897,7 @@
     width: fit-content !important;
     max-width: 100%;
     padding: 0.3rem 0.7rem !important;
-    border-radius: 9999px !important;
+    border-radius: 6px !important;
     border: 1px solid color-mix(in srgb, #0284c7 24%, var(--color-border, #cbd5e1)) !important;
     background: color-mix(in srgb, #0284c7 8%, var(--color-surface, #ffffff)) !important;
     color: #0369a1 !important;
@@ -12959,7 +12959,7 @@
   .mobile-only-pinned-btn,
   button.mobile-only-pinned-btn {
     padding: 0.35rem 0.85rem !important;
-    border-radius: 9999px !important;
+    border-radius: 6px !important;
     border: 1px solid var(--color-border, #cbd5e1) !important;
     background: transparent !important;
     color: var(--color-primary, #0f172a) !important;
@@ -13010,7 +13010,7 @@
       flex-shrink: 0 !important;
       border-left: 1px solid var(--color-border, #e2e8f0) !important;
       border-bottom: 1px solid var(--color-border, #e2e8f0) !important;
-      border-radius: 0 11px 0 10px !important;
+      border-radius: 0 7px 0 6px !important;
       background: color-mix(in srgb, var(--color-neutral, #f8fafc) 55%, var(--color-surface, #ffffff)) !important;
       overflow: hidden !important;
     }
@@ -13092,7 +13092,7 @@
       overflow-y: auto;
       overscroll-behavior: contain;
       padding: 0.35rem;
-      border-radius: 12px;
+      border-radius: 8px;
       border: 1px solid var(--color-border, #e2e8f0);
       background: var(--color-surface, #ffffff);
       box-shadow:
@@ -13118,7 +13118,7 @@
       gap: 0.65rem !important;
       padding: 0.55rem 0.65rem !important;
       border: none !important;
-      border-radius: 8px !important;
+      border-radius: 6px !important;
       background: transparent !important;
       text-align: left !important;
       cursor: pointer !important;
@@ -13150,7 +13150,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      border-radius: 7px;
+      border-radius: 5px;
       font-size: 0.92rem;
       line-height: 1;
       background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent);
@@ -13390,7 +13390,7 @@
     align-items: stretch;
     width: 100%;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 3px;
     gap: 3px;
     box-sizing: border-box;
@@ -13482,14 +13482,12 @@
     height: 22px;
     padding: 3px;
     box-sizing: border-box;
-    border-radius: 7px;
+    border-radius: 4px;
     background: var(--pv-soft);
     color: var(--pv-accent);
     transition:
-      background-color 0.18s ease,
-      color 0.18s ease,
-      transform 0.18s ease,
-      box-shadow 0.18s ease;
+      background-color 0.16s ease,
+      color 0.16s ease;
   }
 
   .primary-view-label {
@@ -13544,19 +13542,17 @@
   .primary-view-tab.active,
   button.primary-view-tab.active {
     flex: 1.5 1 0 !important;
-    background: linear-gradient(180deg, var(--color-surface, #ffffff), var(--pv-active-bg)) !important;
+    background: var(--color-surface, #ffffff) !important;
     color: var(--pv-accent) !important;
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--pv-accent) 32%, transparent),
-      0 2px 9px color-mix(in srgb, var(--pv-accent) 24%, transparent) !important;
+      inset 0 0 0 1px color-mix(in srgb, var(--pv-accent) 28%, transparent),
+      0 1px 2px rgba(28, 25, 23, 0.08) !important;
     padding: 0 0.65rem !important;
   }
 
   .primary-view-tab.active svg {
     background: var(--pv-accent);
     color: #ffffff;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 5px color-mix(in srgb, var(--pv-accent) 35%, transparent);
   }
 
   :global(html[data-theme="dark"]) .primary-view-tab[data-view="timeline"],
@@ -13777,7 +13773,7 @@
     justify-content: space-between !important;
     width: 100% !important;
     padding: 0.45rem 0.65rem !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     border: none !important;
     background: transparent !important;
     color: var(--color-secondary, #475569) !important;
@@ -13892,7 +13888,7 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.14rem 0.48rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     font-size: 0.72rem;
     font-weight: 600;
     line-height: 1.3;

@@ -244,7 +244,7 @@
     width: max-content;
     max-width: 100%;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 3px;
     gap: 3px;
     box-sizing: border-box;
@@ -280,7 +280,7 @@
     gap: 0.35rem;
     height: 32px;
     padding: 0 0.55rem;
-    border-radius: 6px;
+    border-radius: 4px;
     border: none;
     background: transparent;
     color: color-mix(in srgb, var(--pv-accent) 48%, var(--color-secondary, #64748b));
@@ -333,7 +333,7 @@
     height: 22px;
     padding: 3px;
     box-sizing: border-box;
-    border-radius: 7px;
+    border-radius: 4px;
     background: var(--pv-soft);
     color: var(--pv-accent);
   }
@@ -380,11 +380,11 @@
   :global(.primary-view-tab[data-checked]),
   :global(.primary-view-more.active),
   :global(.primary-view-more[data-open]) {
-    background: linear-gradient(180deg, var(--color-surface, #ffffff), var(--pv-active-bg));
+    background: var(--color-surface, #ffffff);
     color: var(--pv-accent);
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--pv-accent) 32%, transparent),
-      0 2px 9px color-mix(in srgb, var(--pv-accent) 24%, transparent);
+      inset 0 0 0 1px color-mix(in srgb, var(--pv-accent) 28%, transparent),
+      0 1px 2px rgba(28, 25, 23, 0.08);
   }
 
   :global(.primary-view-tab[data-checked] svg),
@@ -460,15 +460,15 @@
     width: max-content;
     min-width: min(28.5rem, calc(100vw - 1.5rem));
     max-width: calc(100vw - 1.5rem);
-    padding: 0.875rem;
-    border-radius: 14px;
+    padding: 0.75rem;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #fff);
     color: var(--color-primary, #0f172a);
-    box-shadow: var(--shadow-modal, 0 16px 40px rgba(15, 23, 42, 0.16));
+    box-shadow: 0 10px 28px rgba(28, 25, 23, 0.14);
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.5rem;
     transform-origin: var(--transform-origin);
   }
 
@@ -503,7 +503,7 @@
     box-sizing: border-box;
     overflow: visible;
     border: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 90%, transparent);
-    border-radius: 15px;
+    border-radius: 6px;
     background: color-mix(in srgb, var(--pv-accent, #0284c7) 6%, var(--color-surface, #fff));
     color: var(--color-primary, #0f172a);
     font: inherit;
@@ -529,7 +529,7 @@
     height: 35px;
     padding: 6.25px;
     box-sizing: border-box;
-    border-radius: 11.25px;
+    border-radius: 5px;
     background: var(--pv-soft);
     color: var(--pv-accent);
   }
@@ -551,10 +551,10 @@
   }
 
   :global(.primary-view-more-item[aria-current="page"]) {
-    background: linear-gradient(180deg, var(--color-surface, #ffffff), color-mix(in srgb, var(--pv-accent) 16%, var(--color-surface, #fff)));
-    border-color: color-mix(in srgb, var(--pv-accent) 45%, transparent);
+    background: color-mix(in srgb, var(--pv-accent) 12%, var(--color-surface, #fff));
+    border-color: color-mix(in srgb, var(--pv-accent) 42%, transparent);
     color: var(--pv-accent);
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--pv-accent) 18%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--pv-accent) 12%, transparent);
   }
 
   :global(.primary-view-more-item[aria-current="page"] svg) {

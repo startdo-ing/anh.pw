@@ -265,7 +265,7 @@
     background: var(--color-surface);
     color: var(--color-primary);
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 10px;
     box-shadow: var(--shadow-modal, 0 20px 50px rgba(25, 25, 24, 0.22));
     overflow: hidden;
     display: flex;
@@ -333,7 +333,7 @@
     border: none;
     background: transparent;
     padding: 9px 10px;
-    border-radius: 8px;
+    border-radius: 6px;
     cursor: pointer;
     display: flex;
     flex-direction: column;
@@ -378,7 +378,7 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     padding: 1px 6px;
-    border-radius: 999px;
+    border-radius: 4px;
     white-space: nowrap;
     flex-shrink: 0;
   }

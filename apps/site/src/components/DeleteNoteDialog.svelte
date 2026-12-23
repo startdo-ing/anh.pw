@@ -52,7 +52,7 @@
     max-width: min(28rem, calc(100vw - 2rem));
     padding: 1.25rem;
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 0.75rem;
+    border-radius: 10px;
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);
     box-shadow: var(--shadow-modal, 0 20px 25px -5px rgb(0 0 0 / 0.15));
@@ -77,7 +77,7 @@
   button {
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--color-border, #cbd5e1);
-    border-radius: 0.5rem;
+    border-radius: 6px;
     background: transparent;
     color: inherit;
     font: inherit;

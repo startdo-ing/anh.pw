@@ -1029,7 +1029,7 @@
   .g-status-switch {
     display: inline-flex;
     padding: 0.2rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-neutral);
     border: 1px solid var(--color-border);
   }
@@ -1078,7 +1078,7 @@
   .g-step-btn {
     width: 30px;
     height: 30px;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -1104,7 +1104,7 @@
   .g-sec-btn {
     height: 34px;
     padding: 0 0.85rem;
-    border-radius: 7px;
+    border-radius: 5px;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
@@ -1144,7 +1144,7 @@
 
   .pillar-pill {
     padding: 0.28rem 0.62rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-secondary);
@@ -1220,7 +1220,7 @@
   .goal-card {
     position: relative;
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface);
     padding: 0.9rem 1rem 0;
     display: flex;
@@ -1262,7 +1262,7 @@
     font-size: 0.7rem;
     font-weight: 700;
     padding: 0.1rem 0.45rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
     color: var(--color-secondary);
   }
@@ -1425,7 +1425,7 @@
     font-size: 0.76rem;
     color: var(--color-secondary);
     padding: 0.38rem 0.55rem;
-    border-radius: 7px;
+    border-radius: 5px;
     background: var(--color-surface-subtle, #faf8f4);
   }
 
@@ -1441,7 +1441,7 @@
     flex-direction: column;
     gap: 0.45rem;
     padding: 0.6rem 0.7rem;
-    border-radius: 9px;
+    border-radius: 6px;
     border: 1px solid color-mix(in srgb, var(--color-tertiary) 35%, var(--color-border));
     background: var(--color-surface-subtle, #faf8f4);
   }
@@ -1520,7 +1520,7 @@
     top: 0;
     bottom: 0;
     height: 100%;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: var(--color-tertiary);
     transition: background-color 140ms ease;
   }
@@ -1602,7 +1602,7 @@
     align-items: center;
     gap: 2px;
     padding: 3px;
-    border-radius: 9px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle, rgba(0, 0, 0, 0.04));
     isolation: isolate;
@@ -1757,7 +1757,7 @@
     text-align: center;
     padding: 2.5rem 1rem;
     border: 1px dashed var(--color-border-strong);
-    border-radius: 12px;
+    border-radius: 8px;
     color: var(--color-secondary);
     display: flex;
     flex-direction: column;
@@ -1838,7 +1838,7 @@
   .gdrawer-close {
     width: 32px;
     height: 32px;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
@@ -1858,7 +1858,7 @@
     margin-left: auto;
     height: 34px;
     padding: 0 0.7rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid color-mix(in srgb, var(--color-accent-rose) 35%, transparent);
     background: transparent;
     color: var(--color-accent-rose);
@@ -1914,7 +1914,7 @@
   .story-row,
   .backlink-row {
     padding: 0.5rem 0.65rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle, #faf8f4);
   }

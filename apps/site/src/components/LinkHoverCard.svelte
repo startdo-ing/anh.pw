@@ -122,7 +122,7 @@
     inset: auto;
     margin: 0;
     padding: 0;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #0f172a);

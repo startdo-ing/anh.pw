@@ -262,7 +262,7 @@
     padding: 1.25rem;
     background: var(--color-surface, #fff);
     color: var(--color-primary, #1c1917);
-    border-radius: 16px;
+    border-radius: 10px;
   }
   .tmpl-toolbar,
   .tmpl-props-head,
@@ -309,7 +309,7 @@
     color: var(--color-primary, #1c1917);
     background: var(--color-surface, #fff);
     border: 1px solid var(--color-border, #e6ddd2);
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 0.4rem 0.55rem;
   }
   .tmpl-form textarea {
@@ -323,7 +323,7 @@
     border: 1px solid var(--color-border, #e6ddd2);
     background: var(--color-surface-subtle, #faf8f4);
     color: var(--color-primary, #1c1917);
-    border-radius: 10px;
+    border-radius: 6px;
     padding: 0.45rem 0.6rem;
     display: flex;
     flex-direction: column;
@@ -351,7 +351,7 @@
     border: 1px solid var(--color-border-strong, #d6cfc3);
     background: var(--color-surface, #fff);
     color: var(--color-primary, #1c1917);
-    border-radius: 999px;
+    border-radius: 6px;
     padding: 0.35rem 0.8rem;
   }
   .tmpl-btn-primary {

@@ -392,7 +392,7 @@
     gap: 0.25rem;
     height: 34px;
     padding: 0 0.35rem 0 0.25rem;
-    border-radius: 999px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
     color: var(--color-secondary);
@@ -439,7 +439,7 @@
     padding: 6px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 8px;
     box-shadow: var(--shadow-modal);
     display: flex;
     flex-direction: column;
@@ -498,7 +498,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
     padding: 3px;
-    border-radius: 9px;
+    border-radius: 6px;
     background: color-mix(in srgb, var(--color-secondary) 10%, transparent);
   }
 
@@ -548,7 +548,7 @@
     gap: 0.55rem;
     width: 100%;
     padding: 0.48rem 0.55rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: none;
     background: transparent;
     color: var(--color-primary);

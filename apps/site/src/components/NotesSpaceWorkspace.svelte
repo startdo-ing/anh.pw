@@ -556,7 +556,7 @@
     border: 1px solid var(--color-border-strong, #d6cfc3);
     background: var(--color-surface, #fff);
     color: var(--color-primary, #1c1917);
-    border-radius: 999px;
+    border-radius: 6px;
     padding: 0.25rem 0.65rem;
   }
   .space-view-controls label {
@@ -574,7 +574,7 @@
     color: var(--color-primary, #1c1917);
     background: var(--color-surface, #fff);
     border: 1px solid var(--color-border, #e6ddd2);
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 0.25rem 0.45rem;
   }
   .space-table-search {
@@ -583,7 +583,7 @@
   .space-table-wrap {
     overflow: auto;
     border: 1px solid var(--color-border, #e6ddd2);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface, #fff);
   }
   .space-table {
@@ -645,7 +645,7 @@
   .space-list li {
     border: 1px solid var(--color-border, #e6ddd2);
     background: var(--color-surface, #fff);
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 0.65rem 0.8rem;
   }
   .space-list .space-note-link {
@@ -677,7 +677,7 @@
     border: 1px solid var(--color-border-strong, #d6cfc3);
     background: var(--color-tertiary, #1c1917);
     color: var(--color-on-primary, #fff);
-    border-radius: 999px;
+    border-radius: 6px;
     padding: 0.3rem 0.75rem;
     cursor: pointer;
   }

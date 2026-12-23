@@ -656,7 +656,7 @@
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
     border: 1px solid var(--color-border-strong);
-    border-radius: 14px;
+    border-radius: 10px;
     box-shadow: var(--shadow-modal);
     overflow: hidden;
   }
@@ -733,7 +733,7 @@
     width: 30px;
     height: 30px;
     padding: 0;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
@@ -771,7 +771,7 @@
     width: 100%;
     padding: 0.52rem 0.65rem;
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
     background: transparent;
     color: var(--color-secondary);
     font-size: 0.82rem;
@@ -870,7 +870,7 @@
 
   .pm-error {
     padding: 0.55rem 0.75rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
     font-size: 0.82rem;
@@ -954,7 +954,7 @@
     width: 100%;
     box-sizing: border-box;
     padding: 0.45rem 0.65rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border-strong);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -983,7 +983,7 @@
   .pm-fieldset {
     margin: 0;
     padding: 0.65rem 0.8rem;
-    border-radius: 9px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
   }
 
@@ -1059,7 +1059,7 @@
   .pm-save-btn {
     height: 36px;
     padding: 0 0.95rem;
-    border-radius: 7px;
+    border-radius: 5px;
     font-size: 0.84rem;
     font-weight: 600;
     cursor: pointer;

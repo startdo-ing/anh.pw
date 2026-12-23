@@ -876,7 +876,7 @@
     align-items: stretch;
     gap: 0.55rem;
     padding: 0.65rem 0.8rem;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     box-shadow: var(--shadow-card);
@@ -901,7 +901,7 @@
     width: 100%;
     height: 32px;
     padding: 0 1.75rem 0 2rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
     color: var(--color-primary);
@@ -950,7 +950,7 @@
     max-width: 100%;
     height: 32px;
     padding: 0 0.6rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -979,7 +979,7 @@
   :global(.table-columns-popover) {
     width: 220px;
     padding: 0.7rem;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -1092,7 +1092,7 @@
     min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     box-shadow: var(--shadow-card);
@@ -1156,12 +1156,12 @@
 
   .tasks-table-row td:first-child {
     border-left: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
-    border-radius: 10px 0 0 10px;
+    border-radius: 6px 0 0 6px;
   }
 
   .tasks-table-row td:last-child {
     border-right: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
-    border-radius: 0 10px 10px 0;
+    border-radius: 0 6px 6px 0;
   }
 
   .tasks-table-row:hover td {
@@ -1243,7 +1243,7 @@
   .table-pending-cancel {
     height: 22px;
     padding: 0 0.4rem;
-    border-radius: 9999px;
+    border-radius: 6px;
     border: 1px solid var(--color-tertiary);
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
@@ -1379,7 +1379,7 @@
     min-width: 54px;
     height: 22px;
     padding: 0 0.45rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
     overflow: hidden;
@@ -1524,7 +1524,7 @@
     min-width: 28px;
     height: 28px;
     padding: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--color-secondary);
@@ -1545,7 +1545,7 @@
   :global(.table-row-menu) {
     min-width: 148px;
     padding: 6px;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -1564,7 +1564,7 @@
     text-align: left;
     padding: 0.45rem 0.6rem;
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
     background: transparent;
     color: var(--color-primary);
     font-size: 0.8rem;
@@ -1591,7 +1591,7 @@
   .tasks-table-empty {
     padding: 2.2rem 1rem;
     text-align: center;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1px dashed var(--color-border);
     background: var(--color-surface);
     color: var(--color-secondary);
@@ -1610,7 +1610,7 @@
   .table-empty-secondary {
     height: 32px;
     padding: 0 0.85rem;
-    border-radius: 8px;
+    border-radius: 6px;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;

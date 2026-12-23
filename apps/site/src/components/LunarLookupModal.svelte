@@ -1238,7 +1238,7 @@
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
     border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
-    border-radius: var(--radius-xl, 14px);
+    border-radius: 10px;
     box-shadow: var(--shadow-modal, 0 20px 60px rgba(0, 0, 0, 0.2));
     overflow: hidden;
   }
@@ -1287,7 +1287,7 @@
     font-size: 0.72rem;
     font-weight: 600;
     padding: 0.14rem 0.5rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary, #706a60) 12%, transparent);
     color: var(--color-secondary, #706a60);
   }
@@ -1297,7 +1297,7 @@
     width: 30px;
     height: 30px;
     padding: 0;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, rgba(101, 93, 83, 0.22));
     background: var(--color-surface, #ffffff);
     color: var(--color-secondary, #706a60);
@@ -1336,7 +1336,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.3rem;
     padding: 0.25rem;
-    border-radius: 9px;
+    border-radius: 6px;
     background: var(--color-neutral, #f5f2eb);
     border: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
   }
@@ -1403,7 +1403,7 @@
   .lunar-select {
     height: 36px;
     padding: 0 0.65rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
@@ -1420,7 +1420,7 @@
     width: 100%;
     height: 36px;
     padding: 0 0.65rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
@@ -1494,7 +1494,7 @@
     width: min(22rem, calc(100vw - 1.5rem));
     padding: 0.75rem;
     border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
-    border-radius: 10px;
+    border-radius: 6px;
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
     box-shadow: var(--shadow-modal, 0 16px 40px rgba(0, 0, 0, 0.16));
@@ -1559,7 +1559,7 @@
   .lunar-year-choice {
     min-height: 36px;
     padding: 0.35rem 0.45rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
     background: var(--color-surface-subtle, #faf8f4);
     color: inherit;
@@ -1588,7 +1588,7 @@
   .lunar-step-btn {
     height: 36px;
     padding: 0 0.75rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border, rgba(101, 93, 83, 0.22));
     background: var(--color-surface, #ffffff);
     color: var(--color-primary, #191918);
@@ -1658,7 +1658,7 @@
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.55rem 0.75rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: color-mix(in srgb, var(--color-tertiary, #c84b31) 12%, transparent);
     border: 1px solid color-mix(in srgb, var(--color-tertiary, #c84b31) 32%, transparent);
     color: var(--color-tertiary, #c84b31);
@@ -1681,7 +1681,7 @@
   /* Almanac Card */
   .lunar-almanac-card {
     border: 1px solid var(--color-border, rgba(101, 93, 83, 0.2));
-    border-radius: 10px;
+    border-radius: 6px;
     background: var(--color-surface-subtle, #faf8f4);
     padding: 0.85rem 1rem;
     display: flex;
@@ -1753,7 +1753,7 @@
     font-size: 0.69rem;
     font-weight: 700;
     padding: 0.08rem 0.42rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary, #706a60) 14%, transparent);
     color: var(--color-primary, #191918);
   }
@@ -1931,7 +1931,7 @@
 
   .lunar-ref-panel {
     border: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
-    border-radius: 10px;
+    border-radius: 6px;
     padding: 0.7rem 0.8rem;
     display: flex;
     flex-direction: column;
@@ -1972,7 +1972,7 @@
     gap: 0.5rem;
     text-align: left;
     padding: 0.38rem 0.5rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid transparent;
     background: transparent;
     color: inherit;
@@ -2025,7 +2025,7 @@
     font-size: 0.68rem;
     font-weight: 700;
     padding: 0.1rem 0.4rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary, #706a60) 12%, transparent);
     color: var(--color-secondary, #706a60);
     flex-shrink: 0;
@@ -2092,7 +2092,7 @@
   .lunar-primary-btn {
     height: 34px;
     padding: 0 0.85rem;
-    border-radius: 7px;
+    border-radius: 5px;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;

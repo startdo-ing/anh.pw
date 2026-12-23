@@ -1742,7 +1742,7 @@
   .pd-icon-btn {
     width: 32px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-text);
@@ -1767,7 +1767,7 @@
 
   .pd-primary-btn {
     padding: 0.38rem 0.75rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-accent, #2563eb);
     background: var(--color-accent, #2563eb);
     color: #fff;
@@ -1779,7 +1779,7 @@
   .pd-sec-btn,
   .pd-mini-btn {
     padding: 0.35rem 0.65rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-text);
@@ -1796,7 +1796,7 @@
   .pd-danger-btn {
     margin-left: auto;
     padding: 0.35rem 0.65rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid rgba(220, 38, 38, 0.35);
     background: transparent;
     color: #dc2626;
@@ -1828,7 +1828,7 @@
     align-items: center;
     gap: 3px;
     padding: 3px;
-    border-radius: 10px;
+    border-radius: 6px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 11%, transparent);
     border: 1px solid var(--color-border);
     overflow-x: auto;
@@ -1848,7 +1848,7 @@
     gap: 0.4rem;
     padding: 0.42rem 0.7rem;
     border: none;
-    border-radius: 7px;
+    border-radius: 5px;
     background: transparent;
     color: var(--color-text-muted);
     font-size: 0.8rem;
@@ -1936,7 +1936,7 @@
   .pd-cue-box {
     margin: 0;
     padding: 0.6rem 0.75rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface-elevated, rgba(0, 0, 0, 0.04));
     font-size: 0.9rem;
   }
@@ -1960,7 +1960,7 @@
   .pd-warmth {
     font-size: 0.75rem;
     padding: 0.18rem 0.5rem;
-    border-radius: 999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
   }
 
@@ -1985,7 +1985,7 @@
   .pd-fact-form {
     padding: 0.75rem;
     border: 1px solid var(--color-border);
-    border-radius: 10px;
+    border-radius: 6px;
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
@@ -1999,7 +1999,7 @@
 
   .pd-preset-chip {
     padding: 0.18rem 0.5rem;
-    border-radius: 999px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-text);
@@ -2024,7 +2024,7 @@
   .pd-asset-upload-row input {
     padding: 0.42rem 0.6rem;
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface, transparent);
     color: var(--color-text);
     font-size: 0.84rem;
@@ -2057,7 +2057,7 @@
   .pd-fact-item {
     padding: 0.55rem 0.65rem;
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: 6px;
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -2130,7 +2130,7 @@
     gap: 0.5rem;
     padding: 0.6rem 0.75rem;
     border: 1px solid var(--color-border);
-    border-radius: 9px;
+    border-radius: 6px;
   }
 
   .pd-schedule-main,
@@ -2172,7 +2172,7 @@
   .pd-memo-scope {
     font-size: 0.7rem;
     padding: 1px 6px;
-    border-radius: 999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
   }
 
@@ -2223,7 +2223,7 @@
     width: 100%;
     padding: 1.35rem 1rem;
     border: 1.5px dashed var(--color-border);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface-subtle, rgba(15, 23, 42, 0.02));
     color: var(--color-text);
     cursor: pointer;
@@ -2272,7 +2272,7 @@
     gap: 0.45rem;
     padding: 0.65rem 0.75rem;
     border: 1px solid var(--color-border);
-    border-radius: 10px;
+    border-radius: 6px;
     background: var(--color-surface-subtle, rgba(15, 23, 42, 0.015));
   }
 
@@ -2323,7 +2323,7 @@
     font-size: 0.74rem;
     font-weight: 500;
     padding: 0.2rem 0.55rem;
-    border-radius: 999px;
+    border-radius: 6px;
     cursor: pointer;
     transition:
       border-color 120ms ease,
@@ -2357,7 +2357,7 @@
     padding: 0.32rem 0.55rem;
     font-size: 0.78rem;
     border: 1px solid var(--color-border);
-    border-radius: 7px;
+    border-radius: 5px;
     background: var(--color-surface, #fff);
     color: var(--color-text);
   }
@@ -2370,7 +2370,7 @@
 
   .pd-photo-card {
     border: 1px solid var(--color-border);
-    border-radius: 9px;
+    border-radius: 6px;
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -2424,7 +2424,7 @@
     font-size: 0.68rem;
     font-weight: 500;
     padding: 0.1rem 0.42rem;
-    border-radius: 999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-accent, #2563eb) 10%, transparent);
     color: var(--color-accent, #2563eb);
     border: 1px solid color-mix(in srgb, var(--color-accent, #2563eb) 22%, transparent);
@@ -2453,7 +2453,7 @@
     font-size: 0.68rem;
     font-weight: 500;
     padding: 0.1rem 0.4rem;
-    border-radius: 999px;
+    border-radius: 6px;
     cursor: pointer;
   }
 
@@ -2469,7 +2469,7 @@
     padding: 0.45rem 0.5rem;
     margin: 0.25rem 0.35rem 0.15rem;
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface-subtle, rgba(15, 23, 42, 0.03));
   }
 
@@ -2489,7 +2489,7 @@
     color: var(--color-text-muted);
     font-size: 0.69rem;
     padding: 0.12rem 0.42rem;
-    border-radius: 999px;
+    border-radius: 6px;
     cursor: pointer;
   }
 
@@ -2553,7 +2553,7 @@
     width: 100%;
     padding: 0.55rem 0.7rem;
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: 6px;
     background: transparent;
     color: inherit;
     text-align: left;

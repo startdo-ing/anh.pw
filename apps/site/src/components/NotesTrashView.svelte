@@ -231,7 +231,7 @@
   .empty-trash-btn {
     padding: 0.48rem 0.85rem;
     border: 1px solid #dc2626;
-    border-radius: 8px;
+    border-radius: 6px;
     background: rgba(239, 68, 68, 0.08);
     color: #dc2626;
     font-size: 0.82rem;
@@ -261,7 +261,7 @@
     gap: 0.4rem;
     padding: 3rem 1.25rem;
     border: 1px dashed var(--color-border, #cbd5e1);
-    border-radius: 12px;
+    border-radius: 8px;
     color: var(--color-secondary, #64748b);
   }
 
@@ -321,7 +321,7 @@
     box-sizing: border-box;
     padding: 0.9rem 1rem 0;
     border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface, #ffffff);
     overflow: hidden;
   }
@@ -349,7 +349,7 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.16rem 0.5rem;
-    border-radius: 999px;
+    border-radius: 4px;
     font-weight: 600;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: var(--color-secondary, #475569);

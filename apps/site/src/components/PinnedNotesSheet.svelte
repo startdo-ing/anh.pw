@@ -462,7 +462,7 @@
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     border: 1px solid var(--color-border, #cbd5e1) !important;
     background: transparent !important;
     color: var(--color-secondary, #64748b) !important;
@@ -498,7 +498,7 @@
   .pinned-sheet-card {
     background: var(--color-accent-amber-soft);
     border: 2px solid color-mix(in oklab, var(--color-accent-amber) 55%, transparent);
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 0.75rem 0.85rem 0.85rem;
     display: flex;
     flex-direction: column;
@@ -688,7 +688,7 @@
   button.pinned-load-more-btn {
     align-self: center !important;
     padding: 0.45rem 0.9rem !important;
-    border-radius: 9999px !important;
+    border-radius: 6px !important;
     border: 1px solid var(--color-border, #cbd5e1) !important;
     background: transparent !important;
     color: var(--color-secondary, #475569) !important;

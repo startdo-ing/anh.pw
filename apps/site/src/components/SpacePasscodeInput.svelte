@@ -278,7 +278,7 @@
     width: 56px;
     height: 56px;
     margin-inline-start: 0;
-    border-radius: 12px;
+    border-radius: 8px;
     border: 1.5px solid var(--color-border-strong, rgba(101, 93, 83, 0.34));
     background: var(--color-surface-subtle, #faf8f4);
     color: var(--color-primary, #1c1917);
@@ -292,7 +292,7 @@
   .passcode-root[data-compact] :global([data-slot="otp-input-slot"].passcode-slot) {
     width: 38px;
     height: 40px;
-    border-radius: 10px;
+    border-radius: 6px;
   }
 
   .passcode-root :global([data-slot="otp-input-slot"].passcode-slot[data-filled]) {

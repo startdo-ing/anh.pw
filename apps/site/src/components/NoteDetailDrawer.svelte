@@ -515,7 +515,7 @@
     font-size: 0.73rem;
     font-weight: 600;
     padding: 0.14rem 0.5rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: var(--color-secondary, #475569);
   }
@@ -633,7 +633,7 @@
   .note-drawer-content :global(img) {
     max-width: 100%;
     height: auto;
-    border-radius: 10px;
+    border-radius: 6px;
     margin: 0.5rem 0;
     cursor: zoom-in;
   }
@@ -664,7 +664,7 @@
     font-size: 0.76rem;
     font-weight: 600;
     padding: 0.18rem 0.58rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: var(--color-secondary, #475569);
     text-decoration: none;
@@ -711,7 +711,7 @@
     font-size: 0.76rem;
     font-weight: 600;
     padding: 0.15rem 0.55rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     color: var(--color-secondary, #475569);
   }

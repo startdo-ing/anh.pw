@@ -902,7 +902,7 @@
     box-sizing: border-box;
     height: 38px;
     padding: 0 2rem 0 0.8rem;
-    border-radius: 9px;
+    border-radius: 6px;
     border: 1px solid var(--color-border-strong);
     background: var(--color-surface);
     color: var(--color-primary);
@@ -939,7 +939,7 @@
   .people-mode-switch {
     display: inline-flex;
     padding: 0.2rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-neutral);
     border: 1px solid var(--color-border);
   }
@@ -977,7 +977,7 @@
   .people-primary-btn {
     height: 36px;
     padding: 0 0.8rem;
-    border-radius: 8px;
+    border-radius: 6px;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
@@ -1014,7 +1014,7 @@
   /* Pulse Card */
   .pulse-card {
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface);
     padding: 0.75rem 0.95rem;
     display: flex;
@@ -1073,7 +1073,7 @@
     align-items: center;
     gap: 0.4rem;
     padding: 0.35rem 0.45rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface-subtle, #faf8f4);
     border: 1px solid var(--color-border);
   }
@@ -1156,7 +1156,7 @@
     font-size: 0.7rem;
     font-weight: 700;
     padding: 0.1rem 0.42rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
     flex-shrink: 0;
@@ -1214,7 +1214,7 @@
 
   .circle-tab {
     padding: 0.32rem 0.65rem;
-    border-radius: 9999px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-secondary);
@@ -1252,7 +1252,7 @@
     font-size: 0.72rem;
     font-weight: 600;
     padding: 0.16rem 0.5rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
@@ -1276,7 +1276,7 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface);
     overflow: hidden;
     transition: border-color 150ms ease, box-shadow 150ms ease;
@@ -1376,7 +1376,7 @@
   .person-cue {
     margin: 0;
     padding: 0.45rem 0.6rem;
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface-subtle, #faf8f4);
     font-size: 0.8rem;
     line-height: 1.4;
@@ -1413,7 +1413,7 @@
     font-size: 0.7rem;
     font-weight: 600;
     padding: 0.12rem 0.48rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary) 11%, transparent);
     color: var(--color-secondary);
   }
@@ -1492,7 +1492,7 @@
     display: flex;
     flex-direction: column;
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--color-surface);
     overflow: hidden;
   }
@@ -1586,7 +1586,7 @@
 
   .flashcard-card {
     border: 1px solid var(--color-border-strong);
-    border-radius: 16px;
+    border-radius: 8px;
     background: var(--color-surface);
     padding: 1.5rem;
     display: flex;
@@ -1653,7 +1653,7 @@
 
   .flashcard-context-pills span {
     padding: 0.2rem 0.55rem;
-    border-radius: 9999px;
+    border-radius: 4px;
     background: var(--color-surface-subtle);
     border: 1px solid var(--color-border);
   }
@@ -1699,7 +1699,7 @@
     text-align: center;
     padding: 2.5rem 1rem;
     border: 1px dashed var(--color-border-strong);
-    border-radius: 12px;
+    border-radius: 8px;
     color: var(--color-secondary);
     display: flex;
     flex-direction: column;
@@ -1796,7 +1796,7 @@
     width: 32px;
     height: 32px;
     padding: 0;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid var(--color-border);
     background: transparent;
     color: var(--color-secondary);
@@ -1817,7 +1817,7 @@
     margin-left: auto;
     height: 34px;
     padding: 0 0.7rem;
-    border-radius: 7px;
+    border-radius: 5px;
     border: 1px solid color-mix(in srgb, var(--color-accent-rose) 35%, transparent);
     background: transparent;
     color: var(--color-accent-rose);
@@ -1853,7 +1853,7 @@
   .dossier-cue-box {
     margin: 0;
     padding: 0.65rem 0.8rem;
-    border-radius: 9px;
+    border-radius: 6px;
     background: var(--color-tertiary-soft);
     color: var(--color-primary);
     font-size: 0.86rem;
@@ -1899,7 +1899,7 @@
 
   .dossier-fact-item {
     padding: 0.45rem 0.6rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
     display: flex;
@@ -1943,7 +1943,7 @@
     align-items: flex-start;
     gap: 0.5rem;
     padding: 0.55rem 0.65rem;
-    border-radius: 9px;
+    border-radius: 6px;
     border: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
   }
@@ -2001,7 +2001,7 @@
 
   .dossier-memo-card {
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--color-surface-subtle);
     color: inherit;
     text-align: left;
