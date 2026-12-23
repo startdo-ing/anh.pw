@@ -240,14 +240,16 @@
 <style>
   .primary-view-tabs {
     display: flex;
-    align-items: stretch;
-    width: 100%;
+    align-items: center;
+    width: max-content;
+    max-width: 100%;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     border-radius: 8px;
     padding: 3px;
     gap: 3px;
     box-sizing: border-box;
-    min-width: 0;
+    min-width: max-content;
+    min-height: 38px;
   }
 
   :global(html[data-theme="dark"]) .primary-view-tabs,
@@ -258,9 +260,10 @@
   :global(.primary-view-main) {
     position: relative;
     display: flex;
-    align-items: stretch;
+    align-items: center;
     flex: 1 1 auto;
-    min-width: 0;
+    min-width: max-content;
+    min-height: 32px;
     gap: 3px;
     isolation: isolate;
   }
@@ -269,8 +272,8 @@
   :global(button.primary-view-tab) {
     position: relative;
     z-index: 1;
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
+    min-width: max-content;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -336,10 +339,13 @@
   }
 
   .primary-view-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: 0 0 auto;
+    overflow: visible;
     white-space: nowrap;
+  }
+
+  :global(.primary-view-more) {
+    flex: 0 0 auto;
   }
 
   .primary-view-count {
@@ -451,7 +457,9 @@
   }
 
   :global(.primary-view-more-popover) {
-    width: min(28.125rem, calc(100vw - 1.5rem));
+    width: max-content;
+    min-width: min(24rem, calc(100vw - 1.5rem));
+    max-width: calc(100vw - 1.5rem);
     padding: 0.875rem;
     border-radius: 14px;
     border: 1px solid var(--color-border, #e2e8f0);
@@ -478,7 +486,7 @@
 
   .primary-view-more-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(6.75rem, 1fr));
     gap: 0.5rem;
   }
 
@@ -489,7 +497,7 @@
     justify-content: center;
     gap: 0.4375rem;
     min-height: 5.75rem;
-    padding: 0.6875rem 0.4375rem;
+    padding: 0.6875rem 0.3rem;
     border: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 90%, transparent);
     border-radius: 15px;
     background: color-mix(in srgb, var(--pv-accent, #0284c7) 6%, var(--color-surface, #fff));
@@ -529,6 +537,7 @@
     max-width: 100%;
     text-align: center;
     line-height: 1.2;
+    white-space: nowrap;
   }
 
   :global(.primary-view-more-item:hover) {
@@ -576,7 +585,7 @@
 
   @media (max-width: 679px) {
     .primary-view-more-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(6.75rem, 1fr));
     }
   }
 </style>

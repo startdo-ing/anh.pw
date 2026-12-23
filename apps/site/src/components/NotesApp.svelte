@@ -8204,10 +8204,10 @@
   .header-left {
     display: flex;
     align-items: center;
-    flex: 1 1 0%;
+    flex: 1 1 auto;
     flex-wrap: nowrap;
     gap: 0.5rem;
-    min-width: 0;
+    min-width: max-content;
   }
 
   .header-brand {
@@ -8228,15 +8228,17 @@
   .header-pc-filters {
     display: flex;
     align-items: center;
-    flex: 1 1 0%;
+    flex: 1 1 auto;
     gap: 0.5rem;
-    min-width: 0;
+    min-width: max-content;
   }
 
   .header-pc-filters :global(.primary-view-tabs) {
-    width: 100%;
+    width: max-content;
     max-width: 100%;
-    height: 34px;
+    height: auto;
+    min-height: 38px;
+    flex-shrink: 0;
     box-sizing: border-box;
   }
 
@@ -8367,7 +8369,8 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   .header-quick-tools {
@@ -8659,6 +8662,8 @@
     position: relative;
     display: flex;
     align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   .search-box__icon {
@@ -8687,6 +8692,8 @@
       box-shadow 150ms ease,
       width 200ms var(--ease-out, ease-out);
     width: clamp(148px, 13.5vw, 200px);
+    max-width: 100%;
+    min-width: 0;
   }
 
   .search-box input:focus {
@@ -9069,6 +9076,12 @@
 
   @media (min-width: 900px) {
     .sidebar-section.primary-views-section {
+      display: none;
+    }
+  }
+
+  @media (min-width: 900px) and (max-width: 1099px) {
+    .notes-header :global(.rate-instrument__readout) {
       display: none;
     }
   }
