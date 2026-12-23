@@ -19,7 +19,7 @@ export type NotesPrimaryView =
   | "attachments"
   | "trash"
 export type NotesViewMode = "single" | "2-col" | "3-col" | "auto"
-export type NotesDialogType = "new" | "edit" | "spaces" | "lunar"
+export type NotesDialogType = "new" | "edit" | "spaces" | "lunar" | "quick"
 export type NotesFilterFlag = "pinned" | "tasks"
 
 export interface NotesUrlState {
@@ -197,7 +197,12 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
   const rawEditId = params.get("id")?.trim() || null
   let dialog: NotesDialogType | null = null
   let editId: string | null = null
-  if (rawDialog === "new" || rawDialog === "spaces" || rawDialog === "lunar") {
+  if (
+    rawDialog === "new" ||
+    rawDialog === "spaces" ||
+    rawDialog === "lunar" ||
+    rawDialog === "quick"
+  ) {
     dialog = rawDialog
   } else if (rawDialog === "edit" && rawEditId) {
     dialog = "edit"
@@ -319,7 +324,12 @@ export function buildNotesUrlSearchParams(
   if (state.dialog === "edit" && state.editId) {
     params.set("dialog", "edit")
     params.set("id", state.editId)
-  } else if (state.dialog === "new" || state.dialog === "spaces" || state.dialog === "lunar") {
+  } else if (
+    state.dialog === "new" ||
+    state.dialog === "spaces" ||
+    state.dialog === "lunar" ||
+    state.dialog === "quick"
+  ) {
     params.set("dialog", state.dialog)
   }
   if (state.sidebarCollapsed) {

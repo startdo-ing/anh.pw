@@ -25,7 +25,12 @@
   } from "../lib/theme"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
+  import {
+    formatCountdown,
+    getDeepSeekPriceSnapshot,
+  } from "../lib/deepseek/pricingSchedule"
   import Avatar from "./Avatar.svelte"
+  import RateDialCanvas from "./RateDialCanvas.svelte"
 
   interface Props {
     locale: Locale
@@ -34,6 +39,7 @@
     messages: Messages
     isAdmin?: boolean
     showNotesLink?: boolean
+    onOpenQuick?: () => void
   }
 
   const {
@@ -43,6 +49,7 @@
     messages,
     isAdmin = false,
     showNotesLink = false,
+    onOpenQuick,
   }: Props = $props()
 
   const THEME_OPTIONS: ReadonlyArray<{ value: Theme; icon: string; label: string }> = [
@@ -57,6 +64,12 @@
   let livePath = $state<string | null>(null)
   let liveSearch = $state<string | null>(null)
   let resetTimer: ReturnType<typeof setTimeout> | null = null
+  let nowMs = $state(Date.now())
+  const rateSnapshot = $derived(getDeepSeekPriceSnapshot(new Date(nowMs)))
+  const rateRemaining = $derived(formatCountdown(rateSnapshot.msUntilChange))
+  const rateStatus = $derived(
+    rateSnapshot.kind === "peak" ? messages["quick.peak"] : messages["quick.offpeak"],
+  )
 
   const effectivePath = $derived(livePath ?? path)
   const effectiveSearch = $derived(liveSearch ?? search)
@@ -87,9 +100,13 @@
     window.addEventListener(THEME_CHANGE_EVENT, onThemeChange)
     window.addEventListener("popstate", onLocationChange)
     window.addEventListener("anh:locationchange", onLocationChange)
+    const rateTimer = window.setInterval(() => {
+      nowMs = Date.now()
+    }, 15_000)
 
     return () => {
       if (resetTimer) clearTimeout(resetTimer)
+      window.clearInterval(rateTimer)
       window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
       window.removeEventListener("popstate", onLocationChange)
       window.removeEventListener("anh:locationchange", onLocationChange)
@@ -128,6 +145,9 @@
       title="Brian Cao · anh.pw"
     >
       <Avatar src="/images/brian-avatar.jpg" alt="Brian Cao" size={24} />
+      {#if onOpenQuick}
+        <span class="notes-app-menu__rate-pip" data-rate={rateSnapshot.kind} aria-hidden="true"></span>
+      {/if}
       <svg
         class="notes-app-menu__chevron"
         data-open={menuOpen ? "true" : undefined}
@@ -160,7 +180,32 @@
         </div>
       </div>
 
-      <MenuSeparator class="notes-app-menu__sep" />
+      {#if onOpenQuick}
+        <MenuItem
+          value="quick-dashboard"
+          label={messages["quick.openAria"]
+            .replace("{status}", rateStatus)
+            .replace("{remaining}", rateRemaining)}
+          class="notes-app-menu__rate"
+          onSelect={() => onOpenQuick()}
+        >
+          <RateDialCanvas
+            vietnam={rateSnapshot.vietnam}
+            windows={rateSnapshot.todayPeakWindowsVietnam}
+            kind={rateSnapshot.kind}
+            size={46}
+          />
+          <span class="notes-app-menu__rate-copy">
+            <span class="notes-app-menu__rate-kicker">{messages["quick.deepseek"]}</span>
+            <strong data-rate={rateSnapshot.kind}>{rateStatus}</strong>
+            <span>
+              {rateSnapshot.kind === "peak"
+                ? messages["quick.endsIn"].replace("{remaining}", rateRemaining)
+                : messages["quick.startsIn"].replace("{remaining}", rateRemaining)}
+            </span>
+          </span>
+        </MenuItem>
+      {/if}
 
       <div class="notes-app-menu__prefs">
         <div class="notes-app-menu__pref-row" role="group" aria-label={messages["lang.switcher"]}>
@@ -372,6 +417,14 @@
     color: var(--color-primary);
   }
 
+  .notes-app-menu__rate-pip {
+    display: none;
+  }
+
+  :global(.notes-app-menu__rate) {
+    display: none;
+  }
+
   .notes-app-menu__chevron {
     opacity: 0.7;
     transition: transform 160ms var(--ease-out, ease-out);
@@ -562,9 +615,78 @@
     }
 
     .notes-app-utilities :global(.notes-app-menu__trigger) {
+      position: relative;
       padding: 0;
       width: 34px;
       justify-content: center;
+    }
+
+    .notes-app-menu__rate-pip {
+      display: block;
+      position: absolute;
+      right: 1px;
+      bottom: 1px;
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      border: 1.5px solid var(--color-surface);
+      background: var(--color-accent-teal, #0f766e);
+    }
+
+    .notes-app-menu__rate-pip[data-rate="peak"] {
+      background: var(--color-tertiary, #c84b31);
+    }
+
+    :global(.notes-app-menu__rate) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 0.7rem;
+      box-sizing: border-box;
+      width: calc(100% + 12px);
+      margin: 0.35rem -6px 0.7rem;
+      padding: 0.62rem 0.85rem;
+      border: 0;
+      border-radius: 0;
+      background:
+        linear-gradient(90deg, color-mix(in srgb, var(--color-tertiary) 16%, var(--color-surface)), color-mix(in srgb, var(--color-accent-teal) 10%, var(--color-surface-subtle)));
+      color: var(--color-primary);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .notes-app-menu__rate-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 0.08rem;
+      min-width: 0;
+    }
+
+    .notes-app-menu__rate-kicker {
+      font-size: 0.66rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--color-secondary);
+    }
+
+    .notes-app-menu__rate-copy strong {
+      font-size: 0.95rem;
+      line-height: 1.15;
+    }
+
+    .notes-app-menu__rate-copy strong[data-rate="peak"] {
+      color: var(--color-tertiary, #c84b31);
+    }
+
+    .notes-app-menu__rate-copy strong[data-rate="offpeak"] {
+      color: var(--color-accent-teal, #0f766e);
+    }
+
+    .notes-app-menu__rate-copy span:last-child {
+      color: var(--color-secondary);
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
     }
   }
 </style>
