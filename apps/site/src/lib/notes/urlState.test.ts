@@ -265,6 +265,37 @@ describe("notes URL view-state helpers", () => {
     expect(serialized.toString()).toBe("dialog=lunar")
   })
 
+  test("parses and serializes dialog=quick", () => {
+    const parsed = parseNotesUrlState("?dialog=quick")
+    expect(parsed.dialog).toBe("quick")
+
+    const serialized = buildNotesUrlSearchParams(
+      {
+        view: "timeline",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
+        space: null,
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        dialog: "quick",
+        editId: null,
+        sidebarCollapsed: false,
+      },
+      new Date("2026-11-30T00:00:00+07:00"),
+    )
+    expect(serialized.toString()).toBe("dialog=quick")
+  })
+
   test("parses and serializes people view with selected personId", () => {
     const parsed = parseNotesUrlState("?view=people&person=person-123")
     expect(parsed.view).toBe("people")

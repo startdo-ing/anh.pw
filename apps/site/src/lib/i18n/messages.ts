@@ -538,6 +538,53 @@ export interface Messages {
   "lunar.holidayMidAutumn": string
   "lunar.holidayKitchenGods": string
   "lunar.holidayGiaoThua": string
+
+  "quick.navLabel": string
+  "quick.openAria": string
+  "quick.openTitle": string
+  "quick.title": string
+  "quick.subtitle": string
+  "quick.closeAria": string
+  "quick.closeTitle": string
+  "quick.now": string
+  "quick.deepseek": string
+  "quick.peak": string
+  "quick.offpeak": string
+  "quick.endsIn": string
+  "quick.startsIn": string
+  "quick.reasonPeak": string
+  "quick.reasonWeekend": string
+  "quick.reasonHoliday": string
+  "quick.reasonHolidayGeneric": string
+  "quick.reasonOutside": string
+  "quick.todayWindows": string
+  "quick.noPeakToday": string
+  "quick.beijingNow": string
+  "quick.unverified": string
+  "quick.flash": string
+  "quick.pro": string
+  "quick.perMillion": string
+  "quick.cacheHit": string
+  "quick.cacheMiss": string
+  "quick.output": string
+  "quick.pricingLink": string
+  "quick.comingUp": string
+  "quick.comingUpEmpty": string
+  "quick.comingUpLoading": string
+  "quick.notes": string
+  "quick.notesTotal": string
+  "quick.pinned": string
+  "quick.tasks": string
+  "quick.trash": string
+  "quick.openLunar": string
+  "quick.openPeople": string
+  "quick.holiday.newYear": string
+  "quick.holiday.springFestival": string
+  "quick.holiday.qingming": string
+  "quick.holiday.laborDay": string
+  "quick.holiday.dragonBoat": string
+  "quick.holiday.midAutumn": string
+  "quick.holiday.nationalDay": string
 }
 
 const en: Messages = {
@@ -1108,6 +1155,54 @@ const en: Messages = {
   "lunar.holidayMidAutumn": "Mid-Autumn Festival",
   "lunar.holidayKitchenGods": "Kitchen Gods' Day",
   "lunar.holidayGiaoThua": "Lunar New Year's Eve",
+
+  "quick.navLabel": "Quick",
+  "quick.openAria": "Open quick dashboard. DeepSeek is {status}, {remaining} left",
+  "quick.openTitle": "{status} · {remaining} left (Q)",
+  "quick.title": "Quick",
+  "quick.subtitle": "Clock, lunar date, DeepSeek rate window, reminders, and notes.",
+  "quick.closeAria": "Close quick dashboard",
+  "quick.closeTitle": "Close (Esc)",
+  "quick.now": "Now",
+  "quick.deepseek": "DeepSeek",
+  "quick.peak": "Peak",
+  "quick.offpeak": "Off-peak",
+  "quick.endsIn": "Peak ends in {remaining}",
+  "quick.startsIn": "Peak starts in {remaining}",
+  "quick.reasonPeak": "Weekday peak window. Token prices are double the off-peak rate.",
+  "quick.reasonWeekend": "Weekend. DeepSeek bills the whole day at off-peak rates.",
+  "quick.reasonHoliday": "{holiday}. Chinese public holidays are off-peak all day.",
+  "quick.reasonHolidayGeneric": "Chinese public holiday. Off-peak all day.",
+  "quick.reasonOutside": "Outside the weekday peak windows.",
+  "quick.todayWindows": "Today in Vietnam: {windows}",
+  "quick.noPeakToday": "No peak window today.",
+  "quick.beijingNow": "Beijing time now: {time}",
+  "quick.unverified":
+    "Holiday calendar for this year is not loaded yet. Weekday windows still apply.",
+  "quick.flash": "deepseek-flash",
+  "quick.pro": "deepseek-v4-pro",
+  "quick.perMillion": "USD / 1M",
+  "quick.cacheHit": "Input cache hit",
+  "quick.cacheMiss": "Input cache miss",
+  "quick.output": "Output",
+  "quick.pricingLink": "Open DeepSeek pricing",
+  "quick.comingUp": "Coming up (7 days)",
+  "quick.comingUpEmpty": "No appointments, events, or birthdays in the next 7 days.",
+  "quick.comingUpLoading": "Loading reminders…",
+  "quick.notes": "Notes",
+  "quick.notesTotal": "All notes",
+  "quick.pinned": "Pinned",
+  "quick.tasks": "Tasks",
+  "quick.trash": "Trash",
+  "quick.openLunar": "Open lunar calendar",
+  "quick.openPeople": "Open People",
+  "quick.holiday.newYear": "New Year",
+  "quick.holiday.springFestival": "Spring Festival",
+  "quick.holiday.qingming": "Qingming",
+  "quick.holiday.laborDay": "Labour Day",
+  "quick.holiday.dragonBoat": "Dragon Boat Festival",
+  "quick.holiday.midAutumn": "Mid-Autumn Festival",
+  "quick.holiday.nationalDay": "National Day",
 }
 
 const zh: Messages = {
@@ -1659,6 +1754,53 @@ const zh: Messages = {
   "lunar.holidayMidAutumn": "中秋节",
   "lunar.holidayKitchenGods": "灶王节",
   "lunar.holidayGiaoThua": "除夕",
+
+  "quick.navLabel": "快捷",
+  "quick.openAria": "打开快捷面板。DeepSeek 当前为{status}，剩余 {remaining}",
+  "quick.openTitle": "{status} · 剩余 {remaining} (Q)",
+  "quick.title": "快捷面板",
+  "quick.subtitle": "时钟、农历、DeepSeek 费率时段、提醒和笔记统计。",
+  "quick.closeAria": "关闭快捷面板",
+  "quick.closeTitle": "关闭 (Esc)",
+  "quick.now": "此刻",
+  "quick.deepseek": "DeepSeek",
+  "quick.peak": "高峰",
+  "quick.offpeak": "空闲",
+  "quick.endsIn": "高峰将在 {remaining} 后结束",
+  "quick.startsIn": "高峰将在 {remaining} 后开始",
+  "quick.reasonPeak": "工作日高峰时段。Token 价格为空闲时段的两倍。",
+  "quick.reasonWeekend": "周末。DeepSeek 全天按空闲价格计费。",
+  "quick.reasonHoliday": "{holiday}。中国法定节假日全天空闲计价。",
+  "quick.reasonHolidayGeneric": "中国法定节假日。全天空闲计价。",
+  "quick.reasonOutside": "当前不在工作日高峰时段内。",
+  "quick.todayWindows": "越南时间今日高峰：{windows}",
+  "quick.noPeakToday": "今天没有高峰时段。",
+  "quick.beijingNow": "当前北京时间：{time}",
+  "quick.unverified": "尚未载入本年度节假日表。工作日时段规则仍然适用。",
+  "quick.flash": "deepseek-flash",
+  "quick.pro": "deepseek-v4-pro",
+  "quick.perMillion": "美元 / 百万",
+  "quick.cacheHit": "输入（缓存命中）",
+  "quick.cacheMiss": "输入（缓存未命中）",
+  "quick.output": "输出",
+  "quick.pricingLink": "打开 DeepSeek 价格页",
+  "quick.comingUp": "未来 7 天",
+  "quick.comingUpEmpty": "未来 7 天没有约会、活动或生日。",
+  "quick.comingUpLoading": "正在加载提醒…",
+  "quick.notes": "笔记",
+  "quick.notesTotal": "全部笔记",
+  "quick.pinned": "置顶",
+  "quick.tasks": "任务",
+  "quick.trash": "回收站",
+  "quick.openLunar": "打开农历",
+  "quick.openPeople": "打开人际",
+  "quick.holiday.newYear": "元旦",
+  "quick.holiday.springFestival": "春节",
+  "quick.holiday.qingming": "清明节",
+  "quick.holiday.laborDay": "劳动节",
+  "quick.holiday.dragonBoat": "端午节",
+  "quick.holiday.midAutumn": "中秋节",
+  "quick.holiday.nationalDay": "国庆节",
 }
 
 const vi: Messages = {
@@ -2230,6 +2372,53 @@ const vi: Messages = {
   "lunar.holidayMidAutumn": "Tết Trung Thu",
   "lunar.holidayKitchenGods": "Ông Công Ông Táo",
   "lunar.holidayGiaoThua": "Giao Thừa (Tất Niên)",
+
+  "quick.navLabel": "Nhanh",
+  "quick.openAria": "Mở bảng nhanh. DeepSeek đang {status}, còn {remaining}",
+  "quick.openTitle": "{status} · còn {remaining} (Q)",
+  "quick.title": "Bảng nhanh",
+  "quick.subtitle": "Đồng hồ, âm lịch, khung giá DeepSeek, nhắc việc và thống kê ghi chú.",
+  "quick.closeAria": "Đóng bảng nhanh",
+  "quick.closeTitle": "Đóng (Esc)",
+  "quick.now": "Bây giờ",
+  "quick.deepseek": "DeepSeek",
+  "quick.peak": "Cao điểm",
+  "quick.offpeak": "Thấp điểm",
+  "quick.endsIn": "Cao điểm kết thúc sau {remaining}",
+  "quick.startsIn": "Cao điểm bắt đầu sau {remaining}",
+  "quick.reasonPeak": "Khung giờ cao điểm ngày thường. Giá token gấp đôi giờ thấp điểm.",
+  "quick.reasonWeekend": "Cuối tuần. DeepSeek tính cả ngày theo giá thấp điểm.",
+  "quick.reasonHoliday": "{holiday}. Ngày lễ Trung Quốc được tính thấp điểm cả ngày.",
+  "quick.reasonHolidayGeneric": "Ngày lễ Trung Quốc. Thấp điểm cả ngày.",
+  "quick.reasonOutside": "Ngoài khung giờ cao điểm ngày thường.",
+  "quick.todayWindows": "Hôm nay theo giờ Việt Nam: {windows}",
+  "quick.noPeakToday": "Hôm nay không có khung cao điểm.",
+  "quick.beijingNow": "Giờ Bắc Kinh hiện tại: {time}",
+  "quick.unverified": "Chưa có lịch nghỉ lễ cho năm này. Khung giờ ngày thường vẫn áp dụng.",
+  "quick.flash": "deepseek-flash",
+  "quick.pro": "deepseek-v4-pro",
+  "quick.perMillion": "USD / 1 triệu",
+  "quick.cacheHit": "Input cache hit",
+  "quick.cacheMiss": "Input cache miss",
+  "quick.output": "Output",
+  "quick.pricingLink": "Mở bảng giá DeepSeek",
+  "quick.comingUp": "Sắp tới (7 ngày)",
+  "quick.comingUpEmpty": "Không có lịch hẹn, sự kiện hay sinh nhật trong 7 ngày tới.",
+  "quick.comingUpLoading": "Đang tải nhắc việc…",
+  "quick.notes": "Ghi chú",
+  "quick.notesTotal": "Tất cả",
+  "quick.pinned": "Ghim",
+  "quick.tasks": "Việc",
+  "quick.trash": "Thùng rác",
+  "quick.openLunar": "Mở lịch âm",
+  "quick.openPeople": "Mở People",
+  "quick.holiday.newYear": "Tết Dương lịch",
+  "quick.holiday.springFestival": "Tết Nguyên Đán Trung Quốc",
+  "quick.holiday.qingming": "Thanh minh",
+  "quick.holiday.laborDay": "Quốc tế Lao động",
+  "quick.holiday.dragonBoat": "Tết Đoan Ngọ",
+  "quick.holiday.midAutumn": "Tết Trung Thu",
+  "quick.holiday.nationalDay": "Quốc khánh Trung Quốc",
 }
 
 export const MESSAGES: Record<Locale, Messages> = { en, zh, vi }

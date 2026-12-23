@@ -169,6 +169,8 @@
   import NoteDetailDrawer from "./NoteDetailDrawer.svelte"
   import DeleteNoteDialog, { type DeleteNoteChoice } from "./DeleteNoteDialog.svelte"
   import LunarLookupModal from "./LunarLookupModal.svelte"
+  import DeepSeekPriceChip from "./DeepSeekPriceChip.svelte"
+  import QuickDashboardModal from "./QuickDashboardModal.svelte"
   import NoteMetadataPanel from "./NoteMetadataPanel.svelte"
   import type {
     GoalHorizon,
@@ -596,6 +598,7 @@
   // Vietnamese Lunar Calendar Lookup & Converter Modal
   let isLunarModalOpen = $state(initialUrlState.dialog === "lunar")
   let lunarModalRef = $state<ReturnType<typeof LunarLookupModal> | null>(null)
+  let isQuickDashboardOpen = $state(initialUrlState.dialog === "quick")
 
   // Relationship Management (People, MR Appointments & Events)
   let peopleList = $state.raw<PersonSummaryDto[]>(untrack(() => initialRelationships?.people ?? []))
@@ -756,7 +759,9 @@
           ? "spaces"
           : isLunarModalOpen
             ? "lunar"
-            : null
+            : isQuickDashboardOpen
+              ? "quick"
+              : null
     const params = buildNotesUrlSearchParams(
       {
         view: activeView,
@@ -808,6 +813,7 @@
   function openLunarLookup(dateStr?: string | null) {
     const target = dateStr ?? calendarSelectedDate ?? activeDate ?? formatDateKey(new Date())
     lunarModalRef?.seedDate(target)
+    isQuickDashboardOpen = false
     isLunarModalOpen = true
     syncUrl()
   }
@@ -816,6 +822,26 @@
     isLunarModalOpen = false
     syncUrl()
     maybeRunPendingAutoUpdate()
+  }
+
+  function openQuickDashboard() {
+    isLunarModalOpen = false
+    isQuickDashboardOpen = true
+    if (!hasLoadedRelationships) {
+      void fetchRelationships({ silent: true })
+    }
+    syncUrl()
+  }
+
+  function closeQuickDashboard() {
+    isQuickDashboardOpen = false
+    syncUrl()
+    maybeRunPendingAutoUpdate()
+  }
+
+  function toggleQuickDashboard() {
+    if (isQuickDashboardOpen) closeQuickDashboard()
+    else openQuickDashboard()
   }
 
   function jumpToDateInCalendar(dateStr: string) {
@@ -1269,6 +1295,7 @@
       isNoteModalOpen ||
       isSpaceManagerOpen ||
       isLunarModalOpen ||
+      isQuickDashboardOpen ||
       isPersonModalOpen ||
       isScheduleModalOpen ||
       isGoalModalOpen ||
@@ -1478,6 +1505,7 @@
       !isNoteModalOpen &&
       !isSpaceManagerOpen &&
       !isLunarModalOpen &&
+      !isQuickDashboardOpen &&
       !isPersonModalOpen &&
       !isScheduleModalOpen &&
       !isGoalModalOpen &&
@@ -1536,6 +1564,36 @@
       return
     }
 
+    // 3c. Shortcut "q" / "Q": Toggle Quick dashboard when not typing and no blocking modal
+    if (
+      (e.key === "q" || e.key === "Q") &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !isNoteModalOpen &&
+      !isSpaceManagerOpen &&
+      !isLunarModalOpen &&
+      !isPersonModalOpen &&
+      !isScheduleModalOpen &&
+      !isGoalModalOpen &&
+      !calendarSelectedDate &&
+      !drawerOpen &&
+      !isPinnedSheetOpen
+    ) {
+      const activeEl = document.activeElement
+      const isInput =
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          activeEl.tagName === "SELECT" ||
+          activeEl.getAttribute("contenteditable") === "true")
+      if (!isInput) {
+        e.preventDefault()
+        toggleQuickDashboard()
+        return
+      }
+    }
+
     // 4. Shortcut "n" / "N": Create new note (or from clipboard with Shift+N) when not typing in an input/textarea and no modal open
     if (
       (e.key === "n" || e.key === "N") &&
@@ -1545,6 +1603,7 @@
       !isNoteModalOpen &&
       !isSpaceManagerOpen &&
       !isLunarModalOpen &&
+      !isQuickDashboardOpen &&
       !isPersonModalOpen &&
       !isScheduleModalOpen &&
       !isGoalModalOpen &&
@@ -1625,6 +1684,12 @@
         e.preventDefault()
         e.stopImmediatePropagation()
         closeLunarLookup()
+        return
+      }
+      if (isQuickDashboardOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        closeQuickDashboard()
         return
       }
       if (isSpaceManagerOpen) {
@@ -2129,6 +2194,7 @@
     attachmentPreviewId = next.preview
     isSpaceManagerOpen = next.dialog === "spaces"
     isLunarModalOpen = next.dialog === "lunar"
+    isQuickDashboardOpen = next.dialog === "quick"
     selectedPersonId = next.personId
     selectedGoalId = next.goalId
     if (next.view === "people") {
@@ -2878,6 +2944,7 @@
       isNoteModalOpen ||
         isSpaceManagerOpen ||
         isLunarModalOpen ||
+        isQuickDashboardOpen ||
         isPersonModalOpen ||
         isScheduleModalOpen ||
         isGoalModalOpen ||
@@ -5598,16 +5665,20 @@
         </button>
       </div>
 
-      <button
-        type="button"
-        class="new-note-btn"
-        aria-label={isMobileTasksNew ? "Create new task" : "Create new note"}
-        title={isMobileTasksNew ? "Create new task (N)" : "Create new note (N)"}
-        onclick={openHeaderNewNoteModal}
-      >
-        <span class="plus-icon">+</span>
-        <span class="new-note-label">New</span>
-      </button>
+      <div class="header-new-group">
+        <button
+          type="button"
+          class="new-note-btn"
+          aria-label={isMobileTasksNew ? "Create new task" : "Create new note"}
+          title={isMobileTasksNew ? "Create new task (N)" : "Create new note (N)"}
+          onclick={openHeaderNewNoteModal}
+        >
+          <span class="plus-icon">+</span>
+          <span class="new-note-label">New</span>
+        </button>
+
+        <DeepSeekPriceChip locale={resolvedLocale} onclick={toggleQuickDashboard} />
+      </div>
 
       <span class="header-divider header-divider--utilities" aria-hidden="true"></span>
 
@@ -6277,7 +6348,7 @@
           isLoading={isLoadingGoals}
           {selectedGoalId}
           layoutMode={viewMode}
-          hasUpperModalOpen={isGoalModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen}
+          hasUpperModalOpen={isGoalModalOpen || isLunarModalOpen || isQuickDashboardOpen || isNoteModalOpen || drawerOpen}
           onSelectGoal={setSelectedGoalId}
           onCreateGoal={openCreateGoalModal}
           onEditGoal={openEditGoalModal}
@@ -6314,7 +6385,7 @@
           isLoading={isLoadingRelationships}
           {selectedPersonId}
           layoutMode={viewMode}
-          hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen}
+          hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isQuickDashboardOpen || isNoteModalOpen || drawerOpen}
           onSelectPerson={setSelectedPersonId}
           onCreatePerson={openCreatePersonModal}
           onEditPerson={openEditPersonModal}
@@ -6340,7 +6411,7 @@
           {copiedContentNoteId}
           selectedDate={calendarSelectedDate}
           onSelectedDateChange={setCalendarSelectedDate}
-          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || isLunarModalOpen || isPersonModalOpen || isScheduleModalOpen || drawerOpen || Boolean(activeLinkMenu) || lightboxOpenIndex !== null}
+          hasUpperModalOpen={isNoteModalOpen || isSpaceManagerOpen || isLunarModalOpen || isQuickDashboardOpen || isPersonModalOpen || isScheduleModalOpen || drawerOpen || Boolean(activeLinkMenu) || lightboxOpenIndex !== null}
           onPrevMonth={prevMonth}
           onNextMonth={nextMonth}
           onGoToday={goToToday}
@@ -7795,7 +7866,7 @@
     allPeople={peopleList}
     scheduleItems={scheduleItemsList}
     {todayDateStr}
-    hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isNoteModalOpen || drawerOpen || lightboxOpenIndex !== null}
+    hasUpperModalOpen={isPersonModalOpen || isScheduleModalOpen || isLunarModalOpen || isQuickDashboardOpen || isNoteModalOpen || drawerOpen || lightboxOpenIndex !== null}
     onClose={() => setSelectedPersonId(null)}
     onSelectPerson={(id) => void openPersonFromAnywhere(id)}
     onPersonUpdated={(updated) => {
@@ -7841,6 +7912,24 @@
     onClose={() => (isScheduleModalOpen = false)}
     onSaved={handleScheduleSaved}
     onDeleted={handleScheduleDeleted}
+  />
+
+  <QuickDashboardModal
+    open={isQuickDashboardOpen}
+    locale={resolvedLocale}
+    {stats}
+    upcoming={upcoming7DayOccurrences}
+    relationshipsReady={hasLoadedRelationships}
+    onClose={closeQuickDashboard}
+    onOpenLunar={() => openLunarLookup()}
+    onOpenOccurrence={(occ) => {
+      closeQuickDashboard()
+      openScheduleOccurrence(occ)
+    }}
+    onOpenView={(view) => {
+      closeQuickDashboard()
+      void switchPrimaryView(view)
+    }}
   />
 
   <LunarLookupModal
@@ -8156,6 +8245,13 @@
   .header-utilities {
     display: inline-flex;
     align-items: center;
+    flex-shrink: 0;
+  }
+
+  .header-new-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     flex-shrink: 0;
   }
 
@@ -9020,9 +9116,13 @@
       flex-shrink: 0;
     }
 
+    .header-new-group {
+      order: 3;
+      gap: 0.28rem;
+    }
+
     .new-note-btn,
     button.new-note-btn {
-      order: 3;
       position: relative !important;
       flex-shrink: 0;
       height: 34px !important;
@@ -9032,7 +9132,7 @@
     }
 
     .notes-header :global(.notes-app-menu__trigger) {
-      order: 4;
+      order: 5;
       position: relative;
       flex-shrink: 0;
     }
