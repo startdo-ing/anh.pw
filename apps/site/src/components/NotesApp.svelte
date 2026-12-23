@@ -5304,6 +5304,188 @@
     </div>
   {/snippet}
 
+  {#snippet primaryViewTabsControl()}
+    <div class="primary-view-tabs" role="tablist" aria-label="Notes view mode">
+      <button
+        type="button"
+        data-view="timeline"
+        class="primary-view-tab"
+        class:active={activeView === "timeline"}
+        role="tab"
+        aria-selected={activeView === "timeline"}
+        title="Timeline"
+        aria-label="Timeline view"
+        onclick={() => switchPrimaryView("timeline")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19V5" />
+          <path d="M8 19V5" />
+          <path d="M12 19V5" />
+          <path d="m16 6 4 13" />
+        </svg>
+        <span class="primary-view-label">Timeline</span>
+      </button>
+
+      <button
+        type="button"
+        data-view="journal"
+        class="primary-view-tab"
+        class:active={activeView === "journal"}
+        role="tab"
+        aria-selected={activeView === "journal"}
+        title="Diary & Self-Reflections (Day · Week · Month · Quarter · Year)"
+        aria-label="Journal and Self-Reflections view"
+        onclick={() => switchPrimaryView("journal")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+        </svg>
+        <span class="primary-view-label">Journal</span>
+      </button>
+
+      <button
+        type="button"
+        data-view="people"
+        class="primary-view-tab"
+        class:active={activeView === "people"}
+        role="tab"
+        aria-selected={activeView === "people"}
+        title="Relationship Management (People, MRs & Events)"
+        aria-label="People and Relationship Management view"
+        onclick={() => switchPrimaryView("people")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        <span class="primary-view-label">People</span>
+      </button>
+
+      <button
+        type="button"
+        data-view="goals"
+        class="primary-view-tab"
+        class:active={activeView === "goals"}
+        role="tab"
+        aria-selected={activeView === "goals"}
+        title="Personal Goals Compass"
+        aria-label="Personal Goals view"
+        onclick={() => switchPrimaryView("goals")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <circle cx="12" cy="12" r="6" />
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+        <span class="primary-view-label">Goals</span>
+      </button>
+
+      <button
+        type="button"
+        data-view="tasks"
+        class="primary-view-tab"
+        class:active={activeView === "tasks"}
+        role="tab"
+        aria-selected={activeView === "tasks"}
+        title="Tasks & Agenda"
+        aria-label="Tasks and Agenda view"
+        onclick={() => switchPrimaryView("tasks")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="6" height="6" rx="1" />
+          <path d="m3 17 2 2 4-4" />
+          <path d="M13 6h8" />
+          <path d="M13 12h8" />
+          <path d="M13 18h8" />
+        </svg>
+        <span class="primary-view-label">Tasks</span>
+      </button>
+
+      <button
+        type="button"
+        data-view="calendar"
+        class="primary-view-tab"
+        class:active={activeView === "calendar"}
+        role="tab"
+        aria-selected={activeView === "calendar"}
+        title="Calendar"
+        aria-label="Calendar view"
+        onclick={() => switchPrimaryView("calendar")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+        <span class="primary-view-label">Calendar</span>
+      </button>
+
+      <button
+        type="button"
+        data-view="life"
+        class="primary-view-tab"
+        class:active={activeView === "life"}
+        role="tab"
+        aria-selected={activeView === "life"}
+        title="Life Calendar (Years, Months, Weeks & Days)"
+        aria-label="Life Calendar view"
+        onclick={() => switchPrimaryView("life")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+        </svg>
+        <span class="primary-view-label">{messages["life.navLabel"]}</span>
+      </button>
+
+      <button
+        type="button"
+        data-view="attachments"
+        class="primary-view-tab"
+        class:active={activeView === "attachments"}
+        role="tab"
+        aria-selected={activeView === "attachments"}
+        title="Attachments"
+        aria-label="Attachments view"
+        onclick={() => switchPrimaryView("attachments")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+        </svg>
+        <span class="primary-view-label">Attachments</span>
+      </button>
+
+      <button
+        type="button"
+        data-view="trash"
+        class="primary-view-tab"
+        class:active={activeView === "trash"}
+        role="tab"
+        aria-selected={activeView === "trash"}
+        title="Recycle Bin"
+        aria-label="Recycle Bin view"
+        onclick={() => switchPrimaryView("trash")}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6h18" />
+          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+        </svg>
+        <span class="primary-view-label">
+          Trash
+          {#if (stats.trashCount ?? 0) > 0}
+            <span class="primary-view-count">{stats.trashCount}</span>
+          {/if}
+        </span>
+      </button>
+    </div>
+  {/snippet}
+
   {#snippet categoryFilterControl()}
     <div class="segmented-control" role="tablist" aria-label="Filter notes category">
       <button
@@ -5462,7 +5644,6 @@
           {activeView}
           trashCount={stats.trashCount ?? 0}
           lifeLabel={messages["life.navLabel"]}
-          surface="header"
           onSelect={switchPrimaryView}
         />
       </div>
@@ -5644,15 +5825,9 @@
         </div>
       {/if}
 
-      <!-- Primary View Mode Switcher: Timeline | Tasks | Calendar | More (Sidebar on mobile/tablet) -->
+      <!-- Primary View Mode Switcher: Timeline | Journal | People | Goals | Tasks | Calendar | Attachments | Trash (Sidebar on mobile/tablet) -->
       <div class="sidebar-section primary-views-section">
-        <NotesPrimaryViewTabs
-          {activeView}
-          trashCount={stats.trashCount ?? 0}
-          lifeLabel={messages["life.navLabel"]}
-          surface="sidebar"
-          onSelect={switchPrimaryView}
-        />
+        {@render primaryViewTabsControl()}
       </div>
 
       {#if activeView === "timeline" || activeView === "tasks" || activeView === "trash" || activeView === "people" || activeView === "goals"}
@@ -13147,9 +13322,260 @@
     }
   }
 
-  /* Primary View Mode Switcher (Timeline | Tasks | Calendar | More) */
+  /* Primary View Mode Switcher (Timeline | Journal | People | Goals | Tasks | Calendar | Attachments | Trash) */
   .primary-views-section {
     flex-shrink: 0;
+  }
+
+  .primary-views-section .primary-view-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .primary-views-section .primary-view-tab,
+  .primary-views-section button.primary-view-tab {
+    justify-content: flex-start !important;
+    height: 36px !important;
+    padding: 0 0.6rem !important;
+  }
+
+  .primary-views-section .primary-view-tab .primary-view-label {
+    display: inline;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .primary-view-tabs {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+    box-sizing: border-box;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tabs,
+  :global(html.dark) .primary-view-tabs {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .primary-view-tab,
+  button.primary-view-tab {
+    position: relative !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.35rem !important;
+    height: 32px !important;
+    padding: 0 0.45rem !important;
+    border-radius: 6px !important;
+    border: none !important;
+    background: transparent !important;
+    color: color-mix(in srgb, var(--pv-accent) 48%, var(--color-secondary, #64748b)) !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    font-family: inherit !important;
+    cursor: pointer !important;
+    touch-action: manipulation !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
+    white-space: nowrap !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+    --pv-accent: #0284c7;
+    --pv-soft: color-mix(in srgb, var(--pv-accent) 12%, transparent);
+    --pv-active-bg: color-mix(in srgb, var(--pv-accent) 13%, var(--color-surface, #fff));
+  }
+
+  .primary-view-tab[data-view="timeline"] {
+    --pv-accent: #2563eb;
+  }
+  .primary-view-tab[data-view="journal"] {
+    --pv-accent: #7c3aed;
+  }
+  .primary-view-tab[data-view="people"] {
+    --pv-accent: #0f766e;
+  }
+  .primary-view-tab[data-view="goals"] {
+    --pv-accent: #b45309;
+  }
+  .primary-view-tab[data-view="tasks"] {
+    --pv-accent: #15803d;
+  }
+  .primary-view-tab[data-view="calendar"] {
+    --pv-accent: #0891b2;
+  }
+  .primary-view-tab[data-view="attachments"] {
+    --pv-accent: #4f46e5;
+  }
+  .primary-view-tab[data-view="trash"] {
+    --pv-accent: #9f1239;
+  }
+
+  /* Seamless hit area: eliminate 3px gap and 3px track padding */
+  .primary-view-tab::before,
+  button.primary-view-tab::before {
+    content: "";
+    position: absolute;
+    inset: -3px -1.5px;
+    border-radius: 0;
+    pointer-events: inherit;
+  }
+  .primary-view-tab:first-child::before,
+  button.primary-view-tab:first-child::before {
+    left: -3px;
+  }
+  .primary-view-tab:last-child::before,
+  button.primary-view-tab:last-child::before {
+    right: -3px;
+  }
+
+  .primary-view-tab svg {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    padding: 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    background: var(--pv-soft);
+    color: var(--pv-accent);
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease,
+      transform 0.18s ease,
+      box-shadow 0.18s ease;
+  }
+
+  .primary-view-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .primary-view-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.05rem;
+    height: 1.05rem;
+    margin-left: 0.28rem;
+    padding: 0 0.24rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, #9f1239 16%, transparent);
+    color: #9f1239;
+    font-size: 0.64rem;
+    font-weight: 800;
+    line-height: 1;
+    vertical-align: middle;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-count,
+  :global(html.dark) .primary-view-count {
+    background: color-mix(in srgb, #fb7185 20%, transparent);
+    color: #fda4af;
+  }
+
+  .primary-view-tab:hover,
+  button.primary-view-tab:hover,
+  .primary-view-tab:active,
+  button.primary-view-tab:active,
+  .primary-view-tab.is-pressed,
+  button.primary-view-tab.is-pressed {
+    background: var(--pv-soft) !important;
+    color: var(--pv-accent) !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+  }
+
+  .primary-view-tab:hover svg,
+  .primary-view-tab:active svg {
+    transform: translateY(-1px) scale(1.06);
+    background: color-mix(in srgb, var(--pv-accent) 18%, transparent);
+  }
+
+  .primary-view-tab.active,
+  button.primary-view-tab.active {
+    flex: 1.5 1 0 !important;
+    background: linear-gradient(180deg, var(--color-surface, #ffffff), var(--pv-active-bg)) !important;
+    color: var(--pv-accent) !important;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--pv-accent) 32%, transparent),
+      0 2px 9px color-mix(in srgb, var(--pv-accent) 24%, transparent) !important;
+    padding: 0 0.65rem !important;
+  }
+
+  .primary-view-tab.active svg {
+    background: var(--pv-accent);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 5px color-mix(in srgb, var(--pv-accent) 35%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="timeline"],
+  :global(html.dark) .primary-view-tab[data-view="timeline"] {
+    --pv-accent: #60a5fa;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="journal"],
+  :global(html.dark) .primary-view-tab[data-view="journal"] {
+    --pv-accent: #a78bfa;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="people"],
+  :global(html.dark) .primary-view-tab[data-view="people"] {
+    --pv-accent: #2dd4bf;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="goals"],
+  :global(html.dark) .primary-view-tab[data-view="goals"] {
+    --pv-accent: #fbbf24;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="tasks"],
+  :global(html.dark) .primary-view-tab[data-view="tasks"] {
+    --pv-accent: #4ade80;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="calendar"],
+  :global(html.dark) .primary-view-tab[data-view="calendar"] {
+    --pv-accent: #22d3ee;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="attachments"],
+  :global(html.dark) .primary-view-tab[data-view="attachments"] {
+    --pv-accent: #818cf8;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="trash"],
+  :global(html.dark) .primary-view-tab[data-view="trash"] {
+    --pv-accent: #fb7185;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tab:hover,
+  :global(html.dark) .primary-view-tab:hover {
+    color: var(--pv-accent) !important;
+    background: var(--pv-soft) !important;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tab.active,
+  :global(html.dark) .primary-view-tab.active {
+    background: linear-gradient(
+      180deg,
+      #1e293b,
+      color-mix(in srgb, var(--pv-accent) 18%, #18181b)
+    ) !important;
+    color: var(--pv-accent) !important;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--pv-accent) 45%, transparent),
+      0 2px 10px color-mix(in srgb, var(--pv-accent) 30%, transparent) !important;
+  }
+
+  :global(html[data-theme="dark"]) .primary-view-tab.active svg,
+  :global(html.dark) .primary-view-tab.active svg {
+    color: #111827;
   }
 
   /* Attachments Sidebar Category List */

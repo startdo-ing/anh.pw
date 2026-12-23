@@ -23,7 +23,6 @@
     activeView: NotesPrimaryView
     trashCount?: number
     lifeLabel: string
-    surface?: "header" | "sidebar"
     onSelect: (view: NotesPrimaryView) => void | Promise<void>
   }
 
@@ -31,7 +30,6 @@
     activeView,
     trashCount = 0,
     lifeLabel,
-    surface = "header",
     onSelect,
   }: Props = $props()
 
@@ -39,9 +37,7 @@
 
   const mainValue = $derived(isNotesMainView(activeView) ? activeView : null)
   const overflowActive = $derived(isNotesOverflowView(activeView))
-  const listLabel = $derived(
-    surface === "sidebar" ? "Sidebar notes view mode" : "Notes view mode",
-  )
+  const listLabel = "Notes view mode"
   const moreLabel = $derived(
     overflowActive
       ? `More views, currently ${viewLabel(activeView)}`
@@ -160,7 +156,7 @@
   {/if}
 {/snippet}
 
-<div class={["primary-view-tabs", { sidebar: surface === "sidebar" }]}>
+<div class="primary-view-tabs">
   {#key overflowActive ? "overflow" : "main"}
     <SegmentedControl
       class="primary-view-main"
@@ -216,7 +212,7 @@
       sideOffset={8}
       collisionPadding={12}
     >
-      <PopoverTitle class="primary-view-more-title">All views</PopoverTitle>
+      <PopoverTitle class="primary-view-more-title">Notes views</PopoverTitle>
       <div class="primary-view-more-grid">
         {#each NOTES_PRIMARY_VIEWS as view (view)}
           <Button
@@ -259,15 +255,6 @@
     background: rgba(255, 255, 255, 0.08);
   }
 
-  .primary-view-tabs.sidebar {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .primary-view-tabs.sidebar :global(.primary-view-main) {
-    display: contents;
-  }
-
   :global(.primary-view-main) {
     position: relative;
     display: flex;
@@ -304,18 +291,6 @@
     --pv-accent: #0284c7;
     --pv-soft: color-mix(in srgb, var(--pv-accent) 12%, transparent);
     --pv-active-bg: color-mix(in srgb, var(--pv-accent) 13%, var(--color-surface, #fff));
-  }
-
-  .primary-view-tabs.sidebar :global(.primary-view-tab),
-  .primary-view-tabs.sidebar :global(button.primary-view-tab) {
-    height: 36px;
-    justify-content: flex-start;
-    padding: 0 0.55rem;
-  }
-
-  .primary-view-tabs.sidebar .primary-view-label {
-    overflow: visible;
-    text-overflow: unset;
   }
 
   :global(.primary-view-tab[data-view="timeline"]) {
@@ -476,8 +451,8 @@
   }
 
   :global(.primary-view-more-popover) {
-    width: min(22.5rem, calc(100vw - 1.5rem));
-    padding: 0.7rem;
+    width: min(28.125rem, calc(100vw - 1.5rem));
+    padding: 0.875rem;
     border-radius: 14px;
     border: 1px solid var(--color-border, #e2e8f0);
     background: var(--color-surface, #fff);
@@ -490,15 +465,21 @@
   }
 
   :global(.primary-view-more-title) {
-    margin: 0;
-    font-size: 0.78rem;
-    font-weight: 700;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .primary-view-more-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.4rem;
+    gap: 0.5rem;
   }
 
   :global(.primary-view-more-item) {
@@ -506,15 +487,15 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
-    min-height: 4.6rem;
-    padding: 0.55rem 0.35rem;
+    gap: 0.4375rem;
+    min-height: 5.75rem;
+    padding: 0.6875rem 0.4375rem;
     border: 1px solid color-mix(in srgb, var(--color-border, #e2e8f0) 90%, transparent);
-    border-radius: 12px;
+    border-radius: 15px;
     background: color-mix(in srgb, var(--pv-accent, #0284c7) 6%, var(--color-surface, #fff));
     color: var(--color-primary, #0f172a);
     font: inherit;
-    font-size: 0.72rem;
+    font-size: 0.9rem;
     font-weight: 650;
     cursor: pointer;
     --pv-accent: #0284c7;
@@ -532,11 +513,11 @@
   :global(.primary-view-more-item[data-view="trash"]) { --pv-accent: #9f1239; }
 
   :global(.primary-view-more-item svg) {
-    width: 28px;
-    height: 28px;
-    padding: 5px;
+    width: 35px;
+    height: 35px;
+    padding: 6.25px;
     box-sizing: border-box;
-    border-radius: 9px;
+    border-radius: 11.25px;
     background: var(--pv-soft);
     color: var(--pv-accent);
   }
