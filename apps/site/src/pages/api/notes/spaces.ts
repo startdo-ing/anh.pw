@@ -6,6 +6,7 @@ import {
   getMemosStats,
   mergeSpaces,
   renameSpace,
+  setSpaceDefaultTemplate,
   setSpaceLocked,
 } from "../../../lib/models/memos"
 import { DEFAULT_UNSPACED_SPACE_ID, isReservedSpaceName } from "../../../lib/notes/listing"
@@ -39,6 +40,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       spaceName?: unknown
       deleteNotes?: unknown
       locked?: unknown
+      defaultTemplateId?: unknown
     }
 
     const action = typeof body.action === "string" ? body.action.toLowerCase() : ""
@@ -60,6 +62,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
         return jsonError("Locked state must be a boolean.")
       }
       await setSpaceLocked(spaceName, body.locked)
+    } else if (action === "set_template") {
+      const spaceName = typeof body.spaceName === "string" ? body.spaceName.trim() : ""
+      if (!spaceName) return jsonError("Space name is required.")
+      const defaultTemplateId =
+        typeof body.defaultTemplateId === "string" && body.defaultTemplateId.trim()
+          ? body.defaultTemplateId.trim()
+          : null
+      await setSpaceDefaultTemplate(spaceName, defaultTemplateId)
     } else if (action === "rename") {
       const oldName = typeof body.oldName === "string" ? body.oldName.trim() : ""
       const newName = typeof body.newName === "string" ? body.newName.trim() : ""

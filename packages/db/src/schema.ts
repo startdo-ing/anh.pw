@@ -413,6 +413,9 @@ export const memos = pgTable(
         accuracyMeters?: number
       }
       custom?: Record<string, string | number | boolean | null>
+      customTypes?: Record<string, string>
+      customRoles?: Record<string, string>
+      customOptions?: Record<string, string[]>
       [key: string]: unknown
     }>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -814,6 +817,65 @@ export const lifeMilestones = pgTable(
     index("life_milestones_kind_date_idx").on(t.kind, t.dateStr),
     index("life_milestones_linked_memo_idx").on(t.linkedMemoId),
   ],
+)
+
+export const noteTemplates = pgTable(
+  "note_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    properties: jsonb("properties")
+      .$type<
+        Array<{
+          key: string
+          label?: string
+          type: string
+          default?: string | number | boolean | null
+          options?: string[]
+          role?: string
+        }>
+      >()
+      .notNull()
+      .default([]),
+    starterBody: text("starter_body").notNull().default(""),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("note_templates_name_idx").on(t.name)],
+)
+
+export const noteSpaceViews = pgTable(
+  "note_space_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    space: text("space").notNull(),
+    name: text("name").notNull(),
+    layout: text("layout").$type<"list" | "table">().notNull().default("list"),
+    filter: jsonb("filter").$type<Record<string, unknown>>().notNull().default({}),
+    sort: jsonb("sort").$type<Record<string, unknown>>().notNull().default({}),
+    columns: jsonb("columns").$type<string[]>().notNull().default([]),
+    totals: jsonb("totals").$type<string[]>().notNull().default([]),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("note_space_views_space_idx").on(t.space, t.sortOrder)],
+)
+
+export const noteLifecycleReminders = pgTable(
+  "note_lifecycle_reminders",
+  {
+    memoId: uuid("memo_id")
+      .notNull()
+      .references(() => memos.id, { onDelete: "cascade" }),
+    propertyKey: text("property_key").notNull(),
+    dateKey: text("date_key").notNull(),
+    daysBefore: integer("days_before").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.memoId, t.propertyKey, t.dateKey, t.daysBefore] })],
 )
 
 // ─── API Tokens (Agent / Automation Bearer Auth) ──────────────────────────────

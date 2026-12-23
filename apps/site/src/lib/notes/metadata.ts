@@ -14,7 +14,14 @@ export type TaskAgendaBucket =
   | "completed"
 
 export type CustomMetaScalar = string | number | boolean | null
-export type CustomPropertyType = "text" | "number" | "boolean" | "date"
+export type CustomPropertyType =
+  | "text"
+  | "number"
+  | "boolean"
+  | "date"
+  | "select"
+  | "currency"
+  | "url"
 
 export interface MemoTaskMeta {
   enabled?: boolean
@@ -53,6 +60,9 @@ export interface MemoStructuredMetadata {
   task?: MemoTaskMeta
   geo?: MemoGeoMeta
   custom?: MemoCustomMeta
+  customTypes?: Record<string, string>
+  customRoles?: Record<string, string>
+  customOptions?: Record<string, string[]>
   [key: string]: unknown
 }
 
@@ -62,6 +72,7 @@ export interface CustomPropertyEntry {
   type: CustomPropertyType
   value: string
   boolValue: boolean
+  options?: string[]
 }
 
 export interface NoteDialogMetadataState {
@@ -511,7 +522,70 @@ export function mergeIncomingMemoMetadata(
     }
   }
 
+  if ("customTypes" in incoming) {
+    const types = sanitizeCustomTypeMap(incoming.customTypes)
+    if (types) merged.customTypes = types
+    else delete merged.customTypes
+  }
+  if ("customRoles" in incoming) {
+    const roles = sanitizeCustomRoleMap(incoming.customRoles)
+    if (roles) merged.customRoles = roles
+    else delete merged.customRoles
+  }
+  if ("customOptions" in incoming) {
+    const options = sanitizeCustomOptionsMap(incoming.customOptions)
+    if (options) merged.customOptions = options
+    else delete merged.customOptions
+  }
+
   return merged
+}
+
+const CUSTOM_PROPERTY_TYPE_SET = new Set<CustomPropertyType>([
+  "text",
+  "number",
+  "boolean",
+  "date",
+  "select",
+  "currency",
+  "url",
+])
+
+export function sanitizeCustomTypeMap(
+  raw: unknown,
+): Record<string, CustomPropertyType> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const out: Record<string, CustomPropertyType> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === "string" && CUSTOM_PROPERTY_TYPE_SET.has(value as CustomPropertyType)) {
+      out[key] = value as CustomPropertyType
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+export function sanitizeCustomRoleMap(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const allowed = new Set(["status", "money", "lifecycle", "identity"])
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === "string" && allowed.has(value)) out[key] = value
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+export function sanitizeCustomOptionsMap(raw: unknown): Record<string, string[]> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const out: Record<string, string[]> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Array.isArray(value)) continue
+    const options = value
+      .filter((opt): opt is string => typeof opt === "string")
+      .map((opt) => opt.trim())
+      .filter(Boolean)
+    if (options.length > 0) out[key] = Array.from(new Set(options))
+  }
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 /** Create blank dialog metadata state, optionally seeded for a new task or due date. */
@@ -554,6 +628,7 @@ export function createCustomPropertyEntry(
     type: partial.type ?? "text",
     value: partial.value ?? "",
     boolValue: partial.boolValue ?? true,
+    options: partial.options,
   }
 }
 
@@ -569,6 +644,8 @@ export function extractNoteDialogMetadata(
   const task = sanitizeTaskMetadata(meta.task)
   const geo = sanitizeGeoMetadata(meta.geo)
   const custom = sanitizeCustomMetadata(meta.custom)
+  const customTypes = sanitizeCustomTypeMap(meta.customTypes) ?? {}
+  const customOptions = sanitizeCustomOptionsMap(meta.customOptions) ?? {}
 
   let dueDate = ""
   let dueTime = ""
@@ -593,6 +670,19 @@ export function extractNoteDialogMetadata(
   const customEntries: CustomPropertyEntry[] = []
   if (custom) {
     for (const [key, val] of Object.entries(custom)) {
+      const storedType = customTypes[key]
+      if (storedType) {
+        customEntries.push(
+          createCustomPropertyEntry({
+            key,
+            type: storedType,
+            value: val === null || val === undefined ? "" : String(val),
+            boolValue: typeof val === "boolean" ? val : true,
+            options: customOptions[key],
+          }),
+        )
+        continue
+      }
       if (typeof val === "boolean") {
         customEntries.push(
           createCustomPropertyEntry({
@@ -624,6 +714,14 @@ export function extractNoteDialogMetadata(
             key,
             type: "text",
             value: String(val),
+          }),
+        )
+      } else {
+        customEntries.push(
+          createCustomPropertyEntry({
+            key,
+            type: "text",
+            value: "",
           }),
         )
       }
@@ -711,25 +809,40 @@ export function mergeNoteDialogMetadata(
   }
 
   const customObj: MemoCustomMeta = {}
+  const customTypes: Record<string, CustomPropertyType> = {
+    ...(sanitizeCustomTypeMap(base.customTypes) ?? {}),
+  }
+  const customOptions: Record<string, string[]> = {
+    ...(sanitizeCustomOptionsMap(base.customOptions) ?? {}),
+  }
   for (const entry of form.customEntries) {
     const key = entry.key.trim()
     if (!key) continue
+    customTypes[key] = entry.type
+    if (entry.options && entry.options.length > 0) customOptions[key] = entry.options
     if (entry.type === "boolean") {
       customObj[key] = entry.boolValue
-    } else if (entry.type === "number") {
+    } else if (entry.type === "number" || entry.type === "currency") {
       const n = Number(entry.value.trim())
       if (entry.value.trim() && Number.isFinite(n)) {
         customObj[key] = n
+      } else {
+        customObj[key] = null
       }
     } else {
       const val = entry.value.trim()
-      if (val) customObj[key] = val
+      customObj[key] = val || null
     }
   }
   if (Object.keys(customObj).length > 0) {
     base.custom = customObj
+    base.customTypes = customTypes
+    if (Object.keys(customOptions).length > 0) base.customOptions = customOptions
+    else delete base.customOptions
   } else {
     delete base.custom
+    delete base.customTypes
+    delete base.customOptions
   }
 
   return base
@@ -745,6 +858,9 @@ export function toMemoMetadataPatch(meta: MemoStructuredMetadata): Record<string
     task: meta.task ?? null,
     geo: meta.geo ?? null,
     custom: meta.custom ?? null,
+    customTypes: meta.customTypes ?? null,
+    customRoles: meta.customRoles ?? null,
+    customOptions: meta.customOptions ?? null,
   }
 }
 

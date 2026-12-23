@@ -20,6 +20,7 @@ import {
   resolveLocale,
 } from "./lib/i18n"
 import { countLocalUsers, createFirstAdminFromKeycloak, findViewerById } from "./lib/models/user"
+import { ensureNoteLifecycleReminders } from "./lib/scheduler/noteLifecycleReminders"
 import { ensureScheduledPostsPublished } from "./lib/scheduler/scheduledPosts"
 
 function withLocaleCookie(response: Response, langParam: string | null, locale: Locale): Response {
@@ -105,6 +106,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     !pathname.startsWith("/images/")
   ) {
     await ensureScheduledPostsPublished()
+    await ensureNoteLifecycleReminders()
   }
 
   const session = readSession(request)

@@ -191,6 +191,7 @@ describe("notes listing helpers", () => {
       onlyTasks: true,
       onlyDeleted: false,
       excludeCompleted: false,
+      includeContactNotes: false,
       taskScope: undefined,
       priority: undefined,
       hasGeo: false,
@@ -253,8 +254,8 @@ describe("notes listing helpers", () => {
     expect(viewStats.pinnedCount).toBe(1)
     expect(viewStats.tasksCount).toBe(2)
     expect(viewStats.spaces).toEqual([
-      { name: "work", count: 2, locked: false },
-      { name: "life", count: 0, locked: false },
+      { name: "work", count: 2, locked: false, defaultTemplateId: null },
+      { name: "life", count: 0, locked: false, defaultTemplateId: null },
     ])
     expect(viewStats.tags).toEqual([
       { name: "design", count: 2 },
@@ -283,9 +284,9 @@ describe("notes listing helpers", () => {
     expect(viewStats.tasksCount).toBe(2)
     expect(viewStats.tags).toEqual([{ name: "design", count: 1 }])
     expect(viewStats.spaces).toEqual([
-      { name: "vault", count: 2, locked: true },
-      { name: "work", count: 1, locked: false },
-      { name: "empty-vault", count: 0, locked: true },
+      { name: "vault", count: 2, locked: true, defaultTemplateId: null },
+      { name: "work", count: 1, locked: false, defaultTemplateId: null },
+      { name: "empty-vault", count: 0, locked: true, defaultTemplateId: null },
     ])
     expect(getUnspacedNoteCount(viewStats.total, viewStats.spaces)).toBe(1)
 
@@ -319,21 +320,21 @@ describe("notes listing helpers", () => {
     expect(parseRegisteredSpaces(null)).toEqual([])
     expect(parseRegisteredSpaces("invalid json")).toEqual([])
     expect(parseRegisteredSpaces('["work", "life"]')).toEqual([
-      { name: "work", locked: false },
-      { name: "life", locked: false },
+      { name: "work", locked: false, defaultTemplateId: null },
+      { name: "life", locked: false, defaultTemplateId: null },
     ])
     expect(
       normalizeRegisteredSpaces([
         " work ",
         { name: "work", locked: true },
-        { name: "vault", locked: true },
+        { name: "vault", locked: true, defaultTemplateId: "tmpl-1" },
         { name: "__UNSPACED__", locked: true },
         { name: "No Space", locked: true },
         "",
       ]),
     ).toEqual([
-      { name: "work", locked: true },
-      { name: "vault", locked: true },
+      { name: "work", locked: true, defaultTemplateId: null },
+      { name: "vault", locked: true, defaultTemplateId: "tmpl-1" },
     ])
   })
 
@@ -407,7 +408,7 @@ describe("notes listing helpers", () => {
       pinnedCount: 0,
       tasksCount: 0,
       tags: [],
-      spaces: [{ name: "work", count: 0, locked: false }],
+      spaces: [{ name: "work", count: 0, locked: false, defaultTemplateId: null }],
     })
 
     expect(
@@ -434,7 +435,7 @@ describe("notes listing helpers", () => {
       pinnedCount: 0,
       tasksCount: 0,
       tags: [],
-      spaces: [{ name: "work", count: 0, locked: false }],
+      spaces: [{ name: "work", count: 0, locked: false, defaultTemplateId: null }],
     }
 
     expect(
@@ -557,9 +558,9 @@ describe("notes listing helpers", () => {
         ["one", null, "home-server", "Personal", "   ", "__UNSPACED__", "No Space", "one"],
       ),
     ).toEqual([
-      { name: "Personal", locked: true },
-      { name: "one", locked: false },
-      { name: "home-server", locked: false },
+      { name: "Personal", locked: true, defaultTemplateId: null },
+      { name: "one", locked: false, defaultTemplateId: null },
+      { name: "home-server", locked: false, defaultTemplateId: null },
     ])
   })
 
@@ -641,6 +642,18 @@ describe("notes listing helpers", () => {
       "2026-12-10",
       "2027-01-30",
       "2027-01-29",
+    ])
+
+    const subscription = makeMemo({
+      id: "sub-1",
+      createdAt: "2026-12-10T09:00:00.000Z",
+      metadata: {
+        custom: { renewsOn: "2026-12-25", cost: 12 },
+      },
+    })
+    expect(getMemoCalendarDateKeys(subscription, { timeZone: "Asia/Ho_Chi_Minh" })).toEqual([
+      "2026-12-10",
+      "2026-12-25",
     ])
 
     const sameDay = makeMemo({

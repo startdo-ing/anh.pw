@@ -577,6 +577,9 @@
                 <option value="number">Number</option>
                 <option value="boolean">Yes/No</option>
                 <option value="date">Date</option>
+                <option value="select">Select</option>
+                <option value="currency">Currency</option>
+                <option value="url">URL</option>
               </select>
 
               {#if entry.type === "boolean"}
@@ -584,7 +587,7 @@
                   <input type="checkbox" bind:checked={entry.boolValue} />
                   <span>{entry.boolValue ? "Yes" : "No"}</span>
                 </label>
-              {:else if entry.type === "number"}
+              {:else if entry.type === "number" || entry.type === "currency"}
                 <input
                   type="number"
                   step="any"
@@ -600,6 +603,25 @@
                   aria-label="Property date value"
                   bind:value={entry.value}
                 />
+              {:else if entry.type === "url"}
+                <input
+                  type="url"
+                  class="meta-input meta-prop-val"
+                  aria-label="Property URL value"
+                  placeholder="https://"
+                  bind:value={entry.value}
+                />
+              {:else if entry.type === "select"}
+                <select
+                  class="meta-input meta-prop-val"
+                  aria-label="Property select value"
+                  bind:value={entry.value}
+                >
+                  <option value="">Select</option>
+                  {#each entry.options ?? [] as option (option)}
+                    <option value={option}>{option}</option>
+                  {/each}
+                </select>
               {:else}
                 <input
                   type="text"
