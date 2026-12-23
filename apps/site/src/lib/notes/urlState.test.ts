@@ -159,6 +159,69 @@ describe("notes URL view-state helpers", () => {
     expect(reparsed.sidebarCollapsed).toBe(true)
   })
 
+  test("parses and serializes space views with grid as the default", () => {
+    const parsedDefault = parseNotesUrlState("?space=Work")
+    expect(parsedDefault.space).toBe("Work")
+    expect(parsedDefault.spaceView).toBeNull()
+
+    const parsedList = parseNotesUrlState("?space=Work&spaceView=list")
+    expect(parsedList.spaceView).toBe("list")
+
+    const serializedGrid = buildNotesUrlSearchParams(
+      {
+        view: "timeline",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
+        space: "Work",
+        spaceView: "grid",
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        dialog: null,
+        editId: null,
+        sidebarCollapsed: false,
+      },
+      new Date("2026-11-30T00:00:00+07:00"),
+    )
+    expect(serializedGrid.toString()).toBe("space=Work")
+
+    const serializedList = buildNotesUrlSearchParams(
+      {
+        view: "timeline",
+        layout: "auto",
+        onlyPinned: false,
+        onlyTasks: false,
+        taskScope: "agenda",
+        taskPriority: null,
+        space: "Work",
+        spaceView: "list",
+        tag: null,
+        date: null,
+        q: "",
+        calendarYear: 2026,
+        calendarMonth: 10,
+        day: null,
+        att: "all",
+        preview: null,
+        noteId: null,
+        dialog: null,
+        editId: null,
+        sidebarCollapsed: false,
+      },
+      new Date("2026-11-30T00:00:00+07:00"),
+    )
+    expect(serializedList.toString()).toBe("space=Work&spaceView=list")
+  })
+
   test("parses and serializes dialog=spaces", () => {
     const parsed = parseNotesUrlState("?dialog=spaces")
     expect(parsed.dialog).toBe("spaces")

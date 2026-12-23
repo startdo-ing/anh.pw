@@ -1,7 +1,7 @@
 import type { MemoFilterable } from "./listing"
 import { sortMemos } from "./listing"
 
-export type SpaceViewLayout = "list" | "table"
+export type SpaceViewLayout = "grid" | "list" | "table"
 export type SpaceViewSortDir = "asc" | "desc"
 export type SpaceViewFilterOp =
   | "eq"
@@ -52,8 +52,30 @@ export interface NoteSpaceView {
   sortOrder: number
 }
 
+export const BUILTIN_SPACE_VIEW_GRID = "grid"
 export const BUILTIN_SPACE_VIEW_LIST = "list"
 export const BUILTIN_SPACE_VIEW_TABLE = "table"
+export const BUILTIN_SPACE_VIEW_NEW = "new"
+
+export function sanitizeSpaceViewLayout(
+  raw: unknown,
+  fallback: SpaceViewLayout = "list",
+): SpaceViewLayout {
+  if (raw === "grid" || raw === "list" || raw === "table") return raw
+  return fallback
+}
+
+export function resolveSpaceViewLayout(
+  viewId: string,
+  saved?: Pick<NoteSpaceView, "layout"> | null,
+  draftLayout: SpaceViewLayout = "grid",
+): SpaceViewLayout {
+  if (viewId === BUILTIN_SPACE_VIEW_NEW) return draftLayout
+  if (saved) return sanitizeSpaceViewLayout(saved.layout)
+  if (viewId === BUILTIN_SPACE_VIEW_TABLE) return "table"
+  if (viewId === BUILTIN_SPACE_VIEW_LIST) return "list"
+  return "grid"
+}
 
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
 const VALID_CALCS = new Set<SpaceViewCalc>(["none", "sum", "avg", "min", "max", "count", "unique"])

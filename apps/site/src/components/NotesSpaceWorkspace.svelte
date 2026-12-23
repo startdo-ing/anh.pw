@@ -5,15 +5,19 @@
   import { collectPulseItems, todayKeyInNotesZone, type PulseItem } from "../lib/notes/pulse"
   import {
     applySpaceView,
+    BUILTIN_SPACE_VIEW_GRID,
     BUILTIN_SPACE_VIEW_LIST,
+    BUILTIN_SPACE_VIEW_NEW,
     BUILTIN_SPACE_VIEW_TABLE,
     calculateSpaceViewColumn,
     collectSpacePropertyKeys,
     defaultSpaceViewCalc,
     isNumericSpaceColumn,
     type NoteSpaceView,
+    resolveSpaceViewLayout,
     type SpaceViewCalc,
     type SpaceViewFilterOp,
+    type SpaceViewLayout,
   } from "../lib/notes/spaceViews"
   import { toast } from "../lib/toast"
 
@@ -22,6 +26,8 @@
     memos: MemoItem[]
     views: NoteSpaceView[]
     activeViewId: string
+    newViewLayout?: SpaceViewLayout
+    onNewViewLayoutChange?: (layout: SpaceViewLayout) => void
     onSelectView: (viewId: string) => void
     onOpenNote: (memo: MemoItem) => void
     onCreateNote: () => void
@@ -34,6 +40,8 @@
     memos,
     views,
     activeViewId,
+    newViewLayout = "grid",
+    onNewViewLayoutChange,
     onSelectView,
     onOpenNote,
     onCreateNote,
@@ -63,9 +71,8 @@
 
   const propertyKeys = $derived(collectSpacePropertyKeys(memos))
   const savedView = $derived(views.find((view) => view.id === activeViewId) ?? null)
-  const layout = $derived(
-    savedView?.layout ?? (activeViewId === BUILTIN_SPACE_VIEW_TABLE ? "table" : "list"),
-  )
+  const isNewView = $derived(activeViewId === BUILTIN_SPACE_VIEW_NEW)
+  const layout = $derived(resolveSpaceViewLayout(activeViewId, savedView, newViewLayout))
   const columns = $derived(
     savedView && savedView.columns.length > 0 ? savedView.columns : propertyKeys,
   )
@@ -93,7 +100,7 @@
     return {
       id: activeViewId,
       space,
-      name: "Notes",
+      name: layout === "grid" ? "Grid" : "List",
       layout,
       filter: {
         conditions:
@@ -154,9 +161,19 @@
     return tableCalcs[key] ?? defaultSpaceViewCalc(memos, key)
   }
 
+  function defaultViewName(nextLayout: SpaceViewLayout): string {
+    if (nextLayout === "table") return "Table"
+    if (nextLayout === "list") return "List"
+    return "Grid"
+  }
+
+  function setNewViewLayout(nextLayout: SpaceViewLayout) {
+    onNewViewLayoutChange?.(nextLayout)
+  }
+
   function selectView(viewId: string) {
     const next = views.find((view) => view.id === viewId)
-    const nextLayout = next?.layout ?? (viewId === BUILTIN_SPACE_VIEW_TABLE ? "table" : "list")
+    const nextLayout = resolveSpaceViewLayout(viewId, next, newViewLayout)
     if (nextLayout === "table") {
       tableSearch = next?.filter.search ?? ""
       tableSortKey = next?.sort.key ?? "createdAt"
@@ -186,7 +203,7 @@
   }
 
   async function saveCurrentView() {
-    const name = viewName.trim() || (layout === "table" ? "Table" : "Filtered")
+    const name = viewName.trim() || defaultViewName(layout)
     const res = await fetch("/api/notes/views", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -259,13 +276,39 @@
     }}
   >
     <TabsList class="space-view-tabs" aria-label="Space views">
-      <TabsTab value={BUILTIN_SPACE_VIEW_LIST}>Notes</TabsTab>
+      <TabsTab value={BUILTIN_SPACE_VIEW_GRID}>Grid</TabsTab>
       <TabsTab value={BUILTIN_SPACE_VIEW_TABLE}>Table</TabsTab>
+      <TabsTab value={BUILTIN_SPACE_VIEW_LIST}>List</TabsTab>
       {#each views as view (view.id)}
         <TabsTab value={view.id}>{view.name}</TabsTab>
       {/each}
+      <TabsTab value={BUILTIN_SPACE_VIEW_NEW}>New View</TabsTab>
     </TabsList>
     <TabsPanel value={activeViewId}>
+      {#if isNewView}
+        <div class="space-view-controls">
+          <label>
+            Layout
+            <select
+              value={newViewLayout}
+              aria-label="New view layout"
+              onchange={(event: Event) => {
+                const next = (event.currentTarget as HTMLSelectElement).value
+                if (next === "grid" || next === "list" || next === "table") setNewViewLayout(next)
+              }}
+            >
+              <option value="grid">Grid</option>
+              <option value="table">Table</option>
+              <option value="list">List</option>
+            </select>
+          </label>
+          <input bind:value={viewName} placeholder="Save view as..." aria-label="View name" />
+          <button type="button" class="space-view-save" onclick={() => void saveCurrentView()}>
+            Save view
+          </button>
+        </div>
+      {/if}
+
       {#if layout === "list"}
         <div class="space-view-controls">
           <label>
@@ -311,12 +354,8 @@
               <option value="asc">Asc</option>
             </select>
           </label>
-          <input bind:value={viewName} placeholder="Save view as..." aria-label="View name" />
-          <button type="button" class="space-view-save" onclick={() => void saveCurrentView()}>
-            Save view
-          </button>
         </div>
-      {:else}
+      {:else if layout === "table"}
         <div class="space-view-controls">
           <input
             class="space-table-search"
@@ -325,10 +364,6 @@
             placeholder="Search this table"
             aria-label="Search this table"
           />
-          <input bind:value={viewName} placeholder="Save view as..." aria-label="View name" />
-          <button type="button" class="space-view-save" onclick={() => void saveCurrentView()}>
-            Save view
-          </button>
         </div>
       {/if}
 
@@ -361,7 +396,7 @@
             </li>
           {/each}
         </ul>
-      {:else}
+      {:else if layout === "table"}
         <div class="space-table-wrap">
           <table class="space-table">
             <thead>
@@ -386,7 +421,7 @@
                       value={tableFilters[column] ?? ""}
                       aria-label="Filter {columnLabel(column)}"
                       placeholder="Filter"
-                      oninput={(event) => {
+                      oninput={(event: Event) => {
                         tableFilters = {
                           ...tableFilters,
                           [column]: (event.currentTarget as HTMLInputElement).value,
@@ -439,7 +474,7 @@
                       <select
                         aria-label="Calculation for {columnLabel(column)}"
                         value={calcFor(column)}
-                        onchange={(event) => {
+                        onchange={(event: Event) => {
                           tableCalcs = {
                             ...tableCalcs,
                             [column]: (event.currentTarget as HTMLSelectElement)

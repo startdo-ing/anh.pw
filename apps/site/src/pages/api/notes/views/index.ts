@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro"
 import { jsonError } from "../../../../lib/api/jsonResponse"
 import { createSpaceView, listSpaceViews } from "../../../../lib/models/noteSpaceViews"
+import { sanitizeSpaceViewLayout } from "../../../../lib/notes/spaceViews"
 
 export const GET: APIRoute = async ({ url, locals }) => {
   if (!locals.isAdmin) return jsonError("Unauthorized", { status: 401 })
@@ -16,7 +17,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const view = await createSpaceView({
       space: typeof body.space === "string" ? body.space : "",
       name: typeof body.name === "string" ? body.name : "",
-      layout: body.layout === "table" ? "table" : "list",
+      layout: sanitizeSpaceViewLayout(body.layout, "grid"),
       filter: body.filter,
       sort: body.sort,
       columns: body.columns,

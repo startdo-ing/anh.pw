@@ -98,8 +98,10 @@
   import { applyTemplateToMetadata, type NoteTemplate } from "../lib/notes/templates"
   import {
     applySpaceView,
-    BUILTIN_SPACE_VIEW_LIST,
+    BUILTIN_SPACE_VIEW_GRID,
     type NoteSpaceView,
+    resolveSpaceViewLayout,
+    type SpaceViewLayout,
   } from "../lib/notes/spaceViews"
   import { todayKeyInNotesZone } from "../lib/notes/pulse"
   import { finishHtml, prepareMarkdown } from "@startdoing/markdown-editor/render"
@@ -612,7 +614,8 @@
   let isTemplatesModalOpen = $state(false)
   let noteTemplates = $state.raw<NoteTemplate[]>([])
   let spaceViews = $state.raw<NoteSpaceView[]>([])
-  let activeSpaceView = $state(initialUrlState.spaceView || BUILTIN_SPACE_VIEW_LIST)
+  let activeSpaceView = $state(initialUrlState.spaceView || BUILTIN_SPACE_VIEW_GRID)
+  let newSpaceViewLayout = $state<SpaceViewLayout>("grid")
 
   // Relationship Management (People, MR Appointments & Events)
   let peopleList = $state.raw<PersonSummaryDto[]>(untrack(() => initialRelationships?.people ?? []))
@@ -2100,7 +2103,12 @@
   const activeSpaceViews = $derived(
     activeSpace ? spaceViews.filter((view) => view.space === activeSpace) : [],
   )
-  const showSpaceCollection = $derived(Boolean(activeSpace && activeView === "timeline"))
+  const activeSpaceLayout = $derived.by(() => {
+    if (!activeSpace || activeView !== "timeline") return null
+    const saved = activeSpaceViews.find((view) => view.id === activeSpaceView) ?? null
+    return resolveSpaceViewLayout(activeSpaceView, saved, newSpaceViewLayout)
+  })
+  const showSpaceCollection = $derived(Boolean(activeSpaceLayout && activeSpaceLayout !== "grid"))
   let isPinnedSheetOpen = $state(false)
   const mobilePinnedPartition = $derived.by(() =>
     partitionMobilePinnedMemos({
@@ -2209,7 +2217,7 @@
     taskView = next.taskView
     taskPriorityFilter = next.taskPriority
     activeSpace = next.space
-    activeSpaceView = next.spaceView || BUILTIN_SPACE_VIEW_LIST
+    activeSpaceView = next.spaceView || BUILTIN_SPACE_VIEW_GRID
     activeTag = next.tag
     activeDate = next.date
     searchQuery = next.q
@@ -6607,6 +6615,10 @@
               memos={filterAndSortMemos(memos, getTimelineFilterOptions())}
               views={activeSpaceViews}
               activeViewId={activeSpaceView}
+              newViewLayout={newSpaceViewLayout}
+              onNewViewLayoutChange={(layout) => {
+                newSpaceViewLayout = layout
+              }}
               onSelectView={(viewId) => {
                 activeSpaceView = viewId
                 syncUrl()

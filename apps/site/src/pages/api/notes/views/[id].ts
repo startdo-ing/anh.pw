@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro"
 import { jsonError } from "../../../../lib/api/jsonResponse"
 import { deleteSpaceView, updateSpaceView } from "../../../../lib/models/noteSpaceViews"
+import { sanitizeSpaceViewLayout } from "../../../../lib/notes/spaceViews"
 
 export const PATCH: APIRoute = async ({ params, request, locals }) => {
   if (!locals.isAdmin) return jsonError("Unauthorized", { status: 401 })
@@ -10,7 +11,10 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
     const body = (await request.json()) as Record<string, unknown>
     const view = await updateSpaceView(id, {
       name: typeof body.name === "string" ? body.name : undefined,
-      layout: body.layout === "table" || body.layout === "list" ? body.layout : undefined,
+      layout:
+        body.layout === "grid" || body.layout === "list" || body.layout === "table"
+          ? sanitizeSpaceViewLayout(body.layout)
+          : undefined,
       filter: body.filter,
       sort: body.sort,
       columns: body.columns,

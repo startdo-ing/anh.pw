@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test"
 import type { MemoFilterable } from "./listing"
 import {
   applySpaceView,
+  BUILTIN_SPACE_VIEW_GRID,
+  BUILTIN_SPACE_VIEW_LIST,
+  BUILTIN_SPACE_VIEW_NEW,
+  BUILTIN_SPACE_VIEW_TABLE,
   calculateSpaceViewColumn,
+  resolveSpaceViewLayout,
+  sanitizeSpaceViewLayout,
   sanitizeSpaceViewTotals,
   sumSpaceViewTotals,
 } from "./spaceViews"
@@ -75,5 +81,20 @@ describe("space views", () => {
     expect(calculateSpaceViewColumn(items, "cost", "avg")).toBe("13.33")
     expect(calculateSpaceViewColumn(items, "status", "unique")).toBe("2")
     expect(calculateSpaceViewColumn(items, "status", "count")).toBe("3")
+  })
+
+  test("resolves builtin and saved layouts including grid", () => {
+    expect(sanitizeSpaceViewLayout("grid")).toBe("grid")
+    expect(sanitizeSpaceViewLayout("nope")).toBe("list")
+    expect(sanitizeSpaceViewLayout(undefined, "grid")).toBe("grid")
+    expect(resolveSpaceViewLayout(BUILTIN_SPACE_VIEW_GRID)).toBe("grid")
+    expect(resolveSpaceViewLayout(BUILTIN_SPACE_VIEW_LIST)).toBe("list")
+    expect(resolveSpaceViewLayout(BUILTIN_SPACE_VIEW_TABLE)).toBe("table")
+    expect(resolveSpaceViewLayout(BUILTIN_SPACE_VIEW_NEW, null, "table")).toBe("table")
+    expect(
+      resolveSpaceViewLayout("saved-1", {
+        layout: "grid",
+      }),
+    ).toBe("grid")
   })
 })

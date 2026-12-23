@@ -852,7 +852,7 @@ export const noteSpaceViews = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     space: text("space").notNull(),
     name: text("name").notNull(),
-    layout: text("layout").$type<"list" | "table">().notNull().default("list"),
+    layout: text("layout").$type<"grid" | "list" | "table">().notNull().default("list"),
     filter: jsonb("filter").$type<Record<string, unknown>>().notNull().default({}),
     sort: jsonb("sort").$type<Record<string, unknown>>().notNull().default({}),
     columns: jsonb("columns").$type<string[]>().notNull().default([]),

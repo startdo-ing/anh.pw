@@ -6,6 +6,7 @@ import {
   type SpaceViewLayout,
   sanitizeSpaceViewColumns,
   sanitizeSpaceViewFilter,
+  sanitizeSpaceViewLayout,
   sanitizeSpaceViewSort,
   sanitizeSpaceViewTotals,
 } from "../notes/spaceViews"
@@ -15,7 +16,7 @@ function toDto(row: typeof noteSpaceViews.$inferSelect): NoteSpaceView {
     id: row.id,
     space: row.space,
     name: row.name,
-    layout: row.layout === "table" ? "table" : "list",
+    layout: sanitizeSpaceViewLayout(row.layout),
     filter: sanitizeSpaceViewFilter(row.filter),
     sort: sanitizeSpaceViewSort(row.sort),
     columns: sanitizeSpaceViewColumns(row.columns),
@@ -57,7 +58,7 @@ export async function createSpaceView(input: {
     .values({
       space,
       name,
-      layout: input.layout === "table" ? "table" : "list",
+      layout: sanitizeSpaceViewLayout(input.layout, "grid"),
       filter: sanitizeSpaceViewFilter(input.filter) as unknown as Record<string, unknown>,
       sort: sanitizeSpaceViewSort(input.sort) as unknown as Record<string, unknown>,
       columns: sanitizeSpaceViewColumns(input.columns),
@@ -85,7 +86,7 @@ export async function updateSpaceView(
     .update(noteSpaceViews)
     .set({
       name: input.name?.trim() || current.name,
-      layout: input.layout === "table" || input.layout === "list" ? input.layout : current.layout,
+      layout: input.layout !== undefined ? sanitizeSpaceViewLayout(input.layout) : current.layout,
       filter:
         input.filter !== undefined
           ? (sanitizeSpaceViewFilter(input.filter) as unknown as Record<string, unknown>)
@@ -96,7 +97,10 @@ export async function updateSpaceView(
           : current.sort,
       columns:
         input.columns !== undefined ? sanitizeSpaceViewColumns(input.columns) : current.columns,
-      totals: input.totals !== undefined ? sanitizeSpaceViewTotals(input.totals) : sanitizeSpaceViewTotals(current.totals),
+      totals:
+        input.totals !== undefined
+          ? sanitizeSpaceViewTotals(input.totals)
+          : sanitizeSpaceViewTotals(current.totals),
       updatedAt: new Date(),
     })
     .where(eq(noteSpaceViews.id, id))

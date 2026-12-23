@@ -279,7 +279,7 @@ export function buildNotesUrlSearchParams(
   }
   if (state.space) {
     params.set("space", state.space)
-    if (state.spaceView && state.spaceView !== "list") {
+    if (state.spaceView && state.spaceView !== "grid") {
       params.set("spaceView", state.spaceView)
     }
   }
