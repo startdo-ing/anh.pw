@@ -7,6 +7,7 @@ import {
   sanitizeSpaceViewColumns,
   sanitizeSpaceViewFilter,
   sanitizeSpaceViewSort,
+  sanitizeSpaceViewTotals,
 } from "../notes/spaceViews"
 
 function toDto(row: typeof noteSpaceViews.$inferSelect): NoteSpaceView {
@@ -18,7 +19,7 @@ function toDto(row: typeof noteSpaceViews.$inferSelect): NoteSpaceView {
     filter: sanitizeSpaceViewFilter(row.filter),
     sort: sanitizeSpaceViewSort(row.sort),
     columns: sanitizeSpaceViewColumns(row.columns),
-    totals: sanitizeSpaceViewColumns(row.totals),
+    totals: sanitizeSpaceViewTotals(row.totals),
     sortOrder: row.sortOrder,
   }
 }
@@ -60,7 +61,7 @@ export async function createSpaceView(input: {
       filter: sanitizeSpaceViewFilter(input.filter) as unknown as Record<string, unknown>,
       sort: sanitizeSpaceViewSort(input.sort) as unknown as Record<string, unknown>,
       columns: sanitizeSpaceViewColumns(input.columns),
-      totals: sanitizeSpaceViewColumns(input.totals),
+      totals: sanitizeSpaceViewTotals(input.totals),
       sortOrder: existing.length,
     })
     .returning()
@@ -95,7 +96,7 @@ export async function updateSpaceView(
           : current.sort,
       columns:
         input.columns !== undefined ? sanitizeSpaceViewColumns(input.columns) : current.columns,
-      totals: input.totals !== undefined ? sanitizeSpaceViewColumns(input.totals) : current.totals,
+      totals: input.totals !== undefined ? sanitizeSpaceViewTotals(input.totals) : sanitizeSpaceViewTotals(current.totals),
       updatedAt: new Date(),
     })
     .where(eq(noteSpaceViews.id, id))

@@ -36,6 +36,10 @@ export interface SpaceViewSort {
   dir: SpaceViewSortDir
 }
 
+export type SpaceViewCalc = "none" | "sum" | "avg" | "min" | "max" | "count" | "unique"
+
+export type SpaceViewTotals = Record<string, SpaceViewCalc>
+
 export interface NoteSpaceView {
   id: string
   space: string
@@ -44,7 +48,7 @@ export interface NoteSpaceView {
   filter: SpaceViewFilter
   sort: SpaceViewSort
   columns: string[]
-  totals: string[]
+  totals: SpaceViewTotals
   sortOrder: number
 }
 
@@ -52,6 +56,7 @@ export const BUILTIN_SPACE_VIEW_LIST = "list"
 export const BUILTIN_SPACE_VIEW_TABLE = "table"
 
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
+const VALID_CALCS = new Set<SpaceViewCalc>(["none", "sum", "avg", "min", "max", "count", "unique"])
 const VALID_OPS = new Set<SpaceViewFilterOp>([
   "eq",
   "neq",
@@ -119,6 +124,21 @@ export function sanitizeSpaceViewColumns(raw: unknown): string[] {
         .filter(Boolean),
     ),
   )
+}
+
+export function sanitizeSpaceViewTotals(raw: unknown): SpaceViewTotals {
+  const totals: SpaceViewTotals = {}
+  if (Array.isArray(raw)) {
+    for (const key of sanitizeSpaceViewColumns(raw)) totals[key] = "sum"
+    return totals
+  }
+  if (!raw || typeof raw !== "object") return totals
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const name = key.trim()
+    if (!name || typeof value !== "string" || !VALID_CALCS.has(value as SpaceViewCalc)) continue
+    totals[name] = value as SpaceViewCalc
+  }
+  return totals
 }
 
 function readCustom(memo: MemoFilterable): Record<string, unknown> {
@@ -272,6 +292,64 @@ export function sumSpaceViewTotals<T extends MemoFilterable>(
     }
   }
   return totals
+}
+
+function columnValues<T extends MemoFilterable>(memos: readonly T[], key: string): unknown[] {
+  return memos.map((memo) => customValue(memo, key))
+}
+
+export function isNumericSpaceColumn<T extends MemoFilterable>(
+  memos: readonly T[],
+  key: string,
+): boolean {
+  if (key === "content" || key === "createdAt" || key === "pinned" || key === "space") return false
+  let sawNumber = false
+  for (const memo of memos) {
+    const types =
+      memo.metadata && typeof memo.metadata === "object" && "customTypes" in memo.metadata
+        ? ((memo.metadata as { customTypes?: Record<string, string> }).customTypes ?? {})
+        : {}
+    if (types[key] === "number" || types[key] === "currency") return true
+    const value = readCustom(memo)[key]
+    if (value === undefined || value === null || value === "") continue
+    if (asNumber(value) === null) return false
+    sawNumber = true
+  }
+  return sawNumber
+}
+
+export function defaultSpaceViewCalc<T extends MemoFilterable>(
+  memos: readonly T[],
+  key: string,
+): SpaceViewCalc {
+  return isNumericSpaceColumn(memos, key) ? "sum" : "unique"
+}
+
+export function calculateSpaceViewColumn<T extends MemoFilterable>(
+  memos: readonly T[],
+  key: string,
+  calc: SpaceViewCalc,
+): string {
+  if (calc === "none") return "—"
+  const values = columnValues(memos, key)
+  const filled = values.filter((value) => value !== undefined && value !== null && value !== "")
+  if (calc === "count") return String(filled.length)
+  if (calc === "unique") {
+    return String(new Set(filled.map((value) => String(value))).size)
+  }
+  const numbers = filled.map(asNumber).filter((value): value is number => value !== null)
+  if (numbers.length === 0) return "—"
+  if (calc === "sum") return formatCalcNumber(numbers.reduce((sum, value) => sum + value, 0))
+  if (calc === "avg") {
+    return formatCalcNumber(numbers.reduce((sum, value) => sum + value, 0) / numbers.length)
+  }
+  if (calc === "min") return formatCalcNumber(Math.min(...numbers))
+  if (calc === "max") return formatCalcNumber(Math.max(...numbers))
+  return "—"
+}
+
+function formatCalcNumber(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2)
 }
 
 export function collectSpacePropertyKeys<T extends MemoFilterable>(memos: readonly T[]): string[] {
