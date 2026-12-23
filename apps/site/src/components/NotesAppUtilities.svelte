@@ -207,8 +207,6 @@
         </MenuItem>
       {/if}
 
-      <MenuSeparator class="notes-app-menu__sep" />
-
       <div class="notes-app-menu__prefs">
         <div class="notes-app-menu__pref-row" role="group" aria-label={messages["lang.switcher"]}>
           {#each LOCALES as code (code)}
@@ -644,13 +642,14 @@
       grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
       gap: 0.7rem;
-      width: 100%;
-      margin: 2px 0 4px;
-      padding: 0.55rem 0.6rem;
+      box-sizing: border-box;
+      width: calc(100% + 12px);
+      margin: 0.35rem -6px 0.7rem;
+      padding: 0.62rem 0.85rem;
       border: 0;
-      border-radius: 12px;
+      border-radius: 0;
       background:
-        linear-gradient(135deg, color-mix(in srgb, var(--color-tertiary) 12%, var(--color-surface)), var(--color-surface-subtle));
+        linear-gradient(90deg, color-mix(in srgb, var(--color-tertiary) 16%, var(--color-surface)), color-mix(in srgb, var(--color-accent-teal) 10%, var(--color-surface-subtle)));
       color: var(--color-primary);
       font: inherit;
       text-align: left;

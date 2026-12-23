@@ -20,7 +20,7 @@
   import { getDayLunarAlmanac } from "../lib/lunar/vietnameseLunar"
   import type { SidebarStats } from "../lib/notes/listing"
   import type { ProjectedScheduleOccurrence } from "../lib/relationships/scheduleResolver"
-  import DigitalClock from "./DigitalClock.svelte"
+  import AnalogClock from "./AnalogClock.svelte"
 
   interface Props {
     open: boolean
@@ -175,7 +175,11 @@
       <section class="quick-block quick-block--clock" aria-label={t("quick.now")}>
         <p class="quick-kicker">{t("quick.now")}</p>
         <p class="quick-clock-sr">{clockLabel}</p>
-        <DigitalClock value={clockLabel} />
+        <AnalogClock
+          hour={snapshot.vietnam.hour}
+          minute={snapshot.vietnam.minute}
+          second={snapshot.vietnam.second}
+        />
         <p class="quick-date">{weekdayLabel} · ICT</p>
         {#if almanac}
           <button type="button" class="quick-lunar" onclick={onOpenLunar}>
@@ -384,15 +388,6 @@
       linear-gradient(180deg, #1c1917, #2a2420);
     color: #f5f2eb;
     --clock-ink: #f3d7b0;
-  }
-
-  .quick-block--clock :global(.digital-clock__digit) {
-    width: clamp(1.7rem, 4.6vw, 3.3rem);
-    height: clamp(2.9rem, 8.4vw, 5.6rem);
-  }
-
-  .quick-block--clock :global(.digital-clock__colon) {
-    height: clamp(2.9rem, 8.4vw, 5.6rem);
   }
 
   .quick-block--clock .quick-kicker,
@@ -648,17 +643,32 @@
       padding: 0.25rem 0.7rem 0.7rem;
     }
 
-    .quick-block--clock :global(.digital-clock__digit) {
-      width: 1.55rem;
-      height: 2.7rem;
+    .quick-block--clock {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      column-gap: 0.85rem;
+      row-gap: 0.2rem;
     }
 
-    .quick-block--clock :global(.digital-clock__colon) {
-      height: 2.7rem;
+    .quick-block--clock .quick-kicker {
+      grid-column: 1 / -1;
+    }
+
+    .quick-block--clock :global(.analog-clock) {
+      grid-column: 1;
+      grid-row: 2 / span 2;
+    }
+
+    .quick-block--clock .quick-date,
+    .quick-block--clock .quick-lunar {
+      grid-column: 2;
+      margin-top: 0;
     }
 
     .quick-rate-stage {
       grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
     }
 
     .quick-rate-dial {
@@ -700,6 +710,20 @@
     .quick-reason,
     .quick-beijing {
       display: none;
+    }
+
+    .quick-block--clock :global(.analog-clock) {
+      width: 88px;
+      height: 88px;
+    }
+
+    .quick-rate-dial {
+      width: 76px;
+      height: 76px;
+    }
+
+    .quick-price-row {
+      margin-top: 0.4rem;
     }
   }
 </style>
