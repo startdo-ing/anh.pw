@@ -6595,26 +6595,28 @@
         {/if}
 
         {#if activeSpace && activeView === "timeline"}
-          <NotesSpaceWorkspace
-            space={activeSpace}
-            memos={filterAndSortMemos(memos, getTimelineFilterOptions())}
-            views={activeSpaceViews}
-            activeViewId={activeSpaceView}
-            onSelectView={(viewId) => {
-              activeSpaceView = viewId
-              syncUrl()
-            }}
-            onOpenNote={(memo) => startEdit(memo)}
-            onCreateNote={() => openNewNoteModal()}
-            spaceIsEmpty={!isSidebarViewStatsPending &&
-              (stats.spaces.find((sp) => sp.name === activeSpace)?.count ?? 0) === 0}
-            onViewsChanged={(views) => {
-              spaceViews = [
-                ...spaceViews.filter((view) => view.space !== activeSpace),
-                ...views,
-              ]
-            }}
-          />
+          {#key `${activeSpace}:${activeSpaceView}:${spaceViews.length}`}
+            <NotesSpaceWorkspace
+              space={activeSpace}
+              memos={filterAndSortMemos(memos, getTimelineFilterOptions())}
+              views={activeSpaceViews}
+              activeViewId={activeSpaceView}
+              onSelectView={(viewId) => {
+                activeSpaceView = viewId
+                syncUrl()
+              }}
+              onOpenNote={(memo) => startEdit(memo)}
+              onCreateNote={() => openNewNoteModal()}
+              spaceIsEmpty={!isSidebarViewStatsPending &&
+                (stats.spaces.find((sp) => sp.name === activeSpace)?.count ?? 0) === 0}
+              onViewsChanged={(views) => {
+                spaceViews = [
+                  ...spaceViews.filter((view) => view.space !== activeSpace),
+                  ...views,
+                ]
+              }}
+            />
+          {/key}
         {/if}
 
         <!-- Feed List with Left-to-Right Fluid Masonry -->
@@ -12145,16 +12147,20 @@
   }
 
   .note-dialog .dialog-body :global(.markdown-editor .carta-input),
-  .note-dialog .dialog-body :global(.markdown-editor .carta-renderer) {
+  .note-dialog .dialog-body :global(.markdown-editor .carta-renderer),
+  .note-dialog .dialog-body :global(.markdown-editor .markdown-editor__fallback),
+  .note-dialog .dialog-body :global(.markdown-editor .markdown-editor__fallback-input) {
     flex: 1 1 auto;
-    min-height: 0;
+    min-height: 280px;
     max-height: none !important;
     overflow: auto;
   }
 
   /* Prevent inline-block baseline descender gap under <textarea> from overflowing .carta-input */
-  .note-dialog .dialog-body :global(.markdown-editor .carta-input textarea) {
+  .note-dialog .dialog-body :global(.markdown-editor .carta-input textarea),
+  .note-dialog .dialog-body :global(.markdown-editor textarea) {
     display: block;
+    min-height: 280px !important;
   }
 
   .dialog-size-btn {
@@ -13247,10 +13253,14 @@
     .dialog-body :global(.markdown-editor .markdown-editor__fallback),
     .dialog-body :global(.markdown-editor .markdown-editor__fallback-input) {
       flex: 1 1 auto;
-      min-height: 0;
+      min-height: 220px;
       max-height: none;
       height: 100%;
       overflow: auto;
+    }
+
+    .dialog-body :global(.markdown-editor textarea) {
+      min-height: 220px !important;
     }
 
     .dialog-footer {

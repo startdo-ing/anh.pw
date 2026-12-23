@@ -856,7 +856,7 @@ export const noteSpaceViews = pgTable(
     filter: jsonb("filter").$type<Record<string, unknown>>().notNull().default({}),
     sort: jsonb("sort").$type<Record<string, unknown>>().notNull().default({}),
     columns: jsonb("columns").$type<string[]>().notNull().default([]),
-    totals: jsonb("totals").$type<string[]>().notNull().default([]),
+    totals: jsonb("totals").$type<string[] | Record<string, string>>().notNull().default([]),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import type { MemoFilterable } from "./listing"
-import { applySpaceView, sumSpaceViewTotals } from "./spaceViews"
+import {
+  applySpaceView,
+  calculateSpaceViewColumn,
+  sanitizeSpaceViewTotals,
+  sumSpaceViewTotals,
+} from "./spaceViews"
 
 function memo(
   id: string,
@@ -58,5 +63,17 @@ describe("space views", () => {
     )
     expect(sorted.map((m) => m.id)).toEqual(["b", "a"])
     expect(sumSpaceViewTotals(sorted, ["cost"])).toEqual({ cost: 35 })
+  })
+
+  test("calculates table footer actions and reads legacy sum columns", () => {
+    expect(sanitizeSpaceViewTotals(["cost"])).toEqual({ cost: "sum" })
+    expect(sanitizeSpaceViewTotals({ cost: "avg", status: "unique", bad: "nope" })).toEqual({
+      cost: "avg",
+      status: "unique",
+    })
+    expect(calculateSpaceViewColumn(items, "cost", "sum")).toBe("40")
+    expect(calculateSpaceViewColumn(items, "cost", "avg")).toBe("13.33")
+    expect(calculateSpaceViewColumn(items, "status", "unique")).toBe("2")
+    expect(calculateSpaceViewColumn(items, "status", "count")).toBe("3")
   })
 })
