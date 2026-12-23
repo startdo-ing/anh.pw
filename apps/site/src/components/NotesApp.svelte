@@ -229,6 +229,7 @@
   import VirtualWindow from "./VirtualWindow.svelte"
   import ScheduleItemModal from "./ScheduleItemModal.svelte"
   import NotesAppUtilities from "./NotesAppUtilities.svelte"
+  import NotesPrimaryViewTabs from "./NotesPrimaryViewTabs.svelte"
 
   interface Props {
     initialMemos: MemoItem[]
@@ -5639,7 +5640,12 @@
       <span class="header-divider header-divider--brand" aria-hidden="true"></span>
 
       <div class="header-pc-filters">
-        {@render primaryViewTabsControl()}
+        <NotesPrimaryViewTabs
+          {activeView}
+          trashCount={stats.trashCount ?? 0}
+          lifeLabel={messages["life.navLabel"]}
+          onSelect={switchPrimaryView}
+        />
       </div>
     </div>
 
@@ -5819,7 +5825,7 @@
         </div>
       {/if}
 
-      <!-- Primary View Mode Switcher: Timeline | Calendar | Attachments (Sidebar on mobile/tablet) -->
+      <!-- Primary View Mode Switcher: Timeline | Journal | People | Goals | Tasks | Calendar | Attachments | Trash (Sidebar on mobile/tablet) -->
       <div class="sidebar-section primary-views-section">
         {@render primaryViewTabsControl()}
       </div>
@@ -8203,10 +8209,10 @@
   .header-left {
     display: flex;
     align-items: center;
-    flex: 1 1 0%;
+    flex: 1 1 auto;
     flex-wrap: nowrap;
     gap: 0.5rem;
-    min-width: 0;
+    min-width: max-content;
   }
 
   .header-brand {
@@ -8227,37 +8233,18 @@
   .header-pc-filters {
     display: flex;
     align-items: center;
-    flex: 1 1 0%;
+    flex: 1 1 auto;
     gap: 0.5rem;
-    min-width: 0;
+    min-width: max-content;
   }
 
-  .header-pc-filters .primary-view-tabs {
-    width: 100%;
+  .header-pc-filters :global(.primary-view-tabs) {
+    width: max-content;
     max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-    height: 34px;
+    height: auto;
+    min-height: 38px;
+    flex-shrink: 0;
     box-sizing: border-box;
-  }
-
-  .header-pc-filters .primary-view-tabs::-webkit-scrollbar {
-    display: none;
-  }
-
-  .header-pc-filters .primary-view-tab,
-  .header-pc-filters button.primary-view-tab {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-    height: 100% !important;
-    padding: 0 0.5rem !important;
-  }
-
-  .header-pc-filters .primary-view-tab.active,
-  .header-pc-filters button.primary-view-tab.active {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-    padding: 0 0.5rem !important;
   }
 
   .mobile-sidebar-toggle {
@@ -8387,7 +8374,8 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   .header-quick-tools {
@@ -8679,6 +8667,8 @@
     position: relative;
     display: flex;
     align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   .search-box__icon {
@@ -8707,6 +8697,8 @@
       box-shadow 150ms ease,
       width 200ms var(--ease-out, ease-out);
     width: clamp(148px, 13.5vw, 200px);
+    max-width: 100%;
+    min-width: 0;
   }
 
   .search-box input:focus {
@@ -9089,6 +9081,12 @@
 
   @media (min-width: 900px) {
     .sidebar-section.primary-views-section {
+      display: none;
+    }
+  }
+
+  @media (min-width: 900px) and (max-width: 1099px) {
+    .notes-header :global(.rate-instrument__readout) {
       display: none;
     }
   }
