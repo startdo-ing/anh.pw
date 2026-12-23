@@ -21,11 +21,22 @@
     activeViewId: string
     onSelectView: (viewId: string) => void
     onOpenNote: (memo: MemoItem) => void
+    onCreateNote: () => void
+    spaceIsEmpty: boolean
     onViewsChanged: (views: NoteSpaceView[]) => void
   }
 
-  let { space, memos, views, activeViewId, onSelectView, onOpenNote, onViewsChanged }: Props =
-    $props()
+  let {
+    space,
+    memos,
+    views,
+    activeViewId,
+    onSelectView,
+    onOpenNote,
+    onCreateNote,
+    spaceIsEmpty,
+    onViewsChanged,
+  }: Props = $props()
 
   const todayKey = todayKeyInNotesZone()
   let filterKey = $state("")
@@ -67,6 +78,11 @@
     } satisfies NoteSpaceView
   })
   const visibleMemos = $derived(applySpaceView(memos, activeView, todayKey))
+  const emptyViewMessage = $derived(
+    spaceIsEmpty
+      ? "This Space is empty. Create a note to add the first one."
+      : "No notes match this view.",
+  )
   const totals = $derived(sumSpaceViewTotals(visibleMemos, activeView.totals))
   const pulseItems = $derived(collectPulseItems(memos, todayKey))
   const columns = $derived(
@@ -240,7 +256,12 @@
           </button>
         </li>
       {:else}
-        <li>No notes match this view.</li>
+        <li class="space-empty">
+          <p>{emptyViewMessage}</p>
+          {#if spaceIsEmpty}
+            <button type="button" class="space-empty-create" onclick={onCreateNote}>New note</button>
+          {/if}
+        </li>
       {/each}
     </ul>
   {:else if layout === "table"}
@@ -268,7 +289,14 @@
             </tr>
           {:else}
             <tr>
-              <td colspan={columns.length + 1}>No notes match this view.</td>
+              <td colspan={columns.length + 1}>
+                <div class="space-empty">
+                  <p>{emptyViewMessage}</p>
+                  {#if spaceIsEmpty}
+                    <button type="button" class="space-empty-create" onclick={onCreateNote}>New note</button>
+                  {/if}
+                </div>
+              </td>
             </tr>
           {/each}
         </tbody>
@@ -376,5 +404,23 @@
   .space-totals {
     color: var(--color-secondary, #655d53);
     font-variant-numeric: tabular-nums;
+  }
+  .space-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.55rem;
+    color: var(--color-secondary, #655d53);
+  }
+  .space-empty p {
+    margin: 0;
+  }
+  .space-empty-create {
+    border: 1px solid var(--color-border-strong, #d6cfc3);
+    background: var(--color-tertiary, #1c1917);
+    color: var(--color-on-primary, #fff);
+    border-radius: 999px;
+    padding: 0.3rem 0.75rem;
+    cursor: pointer;
   }
 </style>
