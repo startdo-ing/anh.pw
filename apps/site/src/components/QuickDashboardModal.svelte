@@ -20,6 +20,7 @@
   import { getDayLunarAlmanac } from "../lib/lunar/vietnameseLunar"
   import type { SidebarStats } from "../lib/notes/listing"
   import type { ProjectedScheduleOccurrence } from "../lib/relationships/scheduleResolver"
+  import DigitalClock from "./DigitalClock.svelte"
 
   interface Props {
     open: boolean
@@ -90,6 +91,52 @@
     return t("quick.reasonOutside")
   })
 
+  const visibleUpcoming = $derived(upcoming.slice(0, 4))
+  const hiddenUpcoming = $derived(Math.max(0, upcoming.length - visibleUpcoming.length))
+
+  const livePrices = $derived.by(() => {
+    const kind = snapshot.kind
+    return [
+      {
+        model: "flash" as const,
+        label: t("quick.flash"),
+        cacheHit: DEEPSEEK_MODEL_PRICES.flash.cacheHit[kind],
+        cacheMiss: DEEPSEEK_MODEL_PRICES.flash.cacheMiss[kind],
+        output: DEEPSEEK_MODEL_PRICES.flash.output[kind],
+      },
+      {
+        model: "pro" as const,
+        label: t("quick.pro"),
+        cacheHit: DEEPSEEK_MODEL_PRICES.pro.cacheHit[kind],
+        cacheMiss: DEEPSEEK_MODEL_PRICES.pro.cacheMiss[kind],
+        output: DEEPSEEK_MODEL_PRICES.pro.output[kind],
+      },
+    ]
+  })
+
+  const dial = $derived.by(() => {
+    const cx = 60
+    const cy = 60
+    const radius = 46
+    const polar = (minutes: number) => {
+      const angle = (minutes / (24 * 60)) * Math.PI * 2 - Math.PI / 2
+      return [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius] as const
+    }
+    const arcs = snapshot.todayPeakWindowsVietnam.map((window) => {
+      const [startHour, startMinute] = window.start.split(":").map(Number)
+      const [endHour, endMinute] = window.end.split(":").map(Number)
+      const start = startHour * 60 + startMinute
+      const end = endHour * 60 + endMinute
+      const [x1, y1] = polar(start)
+      const [x2, y2] = polar(end)
+      return `M ${x1} ${y1} A ${radius} ${radius} 0 0 1 ${x2} ${y2}`
+    })
+    const nowMinutes =
+      snapshot.vietnam.hour * 60 + snapshot.vietnam.minute + snapshot.vietnam.second / 60
+    const [nx, ny] = polar(nowMinutes)
+    return { arcs, nx, ny }
+  })
+
   $effect(() => {
     if (!open) return
     nowMs = Date.now()
@@ -125,113 +172,95 @@
     </header>
 
     <div class="quick-dash-body">
-      <section class="quick-dash-now" aria-label={t("quick.now")}>
-        <p class="quick-dash-kicker">{t("quick.now")}</p>
-        <p class="quick-dash-clock">{clockLabel}</p>
-        <p class="quick-dash-date">{weekdayLabel} · ICT</p>
+      <section class="quick-block quick-block--clock" aria-label={t("quick.now")}>
+        <p class="quick-kicker">{t("quick.now")}</p>
+        <p class="quick-clock-sr">{clockLabel}</p>
+        <DigitalClock value={clockLabel} />
+        <p class="quick-date">{weekdayLabel} · ICT</p>
         {#if almanac}
-          <p class="quick-dash-lunar">
-            🌙 {almanac.lunarShortLabel} ÂL · {almanac.lunarMonthLabel} · {almanac.canChiYear}
+          <button type="button" class="quick-lunar" onclick={onOpenLunar}>
+            <span>{almanac.lunarShortLabel} ÂL</span>
+            <span>{almanac.lunarMonthLabel}</span>
+            <span>{almanac.canChiYear}</span>
             {#if almanac.lunarHoliday}
-              · {almanac.lunarHoliday}
+              <span>{almanac.lunarHoliday}</span>
             {/if}
-          </p>
+          </button>
         {/if}
-        <button type="button" class="quick-dash-text-btn" onclick={onOpenLunar}>
-          {t("quick.openLunar")}
-        </button>
       </section>
 
-      <section class="quick-dash-rate" data-rate={snapshot.kind} aria-label={t("quick.deepseek")}>
-        <div class="quick-dash-rate-top">
-          <p class="quick-dash-kicker">{t("quick.deepseek")}</p>
-          <span class="quick-dash-rate-pill">
-            {snapshot.kind === "peak" ? t("quick.peak") : t("quick.offpeak")}
-          </span>
+      <section class="quick-block quick-block--rate" data-rate={snapshot.kind} aria-label={t("quick.deepseek")}>
+        <div class="quick-rate-stage">
+          <svg class="quick-rate-dial" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="quick-rate-track" cx="60" cy="60" r="46" />
+            {#each dial.arcs as arc (arc)}
+              <path class="quick-rate-peak" d={arc} />
+            {/each}
+            <line class="quick-rate-needle" x1="60" y1="60" x2={dial.nx} y2={dial.ny} />
+            <circle class="quick-rate-hub" cx="60" cy="60" r="4.5" />
+          </svg>
+          <div class="quick-rate-copy">
+            <p class="quick-kicker">{t("quick.deepseek")}</p>
+            <p class="quick-rate-status">
+              {snapshot.kind === "peak" ? t("quick.peak") : t("quick.offpeak")}
+            </p>
+            <p class="quick-rate-remain">
+              {snapshot.kind === "peak"
+                ? t("quick.endsIn", { remaining })
+                : t("quick.startsIn", { remaining })}
+            </p>
+            <p class="quick-muted quick-reason">{reasonLabel}</p>
+            {#if snapshot.todayPeakWindowsVietnam.length > 0}
+              <p class="quick-muted quick-windows">
+                {t("quick.todayWindows", {
+                  windows: snapshot.todayPeakWindowsVietnam
+                    .map((window) => `${window.start}–${window.end}`)
+                    .join(" · "),
+                })}
+              </p>
+            {:else}
+              <p class="quick-muted quick-windows">{t("quick.noPeakToday")}</p>
+            {/if}
+            <p class="quick-muted quick-beijing">{t("quick.beijingNow", { time: snapshot.beijing.timeStr })}</p>
+            {#if !snapshot.scheduleVerified}
+              <p class="quick-warn">{t("quick.unverified")}</p>
+            {/if}
+          </div>
         </div>
-        <p class="quick-dash-rate-hero">
-          {snapshot.kind === "peak" ? t("quick.peak") : t("quick.offpeak")}
-        </p>
-        <p class="quick-dash-rate-copy">
-          {snapshot.kind === "peak"
-            ? t("quick.endsIn", { remaining })
-            : t("quick.startsIn", { remaining })}
-        </p>
-        <p class="quick-dash-reason">{reasonLabel}</p>
-        {#if snapshot.todayPeakWindowsVietnam.length > 0}
-          <p class="quick-dash-windows">
-            {t("quick.todayWindows", {
-              windows: snapshot.todayPeakWindowsVietnam
-                .map((window) => `${window.start}–${window.end}`)
-                .join(" · "),
-            })}
-          </p>
-        {:else}
-          <p class="quick-dash-windows">{t("quick.noPeakToday")}</p>
-        {/if}
-        <p class="quick-dash-beijing">
-          {t("quick.beijingNow", { time: snapshot.beijing.timeStr })}
-        </p>
-        {#if !snapshot.scheduleVerified}
-          <p class="quick-dash-warn">{t("quick.unverified")}</p>
-        {/if}
 
-        <div class="quick-dash-prices">
-          {#snippet priceTable(model: "flash" | "pro", label: string)}
-            <table>
-              <caption>{label}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("quick.perMillion")}</th>
-                  <th scope="col">{t("quick.offpeak")}</th>
-                  <th scope="col">{t("quick.peak")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">{t("quick.cacheHit")}</th>
-                  <td>{formatUsdPerMillion(DEEPSEEK_MODEL_PRICES[model].cacheHit.offpeak)}</td>
-                  <td>{formatUsdPerMillion(DEEPSEEK_MODEL_PRICES[model].cacheHit.peak)}</td>
-                </tr>
-                <tr>
-                  <th scope="row">{t("quick.cacheMiss")}</th>
-                  <td>{formatUsdPerMillion(DEEPSEEK_MODEL_PRICES[model].cacheMiss.offpeak)}</td>
-                  <td>{formatUsdPerMillion(DEEPSEEK_MODEL_PRICES[model].cacheMiss.peak)}</td>
-                </tr>
-                <tr>
-                  <th scope="row">{t("quick.output")}</th>
-                  <td>{formatUsdPerMillion(DEEPSEEK_MODEL_PRICES[model].output.offpeak)}</td>
-                  <td>{formatUsdPerMillion(DEEPSEEK_MODEL_PRICES[model].output.peak)}</td>
-                </tr>
-              </tbody>
-            </table>
-          {/snippet}
-          {@render priceTable("flash", t("quick.flash"))}
-          {@render priceTable("pro", t("quick.pro"))}
+        <div class="quick-price-row">
+          {#each livePrices as price (price.model)}
+            <div class="quick-price">
+              <strong>{price.label}</strong>
+              <span>{t("quick.cacheHit")} {formatUsdPerMillion(price.cacheHit)}</span>
+              <span>{t("quick.cacheMiss")} {formatUsdPerMillion(price.cacheMiss)}</span>
+              <span>{t("quick.output")} {formatUsdPerMillion(price.output)}</span>
+            </div>
+          {/each}
         </div>
-        <a class="quick-dash-link" href={DEEPSEEK_PRICING_URL} target="_blank" rel="noreferrer">
+        <a class="quick-link" href={DEEPSEEK_PRICING_URL} target="_blank" rel="noreferrer">
           {t("quick.pricingLink")}
         </a>
       </section>
 
-      <section class="quick-dash-coming" aria-label={t("quick.comingUp")}>
-        <div class="quick-dash-section-head">
+      <section class="quick-block quick-block--coming" aria-label={t("quick.comingUp")}>
+        <div class="quick-block-head">
           <h3>{t("quick.comingUp")}</h3>
-          <button type="button" class="quick-dash-text-btn" onclick={() => onOpenView("people")}>
+          <button type="button" class="quick-link" onclick={() => onOpenView("people")}>
             {t("quick.openPeople")}
           </button>
         </div>
         {#if !relationshipsReady}
-          <p class="quick-dash-empty">{t("quick.comingUpLoading")}</p>
+          <p class="quick-muted">{t("quick.comingUpLoading")}</p>
         {:else if upcoming.length === 0}
-          <p class="quick-dash-empty">{t("quick.comingUpEmpty")}</p>
+          <p class="quick-muted">{t("quick.comingUpEmpty")}</p>
         {:else}
           <ul>
-            {#each upcoming.slice(0, 6) as occ (occ.occurrenceKey)}
+            {#each visibleUpcoming as occ (occ.occurrenceKey)}
               <li>
                 <button type="button" onclick={() => onOpenOccurrence(occ)}>
                   <span aria-hidden="true">{occurrenceGlyph(occ.source)}</span>
-                  <span class="quick-dash-occ-date">
+                  <span class="quick-occ-date">
                     {occ.occurrenceDateStr.slice(5)}{occ.startTime ? ` ${occ.startTime}` : ""}
                   </span>
                   <strong>{occ.title}</strong>
@@ -239,12 +268,15 @@
               </li>
             {/each}
           </ul>
+          {#if hiddenUpcoming > 0}
+            <p class="quick-muted">{t("quick.moreComing", { count: hiddenUpcoming })}</p>
+          {/if}
         {/if}
       </section>
 
-      <section class="quick-dash-stats" aria-label={t("quick.notes")}>
+      <section class="quick-block quick-block--stats" aria-label={t("quick.notes")}>
         <h3>{t("quick.notes")}</h3>
-        <div class="quick-dash-stat-grid">
+        <div class="quick-stat-grid">
           <button type="button" onclick={() => onOpenView("timeline")}>
             <strong>{stats.total}</strong>
             <span>{t("quick.notesTotal")}</span>
@@ -269,20 +301,26 @@
 
 <style>
   :global(.quick-dash-backdrop) {
-    background: rgba(25, 25, 24, 0.48);
-    backdrop-filter: blur(3px);
+    background: color-mix(in srgb, #1c1917 62%, transparent);
   }
 
   :global(.quick-dash-card) {
-    width: min(760px, calc(100vw - 1.5rem));
-    max-height: min(88vh, 860px);
-    display: flex;
-    flex-direction: column;
-    background: var(--color-surface, #ffffff);
-    color: var(--color-primary, #191918);
-    border: 1px solid var(--color-border-strong, rgba(101, 93, 83, 0.3));
-    border-radius: 14px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    background:
+      radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--color-tertiary, #c84b31) 10%, transparent), transparent 42%),
+      var(--color-neutral, #f5f2eb);
+    color: var(--color-primary, #1c1917);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     overflow: hidden;
     padding: 0;
   }
@@ -292,250 +330,376 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1rem 1.1rem 0.85rem;
-    border-bottom: 1px solid var(--color-border, #e7e2d8);
+    padding: 0.85rem 1.1rem 0.35rem;
   }
 
-  .quick-dash-title {
+  :global(.quick-dash-title) {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     letter-spacing: -0.02em;
   }
 
-  .quick-dash-desc {
-    margin: 0.2rem 0 0;
-    color: var(--color-secondary, #706a60);
-    font-size: 0.82rem;
+  :global(.quick-dash-desc) {
+    margin: 0.15rem 0 0;
+    color: var(--color-secondary, #655d53);
+    font-size: 0.78rem;
   }
 
-  .quick-dash-close {
+  :global(.quick-dash-close) {
+    width: 40px;
+    height: 40px;
     border: 0;
-    background: transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-primary, #1c1917) 6%, transparent);
     color: inherit;
     cursor: pointer;
     font-size: 1rem;
-    line-height: 1;
-    padding: 0.25rem;
   }
 
   .quick-dash-body {
     display: grid;
-    grid-template-columns: 1.05fr 1.2fr;
-    gap: 0.85rem;
-    padding: 0.95rem 1.1rem 1.15rem;
-    overflow: auto;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+    grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.9fr);
+    gap: clamp(0.55rem, 1.4vh, 0.9rem);
+    min-height: 0;
+    padding: 0.4rem 1.1rem 1rem;
+    overflow: hidden;
   }
 
-  .quick-dash-now,
-  .quick-dash-rate,
-  .quick-dash-coming,
-  .quick-dash-stats {
-    border: 1px solid var(--color-border, #e7e2d8);
-    border-radius: 12px;
-    padding: 0.85rem 0.9rem;
-    background: color-mix(in srgb, var(--color-neutral, #f7f6f3) 70%, white);
+  .quick-block {
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 18px;
+    padding: clamp(0.7rem, 1.6vh, 1.05rem);
+    background: var(--color-surface, #fff);
+    box-shadow: 0 1px 0 color-mix(in srgb, #1c1917 6%, transparent);
   }
 
-  .quick-dash-coming,
-  .quick-dash-stats {
-    grid-column: 1 / -1;
-  }
-
-  .quick-dash-kicker,
-  .quick-dash-section-head h3,
-  .quick-dash-stats h3 {
-    margin: 0;
-    font-size: 0.72rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-secondary, #706a60);
-  }
-
-  .quick-dash-clock {
-    margin: 0.35rem 0 0;
-    font-size: 2rem;
-    font-weight: 700;
-    letter-spacing: -0.04em;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .quick-dash-date,
-  .quick-dash-lunar,
-  .quick-dash-reason,
-  .quick-dash-windows,
-  .quick-dash-beijing,
-  .quick-dash-empty,
-  .quick-dash-rate-copy {
-    margin: 0.28rem 0 0;
-    color: var(--color-secondary, #706a60);
-    font-size: 0.86rem;
-  }
-
-  .quick-dash-rate-top,
-  .quick-dash-section-head {
+  .quick-block--clock {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    background:
+      linear-gradient(180deg, #1c1917, #2a2420);
+    color: #f5f2eb;
+    --clock-ink: #f3d7b0;
   }
 
-  .quick-dash-rate-hero {
-    margin: 0.4rem 0 0;
-    font-size: 1.55rem;
+  .quick-block--clock :global(.digital-clock__digit) {
+    width: clamp(1.7rem, 4.6vw, 3.3rem);
+    height: clamp(2.9rem, 8.4vw, 5.6rem);
+  }
+
+  .quick-block--clock :global(.digital-clock__colon) {
+    height: clamp(2.9rem, 8.4vw, 5.6rem);
+  }
+
+  .quick-block--clock .quick-kicker,
+  .quick-block--clock .quick-date {
+    color: color-mix(in srgb, #f5f2eb 72%, transparent);
+  }
+
+  .quick-kicker,
+  .quick-block-head h3,
+  .quick-block--stats h3 {
+    margin: 0;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-secondary, #655d53);
+  }
+
+  .quick-clock-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .quick-date,
+  .quick-muted,
+  .quick-rate-remain {
+    margin: 0.35rem 0 0;
+    font-size: clamp(0.74rem, 1.5vh, 0.86rem);
+  }
+
+  .quick-lunar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.7rem;
+    margin-top: 0.7rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #f3d7b0;
+    font: inherit;
+    font-size: 0.86rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .quick-rate-stage {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.85rem;
+    align-items: center;
+    min-height: 0;
+  }
+
+  .quick-rate-dial {
+    width: clamp(108px, 18vh, 168px);
+    height: clamp(108px, 18vh, 168px);
+  }
+
+  .quick-rate-track,
+  .quick-rate-peak {
+    fill: none;
+    stroke-width: 10;
+  }
+
+  .quick-rate-track {
+    stroke: color-mix(in srgb, var(--color-secondary, #655d53) 28%, transparent);
+  }
+
+  .quick-rate-peak {
+    stroke: var(--color-tertiary, #c84b31);
+    stroke-linecap: butt;
+  }
+
+  .quick-rate-needle {
+    stroke: var(--color-primary, #1c1917);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+
+  .quick-rate-hub {
+    fill: var(--color-accent-teal, #0f766e);
+  }
+
+  .quick-block--rate[data-rate="peak"] .quick-rate-hub {
+    fill: var(--color-tertiary, #c84b31);
+  }
+
+  .quick-rate-status {
+    margin: 0.2rem 0 0;
+    font-size: clamp(1.35rem, 3.2vh, 1.9rem);
     font-weight: 700;
     letter-spacing: -0.03em;
   }
 
-  .quick-dash-rate[data-rate="peak"] .quick-dash-rate-hero,
-  .quick-dash-rate[data-rate="peak"] .quick-dash-rate-pill {
-    color: #9a3412;
+  .quick-block--rate[data-rate="peak"] .quick-rate-status {
+    color: var(--color-tertiary, #c84b31);
   }
 
-  .quick-dash-rate[data-rate="offpeak"] .quick-dash-rate-hero,
-  .quick-dash-rate[data-rate="offpeak"] .quick-dash-rate-pill {
-    color: #166534;
+  .quick-block--rate[data-rate="offpeak"] .quick-rate-status {
+    color: var(--color-accent-teal, #0f766e);
   }
 
-  .quick-dash-rate-pill {
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+  .quick-muted {
+    color: var(--color-secondary, #655d53);
   }
 
-  .quick-dash-warn {
-    margin: 0.4rem 0 0;
-    color: #9a3412;
-    font-size: 0.8rem;
+  .quick-warn {
+    margin: 0.3rem 0 0;
+    color: var(--color-tertiary, #c84b31);
+    font-size: 0.76rem;
   }
 
-  .quick-dash-prices {
+  .quick-price-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.6rem;
-    margin-top: 0.75rem;
+    gap: 0.5rem;
+    margin-top: 0.7rem;
   }
 
-  .quick-dash-prices table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.75rem;
+  .quick-price {
+    display: grid;
+    gap: 0.12rem;
+    padding: 0.45rem 0.55rem;
+    border-radius: 12px;
+    background: var(--color-surface-subtle, #faf8f4);
+    font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
+    color: var(--color-secondary, #655d53);
   }
 
-  .quick-dash-prices caption {
-    text-align: left;
-    font-weight: 700;
-    margin-bottom: 0.3rem;
+  .quick-price strong {
+    color: var(--color-primary, #1c1917);
+    font-size: 0.76rem;
   }
 
-  .quick-dash-prices th,
-  .quick-dash-prices td {
-    text-align: left;
-    padding: 0.18rem 0.2rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--color-border, #e7e2d8) 80%, transparent);
-  }
-
-  .quick-dash-link,
-  .quick-dash-text-btn {
+  .quick-link {
     display: inline-flex;
-    margin-top: 0.55rem;
+    margin-top: 0.45rem;
     border: 0;
     background: transparent;
-    color: var(--color-tertiary, #b55c4d);
+    color: var(--color-tertiary, #c84b31);
     font: inherit;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
     padding: 0;
     text-decoration: none;
   }
 
-  .quick-dash-coming ul {
-    list-style: none;
-    margin: 0.55rem 0 0;
-    padding: 0;
-    display: grid;
-    gap: 0.35rem;
+  .quick-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
   }
 
-  .quick-dash-coming li button {
+  .quick-block--coming ul {
+    list-style: none;
+    margin: 0.45rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.32rem;
+  }
+
+  .quick-block--coming li button {
     width: 100%;
     display: grid;
-    grid-template-columns: auto auto 1fr;
+    grid-template-columns: auto auto minmax(0, 1fr);
     gap: 0.45rem;
     align-items: center;
     text-align: left;
-    border: 1px solid var(--color-border, #e7e2d8);
-    background: var(--color-surface, #fff);
-    border-radius: 8px;
-    padding: 0.45rem 0.55rem;
-    cursor: pointer;
-    font: inherit;
-    color: inherit;
-  }
-
-  .quick-dash-occ-date {
-    color: var(--color-secondary, #706a60);
-    font-variant-numeric: tabular-nums;
-    font-size: 0.78rem;
-  }
-
-  .quick-dash-stat-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.5rem;
-    margin-top: 0.6rem;
-  }
-
-  .quick-dash-stat-grid button {
-    border: 1px solid var(--color-border, #e7e2d8);
-    background: var(--color-surface, #fff);
+    border: 0;
+    background: var(--color-surface-subtle, #faf8f4);
     border-radius: 10px;
-    padding: 0.65rem 0.5rem;
+    padding: 0.38rem 0.5rem;
     cursor: pointer;
     font: inherit;
     color: inherit;
   }
 
-  .quick-dash-stat-grid strong {
+  .quick-block--coming strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .quick-occ-date {
+    color: var(--color-secondary, #655d53);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.76rem;
+  }
+
+  .quick-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+    margin-top: 0.55rem;
+  }
+
+  .quick-stat-grid button {
+    border: 0;
+    background: var(--color-surface-subtle, #faf8f4);
+    border-radius: 12px;
+    padding: 0.55rem 0.5rem;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+  }
+
+  .quick-stat-grid strong {
     display: block;
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     font-variant-numeric: tabular-nums;
   }
 
-  .quick-dash-stat-grid span {
-    color: var(--color-secondary, #706a60);
-    font-size: 0.75rem;
+  .quick-stat-grid span {
+    color: var(--color-secondary, #655d53);
+    font-size: 0.74rem;
   }
 
   :global(html[data-theme="dark"]) :global(.quick-dash-card),
   :global(html.dark) :global(.quick-dash-card) {
-    background: #18181b;
-    color: #f4f4f5;
+    background: #141210;
+    color: #f5f2eb;
   }
 
-  :global(html[data-theme="dark"]) .quick-dash-now,
-  :global(html.dark) .quick-dash-now,
-  :global(html[data-theme="dark"]) .quick-dash-rate,
-  :global(html.dark) .quick-dash-rate,
-  :global(html[data-theme="dark"]) .quick-dash-coming,
-  :global(html.dark) .quick-dash-coming,
-  :global(html[data-theme="dark"]) .quick-dash-stats,
-  :global(html.dark) .quick-dash-stats,
-  :global(html[data-theme="dark"]) .quick-dash-coming li button,
-  :global(html.dark) .quick-dash-coming li button,
-  :global(html[data-theme="dark"]) .quick-dash-stat-grid button,
-  :global(html.dark) .quick-dash-stat-grid button {
-    background: #111113;
-    border-color: #3f3f46;
+  :global(html[data-theme="dark"]) .quick-block,
+  :global(html.dark) .quick-block {
+    background: #1c1917;
   }
 
-  @media (max-width: 720px) {
-    .quick-dash-body,
-    .quick-dash-prices,
-    .quick-dash-stat-grid {
+  :global(html[data-theme="dark"]) .quick-block--clock,
+  :global(html.dark) .quick-block--clock {
+    background: #0c0b0a;
+  }
+
+  :global(html[data-theme="dark"]) .quick-price,
+  :global(html.dark) .quick-price,
+  :global(html[data-theme="dark"]) .quick-block--coming li button,
+  :global(html.dark) .quick-block--coming li button,
+  :global(html[data-theme="dark"]) .quick-stat-grid button,
+  :global(html.dark) .quick-stat-grid button {
+    background: #26211c;
+  }
+
+  @media (max-width: 820px) {
+    .quick-dash-body {
       grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr) auto auto;
+      padding: 0.25rem 0.7rem 0.7rem;
+    }
+
+    .quick-block--clock :global(.digital-clock__digit) {
+      width: 1.55rem;
+      height: 2.7rem;
+    }
+
+    .quick-block--clock :global(.digital-clock__colon) {
+      height: 2.7rem;
+    }
+
+    .quick-rate-stage {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .quick-rate-dial {
+      width: 92px;
+      height: 92px;
+    }
+
+    .quick-price-row {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .quick-block--coming {
+      min-height: 4.6rem;
+    }
+
+    .quick-block--coming .quick-muted {
+      white-space: normal;
+    }
+
+    .quick-block--coming li:nth-child(n + 3) {
+      display: none;
+    }
+
+    .quick-stat-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .quick-stat-grid button {
+      padding: 0.4rem 0.3rem;
+    }
+
+    .quick-stat-grid strong {
+      font-size: 1.05rem;
+    }
+  }
+
+  @media (max-height: 720px) {
+    :global(.quick-dash-desc),
+    .quick-reason,
+    .quick-beijing {
+      display: none;
     }
   }
 </style>

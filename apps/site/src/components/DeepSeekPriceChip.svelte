@@ -4,6 +4,7 @@
     formatCountdown,
     getDeepSeekPriceSnapshot,
   } from "../lib/deepseek/pricingSchedule"
+  import RateDialCanvas from "./RateDialCanvas.svelte"
 
   interface Props {
     locale: Locale
@@ -34,114 +35,91 @@
 
 <button
   type="button"
-  class="deepseek-price-chip"
+  class="rate-instrument"
   data-rate={snapshot.kind}
   aria-label={t("quick.openAria", { status: statusLabel, remaining })}
   {title}
   {onclick}
 >
-  <span class="deepseek-price-chip__dot" aria-hidden="true"></span>
-  <span class="deepseek-price-chip__status">{statusLabel}</span>
-  <span class="deepseek-price-chip__remaining">{remaining}</span>
-  <kbd class="deepseek-price-chip__kbd" aria-hidden="true">Q</kbd>
+  <RateDialCanvas
+    vietnam={snapshot.vietnam}
+    windows={snapshot.todayPeakWindowsVietnam}
+    kind={snapshot.kind}
+    size={32}
+  />
+  <span class="rate-instrument__readout">
+    <span class="rate-instrument__status">{statusLabel}</span>
+    <span class="rate-instrument__remain">{remaining}</span>
+  </span>
 </button>
 
 <style>
-  .deepseek-price-chip {
+  .rate-instrument {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
+    gap: 0.42rem;
     height: 34px;
-    box-sizing: border-box;
-    padding: 0 0.65rem;
-    border-radius: 8px;
-    border: 1px solid color-mix(in srgb, var(--color-border, #cbd5e1) 85%, transparent);
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 8%, transparent);
-    color: var(--color-primary, #0f172a);
-    font-size: 0.8rem;
-    font-weight: 600;
+    padding: 0 0.15rem 0 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-primary, #1c1917);
     font-family: inherit;
     cursor: pointer;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-    transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      color 150ms ease,
-      transform 120ms ease;
   }
 
-  .deepseek-price-chip:hover {
-    background: var(--color-tertiary-soft);
-    border-color: var(--color-tertiary);
-    color: var(--color-tertiary);
+  .rate-instrument:hover .rate-instrument__status {
+    color: var(--color-tertiary, #c84b31);
   }
 
-  .deepseek-price-chip:active {
+  .rate-instrument:active {
     transform: scale(0.96);
   }
 
-  .deepseek-price-chip:focus-visible {
-    outline: 2px solid var(--color-tertiary, #b55c4d);
-    outline-offset: 2px;
+  .rate-instrument:focus-visible {
+    outline: 2px solid var(--color-tertiary, #c84b31);
+    outline-offset: 3px;
+    border-radius: 8px;
   }
 
-  .deepseek-price-chip__dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 999px;
-    background: #2f7d4a;
-    box-shadow: 0 0 0 3px color-mix(in srgb, #2f7d4a 18%, transparent);
+  .rate-instrument__readout {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
   }
 
-  .deepseek-price-chip[data-rate="peak"] .deepseek-price-chip__dot {
-    background: #b45309;
-    box-shadow: 0 0 0 3px color-mix(in srgb, #b45309 18%, transparent);
+  .rate-instrument__status {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
   }
 
-  .deepseek-price-chip[data-rate="peak"] {
-    border-color: color-mix(in srgb, #b45309 35%, var(--color-border, #cbd5e1));
+  .rate-instrument[data-rate="peak"] .rate-instrument__status {
+    color: var(--color-tertiary, #c84b31);
   }
 
-  .deepseek-price-chip__remaining,
-  .deepseek-price-chip__kbd {
-    color: var(--color-secondary, #706a60);
+  .rate-instrument[data-rate="offpeak"] .rate-instrument__status {
+    color: var(--color-accent-teal, #0f766e);
+  }
+
+  .rate-instrument__remain {
+    margin-top: 0.12rem;
+    color: var(--color-secondary, #655d53);
+    font-size: 0.68rem;
     font-weight: 600;
   }
 
-  .deepseek-price-chip__kbd {
-    font-size: 0.68rem;
-    border: 1px solid color-mix(in srgb, var(--color-border, #cbd5e1) 90%, transparent);
-    border-radius: 4px;
-    padding: 0 0.28rem;
-    line-height: 1.3;
-  }
-
-  :global(html[data-theme="dark"]) .deepseek-price-chip,
-  :global(html.dark) .deepseek-price-chip {
-    background: var(--color-surface-subtle);
-    color: var(--color-primary);
-    border-color: var(--color-border-strong);
-  }
-
-  @media (max-width: 1360px) {
-    .deepseek-price-chip__kbd {
+  @media (max-width: 679px) {
+    .rate-instrument {
       display: none;
     }
   }
 
-  @media (max-width: 679px) {
-    .deepseek-price-chip {
-      height: 34px;
-      padding: 0 0.42rem;
-      font-size: 0.72rem;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .deepseek-price-chip {
-      transition: none;
+    .rate-instrument:active {
+      transform: none;
     }
   }
 </style>

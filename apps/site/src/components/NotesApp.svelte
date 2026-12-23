@@ -5689,6 +5689,7 @@
           search={initialUrlSearch}
           {messages}
           {isAdmin}
+          onOpenQuick={openQuickDashboard}
         />
       </div>
     </div>

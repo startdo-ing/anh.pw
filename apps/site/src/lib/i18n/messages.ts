@@ -578,6 +578,7 @@ export interface Messages {
   "quick.trash": string
   "quick.openLunar": string
   "quick.openPeople": string
+  "quick.moreComing": string
   "quick.holiday.newYear": string
   "quick.holiday.springFestival": string
   "quick.holiday.qingming": string
@@ -1196,6 +1197,7 @@ const en: Messages = {
   "quick.trash": "Trash",
   "quick.openLunar": "Open lunar calendar",
   "quick.openPeople": "Open People",
+  "quick.moreComing": "+{count} more",
   "quick.holiday.newYear": "New Year",
   "quick.holiday.springFestival": "Spring Festival",
   "quick.holiday.qingming": "Qingming",
@@ -1794,6 +1796,7 @@ const zh: Messages = {
   "quick.trash": "回收站",
   "quick.openLunar": "打开农历",
   "quick.openPeople": "打开人际",
+  "quick.moreComing": "还有 {count} 项",
   "quick.holiday.newYear": "元旦",
   "quick.holiday.springFestival": "春节",
   "quick.holiday.qingming": "清明节",
@@ -2412,6 +2415,7 @@ const vi: Messages = {
   "quick.trash": "Thùng rác",
   "quick.openLunar": "Mở lịch âm",
   "quick.openPeople": "Mở People",
+  "quick.moreComing": "Còn {count} mục",
   "quick.holiday.newYear": "Tết Dương lịch",
   "quick.holiday.springFestival": "Tết Nguyên Đán Trung Quốc",
   "quick.holiday.qingming": "Thanh minh",
