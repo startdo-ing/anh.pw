@@ -31,6 +31,7 @@ export interface NotesUrlState {
   taskView: TaskViewDisplayMode
   taskPriority: TaskPriority | null
   space: string | null
+  spaceView: string | null
   tag: string | null
   date: string | null
   q: string
@@ -58,6 +59,7 @@ export interface NotesUrlSerializableState {
   taskView?: TaskViewDisplayMode
   taskPriority: TaskPriority | null
   space: string | null
+  spaceView?: string | null
   tag: string | null
   date: string | null
   q: string
@@ -149,6 +151,7 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     rawTaskPriority && VALID_TASK_PRIORITIES.has(rawTaskPriority) ? rawTaskPriority : null
 
   const space = params.get("space")?.trim() || null
+  const spaceView = space ? params.get("spaceView")?.trim() || null : null
   const tag = params.get("tag")?.trim() || null
 
   const rawDate = params.get("date")?.trim() || null
@@ -226,6 +229,7 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     taskView,
     taskPriority,
     space,
+    spaceView,
     tag,
     date,
     q,
@@ -275,6 +279,9 @@ export function buildNotesUrlSearchParams(
   }
   if (state.space) {
     params.set("space", state.space)
+    if (state.spaceView && state.spaceView !== "list") {
+      params.set("spaceView", state.spaceView)
+    }
   }
   if (state.tag) {
     params.set("tag", state.tag)

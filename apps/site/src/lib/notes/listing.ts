@@ -20,7 +20,14 @@ export interface MemoFilterable extends SortableMemo {
   content: string
   space: string | null
   streamScope?: "main" | "contact" | null
-  metadata: { tags?: string[]; task?: unknown; geo?: unknown; custom?: unknown } | null
+  metadata: {
+    tags?: string[]
+    task?: unknown
+    geo?: unknown
+    custom?: unknown
+    customTypes?: unknown
+    customRoles?: unknown
+  } | null
 }
 
 export interface MemoFilterOptions {
@@ -66,6 +73,12 @@ export function getMemoCalendarDateKeys(
   const task = resolveMemoTaskSummary(memo, options)
   if (task.dueDateKey) keys.add(task.dueDateKey)
   if (task.scheduledDateKey) keys.add(task.scheduledDateKey)
+  const custom = memo.metadata?.custom
+  if (custom && typeof custom === "object" && !Array.isArray(custom)) {
+    for (const value of Object.values(custom as Record<string, unknown>)) {
+      if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) keys.add(value)
+    }
+  }
   return Array.from(keys)
 }
 
@@ -142,7 +155,22 @@ export function filterAndSortMemos<T extends MemoFilterable>(
       return false
     }
     if (options.date && !getMemoCalendarDateKeys(m).includes(options.date)) return false
-    if (normalizedSearch && !m.content.toLowerCase().includes(normalizedSearch)) return false
+    if (normalizedSearch) {
+      const custom = m.metadata?.custom
+      const customText =
+        custom && typeof custom === "object" && !Array.isArray(custom)
+          ? Object.entries(custom as Record<string, unknown>)
+              .map(([key, value]) => `${key} ${value ?? ""}`)
+              .join(" ")
+              .toLowerCase()
+          : ""
+      if (
+        !m.content.toLowerCase().includes(normalizedSearch) &&
+        !customText.includes(normalizedSearch)
+      ) {
+        return false
+      }
+    }
     return true
   })
   return sortMemos(filtered)
@@ -303,17 +331,19 @@ export function isReservedSpaceName(name: string): boolean {
 export interface RegisteredSpace {
   name: string
   locked: boolean
+  defaultTemplateId?: string | null
 }
 
 export interface SidebarSpaceStat {
   name: string
   count: number
   locked: boolean
+  defaultTemplateId?: string | null
 }
 
 /** Normalize raw space entries (legacy string names or `{ name, locked }` objects), deduplicating by trimmed name. */
 export function normalizeRegisteredSpaces(
-  items: readonly (string | { name?: unknown; locked?: unknown })[],
+  items: readonly (string | { name?: unknown; locked?: unknown; defaultTemplateId?: unknown })[],
 ): RegisteredSpace[] {
   const byName = new Map<string, RegisteredSpace>()
   for (const item of items) {
@@ -322,10 +352,18 @@ export function normalizeRegisteredSpaces(
     const name = rawName.trim()
     if (!name || isReservedSpaceName(name)) continue
     const locked = typeof item === "object" && item !== null ? Boolean(item.locked) : false
+    const defaultTemplateId =
+      typeof item === "object" &&
+      item !== null &&
+      typeof item.defaultTemplateId === "string" &&
+      item.defaultTemplateId.trim()
+        ? item.defaultTemplateId.trim()
+        : null
     const existing = byName.get(name)
     byName.set(name, {
       name,
       locked: Boolean(existing?.locked || locked),
+      defaultTemplateId: defaultTemplateId ?? existing?.defaultTemplateId ?? null,
     })
   }
   return Array.from(byName.values())
@@ -333,7 +371,10 @@ export function normalizeRegisteredSpaces(
 
 /** Merge `registeredSpaces` with raw space names from memos, preserving lock state and ignoring reserved/empty names. */
 export function mergeKnownSpaces(
-  registeredSpaces: readonly (string | { name?: unknown; locked?: unknown })[],
+  registeredSpaces: readonly (
+    | string
+    | { name?: unknown; locked?: unknown; defaultTemplateId?: unknown }
+  )[],
   memoSpaces: readonly (string | null | undefined)[],
 ): RegisteredSpace[] {
   const combined: Array<string | { name?: unknown; locked?: unknown }> = [...registeredSpaces]
@@ -385,16 +426,21 @@ export interface SidebarStatsEntry {
 /** Aggregate total, pinned, task, space, and tag counts for a specific view scope, excluding locked spaces from All Spaces totals. */
 export function aggregateSidebarStats(
   entries: readonly SidebarStatsEntry[],
-  registeredSpaces: readonly (string | { name: string; locked?: boolean })[] = [],
+  registeredSpaces: readonly (
+    | string
+    | { name: string; locked?: boolean; defaultTemplateId?: string | null }
+  )[] = [],
 ): SidebarStats {
   const tagsCount = new Map<string, number>()
   const spacesCount = new Map<string, number>()
   const lockedSpaceSet = new Set<string>()
+  const templateBySpace = new Map<string, string | null>()
 
   for (const sp of registeredSpaces) {
-    if (typeof sp !== "string" && sp.locked) {
+    if (typeof sp !== "string") {
       const trimmed = sp.name.trim()
-      if (trimmed) lockedSpaceSet.add(trimmed)
+      if (trimmed && sp.locked) lockedSpaceSet.add(trimmed)
+      if (trimmed) templateBySpace.set(trimmed, sp.defaultTemplateId ?? null)
     }
   }
 
@@ -433,7 +479,12 @@ export function aggregateSidebarStats(
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 
   const spaces = Array.from(spacesCount.entries())
-    .map(([name, count]) => ({ name, count, locked: lockedSpaceSet.has(name) }))
+    .map(([name, count]) => ({
+      name,
+      count,
+      locked: lockedSpaceSet.has(name),
+      defaultTemplateId: templateBySpace.get(name) ?? null,
+    }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 
   return {
@@ -447,14 +498,19 @@ export function aggregateSidebarStats(
 
 /** Build an empty/pending SidebarStats snapshot preserving known space names and lock states with zero counts. */
 export function createPendingSidebarStats(
-  spaces: readonly { name: string; locked?: boolean }[] = [],
+  spaces: readonly { name: string; locked?: boolean; defaultTemplateId?: string | null }[] = [],
 ): SidebarStats {
   return {
     total: 0,
     pinnedCount: 0,
     tasksCount: 0,
     tags: [],
-    spaces: spaces.map((sp) => ({ name: sp.name, count: 0, locked: Boolean(sp.locked) })),
+    spaces: spaces.map((sp) => ({
+      name: sp.name,
+      count: 0,
+      locked: Boolean(sp.locked),
+      defaultTemplateId: sp.defaultTemplateId ?? null,
+    })),
   }
 }
 

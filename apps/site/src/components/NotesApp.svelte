@@ -95,6 +95,13 @@
     toMemoMetadataPatch,
   } from "../lib/notes/metadata"
   import type { TaskViewDisplayMode } from "../lib/notes/taskTable"
+  import { applyTemplateToMetadata, type NoteTemplate } from "../lib/notes/templates"
+  import {
+    applySpaceView,
+    BUILTIN_SPACE_VIEW_LIST,
+    type NoteSpaceView,
+  } from "../lib/notes/spaceViews"
+  import { todayKeyInNotesZone } from "../lib/notes/pulse"
   import { finishHtml, prepareMarkdown } from "@startdoing/markdown-editor/render"
   import {
     createSitePreviewRenderer,
@@ -172,6 +179,8 @@
   import DeepSeekPriceChip from "./DeepSeekPriceChip.svelte"
   import QuickDashboardModal from "./QuickDashboardModal.svelte"
   import NoteMetadataPanel from "./NoteMetadataPanel.svelte"
+  import NoteTemplatesModal from "./NoteTemplatesModal.svelte"
+  import NotesSpaceWorkspace from "./NotesSpaceWorkspace.svelte"
   import type {
     GoalHorizon,
     GoalPillar,
@@ -599,6 +608,10 @@
   let isLunarModalOpen = $state(initialUrlState.dialog === "lunar")
   let lunarModalRef = $state<ReturnType<typeof LunarLookupModal> | null>(null)
   let isQuickDashboardOpen = $state(initialUrlState.dialog === "quick")
+  let isTemplatesModalOpen = $state(false)
+  let noteTemplates = $state.raw<NoteTemplate[]>([])
+  let spaceViews = $state.raw<NoteSpaceView[]>([])
+  let activeSpaceView = $state(initialUrlState.spaceView || BUILTIN_SPACE_VIEW_LIST)
 
   // Relationship Management (People, MR Appointments & Events)
   let peopleList = $state.raw<PersonSummaryDto[]>(untrack(() => initialRelationships?.people ?? []))
@@ -772,6 +785,7 @@
         taskView,
         taskPriority: taskPriorityFilter,
         space: activeSpace,
+        spaceView: activeSpaceView,
         tag: activeTag,
         date: activeDate,
         q: searchQuery,
@@ -2075,7 +2089,17 @@
   }
 
   // Filtered memos derived (always kept in pinned-first, newest-first order)
-  const filteredMemos = $derived.by(() => filterAndSortMemos(memos, getTimelineFilterOptions()))
+  const filteredMemos = $derived.by(() => {
+    const base = filterAndSortMemos(memos, getTimelineFilterOptions())
+    if (!activeSpace || activeView !== "timeline") return base
+    const saved = spaceViews.find((view) => view.id === activeSpaceView)
+    if (!saved) return base
+    return applySpaceView(base, saved, todayKeyInNotesZone())
+  })
+  const activeSpaceViews = $derived(
+    activeSpace ? spaceViews.filter((view) => view.space === activeSpace) : [],
+  )
+  const showSpaceCollection = $derived(Boolean(activeSpace && activeView === "timeline"))
   let isPinnedSheetOpen = $state(false)
   const mobilePinnedPartition = $derived.by(() =>
     partitionMobilePinnedMemos({
@@ -2184,6 +2208,7 @@
     taskView = next.taskView
     taskPriorityFilter = next.taskPriority
     activeSpace = next.space
+    activeSpaceView = next.spaceView || BUILTIN_SPACE_VIEW_LIST
     activeTag = next.tag
     activeDate = next.date
     searchQuery = next.q
@@ -2255,6 +2280,8 @@
     if (!hasLoadedRelationships) {
       void fetchRelationships({ silent: true })
     }
+    void loadNoteTemplates()
+    void loadSpaceViews()
     // Window width tracking
     windowWidth = window.innerWidth
     const handleResize = () => {
@@ -4208,10 +4235,15 @@
     modalMetaState = createEmptyNoteDialogMetadata(
       options.taskDefaults ?? (defaultTaskForFilter ? { taskEnabled: true } : {}),
     )
+    applyDefaultTemplateToNewModal()
     modalMetaInitialSnapshot = serializeDialogMetadataState(modalMetaState)
     modalMetaInitialSection =
       options.taskDefaults?.openMetaSection ??
-      (options.taskDefaults || defaultTaskForFilter ? "task" : null)
+      (options.taskDefaults || defaultTaskForFilter
+        ? "task"
+        : modalMetaState.customEntries.length > 0
+          ? "custom"
+          : null)
     isNoteModalOpen = true
     if (!options.skipUrlSync) {
       syncUrl()
@@ -5097,6 +5129,65 @@
   function handleWindowFocusOrVisibility() {
     syncSpacePasscodeState()
   }
+
+  async function loadNoteTemplates() {
+    try {
+      const res = await fetch("/api/notes/templates")
+      if (!res.ok) return
+      const data = await res.json()
+      noteTemplates = data.templates ?? []
+    } catch {}
+  }
+
+  async function loadSpaceViews() {
+    try {
+      const res = await fetch("/api/notes/views")
+      if (!res.ok) return
+      const data = await res.json()
+      spaceViews = data.views ?? []
+    } catch {}
+  }
+
+  function applyDefaultTemplateToNewModal() {
+    const spaceName = modalSpace.trim()
+    if (!spaceName) return
+    const templateId = stats.spaces.find((sp) => sp.name === spaceName)?.defaultTemplateId
+    const template = noteTemplates.find((item) => item.id === templateId)
+    if (!template) return
+    const stamped = applyTemplateToMetadata(
+      mergeNoteDialogMetadata(null, modalMetaState),
+      template,
+      "create",
+    )
+    modalMetaState = extractNoteDialogMetadata(stamped)
+    if (!modalContent.trim() && template.starterBody) {
+      modalContent = template.starterBody
+    }
+    modalMetaInitialSection = "custom"
+  }
+
+  async function handleSetSpaceTemplate(spaceName: string, defaultTemplateId: string) {
+    isSpaceActionLoading = true
+    try {
+      const res = await fetch("/api/notes/spaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set_template",
+          spaceName,
+          defaultTemplateId: defaultTemplateId || null,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || "Failed to set template")
+      if (data.stats) stats = data.stats
+      toast.success(defaultTemplateId ? "Default template assigned" : "Default template cleared")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to set template")
+    } finally {
+      isSpaceActionLoading = false
+    }
+  }
 </script>
 
 <svelte:window
@@ -5509,6 +5600,15 @@
       onclick={() => setSpaceManagerOpen(true)}
     >
       ⚙️ Manage
+    </button>
+    <button
+      type="button"
+      class="manage-spaces-btn"
+      title="Manage note templates"
+      aria-label="Manage note templates"
+      onclick={() => (isTemplatesModalOpen = true)}
+    >
+      Templates
     </button>
   {/snippet}
 
@@ -6494,8 +6594,30 @@
           </div>
         {/if}
 
+        {#if activeSpace && activeView === "timeline"}
+          <NotesSpaceWorkspace
+            space={activeSpace}
+            memos={filterAndSortMemos(memos, getTimelineFilterOptions())}
+            views={activeSpaceViews}
+            activeViewId={activeSpaceView}
+            onSelectView={(viewId) => {
+              activeSpaceView = viewId
+              syncUrl()
+            }}
+            onOpenNote={(memo) => startEdit(memo)}
+            onViewsChanged={(views) => {
+              spaceViews = [
+                ...spaceViews.filter((view) => view.space !== activeSpace),
+                ...views,
+              ]
+            }}
+          />
+        {/if}
+
         <!-- Feed List with Left-to-Right Fluid Masonry -->
-        {#if isLoading || (isFiltering && filteredMemos.length === 0)}
+        {#if showSpaceCollection}
+        <div></div>
+      {:else if isLoading || (isFiltering && filteredMemos.length === 0)}
         <div class="empty-state">Loading notes...</div>
       {:else if memos.length === 0 && !hasActiveFilters}
         <div class="empty-state">No notes found. Click "+ New" above to write your first note! 🌸</div>
@@ -7768,6 +7890,24 @@
                       <span class="space-note-count">{sp.count} note{sp.count === 1 ? "" : "s"}</span>
                     </div>
 
+                    <label class="space-template-assign">
+                      Template
+                      <select
+                        value={sp.defaultTemplateId ?? ""}
+                        disabled={isSpaceActionLoading}
+                        onchange={(event) =>
+                          handleSetSpaceTemplate(
+                            sp.name,
+                            (event.currentTarget as HTMLSelectElement).value,
+                          )}
+                      >
+                        <option value="">None</option>
+                        {#each noteTemplates as template (template.id)}
+                          <option value={template.id}>{template.name}</option>
+                        {/each}
+                      </select>
+                    </label>
+
                     <div class="space-actions-group">
                       <button
                         type="button"
@@ -7930,6 +8070,15 @@
     onOpenView={(view) => {
       closeQuickDashboard()
       void switchPrimaryView(view)
+    }}
+  />
+
+  <NoteTemplatesModal
+    open={isTemplatesModalOpen}
+    templates={noteTemplates}
+    onClose={() => (isTemplatesModalOpen = false)}
+    onChanged={(templates) => {
+      noteTemplates = templates
     }}
   />
 
@@ -11289,7 +11438,7 @@
 
   /* Space Manager Dialog & Components */
   .space-manager-dialog {
-    max-width: 600px !important;
+    max-width: 720px !important;
   }
   .space-manager-body {
     gap: 1rem;
@@ -11369,11 +11518,27 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
     padding: 0.5rem 0.75rem;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 6%, transparent);
     border: 1px solid var(--color-border, #e2e8f0);
     border-radius: 8px;
     gap: 0.5rem;
+  }
+  .space-template-assign {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--color-secondary, #655d53);
+  }
+  .space-template-assign select {
+    max-width: 11rem;
+    color: var(--color-primary, #1c1917);
+    background: var(--color-surface, #fff);
+    border: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 6px;
+    padding: 0.2rem 0.4rem;
   }
   :global(html[data-theme="dark"]) .space-manager-item,
   :global(html.dark) .space-manager-item {
@@ -11432,6 +11597,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: 12rem;
   }
   :global(html[data-theme="dark"]) .space-name-text,
   :global(html.dark) .space-name-text {

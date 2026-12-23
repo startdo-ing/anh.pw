@@ -7,7 +7,6 @@ import {
   desc,
   eq,
   gte,
-  ilike,
   isNotNull,
   isNull,
   lt,
@@ -196,7 +195,10 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
   }
 
   if (search?.trim()) {
-    conditions.push(ilike(memos.content, `%${search.trim()}%`))
+    const pattern = `%${search.trim()}%`
+    conditions.push(
+      sql`(${memos.content} ILIKE ${pattern} OR ${memos.metadata}::text ILIKE ${pattern})`,
+    )
   }
 
   if (tag) {
@@ -217,6 +219,11 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
             true,
             bounds,
           ),
+          sql`EXISTS (
+            SELECT 1
+            FROM jsonb_each_text(COALESCE(${memos.metadata}->'custom', '{}'::jsonb)) AS kv(key, value)
+            WHERE kv.value = ${date}
+          )`,
         ),
       )
     }
@@ -233,6 +240,11 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
             false,
             bounds,
           ),
+          sql`EXISTS (
+            SELECT 1
+            FROM jsonb_each_text(COALESCE(${memos.metadata}->'custom', '{}'::jsonb)) AS kv(key, value)
+            WHERE kv.value LIKE ${`${month}-%`}
+          )`,
         ),
       )
     }
@@ -363,7 +375,10 @@ export async function listPublicMemos(options?: {
     conditions.push(eq(memos.space, options.space.trim()))
   }
   if (options?.search?.trim()) {
-    conditions.push(ilike(memos.content, `%${options.search.trim()}%`))
+    const pattern = `%${options.search.trim()}%`
+    conditions.push(
+      sql`(${memos.content} ILIKE ${pattern} OR ${memos.metadata}::text ILIKE ${pattern})`,
+    )
   }
   const whereClause = and(...conditions)
 
@@ -416,13 +431,18 @@ export async function createMemo(input: {
   personIds?: string[]
   metadata?: MemoMetadata
 }): Promise<MemoItem> {
-  const sanitized = mergeIncomingMemoMetadata({}, input.metadata)
-  const tags = extractTags(input.content, sanitized.tags || [])
+  const space = await ensureSpaceRegistered(input.space)
+  const templated = await applySpaceTemplateToMemo({
+    space,
+    content: input.content,
+    metadata: mergeIncomingMemoMetadata({}, input.metadata),
+    mode: "create",
+  })
+  const tags = extractTags(templated.content, templated.metadata.tags || [])
   const metadata: MemoMetadata = {
-    ...sanitized,
+    ...templated.metadata,
     tags,
   }
-  const space = await ensureSpaceRegistered(input.space)
 
   let passwordHash: string | null = null
   if (input.visibility === "protected" && input.password?.trim()) {
@@ -433,7 +453,7 @@ export async function createMemo(input: {
   const [row] = await db
     .insert(memos)
     .values({
-      content: input.content,
+      content: templated.content,
       visibility: input.visibility ?? "private",
       maturity: isMemoMaturity(input.maturity) ? input.maturity : "seedling",
       passwordHash,
@@ -509,6 +529,17 @@ export async function updateMemo(
 
   const nextSpace =
     input.space !== undefined ? await ensureSpaceRegistered(input.space) : existing.space
+  const movedIntoSpace = Boolean(nextSpace && nextSpace !== existing.space)
+  const templatedMeta = movedIntoSpace
+    ? (
+        await applySpaceTemplateToMemo({
+          space: nextSpace,
+          content: newContent,
+          metadata: updatedMeta,
+          mode: "move",
+        })
+      ).metadata
+    : updatedMeta
 
   const nextMaturity =
     input.maturity !== undefined && isMemoMaturity(input.maturity)
@@ -529,7 +560,7 @@ export async function updateMemo(
         input.streamScope === "contact" || input.streamScope === "main"
           ? input.streamScope
           : existing.streamScope,
-      metadata: updatedMeta,
+      metadata: templatedMeta,
       updatedAt: new Date(),
     })
     .where(eq(memos.id, id))
@@ -866,9 +897,52 @@ export async function ensureSpaceRegistered(
 
   const current = await getRegisteredSpaces()
   if (!current.some((s) => s.name === trimmed)) {
-    await saveRegisteredSpaces([...current, { name: trimmed, locked: false }])
+    await saveRegisteredSpaces([
+      ...current,
+      { name: trimmed, locked: false, defaultTemplateId: null },
+    ])
   }
   return trimmed
+}
+
+async function applySpaceTemplateToMemo(input: {
+  space: string | null
+  content: string
+  metadata: MemoMetadata
+  mode: "create" | "move"
+}): Promise<{ content: string; metadata: MemoMetadata }> {
+  if (!input.space) return { content: input.content, metadata: input.metadata }
+  const spaces = await getRegisteredSpaces()
+  const registered = spaces.find((s) => s.name === input.space)
+  if (!registered?.defaultTemplateId) return { content: input.content, metadata: input.metadata }
+  const { getNoteTemplateById } = await import("./noteTemplates")
+  const template = await getNoteTemplateById(registered.defaultTemplateId)
+  if (!template) return { content: input.content, metadata: input.metadata }
+  const { applyTemplateStarterBody, applyTemplateToMetadata } = await import("../notes/templates")
+  return {
+    content:
+      input.mode === "create"
+        ? applyTemplateStarterBody(input.content, template.starterBody)
+        : input.content,
+    metadata: applyTemplateToMetadata(input.metadata, template, input.mode),
+  }
+}
+
+export async function setSpaceDefaultTemplate(
+  spaceName: string,
+  defaultTemplateId: string | null,
+): Promise<void> {
+  const trimmed = spaceName.trim()
+  if (!trimmed) throw new Error("Space name cannot be empty.")
+  if (trimmed === DEFAULT_UNSPACED_SPACE_ID || isReservedSpaceName(trimmed)) {
+    throw new Error("Default space cannot have a template.")
+  }
+  const current = await getRegisteredSpaces()
+  const exists = current.some((s) => s.name === trimmed)
+  const updated = exists
+    ? current.map((s) => (s.name === trimmed ? { ...s, defaultTemplateId } : s))
+    : [...current, { name: trimmed, locked: false, defaultTemplateId }]
+  await saveRegisteredSpaces(updated)
 }
 
 export async function createSpace(name: string, locked = false): Promise<string> {
@@ -879,7 +953,7 @@ export async function createSpace(name: string, locked = false): Promise<string>
   }
   const current = await getRegisteredSpaces()
   if (!current.some((s) => s.name === trimmed)) {
-    await saveRegisteredSpaces([...current, { name: trimmed, locked }])
+    await saveRegisteredSpaces([...current, { name: trimmed, locked, defaultTemplateId: null }])
   }
   return trimmed
 }
@@ -895,7 +969,7 @@ export async function setSpaceLocked(spaceName: string, locked: boolean): Promis
   const exists = current.some((s) => s.name === trimmed)
   const updated = exists
     ? current.map((s) => (s.name === trimmed ? { ...s, locked } : s))
-    : [...current, { name: trimmed, locked }]
+    : [...current, { name: trimmed, locked, defaultTemplateId: null }]
   await saveRegisteredSpaces(updated)
 }
 
@@ -921,11 +995,19 @@ export async function renameSpace(oldName: string, newName: string): Promise<voi
   const current = await getRegisteredSpaces()
   const oldEntry = current.find((s) => s.name === trimmedOld)
   const updated = current.map((s) =>
-    s.name === trimmedOld ? { name: trimmedNew, locked: s.locked } : s,
+    s.name === trimmedOld
+      ? { name: trimmedNew, locked: s.locked, defaultTemplateId: s.defaultTemplateId ?? null }
+      : s,
   )
   if (!updated.some((s) => s.name === trimmedNew)) {
-    updated.push({ name: trimmedNew, locked: Boolean(oldEntry?.locked) })
+    updated.push({
+      name: trimmedNew,
+      locked: Boolean(oldEntry?.locked),
+      defaultTemplateId: oldEntry?.defaultTemplateId ?? null,
+    })
   }
+  const { renameSpaceViews } = await import("./noteSpaceViews")
+  await renameSpaceViews(trimmedOld, trimmedNew)
   await saveRegisteredSpaces(updated)
 }
 
@@ -952,9 +1034,13 @@ export async function mergeSpaces(sourceName: string, targetName: string): Promi
   const current = await getRegisteredSpaces()
   const updated = isSourceDefault ? [...current] : current.filter((s) => s.name !== trimmedSource)
   if (!isTargetDefault && !updated.some((s) => s.name === trimmedTarget)) {
-    updated.push({ name: trimmedTarget, locked: false })
+    updated.push({ name: trimmedTarget, locked: false, defaultTemplateId: null })
   }
   await saveRegisteredSpaces(updated)
+  if (!isSourceDefault) {
+    const { deleteSpaceViews } = await import("./noteSpaceViews")
+    await deleteSpaceViews(trimmedSource)
+  }
 }
 
 export async function deleteSpace(spaceName: string, deleteNotes = false): Promise<void> {
@@ -993,4 +1079,6 @@ export async function deleteSpace(spaceName: string, deleteNotes = false): Promi
   // Remove from registered spaces list
   const current = await getRegisteredSpaces()
   await saveRegisteredSpaces(current.filter((s) => s.name !== trimmed))
+  const { deleteSpaceViews } = await import("./noteSpaceViews")
+  await deleteSpaceViews(trimmed)
 }
