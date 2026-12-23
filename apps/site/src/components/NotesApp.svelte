@@ -5584,7 +5584,7 @@
     >
       <option value="">All Spaces{#if !isSidebarViewStatsPending} ({activeSidebarStats.total}){/if}</option>
       {#each activeSidebarStats.spaces as sp (sp.name)}
-        <option value={sp.name} disabled={!isSidebarViewStatsPending && sp.count === 0}>
+        <option value={sp.name}>
           {sp.locked ? "🔒 " : ""}{sp.name}{#if !isSidebarViewStatsPending} ({sp.count}){/if}
         </option>
       {/each}
@@ -6605,6 +6605,9 @@
               syncUrl()
             }}
             onOpenNote={(memo) => startEdit(memo)}
+            onCreateNote={() => openNewNoteModal()}
+            spaceIsEmpty={!isSidebarViewStatsPending &&
+              (stats.spaces.find((sp) => sp.name === activeSpace)?.count ?? 0) === 0}
             onViewsChanged={(views) => {
               spaceViews = [
                 ...spaceViews.filter((view) => view.space !== activeSpace),
