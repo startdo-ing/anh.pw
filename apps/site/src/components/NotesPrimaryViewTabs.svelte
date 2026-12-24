@@ -410,6 +410,10 @@
     min-width: 0;
     min-height: 32px;
     gap: 3px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
     overflow: hidden;
     isolation: isolate;
   }
@@ -490,7 +494,8 @@
     white-space: nowrap;
   }
 
-  :global(.primary-view-more) {
+  :global(.primary-view-tab.primary-view-more),
+  :global(button.primary-view-tab.primary-view-more) {
     flex: 0 0 auto;
   }
 
