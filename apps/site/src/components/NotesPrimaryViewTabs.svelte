@@ -333,7 +333,7 @@
       <PopoverContent
         class="primary-view-more-popover"
         side="bottom"
-        align="end"
+        align="center"
         sideOffset={8}
         collisionPadding={12}
       >
@@ -393,6 +393,10 @@
     white-space: nowrap;
   }
 
+  .primary-view-measure :global(.primary-view-tab) {
+    flex: 0 0 auto;
+  }
+
   :global(html[data-theme="dark"]) .primary-view-tabs,
   :global(html.dark) .primary-view-tabs {
     background: rgba(255, 255, 255, 0.08);
@@ -414,7 +418,7 @@
   :global(button.primary-view-tab) {
     position: relative;
     z-index: 1;
-    flex: 0 0 auto;
+    flex: 1 1 auto;
     min-width: max-content;
     display: inline-flex;
     align-items: center;
@@ -488,7 +492,6 @@
 
   :global(.primary-view-more) {
     flex: 0 0 auto;
-    margin-left: auto;
   }
 
   .primary-view-count {
