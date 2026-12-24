@@ -149,6 +149,7 @@
     type ClipboardUploadProgress,
     combineClipboardParts,
     consumeClipboardPrefill,
+    extractClipboardEventPayload,
     formatClipboardProgressLabel,
     getClipboardPermissionDeniedMessage,
     NOTES_CLIPBOARD_EVENT,
@@ -592,6 +593,8 @@
   let modalFileInput = $state<HTMLInputElement | null>(null)
   let isSaving = $state(false)
   let isReadingClipboard = $state(false)
+  let showManualPasteFallback = $state(false)
+  let manualPasteEl = $state<HTMLTextAreaElement | null>(null)
   let clipboardUploadProgress = $state<ClipboardUploadProgress | null>(null)
   let clipboardUploadController: AbortController | null = null
 
@@ -4253,14 +4256,62 @@
         : modalMetaState.customEntries.length > 0
           ? "custom"
           : null)
+    loadEditor()
     isNoteModalOpen = true
     if (!options.skipUrlSync) {
       syncUrl()
     }
     void tick().then(() => {
       modalEditor?.resetAttachmentSession?.()
-      focusModalEditor()
+      if (showManualPasteFallback && manualPasteEl) {
+        manualPasteEl.focus()
+      } else {
+        focusModalEditor()
+      }
     })
+  }
+
+  function openManualPasteFallback() {
+    showManualPasteFallback = true
+    void tick().then(() => {
+      manualPasteEl?.focus()
+    })
+  }
+
+  async function applyClipboardPayloadToModal(payload: ClipboardReadResult) {
+    const directPlaceholders = payload.images.map(
+      (file, idx) => `![Uploading ${file.name || `image-${idx + 1}`}...]()`,
+    )
+    const incomingDraft = combineClipboardParts([payload.text, ...directPlaceholders])
+    if (incomingDraft) {
+      modalContent = appendClipboardContent(modalContent, incomingDraft)
+    }
+    showManualPasteFallback = false
+    focusModalEditor()
+    if (payload.images.length > 0 || payload.htmlImages.length > 0) {
+      await resolveModalClipboardImages(payload, directPlaceholders)
+    }
+  }
+
+  function handleManualPasteEvent(event: ClipboardEvent) {
+    const payload = extractClipboardEventPayload(event.clipboardData)
+    if (!payload.text && payload.images.length === 0 && payload.htmlImages.length === 0) {
+      return
+    }
+    event.preventDefault()
+    if (manualPasteEl) manualPasteEl.value = ""
+    void applyClipboardPayloadToModal(payload)
+  }
+
+  function handleManualPasteInput(event: Event) {
+    const target = event.currentTarget
+    if (!(target instanceof HTMLTextAreaElement)) return
+    const pasted = target.value.trim()
+    if (!pasted) return
+    target.value = ""
+    modalContent = appendClipboardContent(modalContent, pasted)
+    showManualPasteFallback = false
+    focusModalEditor()
   }
 
   async function resolveModalClipboardImages(
@@ -4350,11 +4401,13 @@
       const payload = await readClipboardContent()
       if (payload.unsupported) {
         toast.error("Clipboard access is not supported in this browser.")
+        showManualPasteFallback = true
         openNewNoteModal()
         return
       }
       if (payload.permissionDenied) {
         toast.error(getClipboardPermissionDeniedMessage())
+        showManualPasteFallback = true
         openNewNoteModal()
         return
       }
@@ -4474,12 +4527,12 @@
       const payload = await readClipboardContent()
       if (payload.unsupported) {
         toast.error("Clipboard access is not supported in this browser.")
-        focusModalEditor()
+        openManualPasteFallback()
         return
       }
       if (payload.permissionDenied) {
         toast.error(getClipboardPermissionDeniedMessage())
-        focusModalEditor()
+        openManualPasteFallback()
         return
       }
       if (!payload.text && payload.images.length === 0 && payload.htmlImages.length === 0) {
@@ -4487,15 +4540,7 @@
         return
       }
 
-      const directPlaceholders = payload.images.map(
-        (file, idx) => `![Uploading ${file.name || `image-${idx + 1}`}...]()`,
-      )
-      const incomingDraft = combineClipboardParts([payload.text, ...directPlaceholders])
-      if (incomingDraft) {
-        modalContent = appendClipboardContent(modalContent, incomingDraft)
-      }
-      focusModalEditor()
-      await resolveModalClipboardImages(payload, directPlaceholders)
+      await applyClipboardPayloadToModal(payload)
     } finally {
       isReadingClipboard = false
     }
@@ -4518,6 +4563,7 @@
     modalMetaState = extractNoteDialogMetadata(memo.metadata)
     modalMetaInitialSnapshot = serializeDialogMetadataState(modalMetaState)
     modalMetaInitialSection = null
+    loadEditor()
     isNoteModalOpen = true
     if (!options.skipUrlSync) {
       syncUrl()
@@ -4535,6 +4581,7 @@
       void modalEditor.discardPendingAttachmentChanges({ keepUrls })
     }
     isNoteModalOpen = false
+    showManualPasteFallback = false
     pendingEditMemoId = null
     pendingNewModal = false
     modalMemoId = null
@@ -7368,6 +7415,35 @@
                 style:width={`${clipboardUploadProgress.percent}%`}
               ></div>
             </div>
+          </div>
+        {/if}
+
+        {#if showManualPasteFallback}
+          <div class="dialog-manual-paste" role="region" aria-label="Manual paste box">
+            <div class="dialog-manual-paste-header">
+              <span class="dialog-manual-paste-hint">
+                Tap inside the box below and choose <strong>Paste</strong>
+              </span>
+              <button
+                type="button"
+                class="dialog-manual-paste-close"
+                aria-label="Dismiss paste box"
+                onclick={() => {
+                  showManualPasteFallback = false
+                  focusModalEditor()
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            <textarea
+              bind:this={manualPasteEl}
+              class="dialog-manual-paste-input"
+              rows="2"
+              placeholder="Tap and hold here → Paste (text or image)..."
+              onpaste={handleManualPasteEvent}
+              oninput={handleManualPasteInput}
+            ></textarea>
           </div>
         {/if}
 
@@ -12539,6 +12615,69 @@
     background: rgba(0, 0, 0, 0.06) !important;
   }
 
+  .dialog-manual-paste {
+    margin: 0.65rem 1.25rem 0;
+    padding: 0.65rem 0.75rem;
+    border: 1px dashed var(--color-accent, #2563eb);
+    border-radius: 8px;
+    background: rgba(37, 99, 235, 0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .dialog-manual-paste-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .dialog-manual-paste-hint {
+    font-size: 0.8rem;
+    color: var(--color-secondary, #475569);
+  }
+
+  .dialog-manual-paste-close,
+  button.dialog-manual-paste-close {
+    background: transparent !important;
+    border: none !important;
+    color: var(--color-secondary, #64748b) !important;
+    cursor: pointer !important;
+    padding: 0.1rem 0.35rem !important;
+    font-size: 0.9rem !important;
+    line-height: 1 !important;
+  }
+
+  .dialog-manual-paste-input {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 6px;
+    padding: 0.55rem 0.7rem;
+    font-size: 16px;
+    line-height: 1.4;
+    font-family: inherit;
+    resize: none;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-primary, #0f172a);
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  :global(html[data-theme="dark"]) .dialog-manual-paste,
+  :global(html.dark) .dialog-manual-paste {
+    background: rgba(59, 130, 246, 0.12);
+    border-color: rgba(96, 165, 250, 0.5);
+  }
+
+  :global(html[data-theme="dark"]) .dialog-manual-paste-input,
+  :global(html.dark) .dialog-manual-paste-input {
+    background: rgba(15, 23, 42, 0.7);
+    color: #f1f5f9;
+    border-color: rgba(148, 163, 184, 0.3);
+  }
+
   .dialog-body {
     padding: 1rem 1.25rem;
     display: flex;
@@ -13234,6 +13373,10 @@
     .dialog-copy-note-label,
     .dialog-clipboard-label {
       display: none;
+    }
+
+    .dialog-manual-paste {
+      margin: 0.5rem 0.85rem 0;
     }
 
     .dialog-body {

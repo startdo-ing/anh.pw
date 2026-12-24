@@ -121,6 +121,126 @@ function isSingleImageOnlyHtml(markdown: string, htmlImages: ClipboardHtmlImage[
   return withoutImage === ""
 }
 
+export function isResolvableHtmlImageSrc(src: string): boolean {
+  const trimmed = src.trim()
+  return /^(?:data:|blob:|https?:\/\/|\/)/i.test(trimmed)
+}
+
+function finalizeClipboardParts(
+  plainParts: string[],
+  htmlParts: string[],
+  images: File[],
+  parseHtml?: HtmlDocumentParser,
+): ClipboardReadResult {
+  const plainText = combineClipboardParts(plainParts)
+  if (htmlParts.length > 0) {
+    const htmlResult = convertClipboardHtmlToMarkdown(htmlParts.join("\n"), plainText, parseHtml)
+    if (htmlResult.usedHtml) {
+      // When copying a single image from a browser, Chrome/Safari supplies both <img src> HTML and an image/* blob.
+      // Prefer the in-memory image blob to avoid duplicate uploads or hotlink/webkit-fake-url failures.
+      if (images.length >= 1 && isSingleImageOnlyHtml(htmlResult.markdown, htmlResult.images)) {
+        return {
+          text: "",
+          images,
+          htmlImages: [],
+          permissionDenied: false,
+          unsupported: false,
+        }
+      }
+
+      // Drop unresolvable local image schemes (e.g., iOS Safari webkit-fake-url://) up front so
+      // we don't end up with empty markdown when plainText or direct image blobs are available.
+      let cleanedMarkdown = htmlResult.markdown
+      const resolvableHtmlImages: ClipboardHtmlImage[] = []
+      for (const img of htmlResult.images) {
+        if (isResolvableHtmlImageSrc(img.src)) {
+          resolvableHtmlImages.push(img)
+        } else {
+          cleanedMarkdown = replaceHtmlImagePlaceholder(cleanedMarkdown, img.placeholder, null)
+        }
+      }
+
+      if (cleanedMarkdown.trim() || resolvableHtmlImages.length > 0) {
+        return {
+          text: cleanedMarkdown,
+          images,
+          htmlImages: resolvableHtmlImages,
+          permissionDenied: false,
+          unsupported: false,
+        }
+      }
+    }
+  }
+
+  return {
+    text: plainText,
+    images,
+    htmlImages: [],
+    permissionDenied: false,
+    unsupported: false,
+  }
+}
+
+/**
+ * Extract text, rich HTML, and image files from a native DOM `paste` event's DataTransfer.
+ * Checks both `clipboardData.files` and `clipboardData.items` because iOS Safari/WebKit
+ * sometimes exposes pasted images only in `items` on a `<textarea>`.
+ */
+export function extractClipboardEventPayload(
+  clipboardData: Pick<DataTransfer, "getData" | "files" | "items"> | null | undefined,
+  parseHtml?: HtmlDocumentParser,
+): ClipboardReadResult {
+  if (!clipboardData) {
+    return { text: "", images: [], htmlImages: [], permissionDenied: false, unsupported: false }
+  }
+
+  const images: File[] = []
+  const seenFileKeys = new Set<string>()
+  const pushImageFile = (file: File | null) => {
+    if (!file?.type.startsWith("image/")) return
+    const key = `${file.name}:${file.type}:${file.size}`
+    if (seenFileKeys.has(key)) return
+    seenFileKeys.add(key)
+    const ext = extensionForImageMime(file.type)
+    const name = file.name?.trim()
+      ? file.name
+      : `clipboard-image${images.length > 0 ? `-${images.length + 1}` : ""}.${ext}`
+    images.push(
+      name === file.name
+        ? file
+        : new File([file], name, {
+            type: file.type,
+          }),
+    )
+  }
+
+  if (clipboardData.files) {
+    for (let i = 0; i < clipboardData.files.length; i++) {
+      pushImageFile(clipboardData.files[i] ?? null)
+    }
+  }
+
+  if (clipboardData.items) {
+    for (let i = 0; i < clipboardData.items.length; i++) {
+      const item = clipboardData.items[i]
+      if (item && item.kind === "file" && item.type.startsWith("image/")) {
+        pushImageFile(item.getAsFile())
+      }
+    }
+  }
+
+  const rawText = clipboardData.getData("text/plain") || ""
+  const normalizedText = normalizeClipboardText(rawText)
+  const rawHtml = clipboardData.getData("text/html") || ""
+
+  return finalizeClipboardParts(
+    normalizedText ? [normalizedText] : [],
+    rawHtml.trim() ? [rawHtml] : [],
+    images,
+    parseHtml,
+  )
+}
+
 export async function readClipboardContent(
   clipboardApi?: Partial<Clipboard>,
   parseHtml?: HtmlDocumentParser,
@@ -140,73 +260,9 @@ export async function readClipboardContent(
   const images: File[] = []
 
   if (typeof clipboard.read === "function") {
+    let items: ClipboardItems | null = null
     try {
-      const items = await clipboard.read()
-      for (const item of items) {
-        const imageType = item.types.find((type) => type.startsWith("image/"))
-        if (imageType) {
-          const blob = await item.getType(imageType)
-          const ext = extensionForImageMime(imageType)
-          const suffix = images.length > 0 ? `-${images.length + 1}` : ""
-          images.push(
-            new File([blob], `clipboard-image${suffix}.${ext}`, {
-              type: imageType,
-            }),
-          )
-        }
-        if (item.types.includes("text/html")) {
-          const htmlBlob = await item.getType("text/html")
-          const rawHtml = await htmlBlob.text()
-          if (rawHtml.trim()) htmlParts.push(rawHtml)
-        }
-        if (item.types.includes("text/plain")) {
-          const textBlob = await item.getType("text/plain")
-          const normalized = normalizeClipboardText(await textBlob.text())
-          if (normalized) plainParts.push(normalized)
-        }
-      }
-
-      const plainText = combineClipboardParts(plainParts)
-      if (htmlParts.length > 0) {
-        const htmlResult = convertClipboardHtmlToMarkdown(
-          htmlParts.join("\n"),
-          plainText,
-          parseHtml,
-        )
-        if (htmlResult.usedHtml) {
-          // When copying a single image from a browser, Chrome supplies both <img src> HTML and an image/* blob.
-          // Prefer the in-memory image blob to avoid duplicate uploads or hotlink failures.
-          if (
-            images.length === 1 &&
-            isSingleImageOnlyHtml(htmlResult.markdown, htmlResult.images)
-          ) {
-            return {
-              text: "",
-              images,
-              htmlImages: [],
-              permissionDenied: false,
-              unsupported: false,
-            }
-          }
-          return {
-            text: htmlResult.markdown,
-            images,
-            htmlImages: htmlResult.images,
-            permissionDenied: false,
-            unsupported: false,
-          }
-        }
-      }
-
-      if (images.length > 0 || plainText) {
-        return {
-          text: plainText,
-          images,
-          htmlImages: [],
-          permissionDenied: false,
-          unsupported: false,
-        }
-      }
+      items = await clipboard.read()
     } catch (err) {
       if (isClipboardPermissionError(err)) {
         return {
@@ -218,6 +274,86 @@ export async function readClipboardContent(
         }
       }
       // Fall through to readText() when clipboard.read() is unsupported or fails with a non-permission error.
+    }
+
+    if (items) {
+      // Kick off all `item.getType()` calls synchronously in the same microtask right after
+      // `clipboard.read()` resolves. On iOS Safari/PWA (WebKit), awaiting `blob.text()` between
+      // sequential `getType()` calls can expire the transient paste activation and throw NotAllowedError.
+      type TypeRequest = {
+        kind: "image" | "html" | "plain"
+        mime: string
+        promise: Promise<Blob>
+      }
+      const requests: TypeRequest[] = []
+      for (const item of items) {
+        const imageType = item.types.find((type) => type.startsWith("image/"))
+        if (imageType) {
+          requests.push({ kind: "image", mime: imageType, promise: item.getType(imageType) })
+        }
+        if (item.types.includes("text/html")) {
+          requests.push({ kind: "html", mime: "text/html", promise: item.getType("text/html") })
+        }
+        if (item.types.includes("text/plain")) {
+          requests.push({ kind: "plain", mime: "text/plain", promise: item.getType("text/plain") })
+        }
+      }
+
+      const settled = await Promise.allSettled(requests.map((req) => req.promise))
+      let sawPermissionError = false
+
+      for (let i = 0; i < requests.length; i++) {
+        const req = requests[i]
+        const outcome = settled[i]
+        if (!req || !outcome) continue
+
+        if (outcome.status === "rejected") {
+          if (isClipboardPermissionError(outcome.reason)) {
+            sawPermissionError = true
+          }
+          continue
+        }
+
+        const blob = outcome.value
+        if (req.kind === "image") {
+          const ext = extensionForImageMime(req.mime)
+          const suffix = images.length > 0 ? `-${images.length + 1}` : ""
+          images.push(
+            new File([blob], `clipboard-image${suffix}.${ext}`, {
+              type: req.mime,
+            }),
+          )
+        } else if (req.kind === "html") {
+          try {
+            const rawHtml = await blob.text()
+            if (rawHtml.trim()) htmlParts.push(rawHtml)
+          } catch {
+            // Ignore unreadable HTML blob if other representations succeeded.
+          }
+        } else if (req.kind === "plain") {
+          try {
+            const normalized = normalizeClipboardText(await blob.text())
+            if (normalized) plainParts.push(normalized)
+          } catch {
+            // Ignore unreadable plain text blob if other representations succeeded.
+          }
+        }
+      }
+
+      const finalized = finalizeClipboardParts(plainParts, htmlParts, images, parseHtml)
+      if (finalized.images.length > 0 || finalized.htmlImages.length > 0 || finalized.text) {
+        return finalized
+      }
+
+      if (sawPermissionError) {
+        return {
+          text: "",
+          images: [],
+          htmlImages: [],
+          permissionDenied: true,
+          unsupported: false,
+        }
+      }
     }
   }
 

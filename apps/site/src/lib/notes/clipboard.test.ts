@@ -5,6 +5,7 @@ import {
   combineClipboardParts,
   dataUriToImageFile,
   extensionForImageMime,
+  extractClipboardEventPayload,
   formatClipboardProgressLabel,
   getClipboardPermissionDeniedMessage,
   isClipboardPermissionError,
@@ -181,6 +182,135 @@ describe("notes clipboard helpers", () => {
       permissionDenied: false,
       unsupported: true,
     })
+  })
+
+  test("invokes all item.getType() calls immediately in parallel and survives partial NotAllowedError", async () => {
+    const requestedTypes: string[] = []
+    let resolvePlain!: (blob: Blob) => void
+    const plainPromise = new Promise<Blob>((resolve) => {
+      resolvePlain = resolve
+    })
+
+    const mockClipboard: Partial<Clipboard> = {
+      read: async () =>
+        [
+          {
+            types: ["text/html", "text/plain"],
+            getType: (type: string) => {
+              requestedTypes.push(type)
+              if (type === "text/plain") return plainPromise
+              return Promise.reject(new DOMException("Blocked", "NotAllowedError"))
+            },
+          },
+        ] as unknown as ClipboardItems,
+    }
+
+    const readPromise = readClipboardContent(mockClipboard)
+    await Promise.resolve()
+    // Both getType() calls must be kicked off before plainPromise resolves (iOS WebKit gesture window).
+    expect(requestedTypes).toEqual(["text/html", "text/plain"])
+
+    resolvePlain(new Blob(["Hello from iOS"], { type: "text/plain" }))
+    const result = await readPromise
+    expect(result.permissionDenied).toBe(false)
+    expect(result.text).toBe("Hello from iOS")
+  })
+
+  test("extractClipboardEventPayload reads image files from clipboardData.items and drops unresolvable webkit-fake-url HTML", () => {
+    const imgFile = new File(["img-bytes"], "photo.png", { type: "image/png" })
+    const parseImgHtml = () =>
+      ({
+        querySelector: () => null,
+        body: {
+          nodeType: 1,
+          tagName: "BODY",
+          childNodes: [
+            {
+              nodeType: 1,
+              tagName: "IMG",
+              childNodes: [],
+              children: [],
+              textContent: "",
+              getAttribute: (name: string) =>
+                name === "src" ? "webkit-fake-url://1234/image.png" : null,
+              querySelector: () => null,
+              querySelectorAll: () => [],
+            },
+          ],
+          children: [],
+          textContent: "",
+          getAttribute: () => null,
+          querySelector: () => ({ tagName: "IMG" }),
+          querySelectorAll: () => [],
+        },
+      }) as unknown as Document
+
+    const result = extractClipboardEventPayload(
+      {
+        files: [] as unknown as FileList,
+        items: [
+          {
+            kind: "file",
+            type: "image/png",
+            getAsFile: () => imgFile,
+          },
+        ] as unknown as DataTransferItemList,
+        getData: (type: string) =>
+          type === "text/html" ? '<img src="webkit-fake-url://1234/image.png" />' : "",
+      },
+      parseImgHtml,
+    )
+
+    expect(result.images).toHaveLength(1)
+    expect(result.images[0]?.name).toBe("photo.png")
+    expect(result.htmlImages).toEqual([])
+    expect(result.text).toBe("")
+  })
+
+  test("extractClipboardEventPayload falls back to plain text when HTML only contains unresolvable local images", () => {
+    const parseImgHtml = () =>
+      ({
+        querySelector: () => null,
+        body: {
+          nodeType: 1,
+          tagName: "BODY",
+          childNodes: [
+            {
+              nodeType: 1,
+              tagName: "IMG",
+              childNodes: [],
+              children: [],
+              textContent: "",
+              getAttribute: (name: string) =>
+                name === "src" ? "webkit-fake-url://abc/pic.png" : null,
+              querySelector: () => null,
+              querySelectorAll: () => [],
+            },
+          ],
+          children: [],
+          textContent: "",
+          getAttribute: () => null,
+          querySelector: () => ({ tagName: "IMG" }),
+          querySelectorAll: () => [],
+        },
+      }) as unknown as Document
+
+    const result = extractClipboardEventPayload(
+      {
+        files: [] as unknown as FileList,
+        items: [] as unknown as DataTransferItemList,
+        getData: (type: string) => {
+          if (type === "text/html") return '<img src="webkit-fake-url://abc/pic.png" />'
+          if (type === "text/plain") return "Copied caption"
+          return ""
+        },
+      },
+      parseImgHtml,
+    )
+
+    expect(result.images).toEqual([])
+    expect(result.htmlImages).toEqual([])
+    expect(result.text).toBe("Copied caption")
   })
 
   test("returns device-appropriate permission denied guidance", () => {
