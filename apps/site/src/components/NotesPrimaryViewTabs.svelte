@@ -11,11 +11,8 @@
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control"
   import {
-    isNotesMainView,
-    isNotesOverflowView,
     NOTES_MAIN_VIEWS,
     NOTES_PRIMARY_VIEWS,
-    type NotesMainView,
   } from "../lib/notes/primaryViews"
   import type { NotesPrimaryView } from "../lib/notes/urlState"
 
@@ -34,15 +31,111 @@
   }: Props = $props()
 
   let moreOpen = $state(false)
+  let containerEl = $state<HTMLDivElement | null>(null)
+  let measureEl = $state<HTMLDivElement | null>(null)
+  let visibleCount = $state<number>(NOTES_MAIN_VIEWS.length)
 
-  const mainValue = $derived(isNotesMainView(activeView) ? activeView : null)
-  const overflowActive = $derived(isNotesOverflowView(activeView))
+  const visibleViews = $derived<readonly NotesPrimaryView[]>(
+    NOTES_PRIMARY_VIEWS.slice(0, visibleCount),
+  )
+  const hiddenViews = $derived<readonly NotesPrimaryView[]>(
+    NOTES_PRIMARY_VIEWS.slice(visibleCount),
+  )
+  const mainValue = $derived(
+    visibleViews.includes(activeView) ? activeView : null,
+  )
+  const overflowActive = $derived(hiddenViews.includes(activeView))
+  const moreCols = $derived(Math.min(3, Math.max(1, hiddenViews.length)))
   const listLabel = "Notes view mode"
   const moreLabel = $derived(
     overflowActive
       ? `More views, currently ${viewLabel(activeView)}`
       : "More views",
   )
+
+  const TRACK_PADDING = 6 // 3px left + 3px right
+  const ITEM_GAP = 3
+
+  function computeVisibleCount() {
+    if (!containerEl || !measureEl) return
+    const available = containerEl.clientWidth - TRACK_PADDING
+    if (available <= 0) return
+
+    const itemNodes = measureEl.querySelectorAll<HTMLElement>("[data-measure-view]")
+    const moreNode = measureEl.querySelector<HTMLElement>("[data-measure-more]")
+    if (itemNodes.length !== NOTES_PRIMARY_VIEWS.length) return
+
+    const widths = Array.from(itemNodes, (el) => Math.ceil(el.getBoundingClientRect().width))
+    const totalAll =
+      widths.reduce((sum, w) => sum + w, 0) + ITEM_GAP * (widths.length - 1)
+
+    if (totalAll <= available) {
+      if (visibleCount !== NOTES_PRIMARY_VIEWS.length) {
+        visibleCount = NOTES_PRIMARY_VIEWS.length
+      }
+      if (moreOpen) moreOpen = false
+      return
+    }
+
+    const baseMoreWidth = moreNode
+      ? Math.ceil(moreNode.getBoundingClientRect().width)
+      : 72
+
+    // If the currently active view ends up hidden, the More button displays that
+    // view's label/icon instead of "More", so account for its width cleanly.
+    const maxBudget = available - baseMoreWidth - ITEM_GAP
+    let used = 0
+    let count = 0
+    for (let i = 0; i < widths.length; i++) {
+      const nextUsed = count === 0 ? widths[i] : used + ITEM_GAP + widths[i]
+      if (nextUsed <= maxBudget) {
+        used = nextUsed
+        count++
+      } else {
+        break
+      }
+    }
+
+    // Re-check if activeView is hidden and wider than the "More" trigger.
+    if (count < widths.length) {
+      const activeIdx = NOTES_PRIMARY_VIEWS.indexOf(activeView)
+      if (activeIdx >= count) {
+        const activeTriggerWidth = Math.max(baseMoreWidth, widths[activeIdx] ?? 0)
+        const adjustedBudget = available - activeTriggerWidth - ITEM_GAP
+        let adjUsed = 0
+        let adjCount = 0
+        for (let i = 0; i < count; i++) {
+          const nextUsed = adjCount === 0 ? widths[i] : adjUsed + ITEM_GAP + widths[i]
+          if (nextUsed <= adjustedBudget) {
+            adjUsed = nextUsed
+            adjCount++
+          } else {
+            break
+          }
+        }
+        count = adjCount
+      }
+    }
+
+    if (visibleCount !== count) {
+      visibleCount = count
+    }
+  }
+
+  $effect(() => {
+    // Re-measure when container resizes or dynamic labels/counts change.
+    void lifeLabel
+    void trashCount
+    void activeView
+    if (!containerEl || !measureEl) return
+
+    computeVisibleCount()
+    const observer = new ResizeObserver(() => {
+      computeVisibleCount()
+    })
+    observer.observe(containerEl)
+    return () => observer.disconnect()
+  })
 
   function viewLabel(view: NotesPrimaryView): string {
     switch (view) {
@@ -156,100 +249,148 @@
   {/if}
 {/snippet}
 
-<div class="primary-view-tabs">
-  {#key overflowActive ? "overflow" : "main"}
-    <SegmentedControl
-      class="primary-view-main"
-      aria-label={listLabel}
-      value={mainValue}
-      onValueChange={(next: NotesMainView | null) => {
-        if (next) void selectView(next)
-      }}
-    >
-      {#each NOTES_MAIN_VIEWS as view (view)}
-        <SegmentedControlItem
-          class="primary-view-tab"
-          value={view}
-          data-view={view}
-          title={viewTitle(view)}
-        >
-          {@render viewIcon(view)}
-          <span class="primary-view-label">{viewLabel(view)}</span>
-        </SegmentedControlItem>
-      {/each}
-    </SegmentedControl>
-  {/key}
-
-  <Popover bind:open={moreOpen}>
-    <PopoverTrigger
-      class="primary-view-tab primary-view-more{overflowActive ? ' active' : ''}"
-      data-view={overflowActive ? activeView : "more"}
-      title={overflowActive ? viewTitle(activeView) : "More views"}
-      aria-label={moreLabel}
-    >
-      {#if overflowActive}
-        {@render viewIcon(activeView)}
+<div class="primary-view-tabs" bind:this={containerEl}>
+  <!-- Off-flow measurement row for dynamic overflow calculation -->
+  <div class="primary-view-measure" aria-hidden="true" inert bind:this={measureEl}>
+    {#each NOTES_PRIMARY_VIEWS as view (view)}
+      <span class="primary-view-tab" data-view={view} data-measure-view={view}>
+        {@render viewIcon(view)}
         <span class="primary-view-label">
-          {viewLabel(activeView)}
-          {#if activeView === "trash" && trashCount > 0}
+          {viewLabel(view)}
+          {#if view === "trash" && trashCount > 0}
             <span class="primary-view-count">{trashCount}</span>
           {/if}
         </span>
-      {:else}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-          <rect x="14" y="14" width="7" height="7" rx="1.5" />
-        </svg>
-        <span class="primary-view-label">More</span>
-      {/if}
-    </PopoverTrigger>
-    <PopoverContent
-      class="primary-view-more-popover"
-      side="bottom"
-      align="center"
-      sideOffset={8}
-      collisionPadding={12}
-    >
-      <PopoverTitle class="primary-view-more-title">Notes views</PopoverTitle>
-      <div class="primary-view-more-grid">
-        {#each NOTES_PRIMARY_VIEWS as view (view)}
-          <Button
-            class="primary-view-more-item"
+      </span>
+    {/each}
+    <span class="primary-view-tab primary-view-more" data-view="more" data-measure-more>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+      <span class="primary-view-label">More</span>
+    </span>
+  </div>
+
+  {#if visibleViews.length > 0}
+    {#key overflowActive ? "overflow" : "main"}
+      <SegmentedControl
+        class="primary-view-main"
+        aria-label={listLabel}
+        value={mainValue}
+        onValueChange={(next: NotesPrimaryView | null) => {
+          if (next) void selectView(next)
+        }}
+      >
+        {#each visibleViews as view (view)}
+          <SegmentedControlItem
+            class="primary-view-tab"
+            value={view}
             data-view={view}
             title={viewTitle(view)}
-            aria-label="{viewLabel(view)} view"
-            aria-current={activeView === view ? "page" : undefined}
-            onclick={() => void selectView(view)}
           >
             {@render viewIcon(view)}
-            <span class="primary-view-more-item-label">
+            <span class="primary-view-label">
               {viewLabel(view)}
               {#if view === "trash" && trashCount > 0}
                 <span class="primary-view-count">{trashCount}</span>
               {/if}
             </span>
-          </Button>
+          </SegmentedControlItem>
         {/each}
-      </div>
-    </PopoverContent>
-  </Popover>
+      </SegmentedControl>
+    {/key}
+  {/if}
+
+  {#if hiddenViews.length > 0}
+    <Popover bind:open={moreOpen}>
+      <PopoverTrigger
+        class="primary-view-tab primary-view-more{overflowActive ? ' active' : ''}"
+        data-view={overflowActive ? activeView : "more"}
+        title={overflowActive ? viewTitle(activeView) : "More views"}
+        aria-label={moreLabel}
+      >
+        {#if overflowActive}
+          {@render viewIcon(activeView)}
+          <span class="primary-view-label">
+            {viewLabel(activeView)}
+            {#if activeView === "trash" && trashCount > 0}
+              <span class="primary-view-count">{trashCount}</span>
+            {/if}
+          </span>
+        {:else}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+          <span class="primary-view-label">More</span>
+        {/if}
+      </PopoverTrigger>
+      <PopoverContent
+        class="primary-view-more-popover"
+        side="bottom"
+        align="end"
+        sideOffset={8}
+        collisionPadding={12}
+      >
+        <PopoverTitle class="primary-view-more-title">More notes views</PopoverTitle>
+        <div class="primary-view-more-grid" style:--more-cols={moreCols}>
+          {#each hiddenViews as view (view)}
+            <Button
+              class="primary-view-more-item"
+              data-view={view}
+              title={viewTitle(view)}
+              aria-label="{viewLabel(view)} view"
+              aria-current={activeView === view ? "page" : undefined}
+              onclick={() => void selectView(view)}
+            >
+              {@render viewIcon(view)}
+              <span class="primary-view-more-item-label">
+                {viewLabel(view)}
+                {#if view === "trash" && trashCount > 0}
+                  <span class="primary-view-count">{trashCount}</span>
+                {/if}
+              </span>
+            </Button>
+          {/each}
+        </div>
+      </PopoverContent>
+    </Popover>
+  {/if}
 </div>
 
 <style>
   .primary-view-tabs {
+    position: relative;
     display: flex;
     align-items: center;
-    width: max-content;
+    width: 100%;
     max-width: 100%;
+    min-width: 0;
     background: color-mix(in srgb, var(--color-secondary, #64748b) 12%, transparent);
     border-radius: 6px;
     padding: 3px;
     gap: 3px;
     box-sizing: border-box;
-    min-width: max-content;
     min-height: 38px;
+  }
+
+  .primary-view-measure {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    white-space: nowrap;
   }
 
   :global(html[data-theme="dark"]) .primary-view-tabs,
@@ -262,9 +403,10 @@
     display: flex;
     align-items: center;
     flex: 1 1 auto;
-    min-width: max-content;
+    min-width: 0;
     min-height: 32px;
     gap: 3px;
+    overflow: hidden;
     isolation: isolate;
   }
 
@@ -272,7 +414,7 @@
   :global(button.primary-view-tab) {
     position: relative;
     z-index: 1;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     min-width: max-content;
     display: inline-flex;
     align-items: center;
@@ -346,6 +488,7 @@
 
   :global(.primary-view-more) {
     flex: 0 0 auto;
+    margin-left: auto;
   }
 
   .primary-view-count {
@@ -458,7 +601,6 @@
 
   :global(.primary-view-more-popover) {
     width: max-content;
-    min-width: min(28.5rem, calc(100vw - 1.5rem));
     max-width: calc(100vw - 1.5rem);
     padding: 0.75rem;
     border-radius: 8px;
@@ -486,7 +628,7 @@
 
   .primary-view-more-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(8.5rem, 1fr));
+    grid-template-columns: repeat(var(--more-cols, 3), minmax(8.5rem, 1fr));
     gap: 0.5rem;
   }
 
@@ -590,7 +732,7 @@
 
   @media (max-width: 679px) {
     .primary-view-more-grid {
-      grid-template-columns: repeat(3, minmax(8.5rem, 1fr));
+      grid-template-columns: repeat(var(--more-cols, 3), minmax(8.5rem, 1fr));
     }
   }
 </style>

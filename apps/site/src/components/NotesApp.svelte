@@ -8224,7 +8224,7 @@
     flex: 1 1 auto;
     flex-wrap: nowrap;
     gap: 0.5rem;
-    min-width: max-content;
+    min-width: 0;
   }
 
   .header-brand {
@@ -8247,15 +8247,16 @@
     align-items: center;
     flex: 1 1 auto;
     gap: 0.5rem;
-    min-width: max-content;
+    min-width: 0;
   }
 
   .header-pc-filters :global(.primary-view-tabs) {
-    width: max-content;
+    width: 100%;
     max-width: 100%;
     height: auto;
     min-height: 38px;
-    flex-shrink: 0;
+    min-width: 0;
+    flex: 1 1 auto;
     box-sizing: border-box;
   }
 
@@ -8386,7 +8387,7 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    flex-shrink: 1;
+    flex-shrink: 0;
     min-width: 0;
   }
 
@@ -9223,12 +9224,12 @@
 
   @media (max-width: 679px) {
     .notes-header {
-      --header-btn-half-gap: clamp(4px, calc((100vw - 420px) / 10), 14px);
+      --header-btn-half-gap: 0.2rem;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       align-items: safe center;
-      gap: 0.45rem 0;
+      gap: 0.45rem 0.4rem;
       padding: max(0.5rem, env(safe-area-inset-top, 0px)) 0.65rem 0.5rem;
     }
 
@@ -9253,6 +9254,7 @@
 
     .header-right,
     .header-quick-tools,
+    .header-new-group,
     .header-utilities,
     .notes-header :global(.notes-app-utilities) {
       display: contents;
@@ -9266,7 +9268,8 @@
     button.clipboard-note-btn {
       order: 2;
       position: relative !important;
-      flex-shrink: 0;
+      flex: 1 1 auto;
+      min-width: 0;
       height: 34px !important;
       padding: 0 0.42rem !important;
       gap: 0.22rem !important;
@@ -9281,15 +9284,12 @@
       flex-shrink: 0;
     }
 
-    .header-new-group {
-      order: 3;
-      gap: 0.28rem;
-    }
-
     .new-note-btn,
     button.new-note-btn {
+      order: 3;
       position: relative !important;
-      flex-shrink: 0;
+      flex: 1 1 auto;
+      min-width: 0;
       height: 34px !important;
       padding: 0 0.5rem !important;
       gap: 0.22rem !important;
@@ -9369,10 +9369,6 @@
   }
 
   @media (max-width: 479px) {
-    .notes-header {
-      --header-btn-half-gap: clamp(2px, calc((100vw - 355px) / 10), 10px);
-    }
-
     .header-title {
       display: none;
     }
