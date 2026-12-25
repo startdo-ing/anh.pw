@@ -51,6 +51,7 @@
     spaceChipHue,
     spaceUrlHost,
   } from "../lib/notes/spaceViews"
+  import { isEmptySuggestion, type ViewSuggestion } from "../lib/notes/viewSuggest"
   import { toast } from "../lib/toast"
 
   interface Props {
@@ -171,6 +172,9 @@
   let filterProperty = $state("content")
   let filterText = $state("")
   let isSaving = $state(false)
+  let askOpen = $state(false)
+  let askText = $state("")
+  let isAsking = $state(false)
 
   onMount(() => {
     const stored = localStorage.getItem(DENSITY_STORAGE_KEY)
@@ -500,6 +504,77 @@
     next.focus()
   }
 
+  // ── Ask this Space (AI) ─────────────────────────────────────────────────────
+
+  /** Declared options plus the values actually in use, for select properties. */
+  function optionsFor(key: string): string[] {
+    const options: string[] = []
+    const add = (value: unknown) => {
+      if (typeof value === "string" && value && !options.includes(value)) options.push(value)
+    }
+    for (const memo of memos) {
+      const declared = (memo.metadata as { customOptions?: Record<string, unknown> } | null)
+        ?.customOptions?.[key]
+      if (Array.isArray(declared)) declared.forEach(add)
+    }
+    for (const memo of memos) add(readSpaceValue(memo, key))
+    return options.slice(0, 24)
+  }
+
+  function applySuggestion(suggestion: ViewSuggestion) {
+    const columnFilters: Record<string, string> = {}
+    const conditions: SpaceViewCondition[] = []
+    for (const condition of suggestion.conditions) {
+      if (condition.op === "contains" && condition.value != null) {
+        columnFilters[condition.key] = String(condition.value)
+      } else {
+        conditions.push(condition)
+      }
+    }
+    patchDraft({
+      search: suggestion.search,
+      columnFilters,
+      conditions,
+      groupBy: suggestion.groupBy,
+      ...(suggestion.sort ? { sortKey: suggestion.sort.key, sortDir: suggestion.sort.dir } : {}),
+    })
+  }
+
+  async function askAi() {
+    const question = askText.trim()
+    if (question.length < 3 || isAsking) return
+    isAsking = true
+    try {
+      // Property names, types and options only: note content never leaves the page.
+      const data = await request<{ suggestion: ViewSuggestion }>(
+        "POST",
+        "/api/notes/views/suggest",
+        {
+          space,
+          question,
+          properties: orderedKeys.map((key) => ({
+            key,
+            type: typeOf(key),
+            ...(typeOf(key) === "select" ? { options: optionsFor(key) } : {}),
+          })),
+        },
+      )
+      if (isEmptySuggestion(data.suggestion)) {
+        toast.error(data.suggestion.explanation || "That could not be turned into a view.")
+        return
+      }
+      applySuggestion(data.suggestion)
+      if (data.suggestion.name) createName = data.suggestion.name
+      askOpen = false
+      askText = ""
+      toast.success(data.suggestion.explanation || "View updated")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The AI request failed")
+    } finally {
+      isAsking = false
+    }
+  }
+
   // ── Saved views ─────────────────────────────────────────────────────────────
 
   async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -662,6 +737,9 @@
       <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />
     {:else if name === "pin"}
       <path d="M9.5 2.5 13.5 6.5 11 7.5 8.5 10 8 13 3 8 6 7.5 8.5 5l1-2.5ZM5.5 10.5 2.5 13.5" />
+    {:else if name === "sparkle"}
+      <path d="M8 2.5 9.3 6.2 13 7.5 9.3 8.8 8 12.5 6.7 8.8 3 7.5 6.7 6.2 8 2.5Z" />
+      <path d="M12.5 11v2.5M11.25 12.25h2.5" />
     {:else if name === "arrow-up"}
       <path d="M8 12.5v-9M4.5 7 8 3.5 11.5 7" />
     {:else if name === "arrow-down"}
@@ -938,6 +1016,57 @@
       </label>
 
       <div class="sw-tool-row">
+      <Popover open={askOpen} onOpenChange={(open) => (askOpen = open)}>
+        <PopoverTrigger class="sw-btn sw-tool sw-ask">
+          {@render icon("sparkle")}<span>Ask</span>
+        </PopoverTrigger>
+        <PopoverContent class="sw-pop sw-pop-wide" side="bottom" align="start" sideOffset={6}>
+          <PopoverTitle class="sw-pop-title">Ask this Space</PopoverTitle>
+          <p class="sw-pop-copy">
+            Describe what you want to see. The filter, sort and grouping are set for you, and you
+            can adjust or save them afterwards.
+          </p>
+          <form
+            class="sw-pop-form"
+            onsubmit={(event) => {
+              event.preventDefault()
+              void askAi()
+            }}
+          >
+            <label class="sw-field">
+              <span>Request</span>
+              <textarea
+                bind:value={askText}
+                rows="3"
+                maxlength="300"
+                placeholder="e.g. active tools renewing in the next 30 days, most expensive first"
+                onkeydown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault()
+                    void askAi()
+                  }
+                }}
+              ></textarea>
+            </label>
+            <button
+              type="submit"
+              class="sw-btn sw-btn-primary"
+              disabled={isAsking || askText.trim().length < 3}
+            >
+              {#if isAsking}
+                <span class="sw-spinner" aria-hidden="true"></span> Working…
+              {:else}
+                {@render icon("sparkle")} Build view
+              {/if}
+            </button>
+            <p class="sw-pop-note">
+              Sends the property names and options of this Space to your AI provider. Note text is
+              not sent.
+            </p>
+          </form>
+        </PopoverContent>
+      </Popover>
+
       <Popover open={filterOpen} onOpenChange={(open) => (filterOpen = open)}>
         <PopoverTrigger class="sw-btn sw-tool" data-active={activeFilterCount > 0 ? "" : undefined}>
           {@render icon("filter")}<span>Filter</span>
@@ -1488,6 +1617,9 @@
     border-color: transparent;
     background: var(--color-tertiary-soft, #f8e7e2);
     color: var(--color-tertiary-hover, #b03e26);
+  }
+  .sw :global(.sw-ask .sw-icon) {
+    color: var(--color-tertiary, #c84b31);
   }
   .sw :global(.sw-tool > span:not(.sw-badge)) {
     max-width: 11rem;
@@ -2386,6 +2518,42 @@
     /* 16px keeps iOS from zooming the page on focus. */
     font-size: max(16px, 0.9rem);
     font-weight: 400;
+  }
+  :global(.sw-pop-wide) {
+    width: min(23rem, calc(100vw - 2rem));
+  }
+  :global(.sw-pop .sw-field textarea) {
+    width: 100%;
+    min-height: 4.5rem;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--color-border-strong, #d6cfc3);
+    border-radius: var(--radius-md, 6px);
+    background: var(--color-surface, #fff);
+    color: var(--color-primary, #1c1917);
+    font: inherit;
+    font-size: max(16px, 0.9rem);
+    font-weight: 400;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  :global(.sw-pop-note) {
+    margin: 0;
+    color: var(--color-secondary, #655d53);
+    font-size: 0.74rem;
+    line-height: 1.45;
+  }
+  :global(.sw-pop .sw-spinner) {
+    width: 0.85rem;
+    height: 0.85rem;
+    border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: sw-spin 600ms linear infinite;
+  }
+  @keyframes sw-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
   :global(.sw-pop-danger) {
     display: flex;
