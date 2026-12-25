@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SectionDraft } from "../../../lib/notes/settings/draft.svelte"
   import type { NotesSettingsSectionProps } from "../../../lib/notes/settings/ui"
+  import MemoryManager from "../../assistant/MemoryManager.svelte"
   import SettingsSection from "../SettingsSection.svelte"
   import SettingToggle from "../SettingToggle.svelte"
 
@@ -50,6 +51,8 @@
       </p>
     </div>
   </div>
+
+  <MemoryManager {messages} memoryEnabled={settings.ai.memoryEnabled} />
 </SettingsSection>
 
 <style>

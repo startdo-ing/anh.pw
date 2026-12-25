@@ -672,6 +672,30 @@
       hasUniversalResults,
   )
 
+  // "Ask the assistant: <query>" when nothing else matches, or when the query starts with "?".
+  // It only opens the assistant with the question in the composer; nothing is sent from here.
+  const assistantQuestion = $derived(query.replace(/^\?+\s*/, "").slice(0, 400))
+  const showAskAssistant = $derived(
+    isAdmin &&
+      assistantQuestion.length >= 2 &&
+      (query.startsWith("?") || (!loading && !hasResults)),
+  )
+
+  function askAssistant() {
+    const params = { q: assistantQuestion }
+    close()
+    if (typeof window === "undefined") return
+    if (window.location.pathname === "/notes") {
+      window.dispatchEvent(
+        new CustomEvent<NotesOpenViewDetail>(NOTES_OPEN_VIEW_EVENT, {
+          detail: { view: "assistant", params },
+        }),
+      )
+      return
+    }
+    window.location.href = `/notes?view=assistant&m_q=${encodeURIComponent(assistantQuestion)}`
+  }
+
   function applyDefaultScopeFromContext() {
     if (!isAdmin) return
     if (effectivePagePath === "/notes") {
@@ -1306,6 +1330,23 @@
                       <span class="command-item__meta">{item.href}</span>
                     </Command.LinkItem>
                   {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+
+            {#if showAskAssistant}
+              <Command.Group value="assistant">
+                <Command.GroupItems>
+                  <Command.Item
+                    value="action:ask-assistant"
+                    class="command-item"
+                    onSelect={askAssistant}
+                  >
+                    <span class="command-item__label">
+                      {messages["assistant.command.ask"].replace("{query}", assistantQuestion)}
+                    </span>
+                    <span class="command-item__meta">{messages["notesView.assistant"]}</span>
+                  </Command.Item>
                 </Command.GroupItems>
               </Command.Group>
             {/if}

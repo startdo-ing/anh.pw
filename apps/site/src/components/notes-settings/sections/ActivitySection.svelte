@@ -13,6 +13,7 @@
     tool: string
     summary: string
     entityType: string
+    conversationId?: string | null
     status: "applied" | "undone" | "undo_failed"
     undoError: string | null
     createdAt: string
@@ -142,6 +143,15 @@
               <time datetime={action.createdAt}>{timeFormat.format(new Date(action.createdAt))}</time>
               <span aria-hidden="true">·</span>
               <span class="activity-item__status">{messages[`settings.activity.status.${action.status}`]}</span>
+              {#if action.conversationId}
+                <span aria-hidden="true">·</span>
+                <a
+                  class="activity-item__conversation"
+                  href="/notes?view=assistant&m_c={action.conversationId}"
+                >
+                  {messages["assistant.activity.openConversation"]}
+                </a>
+              {/if}
             </p>
             {#if action.status === "undo_failed" && action.undoError}
               <p class="activity-item__error">
@@ -248,6 +258,21 @@
   .activity-item__source {
     font-weight: 600;
     text-transform: capitalize;
+  }
+
+  .activity-item__conversation {
+    color: var(--color-secondary);
+    font-weight: 600;
+    text-underline-offset: 2px;
+  }
+
+  .activity-item__conversation:hover {
+    color: var(--color-primary);
+  }
+
+  .activity-item__conversation:focus-visible {
+    outline: 2px solid var(--color-tertiary);
+    outline-offset: 2px;
   }
 
   .activity-item[data-status="undo_failed"] .activity-item__status {
