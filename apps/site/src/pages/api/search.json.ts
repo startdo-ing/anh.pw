@@ -4,6 +4,8 @@ import type { APIRoute } from "astro"
 import { and, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm"
 import { fuseWithRrf } from "../../lib/ai/embeddings"
 import { CACHE_NO_STORE, CACHE_SHORT } from "../../lib/http/cacheControl"
+import { getClientIp } from "../../lib/http/clientIp"
+import { createRateLimiter } from "../../lib/http/rateLimit"
 import { DEFAULT_LOCALE, isLocale, resolveContentLocalization } from "../../lib/i18n"
 import { deriveMemoTitleAndDescription, isMemoMaturity } from "../../lib/knowledge/refs"
 import { listTranslationsForMany } from "../../lib/models/content"
@@ -22,31 +24,17 @@ interface SearchHit {
   url: string
 }
 
-// Lightweight bounded rate limiter for semantic embedding calls (30 req / 5 min per IP)
-const SEMANTIC_WINDOW_MS = 5 * 60 * 1000
-const SEMANTIC_MAX_PER_WINDOW = 30
-const SEMANTIC_MAX_BUCKETS = 5_000
-const semanticBuckets = new Map<string, { count: number; resetAt: number }>()
+// Semantic search costs one embedding call: 30 / 5 min per client, 600 / hour site-wide.
+// Over the limit the endpoint still answers, with keyword results only.
+const semanticLimiter = createRateLimiter({ max: 30, windowMs: 5 * 60 * 1000 })
+const semanticGlobalLimiter = createRateLimiter({
+  max: 600,
+  windowMs: 60 * 60 * 1000,
+  maxBuckets: 2,
+})
 
 function allowSemanticSearch(ip: string): boolean {
-  const now = Date.now()
-  if (semanticBuckets.size >= SEMANTIC_MAX_BUCKETS) {
-    for (const [k, v] of semanticBuckets) {
-      if (v.resetAt <= now) semanticBuckets.delete(k)
-    }
-    if (semanticBuckets.size >= SEMANTIC_MAX_BUCKETS) {
-      const oldest = semanticBuckets.keys().next().value
-      if (oldest !== undefined) semanticBuckets.delete(oldest)
-    }
-  }
-  const bucket = semanticBuckets.get(ip)
-  if (!bucket || bucket.resetAt <= now) {
-    semanticBuckets.set(ip, { count: 1, resetAt: now + SEMANTIC_WINDOW_MS })
-    return true
-  }
-  if (bucket.count >= SEMANTIC_MAX_PER_WINDOW) return false
-  bucket.count += 1
-  return true
+  return semanticLimiter.hit(ip).allowed && semanticGlobalLimiter.hit("all").allowed
 }
 
 export const GET: APIRoute = async ({ url, locals, request, clientAddress }) => {
@@ -64,7 +52,7 @@ export const GET: APIRoute = async ({ url, locals, request, clientAddress }) => 
   }
 
   const pattern = `%${escapeIlikePattern(q)}%`
-  const clientIp = request.headers.get("cf-connecting-ip")?.trim() || clientAddress || "unknown"
+  const clientIp = getClientIp(request, clientAddress)
   const hasLettersOrDigits = /[\p{L}\p{N}]/u.test(q)
   const shouldRunSemantic = hasLettersOrDigits && allowSemanticSearch(clientIp)
 

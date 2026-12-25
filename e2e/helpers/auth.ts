@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm"
 import { SESSION_AUTH_KEY, SESSION_COOKIE_NAME } from "../../apps/site/src/lib/auth/constants.ts"
-import { encodeSession } from "../../apps/site/src/lib/auth/session.ts"
+import { createAdminAuth, encodeSession } from "../../apps/site/src/lib/auth/session.ts"
 import { db } from "../../packages/db/src/client.ts"
 import { users } from "../../packages/db/src/schema.ts"
 
@@ -30,7 +30,7 @@ export async function ensureE2EAdminSessionCookie(): Promise<{
   if (!user) throw new Error("Failed to create e2e admin user")
 
   const baseURL = process.env.APP_URL?.replace(/\/$/, "") || "http://localhost:3512"
-  const value = encodeURIComponent(encodeSession({ [SESSION_AUTH_KEY]: { userId: user.id } }))
+  const value = encodeURIComponent(encodeSession({ [SESSION_AUTH_KEY]: createAdminAuth(user.id) }))
 
   return {
     userId: user.id,

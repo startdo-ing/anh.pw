@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { authenticateManagementToken } from "../auth/managementToken"
 import {
   countActiveApiTokens,
@@ -9,6 +9,20 @@ import {
 } from "./apiTokens"
 
 describe("API tokens model + bearer auth (db)", () => {
+  // With no env token and no other active DB token the API answers 503 ("disabled")
+  // instead of 401, so the result depended on whatever else was in the database.
+  // Pin an env token so a revoked token is always a plain 401.
+  const originalEnvToken = process.env.MANAGEMENT_API_TOKEN
+
+  beforeAll(() => {
+    process.env.MANAGEMENT_API_TOKEN = `test-env-token-${Date.now()}-not-the-one-under-test`
+  })
+
+  afterAll(() => {
+    if (originalEnvToken === undefined) delete process.env.MANAGEMENT_API_TOKEN
+    else process.env.MANAGEMENT_API_TOKEN = originalEnvToken
+  })
+
   test("creates, authenticates, scopes, revokes, and deletes an API token", async () => {
     const { token, plaintextToken } = await createApiToken({
       name: `test-agent-${Date.now()}`,

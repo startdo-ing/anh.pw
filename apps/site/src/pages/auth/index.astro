@@ -21,7 +21,13 @@ const configured = diag.configured
 const flashError = popFlash(session, FLASH_ERROR_KEY)
 const flashNotice = popFlash(session, FLASH_NOTICE_KEY)
 
-const loginUrl = adminLoginUrl(returnTo)
+// After a rejected sign-in, force Keycloak to show its login form again so a
+// different account can be chosen instead of silently reusing the SSO session.
+const switchAccount = Astro.url.searchParams.get("switch") === "1"
+const baseLoginUrl = adminLoginUrl(returnTo)
+const loginUrl = switchAccount
+  ? `${baseLoginUrl}${baseLoginUrl.includes("?") ? "&" : "?"}switch=1`
+  : baseLoginUrl
 
 // /auth is an error landing page only — do not bounce back to /auth/login (avoids redirect loops)
 ---

@@ -9,8 +9,11 @@ import {
 } from "./lib/auth/constants"
 import { hasPermission } from "./lib/auth/permissions"
 import { adminLoginUrl } from "./lib/auth/returnTo"
-import { commitSession, flash, readSession, redirectTo } from "./lib/auth/session"
+import { commitSession, createAdminAuth, flash, readSession, redirectTo } from "./lib/auth/session"
 import { isPublicCacheableApi } from "./lib/http/cacheControl"
+import { getClientIp, safeClientAddress } from "./lib/http/clientIp"
+import { isForbiddenCrossSiteRequest } from "./lib/http/originCheck"
+import { createRateLimiter, retryAfterSeconds } from "./lib/http/rateLimit"
 import {
   buildLocaleCookie,
   isLocale,
@@ -45,22 +48,8 @@ function finish(
   return withLocaleCookie(commitSession(response, session), langParam, locale)
 }
 
-const authRateLimiter = (() => {
-  const windows = new Map<string, number[]>()
-  const maxRequests = 30
-  const windowMs = 60_000
-  return {
-    isAllowed(ip: string): boolean {
-      const now = Date.now()
-      const cutoff = now - windowMs
-      const timestamps = (windows.get(ip) ?? []).filter((t) => t > cutoff)
-      if (timestamps.length >= maxRequests) return false
-      timestamps.push(now)
-      windows.set(ip, timestamps)
-      return true
-    },
-  }
-})()
+/** Login entry points: 30 requests / minute / client. */
+const authRateLimiter = createRateLimiter({ max: 30, windowMs: 60_000 })
 
 function isAdminProtectedPath(pathname: string): boolean {
   if (pathname === "/notes" || pathname === "/notes/") {
@@ -99,14 +88,34 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { request, url } = context
   const pathname = url.pathname
 
+  // Refuse cross-site state-changing requests before any handler or DB work runs.
+  if (
+    isForbiddenCrossSiteRequest({
+      method: request.method,
+      pathname,
+      origin: request.headers.get("origin"),
+      secFetchSite: request.headers.get("sec-fetch-site"),
+      host: request.headers.get("host"),
+      forwardedHost: request.headers.get("x-forwarded-host"),
+      appUrl: process.env.APP_URL,
+    })
+  ) {
+    return new Response("Cross-site request blocked.", {
+      status: 403,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    })
+  }
+
   if (
     pathname !== "/health" &&
     !pathname.startsWith("/_astro/") &&
     !pathname.startsWith("/media/") &&
     !pathname.startsWith("/images/")
   ) {
+    // Scheduled posts must be live before the page renders, so this one is awaited.
     await ensureScheduledPostsPublished()
-    await ensureNoteLifecycleReminders()
+    // Reminders only send Telegram messages; never make a visitor wait on that.
+    void ensureNoteLifecycleReminders()
   }
 
   const session = readSession(request)
@@ -120,12 +129,21 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.isAdmin = false
 
   if (shouldRateLimitAuth(pathname, url.searchParams)) {
-    const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      request.headers.get("x-real-ip") ??
-      "unknown"
-    if (!authRateLimiter.isAllowed(ip)) {
-      return finish(new Response("Too Many Requests", { status: 429 }), session, langParam, locale)
+    const ip = getClientIp(
+      request,
+      safeClientAddress(() => context.clientAddress),
+    )
+    const limit = authRateLimiter.hit(ip)
+    if (!limit.allowed) {
+      return finish(
+        new Response("Too Many Requests", {
+          status: 429,
+          headers: { "Retry-After": retryAfterSeconds(limit) },
+        }),
+        session,
+        langParam,
+        locale,
+      )
     }
   }
 
@@ -207,7 +225,7 @@ async function handleFirstAdminClaim(session: SessionState) {
     return redirectTo("/dash")
   }
 
-  session[SESSION_AUTH_KEY] = { userId: viewer.id }
+  session[SESSION_AUTH_KEY] = createAdminAuth(viewer.id)
   session.pendingBootstrap = undefined
   flash(session, FLASH_NOTICE_KEY, `${viewer.email} is now the first admin.`)
   return redirectTo(pending.returnTo ?? "/dash")

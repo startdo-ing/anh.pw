@@ -1,17 +1,13 @@
-import { createHmac, timingSafeEqual } from "node:crypto"
+import { signValue, verifySignature } from "./secret"
 
-const PREVIEW_SECRET = process.env.SESSION_SECRET ?? "dev-secret-at-least-32-chars-long!!"
+const PREVIEW_PURPOSE = "preview/v1"
 const PREVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
-
-function sign(payload: string): string {
-  return createHmac("sha256", PREVIEW_SECRET).update(payload).digest("base64url")
-}
 
 /** Create a signed, expiring preview token for a draft content item. */
 export function createPreviewToken(contentId: string): string {
   const expires = Date.now() + PREVIEW_TTL_MS
   const payload = `${contentId}.${expires}`
-  return `${Buffer.from(payload).toString("base64url")}.${sign(payload)}`
+  return `${Buffer.from(payload).toString("base64url")}.${signValue(PREVIEW_PURPOSE, payload)}`
 }
 
 /** Verify a preview token belongs to the given content item and hasn't expired. */
@@ -29,12 +25,7 @@ export function verifyPreviewToken(contentId: string, token: string): boolean {
     return false
   }
 
-  const expectedSignature = sign(payload)
-  const sigBuf = Buffer.from(signature)
-  const expectedBuf = Buffer.from(expectedSignature)
-  if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
-    return false
-  }
+  if (!verifySignature(PREVIEW_PURPOSE, payload, signature)) return false
 
   const [tokenContentId, expiresRaw] = payload.split(".")
   const expires = Number(expiresRaw)

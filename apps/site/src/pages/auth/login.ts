@@ -49,6 +49,11 @@ export const GET: APIRoute = async ({ locals, url }) => {
   authUrl.searchParams.set("state", state)
   authUrl.searchParams.set("code_challenge", codeChallenge)
   authUrl.searchParams.set("code_challenge_method", "S256")
+  // Force the Keycloak login form (ignore any existing SSO session) so a different
+  // account can be chosen after a rejected sign-in.
+  if (url.searchParams.get("switch") === "1") {
+    authUrl.searchParams.set("prompt", "login")
+  }
 
   return redirectTo(authUrl.toString())
 }

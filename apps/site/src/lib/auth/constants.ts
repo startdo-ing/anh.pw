@@ -1,6 +1,9 @@
 // Session cookie
 export const SESSION_COOKIE_NAME = "anh_session"
+/** Idle timeout in seconds. Enforced by the browser (Max-Age) AND by the server (signed `_iat`). */
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 14 // 14 days
+/** Hard cap on one admin login in seconds, however active the session stays. */
+export const ADMIN_SESSION_ABSOLUTE_MAX_AGE = 60 * 60 * 24 * 60 // 60 days
 
 // Session state keys
 export const SESSION_AUTH_KEY = "auth"
@@ -27,7 +30,10 @@ export const FLASH_SLUG_CONFLICT_KEY = "flashSlugConflict"
 export const TRUST_THRESHOLD = 3
 
 export interface SessionState {
-  [SESSION_AUTH_KEY]?: { userId: string }
+  /** Unix seconds when this cookie was last signed. Set by `encodeSession`; never trust a client value. */
+  _iat?: number
+  /** `at` = unix seconds of the Keycloak login that created this admin session. */
+  [SESSION_AUTH_KEY]?: { userId: string; at?: number }
   [KEYCLOAK_SESSION_KEY]?: { idToken?: string; accessToken?: string }
   [READER_AUTH_KEY]?: { sub: string; displayName: string; avatarUrl?: string }
   [ADMIN_OIDC_STATE_KEY]?: string

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test"
-import { extractCandidatePageImages, extractReadableHtmlText, extractResearchUrls } from "./unfurl"
+import {
+  assertSafeUrl,
+  extractCandidatePageImages,
+  extractReadableHtmlText,
+  extractResearchUrls,
+  isPrivateOrLocalAddress,
+} from "./unfurl"
 
 describe("unfurl research helpers", () => {
   it("extracts readable main article text and strips nav/scripts/styles", () => {
@@ -72,5 +78,84 @@ describe("unfurl research helpers", () => {
 
     const urls = extractResearchUrls(markdown, ["https://bun.sh/blog/bun-v1.3"])
     expect(urls).toEqual(["https://bun.sh/blog/bun-v1.3", "https://docs.astro.build/"])
+  })
+})
+
+describe("private address detection (SSRF guard)", () => {
+  it("flags loopback, RFC 1918, link-local, CGNAT and reserved IPv4 ranges", () => {
+    for (const ip of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "172.16.0.1",
+      "172.31.255.255",
+      "192.168.1.1",
+      "169.254.169.254",
+      "100.64.0.1",
+      "0.0.0.0",
+      "192.0.0.8",
+      "198.18.0.1",
+      "224.0.0.1",
+      "255.255.255.255",
+    ]) {
+      expect(isPrivateOrLocalAddress(ip)).toBe(true)
+    }
+  })
+
+  it("allows ordinary public addresses", () => {
+    for (const ip of [
+      "1.1.1.1",
+      "8.8.8.8",
+      "172.32.0.1",
+      "103.77.160.220",
+      "2606:4700:4700::1111",
+    ]) {
+      expect(isPrivateOrLocalAddress(ip)).toBe(false)
+    }
+  })
+
+  it("flags IPv6 loopback, ULA, link-local, multicast and embedded IPv4", () => {
+    for (const ip of [
+      "::1",
+      "::",
+      "fc00::1",
+      "fd12:3456::1",
+      "fe80::1",
+      "febf::1",
+      "ff02::1",
+      "::ffff:127.0.0.1",
+      "::ffff:7f00:1",
+      "::ffff:a9fe:a9fe",
+      "64:ff9b::7f00:1",
+      "64:ff9b::10.0.0.1",
+    ]) {
+      expect(isPrivateOrLocalAddress(ip)).toBe(true)
+    }
+  })
+
+  it("treats anything that is not an IP as unsafe", () => {
+    expect(isPrivateOrLocalAddress("example.com")).toBe(true)
+  })
+
+  it("rejects local and private URL literals without touching the network", async () => {
+    for (const url of [
+      "http://localhost:3512/",
+      "http://app.localhost/",
+      "http://printer.local/",
+      "http://127.0.0.1:5432/",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://[::1]:3512/",
+      "http://[::ffff:127.0.0.1]/",
+      "http://[fd00::1]/",
+      "http://user:pass@1.1.1.1/",
+      "ftp://1.1.1.1/",
+      "file:///etc/passwd",
+    ]) {
+      await expect(assertSafeUrl(url)).rejects.toThrow()
+    }
+  })
+
+  it("accepts a public IP literal", async () => {
+    const url = await assertSafeUrl("https://1.1.1.1/dns-query")
+    expect(url.hostname).toBe("1.1.1.1")
   })
 })

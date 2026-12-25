@@ -5,6 +5,8 @@ import { and, eq, ilike, inArray, isNull, or } from "drizzle-orm"
 import { callAiChat } from "../../../lib/ai/client"
 import { jsonError } from "../../../lib/api/jsonResponse"
 import { CACHE_NO_STORE } from "../../../lib/http/cacheControl"
+import { getClientIp } from "../../../lib/http/clientIp"
+import { createRateLimiter, retryAfterSeconds } from "../../../lib/http/rateLimit"
 import {
   deriveMemoTitleAndDescription,
   type KnowledgeEntityType,
@@ -21,32 +23,11 @@ export interface AskCitation {
   snippet: string
 }
 
-// Bounded in-memory rate limiter (20 requests / 10 minutes per IP, max 5,000 entries)
-const RATE_WINDOW_MS = 10 * 60 * 1000
-const RATE_MAX = 20
-const MAX_RATE_BUCKETS = 5_000
-const rateBuckets = new Map<string, { count: number; resetAt: number }>()
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now()
-  if (rateBuckets.size >= MAX_RATE_BUCKETS) {
-    for (const [key, entry] of rateBuckets) {
-      if (entry.resetAt <= now) rateBuckets.delete(key)
-    }
-    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
-      const oldest = rateBuckets.keys().next().value
-      if (oldest !== undefined) rateBuckets.delete(oldest)
-    }
-  }
-  const bucket = rateBuckets.get(ip)
-  if (!bucket || bucket.resetAt <= now) {
-    rateBuckets.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS })
-    return true
-  }
-  if (bucket.count >= RATE_MAX) return false
-  bucket.count += 1
-  return true
-}
+// Per client: 20 questions / 10 minutes.
+const askLimiter = createRateLimiter({ max: 20, windowMs: 10 * 60 * 1000 })
+// Whole site: a hard ceiling on LLM spend from this public endpoint, whatever the
+// number of client addresses (botnets, rotating proxies).
+const askGlobalLimiter = createRateLimiter({ max: 300, windowMs: 60 * 60 * 1000, maxBuckets: 2 })
 
 async function fallbackKeywordRetrieval(question: string): Promise<
   Array<{
@@ -129,12 +110,14 @@ async function fallbackKeywordRetrieval(question: string): Promise<
 }
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
-  // Use trusted Cloudflare header or direct socket address; never trust spoofable leftmost X-Forwarded-For
-  const ip = request.headers.get("cf-connecting-ip")?.trim() || clientAddress || "unknown"
+  const ip = getClientIp(request, clientAddress)
 
-  if (!checkRateLimit(ip)) {
+  const perClient = askLimiter.hit(ip)
+  const limited = perClient.allowed ? askGlobalLimiter.hit("all") : perClient
+  if (!limited.allowed) {
     return jsonError("Too many questions right now. Please try again in a few minutes.", {
       status: 429,
+      headers: { "Retry-After": retryAfterSeconds(limited) },
     })
   }
 

@@ -59,6 +59,9 @@ function isPrivateOrLocalIp(ip: string): boolean {
     if (a === 172 && b >= 16 && b <= 31) return true
     if (a === 192 && b === 168) return true
     if (a === 100 && b >= 64 && b <= 127) return true // CGNAT
+    if (a === 192 && b === 0 && (parts[2] ?? 0) === 0) return true // IETF protocol assignments
+    if (a === 198 && (b === 18 || b === 19)) return true // benchmarking
+    if (a >= 224) return true // multicast, reserved, broadcast
     return false
   }
   if (version === 6) {
@@ -66,15 +69,32 @@ function isPrivateOrLocalIp(ip: string): boolean {
     if (normalized === "::1") return true
     if (normalized === "::") return true
     if (normalized.startsWith("fc") || normalized.startsWith("fd")) return true // ULA
-    if (normalized.startsWith("fe80:")) return true // link-local
-    // IPv4-mapped
-    if (normalized.startsWith("::ffff:")) {
-      const v4 = normalized.slice("::ffff:".length)
-      if (isIP(v4) === 4) return isPrivateOrLocalIp(v4)
-    }
+    if (/^fe[89ab]/.test(normalized)) return true // link-local fe80::/10
+    if (normalized.startsWith("ff")) return true // multicast
+    // IPv4-mapped (::ffff:a.b.c.d or ::ffff:hhhh:hhhh) and NAT64 (64:ff9b::/96)
+    const embedded = embeddedIpv4(normalized)
+    if (embedded) return isPrivateOrLocalIp(embedded)
     return false
   }
   return true
+}
+
+/** Extract the IPv4 address embedded in an IPv4-mapped or NAT64 IPv6 address. */
+function embeddedIpv4(normalizedV6: string): string | null {
+  const prefix = ["::ffff:", "64:ff9b::"].find((p) => normalizedV6.startsWith(p))
+  if (!prefix) return null
+  const tail = normalizedV6.slice(prefix.length)
+  if (isIP(tail) === 4) return tail
+  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail)
+  if (!hex) return null
+  const high = Number.parseInt(hex[1] ?? "0", 16)
+  const low = Number.parseInt(hex[2] ?? "0", 16)
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`
+}
+
+/** Exposed for tests. */
+export function isPrivateOrLocalAddress(ip: string): boolean {
+  return isPrivateOrLocalIp(ip)
 }
 
 export async function assertSafeUrl(raw: string): Promise<URL> {
@@ -85,7 +105,9 @@ export async function assertSafeUrl(raw: string): Promise<URL> {
   if (url.username || url.password) {
     throw new Error("URLs with credentials are not allowed.")
   }
-  const hostname = url.hostname
+  // URL.hostname keeps the brackets around IPv6 literals; strip them so the literal
+  // itself is range-checked instead of falling through to a failing DNS lookup.
+  const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase()
   if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) {
     throw new Error("Local URLs are not allowed.")
   }
@@ -208,28 +230,55 @@ async function readLimitedBody(response: Response, maxBytes: number): Promise<Ar
   return out.buffer
 }
 
+const MAX_REDIRECTS = 5
+
+/**
+ * Fetch a remote URL with a timeout, following redirects manually.
+ *
+ * Every hop is passed through `assertSafeUrl` BEFORE it is requested. With
+ * `redirect: "follow"` a public page could bounce the server to an internal
+ * address (127.0.0.1, link-local metadata, RFC 1918) and the request would
+ * already have been sent by the time the final URL was inspected.
+ *
+ * Callers must have validated the first URL; `response.url` is not reliable for
+ * manually-followed chains, so the final URL is returned alongside the response.
+ */
 async function fetchWithTimeout(
   url: string,
   init?: RequestInit,
   timeoutMs = FETCH_TIMEOUT_MS,
-): Promise<Response> {
+): Promise<{ response: Response; finalUrl: string }> {
   const timeoutSignal = AbortSignal.timeout(timeoutMs)
   const combinedSignal = init?.signal
     ? AbortSignal.any([init.signal, timeoutSignal])
     : timeoutSignal
-  return await fetch(url, {
-    ...init,
-    signal: combinedSignal,
-    redirect: "follow",
-    headers: {
-      "User-Agent": USER_AGENT,
-      Accept:
-        init?.headers && "Accept" in (init.headers as Record<string, string>)
-          ? (init.headers as Record<string, string>).Accept
-          : "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-      ...(init?.headers ?? {}),
-    },
-  })
+  const headers = {
+    "User-Agent": USER_AGENT,
+    Accept:
+      init?.headers && "Accept" in (init.headers as Record<string, string>)
+        ? (init.headers as Record<string, string>).Accept
+        : "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+    ...(init?.headers ?? {}),
+  }
+
+  let current = url
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const response = await fetch(current, {
+      ...init,
+      signal: combinedSignal,
+      redirect: "manual",
+      headers,
+    })
+
+    const isRedirect = response.status >= 300 && response.status < 400
+    const location = isRedirect ? response.headers.get("location") : null
+    if (!location) return { response, finalUrl: current }
+
+    await response.body?.cancel().catch(() => {})
+    const next = await assertSafeUrl(new URL(location, current).toString())
+    current = next.toString()
+  }
+  throw new Error("Too many redirects.")
 }
 
 function filenameFromUrl(url: URL, mime: string): string {
@@ -261,7 +310,7 @@ export async function importRemoteImage(
   }
 
   try {
-    const response = await fetchWithTimeout(
+    const { response, finalUrl } = await fetchWithTimeout(
       safe.toString(),
       {
         headers: { Accept: "image/*,*/*;q=0.8" },
@@ -270,8 +319,7 @@ export async function importRemoteImage(
       IMAGE_FETCH_TIMEOUT_MS,
     )
     if (!response.ok) return null
-    const finalUrl = response.url || safe.toString()
-    const finalSafe = await assertSafeUrl(finalUrl)
+    const finalSafe = new URL(finalUrl)
     const contentType = (response.headers.get("content-type") || "").split(";")[0]?.trim() || ""
     if (contentType && !contentType.startsWith("image/")) return null
 
@@ -312,14 +360,11 @@ export async function unfurlUrl(
   options?: { tagNames?: readonly string[] },
 ): Promise<UnfurlResult> {
   const url = await assertSafeUrl(rawUrl.trim())
-  const response = await fetchWithTimeout(url.toString())
+  // Each redirect hop is validated inside fetchWithTimeout before it is requested.
+  const { response, finalUrl } = await fetchWithTimeout(url.toString())
   if (!response.ok) {
     throw new Error(`Could not load page (${response.status}).`)
   }
-
-  // Re-check final URL after redirects
-  const finalUrl = response.url || url.toString()
-  await assertSafeUrl(finalUrl)
 
   const contentType = (response.headers.get("content-type") || "").toLowerCase()
   if (
@@ -582,7 +627,7 @@ export async function fetchPageContext(
   },
 ): Promise<RichPageContext> {
   const url = await assertSafeUrl(rawUrl.trim())
-  const response = await fetchWithTimeout(url.toString(), {
+  const { response, finalUrl } = await fetchWithTimeout(url.toString(), {
     signal: options?.signal,
     headers: {
       Accept:
@@ -593,8 +638,7 @@ export async function fetchPageContext(
     throw new Error(`Could not load page (${response.status}).`)
   }
 
-  const finalUrl = response.url || url.toString()
-  const finalSafeUrl = await assertSafeUrl(finalUrl)
+  const finalSafeUrl = new URL(finalUrl)
   const contentType = (response.headers.get("content-type") || "").toLowerCase()
   const siteNameFallback = finalSafeUrl.hostname.replace(/^www\./, "")
   const tagNames = options?.tagNames ?? [LINK_PREVIEW_MEDIA_TAG]

@@ -43,7 +43,14 @@ function createMemoryStorage(): Storage {
 
 describe("spacePasscode", () => {
   beforeEach(() => {
-    ;(globalThis as { localStorage?: Storage }).localStorage = createMemoryStorage()
+    // defineProperty rather than assignment: another test file may have left a
+    // non-writable `localStorage` behind, which made plain assignment throw
+    // whenever the whole suite ran in one process.
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: createMemoryStorage(),
+    })
   })
 
   test("encodes and decodes ASCII and UTF-8 passcodes in base64", () => {

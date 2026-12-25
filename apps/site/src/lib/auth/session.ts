@@ -1,8 +1,8 @@
-import { createHmac, timingSafeEqual as cryptoTimingSafeEqual } from "node:crypto"
 import {
   ADMIN_OIDC_CODE_VERIFIER_KEY,
   ADMIN_OIDC_RETURN_TO_KEY,
   ADMIN_OIDC_STATE_KEY,
+  ADMIN_SESSION_ABSOLUTE_MAX_AGE,
   FLASH_ERROR_KEY,
   FLASH_NOTICE_KEY,
   FLASH_SLUG_CONFLICT_KEY,
@@ -16,45 +16,100 @@ import {
   SESSION_MAX_AGE,
   type SessionState,
 } from "./constants"
+import { signValue, verifySignature } from "./secret"
 
-const SESSION_SECRET = process.env.SESSION_SECRET ?? "dev-secret-at-least-32-chars-long!!"
+const SESSION_PURPOSE = "session/v2"
 
-/** Encode session state as signed base64 cookie value */
-export function encodeSession(state: SessionState): string {
-  const json = JSON.stringify(state)
-  const b64 = Buffer.from(json).toString("base64url")
-  const sig = simpleHmac(b64, SESSION_SECRET)
-  return `${b64}.${sig}`
+function nowSeconds(now: number): number {
+  return Math.floor(now / 1000)
 }
 
-/** Decode and verify signed session cookie. Returns empty state on tampering/missing. */
-export function decodeSession(value: string): SessionState {
+/** Admin auth entry stamped with the login time (drives the absolute lifetime cap). */
+export function createAdminAuth(
+  userId: string,
+  now = Date.now(),
+): NonNullable<SessionState[typeof SESSION_AUTH_KEY]> {
+  return { userId, at: nowSeconds(now) }
+}
+
+/**
+ * Encode session state as a signed base64url cookie value.
+ * The signing time (`_iat`) is embedded so the server can expire the cookie itself.
+ */
+export function encodeSession(state: SessionState, now = Date.now()): string {
+  const json = JSON.stringify({ ...state, _iat: nowSeconds(now) })
+  const b64 = Buffer.from(json).toString("base64url")
+  return `${b64}.${signValue(SESSION_PURPOSE, b64)}`
+}
+
+/**
+ * Decode and verify a signed session cookie.
+ *
+ * Returns empty state when the value is missing, tampered with, unsigned-time
+ * (legacy cookies), or idle for longer than SESSION_MAX_AGE. Cookie `Max-Age`
+ * alone is only a hint to the browser: without this check a copied cookie would
+ * stay valid forever. The admin login additionally expires after
+ * ADMIN_SESSION_ABSOLUTE_MAX_AGE no matter how active the session is.
+ */
+export function decodeSession(value: string, now = Date.now()): SessionState {
   try {
     const dot = value.lastIndexOf(".")
     if (dot === -1) return {}
     const b64 = value.slice(0, dot)
     const sig = value.slice(dot + 1)
-    const expected = simpleHmac(b64, SESSION_SECRET)
-    if (!timingSafeEqual(sig, expected)) return {}
-    const json = Buffer.from(b64, "base64url").toString("utf-8")
-    return JSON.parse(json) as SessionState
+    if (!verifySignature(SESSION_PURPOSE, b64, sig)) return {}
+
+    const parsed: unknown = JSON.parse(Buffer.from(b64, "base64url").toString("utf-8"))
+    if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const state = parsed as SessionState
+
+    const current = nowSeconds(now)
+    const issuedAt = state._iat
+    if (typeof issuedAt !== "number" || !Number.isFinite(issuedAt)) return {}
+    // Small allowance for clock skew between app instances.
+    if (issuedAt > current + 300) return {}
+    if (current - issuedAt > SESSION_MAX_AGE) return {}
+
+    const auth = state[SESSION_AUTH_KEY]
+    if (auth) {
+      const loginAt = auth.at
+      const valid =
+        typeof auth.userId === "string" &&
+        typeof loginAt === "number" &&
+        Number.isFinite(loginAt) &&
+        current - loginAt <= ADMIN_SESSION_ABSOLUTE_MAX_AGE
+      if (!valid) {
+        delete state[SESSION_AUTH_KEY]
+        delete state[KEYCLOAK_SESSION_KEY]
+      }
+    }
+
+    return state
   } catch {
     return {}
   }
 }
 
+/** Parse one cookie out of a Cookie header. Malformed pairs are skipped, never thrown. */
+function readCookie(header: string, name: string): string | null {
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=")
+    if (eq === -1) continue
+    if (part.slice(0, eq).trim() !== name) continue
+    try {
+      return decodeURIComponent(part.slice(eq + 1).trim())
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
 /** Read the session from the incoming request cookie (middleware entry point only). */
 export function readSession(request: Request): SessionState {
-  const cookieHeader = request.headers.get("cookie") ?? ""
-  const cookies = Object.fromEntries(
-    cookieHeader.split(";").map((c) => {
-      const eq = c.indexOf("=")
-      return [c.slice(0, eq).trim(), c.slice(eq + 1).trim()]
-    }),
-  )
-  const raw = cookies[SESSION_COOKIE_NAME]
+  const raw = readCookie(request.headers.get("cookie") ?? "", SESSION_COOKIE_NAME)
   if (!raw) return {}
-  return decodeSession(decodeURIComponent(raw))
+  return decodeSession(raw)
 }
 
 /** Build a Set-Cookie header string for the session. */
@@ -138,13 +193,4 @@ export function popSlugConflict(state: SessionState): SessionState[typeof FLASH_
   const value = state[FLASH_SLUG_CONFLICT_KEY]
   state[FLASH_SLUG_CONFLICT_KEY] = undefined
   return value
-}
-
-function simpleHmac(data: string, secret: string): string {
-  return createHmac("sha256", secret).update(data).digest("base64url")
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  return cryptoTimingSafeEqual(Buffer.from(a), Buffer.from(b))
 }

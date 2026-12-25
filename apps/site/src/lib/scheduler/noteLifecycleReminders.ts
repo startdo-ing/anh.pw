@@ -9,8 +9,9 @@ import {
 } from "../notes/pulse"
 import { sendTelegramMessage } from "../telegram/bot"
 
-const WORKER_INTERVAL_MS = 60_000
-const CHECK_COOLDOWN_MS = 15_000
+// Reminders are day-granular; the check scans every active note, so keep it infrequent.
+const WORKER_INTERVAL_MS = 10 * 60_000
+const CHECK_COOLDOWN_MS = 10 * 60_000
 const STATE_KEY = Symbol.for("anh.pw.noteLifecycleReminderWorker")
 
 interface SchedulerState {

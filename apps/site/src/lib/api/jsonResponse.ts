@@ -25,11 +25,17 @@ export function jsonOk(
 
 export function jsonError(
   message: string,
-  options?: { status?: number; slugConflict?: unknown; redirectTo?: string },
+  options?: {
+    status?: number
+    slugConflict?: unknown
+    redirectTo?: string
+    /** Extra response headers (e.g. `Retry-After`); never echoed into the body. */
+    headers?: Record<string, string>
+  },
 ): Response {
-  const { status = 400, ...extra } = options ?? {}
+  const { status = 400, headers, ...extra } = options ?? {}
   return Response.json(
     { ok: false, message, ...extra },
-    { status, headers: { "Cache-Control": CACHE_NO_STORE } },
+    { status, headers: { ...headers, "Cache-Control": CACHE_NO_STORE } },
   )
 }

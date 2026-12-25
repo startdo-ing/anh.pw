@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import {
-  applyTheme,
-  nextTheme,
-  resolveTheme,
-  THEME_CHANGE_EVENT,
-  toggleTheme,
-} from "./theme"
+import { applyTheme, nextTheme, resolveTheme, THEME_CHANGE_EVENT, toggleTheme } from "./theme"
 
 interface FakeAnimationCall {
   keyframes: Keyframe[] | PropertyIndexedKeyframes
@@ -90,8 +84,7 @@ describe("theme circular view transition", () => {
         innerWidth: 1000,
         innerHeight: 800,
         matchMedia: (query: string) => ({
-          matches:
-            query === "(prefers-reduced-motion: reduce)" ? reducedMotion : systemDark,
+          matches: query === "(prefers-reduced-motion: reduce)" ? reducedMotion : systemDark,
         }),
         dispatchEvent: (event: Event) => {
           dispatchedEvents.push(event as CustomEvent<string>)
