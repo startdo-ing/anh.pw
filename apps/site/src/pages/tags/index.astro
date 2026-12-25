@@ -2,10 +2,10 @@
 import PageIntro from "../../components/PageIntro.astro"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { createTranslator } from "../../lib/i18n"
-import { getTagsWithCounts } from "../../lib/models/tags"
+import { getPublicTagsWithCounts } from "../../lib/home/publicActivity"
 
 const { t } = createTranslator(Astro.locals.locale)
-const tags = await getTagsWithCounts()
+const tags = await getPublicTagsWithCounts()
 const maxCount = Math.max(1, ...tags.map((tag) => tag.count))
 ---
 

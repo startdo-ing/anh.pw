@@ -8,7 +8,7 @@ import { getPublicTypeCounts } from "../lib/models/content"
 import { listPublicMemos } from "../lib/models/memos"
 import { listShelfItems } from "../lib/models/shelf"
 import { resolveSitePage } from "../lib/models/sitePages"
-import { getTagsWithCounts } from "../lib/models/tags"
+import { getPublicTagsWithCounts } from "../lib/home/publicActivity"
 import { getReleaseInfo } from "../lib/release"
 import { renderMarkdown } from "../lib/renderMarkdown"
 
@@ -30,7 +30,7 @@ const [typeCounts, publicNotesRes, tags, shelfItems, customIntroHtml] = await Pr
     byType: { post: 0, article: 0, image: 0, link: 0, code: 0, video: 0, quote: 0 },
   })),
   listPublicMemos({ limit: 1 }).catch(() => ({ notes: [], total: 0 })),
-  getTagsWithCounts().catch(() => []),
+  getPublicTagsWithCounts().catch(() => []),
   listShelfItems().catch(() => []),
   hasCustomBody
     ? renderMarkdown(page.body, { viewerIsAdmin: isAdmin, locale })
