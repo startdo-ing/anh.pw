@@ -1079,3 +1079,12 @@ export const commentsRelations = relations(comments, ({ one }) => ({
     references: [commentors.keycloakSub],
   }),
 }))
+
+// ─── Feature schema files (/notes personal OS) ────────────────────────────────
+// Each file imports only from drizzle-orm, so re-exporting them here is cycle-free.
+
+export * from "./schema/assistant"
+export * from "./schema/capture"
+export * from "./schema/foundation"
+export * from "./schema/life"
+export * from "./schema/sync"

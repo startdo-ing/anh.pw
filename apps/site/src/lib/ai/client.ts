@@ -1,5 +1,6 @@
 import { getAiPrompt } from "../models/prompts"
 import { type AiConfig, getAiConfig } from "./config"
+import { AiRateLimitError, hitAiGlobalCeiling, recordAiUsage } from "./guard"
 import type { ImprovedArticleResult } from "./types"
 
 export type { ImprovedArticleResult } from "./types"
@@ -105,6 +106,288 @@ export async function callAiChat(options: CallAiOptions): Promise<string> {
   }
 
   return content.trim()
+}
+
+// ─── v2: message history, tools, image input, usage ──────────────────────────
+
+export type AiContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } }
+
+export interface AiToolCall {
+  id: string
+  name: string
+  /** JSON text exactly as the model produced it; parse and validate before use. */
+  arguments: string
+}
+
+export type AiMessage =
+  | { role: "system"; content: string }
+  | { role: "user"; content: string | AiContentPart[] }
+  /** Pass back `toolCalls` from a previous result before the matching `tool` messages. */
+  | { role: "assistant"; content: string | null; toolCalls?: AiToolCall[] }
+  | { role: "tool"; toolCallId: string; content: string }
+
+export interface AiTool {
+  name: string
+  description?: string
+  /** JSON Schema of the arguments object. */
+  parameters: Record<string, unknown>
+}
+
+export type AiToolChoice = "auto" | "none" | "required" | { name: string }
+
+export interface CallAiMessagesOptions {
+  /** What this call is for ("assistant", "triage", "ocr", "brief"…). Logged with the usage. */
+  feature: string
+  messages: AiMessage[]
+  tools?: AiTool[]
+  toolChoice?: AiToolChoice
+  temperature?: number
+  jsonMode?: boolean
+  maxTokens?: number
+  signal?: AbortSignal
+  configOverride?: Partial<AiConfig>
+  /** Default 90 000. */
+  timeoutMs?: number
+}
+
+export interface AiMessagesResult {
+  content: string
+  toolCalls: AiToolCall[]
+  finishReason: string
+  usage: { promptTokens: number; completionTokens: number } | null
+}
+
+export type AiProviderErrorKind =
+  | "not_configured"
+  | "http"
+  | "timeout"
+  | "aborted"
+  | "network"
+  | "invalid_response"
+
+export class AiProviderError extends Error {
+  readonly kind: AiProviderErrorKind
+  /** HTTP status for `kind: "http"`, else null. */
+  readonly status: number | null
+  constructor(kind: AiProviderErrorKind, message: string, status: number | null = null) {
+    super(message)
+    this.name = "AiProviderError"
+    this.kind = kind
+    this.status = status
+  }
+}
+
+function toWireMessage(message: AiMessage): Record<string, unknown> {
+  if (message.role === "tool") {
+    return { role: "tool", tool_call_id: message.toolCallId, content: message.content }
+  }
+  if (message.role === "assistant") {
+    const wire: Record<string, unknown> = { role: "assistant", content: message.content ?? null }
+    if (message.toolCalls && message.toolCalls.length > 0) {
+      wire.tool_calls = message.toolCalls.map((call) => ({
+        id: call.id,
+        type: "function",
+        function: { name: call.name, arguments: call.arguments },
+      }))
+    }
+    return wire
+  }
+  return { role: message.role, content: message.content }
+}
+
+function messageHasWord(message: AiMessage, pattern: RegExp): boolean {
+  if (typeof message.content === "string") return pattern.test(message.content)
+  if (Array.isArray(message.content)) {
+    return message.content.some((part) => part.type === "text" && pattern.test(part.text))
+  }
+  return false
+}
+
+function readContent(raw: unknown): string {
+  if (typeof raw === "string") return raw.trim()
+  if (Array.isArray(raw)) {
+    return raw
+      .map((part) =>
+        part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string"
+          ? (part as { text: string }).text
+          : "",
+      )
+      .join("")
+      .trim()
+  }
+  return ""
+}
+
+function readToolCalls(raw: unknown): AiToolCall[] {
+  if (!Array.isArray(raw)) return []
+  const calls: AiToolCall[] = []
+  for (const [index, entry] of raw.entries()) {
+    if (!entry || typeof entry !== "object") continue
+    const call = entry as { id?: unknown; function?: { name?: unknown; arguments?: unknown } }
+    const name = typeof call.function?.name === "string" ? call.function.name : ""
+    if (!name) continue
+    const args = call.function?.arguments
+    calls.push({
+      id: typeof call.id === "string" && call.id ? call.id : `call_${index}`,
+      name,
+      arguments: typeof args === "string" ? args : JSON.stringify(args ?? {}),
+    })
+  }
+  return calls
+}
+
+function readUsage(raw: unknown): AiMessagesResult["usage"] {
+  if (!raw || typeof raw !== "object") return null
+  const usage = raw as { prompt_tokens?: unknown; completion_tokens?: unknown }
+  const prompt = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : null
+  const completion = typeof usage.completion_tokens === "number" ? usage.completion_tokens : null
+  if (prompt === null && completion === null) return null
+  return { promptTokens: prompt ?? 0, completionTokens: completion ?? 0 }
+}
+
+/**
+ * One chat-completions request with message history, optional tools and image
+ * parts (OpenAI-compatible). Every request is logged to `ai_usage` (counts only)
+ * and counted against a global ceiling.
+ *
+ * This function does not know whether a prompt is private: callers that include
+ * private data must call `assertPrivateAiAllowed()` first, and `aiRateLimit(feature)`
+ * once per user action.
+ *
+ * Throws `AiProviderError` (see `kind`) or `AiRateLimitError`.
+ */
+export async function callAiMessages(options: CallAiMessagesOptions): Promise<AiMessagesResult> {
+  const feature = options.feature.trim() || "unknown"
+  const override = options.configOverride
+  const needsStoredConfig =
+    override?.endpoint === undefined ||
+    override.apiKey === undefined ||
+    override.model === undefined
+  const baseConfig = needsStoredConfig ? await getAiConfig() : null
+  const config = {
+    endpoint: override?.endpoint ?? baseConfig?.endpoint ?? "",
+    apiKey: override?.apiKey ?? baseConfig?.apiKey ?? "",
+    model: override?.model ?? baseConfig?.model ?? "",
+  }
+  if (!config.endpoint) {
+    throw new AiProviderError("not_configured", "AI endpoint is not configured.")
+  }
+
+  const ceiling = hitAiGlobalCeiling()
+  if (!ceiling.allowed) throw new AiRateLimitError(feature, ceiling.retryAfterMs)
+
+  const messages = options.messages.map(toWireMessage)
+  const body: Record<string, unknown> = {
+    model: config.model,
+    messages,
+    temperature: options.temperature ?? 0.3,
+  }
+  if (options.maxTokens !== undefined) body.max_tokens = Math.max(1, Math.round(options.maxTokens))
+  if (options.tools && options.tools.length > 0) {
+    body.tools = options.tools.map((tool) => ({
+      type: "function",
+      function: {
+        name: tool.name,
+        ...(tool.description ? { description: tool.description } : {}),
+        parameters: tool.parameters,
+      },
+    }))
+    if (options.toolChoice !== undefined) {
+      body.tool_choice =
+        typeof options.toolChoice === "string"
+          ? options.toolChoice
+          : { type: "function", function: { name: options.toolChoice.name } }
+    }
+  }
+  if (options.jsonMode) {
+    body.response_format = { type: "json_object" }
+    // Providers reject JSON mode unless the word appears somewhere in the conversation.
+    if (!options.messages.some((message) => messageHasWord(message, /json/i))) {
+      messages.push({ role: "system", content: "Respond in valid JSON." })
+    }
+  }
+
+  const headers: Record<string, string> = { "Content-Type": "application/json" }
+  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`
+
+  const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? 90_000)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal
+  const startedAt = Date.now()
+  const log = (ok: boolean, usage: AiMessagesResult["usage"]) =>
+    recordAiUsage({
+      feature,
+      model: config.model,
+      promptTokens: usage?.promptTokens,
+      completionTokens: usage?.completionTokens,
+      durationMs: Date.now() - startedAt,
+      ok,
+    })
+
+  let res: Response
+  try {
+    res = await fetch(normalizeChatUrl(config.endpoint), {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    })
+  } catch (error) {
+    await log(false, null)
+    if (options.signal?.aborted)
+      throw new AiProviderError("aborted", "The AI request was cancelled.")
+    if (timeoutSignal.aborted) throw new AiProviderError("timeout", "The AI provider timed out.")
+    throw new AiProviderError(
+      "network",
+      `Could not reach the AI provider (${error instanceof Error ? error.name : "error"}).`,
+    )
+  }
+
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, 300)
+    await log(false, null)
+    throw new AiProviderError(
+      "http",
+      `AI provider returned ${res.status}${detail ? `: ${detail}` : ""}`,
+      res.status,
+    )
+  }
+
+  let json: {
+    choices?: Array<{
+      message?: { content?: unknown; tool_calls?: unknown }
+      finish_reason?: unknown
+    }>
+    usage?: unknown
+  }
+  try {
+    json = (await res.json()) as typeof json
+  } catch {
+    await log(false, null)
+    throw new AiProviderError("invalid_response", "The AI provider did not return JSON.")
+  }
+
+  const choice = json.choices?.[0]
+  const usage = readUsage(json.usage)
+  if (!choice?.message) {
+    await log(false, usage)
+    throw new AiProviderError("invalid_response", "The AI provider returned no message.")
+  }
+
+  const toolCalls = readToolCalls(choice.message.tool_calls)
+  await log(true, usage)
+  return {
+    content: readContent(choice.message.content),
+    toolCalls,
+    finishReason:
+      typeof choice.finish_reason === "string" && choice.finish_reason
+        ? choice.finish_reason
+        : toolCalls.length > 0
+          ? "tool_calls"
+          : "stop",
+    usage,
+  }
 }
 
 export async function testAiConnection(

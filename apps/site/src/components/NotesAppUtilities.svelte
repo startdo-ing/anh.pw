@@ -295,6 +295,33 @@
         <kbd class="notes-app-menu__kbd">⌘K</kbd>
       </MenuItem>
 
+      {#if isAdmin}
+        <MenuItem value="notes-settings" label={messages["notesMenu.settings"]} class="notes-app-menu__item">
+          {#snippet render({ props })}
+            <a {...props} href="/notes/settings">
+              <svg
+                class="notes-app-menu__icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20 7h-9" />
+                <path d="M14 17H5" />
+                <circle cx="17" cy="17" r="3" />
+                <circle cx="7" cy="7" r="3" />
+              </svg>
+              <span class="notes-app-menu__label">{messages["notesMenu.settings"]}</span>
+            </a>
+          {/snippet}
+        </MenuItem>
+      {/if}
+
       <MenuSeparator class="notes-app-menu__sep" />
 
       {#if showNotesLink && isAdmin}

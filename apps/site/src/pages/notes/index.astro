@@ -26,6 +26,7 @@ import {
   listPeople,
   listScheduleItemsWithPeople,
 } from "../../lib/models/relationships"
+import { getNotesSettingsOrDefaults } from "../../lib/notes/settings"
 import { parseNotesUrlState } from "../../lib/notes/urlState"
 
 Astro.response.headers.set("Cache-Control", CACHE_NO_STORE)
@@ -61,6 +62,7 @@ const [
   initialJournal,
   initialGoals,
   initialLife,
+  initialNotesSettings,
 ] = await Promise.all([
   listMemos({ ...filterOptions, excludeCompleted: true, limit: 50 }),
   countMemos({ ...filterOptions, excludeCompleted: true }),
@@ -147,6 +149,7 @@ const [
   urlState.view === "life"
     ? getLifeCalendarWorkspace().catch(() => undefined)
     : Promise.resolve(undefined),
+  getNotesSettingsOrDefaults(),
 ])
 const initialRefContents = [
   ...initialMemos.map((m) => m.content),
@@ -190,6 +193,7 @@ const initialResolvedRefs =
     initialGoals={initialGoals}
     initialLife={initialLife}
     initialResolvedRefs={initialResolvedRefs}
+    initialNotesSettings={initialNotesSettings}
     locale={Astro.locals.locale}
     isAdmin={Astro.locals.isAdmin === true}
     initialPath={Astro.url.pathname}

@@ -23,6 +23,7 @@ import {
   resolveLocale,
 } from "./lib/i18n"
 import { countLocalUsers, createFirstAdminFromKeycloak, findViewerById } from "./lib/models/user"
+import { ensureJobRunner } from "./lib/scheduler/jobs"
 import { ensureNoteLifecycleReminders } from "./lib/scheduler/noteLifecycleReminders"
 import { ensureScheduledPostsPublished } from "./lib/scheduler/scheduledPosts"
 
@@ -53,6 +54,10 @@ const authRateLimiter = createRateLimiter({ max: 30, windowMs: 60_000 })
 
 function isAdminProtectedPath(pathname: string): boolean {
   if (pathname === "/notes" || pathname === "/notes/") {
+    return true
+  }
+  // Owner-only pages under /notes. Everything else there (/notes/<id>) is a public note.
+  if (pathname === "/notes/settings" || pathname === "/notes/settings/") {
     return true
   }
   return (
@@ -116,6 +121,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     await ensureScheduledPostsPublished()
     // Reminders only send Telegram messages; never make a visitor wait on that.
     void ensureNoteLifecycleReminders()
+    // Named jobs (briefs, nudges, sync…): starts the minute tick once, never blocks.
+    ensureJobRunner()
   }
 
   const session = readSession(request)

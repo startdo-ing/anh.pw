@@ -1,4 +1,5 @@
 export * from "./client"
 export * from "./config"
+export * from "./guard"
 export * from "./smartContent"
 export * from "./types"

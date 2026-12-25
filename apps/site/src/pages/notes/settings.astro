@@ -1,0 +1,41 @@
+---
+import NotesSettingsPage from "../../components/notes-settings/NotesSettingsPage.svelte"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import { adminLoginUrl } from "../../lib/auth/returnTo"
+import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
+import { createTranslator } from "../../lib/i18n"
+import { getNotesSettings } from "../../lib/notes/settings"
+import { getNotesSettingsStatus } from "../../lib/notes/settings/status"
+
+// Owner only. The middleware already requires a signed-in admin for this path;
+// this check keeps the page private even if that list is ever edited.
+if (!Astro.locals.isAdmin) {
+  return Astro.redirect(adminLoginUrl(`${Astro.url.pathname}${Astro.url.search}`))
+}
+
+// Private: never cached, never indexed.
+Astro.response.headers.set("Cache-Control", CACHE_NO_STORE)
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")
+
+const { t } = createTranslator(Astro.locals.locale)
+const initialSettings = await getNotesSettings()
+const initialStatus = getNotesSettingsStatus()
+---
+
+<BaseLayout
+  title={`${t("settings.title")} — anh.pw`}
+  description={t("settings.title")}
+  ogType="website"
+  noHeader={true}
+  noFooter={true}
+  fullHeight={true}
+>
+  <meta slot="head" name="robots" content="noindex, nofollow, noarchive" />
+  <NotesSettingsPage
+    client:load
+    initialSettings={initialSettings}
+    initialStatus={initialStatus}
+    initialSearch={Astro.url.search}
+    locale={Astro.locals.locale}
+  />
+</BaseLayout>

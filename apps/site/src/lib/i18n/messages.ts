@@ -1,6 +1,7 @@
 import type { Locale } from "./locale"
+import { MODULE_MESSAGES, type ModuleMessages } from "./modules"
 
-export interface Messages {
+interface CoreMessages {
   "site.title": string
   "site.description": string
 
@@ -628,9 +629,50 @@ export interface Messages {
   "quick.holiday.dragonBoat": string
   "quick.holiday.midAutumn": string
   "quick.holiday.nationalDay": string
+
+  // Public home redesign: intro, stream states, footer
+  "nav.now": string
+  "nav.shelf": string
+  "nav.ask": string
+  "nav.rss": string
+  "footer.sectionSite": string
+  "footer.sectionMore": string
+  "footer.backToTop": string
+  "home.introTitle": string
+  "home.introLede": string
+  "home.introLede.code": string
+  "home.introLede.notes": string
+  "home.introLede.films": string
+  "home.waysLabel": string
+  "home.feedHint": string
+  "home.pulseLabel": string
+  "home.pulseTotal": string
+  "home.pulseLatest": string
+  "home.pulseWeek": string
+  "home.featuredTitle": string
+  "home.allFilms": string
+  "home.calendar": string
+  "home.calendarHint": string
+  "home.allTags": string
+  "home.noTagsYet": string
+  "home.clearAll": string
+  "home.browseAll": string
+  "home.emptyFilteredTitle": string
+  "home.emptyFilteredBody": string
+  "home.emptyTypeTitle": string
+  "home.emptyTypeBody": string
+  "home.emptyAllTitle": string
+  "home.emptyAllBody": string
+  "home.endOfFeed": string
+  "home.backToTop": string
+  "home.typeDesc.post": string
+  "home.typeDesc.article": string
+  "home.typeDesc.image": string
+  "home.typeDesc.code": string
+  "home.typeDesc.video": string
 }
 
-const en: Messages = {
+const en: CoreMessages = {
   "site.title": "anh.pw — Brian Cao",
   "site.description":
     "Personal notebook, thoughts, images, and links from Brian Cao (Cao Hồng Anh).",
@@ -1289,9 +1331,51 @@ const en: Messages = {
   "quick.holiday.dragonBoat": "Dragon Boat Festival",
   "quick.holiday.midAutumn": "Mid-Autumn Festival",
   "quick.holiday.nationalDay": "National Day",
+
+  // Public home redesign: intro, stream states, footer
+  "nav.now": "Now",
+  "nav.shelf": "Shelf",
+  "nav.ask": "Ask",
+  "nav.rss": "RSS feed",
+  "footer.sectionSite": "This site",
+  "footer.sectionMore": "More",
+  "footer.backToTop": "Back to top",
+  "home.introTitle": "Hi, I’m Brian Cao.",
+  "home.introLede": "I {code}, {notes} and {films}. Not famous yet, just shipping fun things.",
+  "home.introLede.code": "write code",
+  "home.introLede.notes": "keep notes in public",
+  "home.introLede.films": "collect AI films",
+  "home.waysLabel": "Where to go next",
+  "home.feedHint": "Follow new posts in a feed reader",
+  "home.pulseLabel": "Publishing rhythm, last {weeks} weeks",
+  "home.pulseTotal": "{count} public entries",
+  "home.pulseLatest": "latest {date}",
+  "home.pulseWeek": "Week of {date}: {count}",
+  "home.featuredTitle": "Featured",
+  "home.allFilms": "All {count} films",
+  "home.calendar": "Calendar",
+  "home.calendarHint": "Pick a day to see what was posted then.",
+  "home.allTags": "All tags",
+  "home.noTagsYet": "No tags yet.",
+  "home.clearAll": "Clear filters",
+  "home.browseAll": "Browse everything",
+  "home.emptyFilteredTitle": "Nothing matches these filters",
+  "home.emptyFilteredBody": "Try a different word, remove a filter, or go back to the full stream.",
+  "home.emptyTypeTitle": "Nothing here yet",
+  "home.emptyTypeBody":
+    "Nothing of this kind has been published yet. The rest of the stream is one tap away.",
+  "home.emptyAllTitle": "Nothing published yet",
+  "home.emptyAllBody": "Come back soon, or follow the RSS feed to know when the first post lands.",
+  "home.endOfFeed": "That’s everything: {count} entries.",
+  "home.backToTop": "Back to top",
+  "home.typeDesc.post": "Short updates and passing thoughts",
+  "home.typeDesc.article": "Longer writing, worked through",
+  "home.typeDesc.image": "Photos and things seen",
+  "home.typeDesc.code": "Snippets worth keeping",
+  "home.typeDesc.video": "Videos worth the time",
 }
 
-const zh: Messages = {
+const zh: CoreMessages = {
   "site.title": "anh.pw — Brian Cao",
   "site.description": "Brian Cao（曹红英）的个人笔记、想法、图片与链接。",
 
@@ -1930,9 +2014,50 @@ const zh: Messages = {
   "quick.holiday.dragonBoat": "端午节",
   "quick.holiday.midAutumn": "中秋节",
   "quick.holiday.nationalDay": "国庆节",
+
+  // Public home redesign: intro, stream states, footer
+  "nav.now": "近况",
+  "nav.shelf": "书架",
+  "nav.ask": "问答",
+  "nav.rss": "RSS 订阅",
+  "footer.sectionSite": "本站",
+  "footer.sectionMore": "更多",
+  "footer.backToTop": "回到顶部",
+  "home.introTitle": "你好，我是 Brian Cao。",
+  "home.introLede": "我{code}、{notes}，也{films}。还没出名，只是认真做有趣的东西。",
+  "home.introLede.code": "写代码",
+  "home.introLede.notes": "公开记笔记",
+  "home.introLede.films": "收藏 AI 短片",
+  "home.waysLabel": "接下来去哪儿",
+  "home.feedHint": "用阅读器订阅新内容",
+  "home.pulseLabel": "发布节奏 · 最近 {weeks} 周",
+  "home.pulseTotal": "{count} 条公开内容",
+  "home.pulseLatest": "最近 {date}",
+  "home.pulseWeek": "{date} 那一周：{count} 条",
+  "home.featuredTitle": "精选",
+  "home.allFilms": "全部 {count} 部",
+  "home.calendar": "日历",
+  "home.calendarHint": "点选一天，查看当天发布的内容。",
+  "home.allTags": "全部标签",
+  "home.noTagsYet": "还没有标签。",
+  "home.clearAll": "清除筛选",
+  "home.browseAll": "浏览全部",
+  "home.emptyFilteredTitle": "没有符合筛选条件的内容",
+  "home.emptyFilteredBody": "换个关键词、去掉一个筛选条件，或回到完整列表。",
+  "home.emptyTypeTitle": "这里还没有内容",
+  "home.emptyTypeBody": "这一类还没有公开内容，其他内容就在旁边。",
+  "home.emptyAllTitle": "还没有发布内容",
+  "home.emptyAllBody": "过阵子再来，或订阅 RSS，第一时间看到新内容。",
+  "home.endOfFeed": "到底了，共 {count} 条。",
+  "home.backToTop": "回到顶部",
+  "home.typeDesc.post": "短更新与随想",
+  "home.typeDesc.article": "认真写下的长文",
+  "home.typeDesc.image": "照片与所见",
+  "home.typeDesc.code": "值得留存的代码片段",
+  "home.typeDesc.video": "值得花时间的视频",
 }
 
-const vi: Messages = {
+const vi: CoreMessages = {
   "site.title": "anh.pw — Brian Cao",
   "site.description":
     "Nhật ký cá nhân, suy nghĩ, hình ảnh và liên kết của Cao Hồng Anh (Brian Cao).",
@@ -2591,8 +2716,63 @@ const vi: Messages = {
   "quick.holiday.dragonBoat": "Tết Đoan Ngọ",
   "quick.holiday.midAutumn": "Tết Trung Thu",
   "quick.holiday.nationalDay": "Quốc khánh Trung Quốc",
+
+  // Public home redesign: intro, stream states, footer
+  "nav.now": "Dạo này",
+  "nav.shelf": "Kệ sách",
+  "nav.ask": "Hỏi đáp",
+  "nav.rss": "Nguồn RSS",
+  "footer.sectionSite": "Trang này",
+  "footer.sectionMore": "Thêm",
+  "footer.backToTop": "Lên đầu trang",
+  "home.introTitle": "Chào bạn, mình là Brian Cao.",
+  "home.introLede":
+    "Mình {code}, {notes} và {films}. Chưa nổi tiếng đâu, chỉ đang làm mấy thứ vui vui.",
+  "home.introLede.code": "viết code",
+  "home.introLede.notes": "ghi chép công khai",
+  "home.introLede.films": "sưu tầm phim AI",
+  "home.waysLabel": "Đi đâu tiếp",
+  "home.feedHint": "Theo dõi bài mới bằng trình đọc RSS",
+  "home.pulseLabel": "Nhịp đăng bài, {weeks} tuần qua",
+  "home.pulseTotal": "{count} mục công khai",
+  "home.pulseLatest": "mới nhất {date}",
+  "home.pulseWeek": "Tuần {date}: {count} mục",
+  "home.featuredTitle": "Nổi bật",
+  "home.allFilms": "Tất cả {count} phim",
+  "home.calendar": "Lịch",
+  "home.calendarHint": "Chọn một ngày để xem những gì đã đăng hôm đó.",
+  "home.allTags": "Trang thẻ",
+  "home.noTagsYet": "Chưa có thẻ nào.",
+  "home.clearAll": "Bỏ hết bộ lọc",
+  "home.browseAll": "Xem tất cả",
+  "home.emptyFilteredTitle": "Không có mục nào khớp bộ lọc",
+  "home.emptyFilteredBody": "Thử từ khoá khác, bỏ bớt bộ lọc, hoặc quay lại toàn bộ bảng tin.",
+  "home.emptyTypeTitle": "Chưa có gì ở đây",
+  "home.emptyTypeBody":
+    "Loại này chưa có bài công khai nào. Phần còn lại của bảng tin vẫn ở ngay bên cạnh.",
+  "home.emptyAllTitle": "Chưa có bài nào được đăng",
+  "home.emptyAllBody": "Ghé lại sau nhé, hoặc theo dõi RSS để biết khi có bài đầu tiên.",
+  "home.endOfFeed": "Hết rồi, tổng cộng {count} mục.",
+  "home.backToTop": "Lên đầu trang",
+  "home.typeDesc.post": "Cập nhật ngắn và suy nghĩ thoáng qua",
+  "home.typeDesc.article": "Những bài viết dài, viết cho ra đầu ra đuôi",
+  "home.typeDesc.image": "Ảnh chụp và những thứ đã thấy",
+  "home.typeDesc.code": "Đoạn code đáng giữ lại",
+  "home.typeDesc.video": "Video đáng xem",
 }
 
-export const MESSAGES: Record<Locale, Messages> = { en, zh, vi }
+/** Core keys above plus the per-feature catalogues in `./modules/<feature>.ts`. */
+export type Messages = CoreMessages & ModuleMessages
+
+/** Compile-time guard: a module key may not reuse a core key (it would silently replace it). */
+export const MODULE_KEYS_ARE_UNIQUE: keyof CoreMessages & keyof ModuleMessages extends never
+  ? true
+  : never = true
+
+export const MESSAGES: Record<Locale, Messages> = {
+  en: { ...en, ...MODULE_MESSAGES.en },
+  zh: { ...zh, ...MODULE_MESSAGES.zh },
+  vi: { ...vi, ...MODULE_MESSAGES.vi },
+}
 
 export type MessageKey = keyof Messages

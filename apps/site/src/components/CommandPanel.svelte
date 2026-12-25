@@ -18,6 +18,12 @@
   import { nextTheme, readTheme, THEME_CHANGE_EVENT, toggleTheme, type Theme } from "../lib/theme"
   import { toast } from "../lib/toast"
   import {
+    NOTES_MODULE_VIEWS,
+    NOTES_OPEN_VIEW_EVENT,
+    type NotesModuleView,
+    type NotesOpenViewDetail,
+  } from "../lib/notes/modules"
+  import {
     type ClipboardCaptureMode,
     formatClipboardProgressLabel,
     getClipboardPermissionDeniedMessage,
@@ -373,6 +379,57 @@
     }
   }
 
+  const NOTES_VIEW_KEYWORDS: Record<NotesModuleView, string[]> = {
+    assistant: ["assistant", "ai", "chat", "ask", "trợ lý", "tro ly", "助手"],
+    inbox: ["inbox", "capture", "triage", "hộp thư", "hop thu", "收件箱"],
+    habits: ["habits", "routine", "streak", "thói quen", "thoi quen", "习惯"],
+    money: ["money", "renewals", "subscriptions", "spend", "vault", "tiền", "tien", "财务"],
+  }
+
+  /** Switches the running Notes app in place; from any other page it is a normal navigation. */
+  function openNotesView(view: NotesModuleView) {
+    if (typeof window === "undefined") return
+    if (window.location.pathname === "/notes") {
+      window.dispatchEvent(
+        new CustomEvent<NotesOpenViewDetail>(NOTES_OPEN_VIEW_EVENT, { detail: { view } }),
+      )
+      return
+    }
+    window.location.href = `/notes?view=${view}`
+  }
+
+  const notesActions = $derived.by((): PanelAction[] => {
+    if (!isAdmin) return []
+    return [
+      ...NOTES_MODULE_VIEWS.map(
+        (view): PanelAction => ({
+          id: `notes-view-${view}`,
+          label: messages["command.openView"].replace("{name}", messages[`notesView.${view}`]),
+          meta: messages["nav.notes"],
+          keywords: ["notes", "open", "view", "go", view, ...NOTES_VIEW_KEYWORDS[view]],
+          run: () => openNotesView(view),
+        }),
+      ),
+      {
+        id: "notes-settings",
+        href: "/notes/settings",
+        label: messages["command.notesSettings"],
+        meta: messages["nav.notes"],
+        keywords: [
+          "notes",
+          "settings",
+          "preferences",
+          "notifications",
+          "brief",
+          "privacy",
+          "cài đặt",
+          "cai dat",
+          "设置",
+        ],
+      },
+    ]
+  })
+
   const preferenceActions = $derived.by((): PanelAction[] => {
     const nextThemePreference = nextTheme(theme)
     const themeAction: PanelAction = {
@@ -576,7 +633,9 @@
   const query = $derived(search.trim())
   const visiblePages = $derived(pages.filter((item) => matchesQuery(item, query)))
   const visibleActions = $derived(
-    [...preferenceActions, ...roleActions].filter((item) => matchesAction(item, query)),
+    [...preferenceActions, ...notesActions, ...roleActions].filter((item) =>
+      matchesAction(item, query),
+    ),
   )
   const visibleDash = $derived(
     isAdmin ? dashItems.filter((item) => matchesQuery(item, query)) : [],

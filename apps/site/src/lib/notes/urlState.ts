@@ -6,6 +6,12 @@ import {
 } from "../journal/periods"
 import type { AttachmentFilter } from "./attachments"
 import type { TaskPriority, TaskScope } from "./metadata"
+import {
+  isNotesModuleView,
+  type NotesModuleParams,
+  parseModuleParams,
+  writeModuleParams,
+} from "./modules"
 import type { TaskViewDisplayMode } from "./taskTable"
 
 export type NotesPrimaryView =
@@ -18,6 +24,11 @@ export type NotesPrimaryView =
   | "life"
   | "attachments"
   | "trash"
+  // Module views (see ./modules.ts): one lazily loaded component each.
+  | "assistant"
+  | "inbox"
+  | "habits"
+  | "money"
 export type NotesViewMode = "single" | "2-col" | "3-col" | "auto"
 export type NotesDialogType = "new" | "edit" | "spaces" | "lunar" | "quick"
 export type NotesFilterFlag = "pinned" | "tasks"
@@ -48,6 +59,8 @@ export interface NotesUrlState {
   dialog: NotesDialogType | null
   editId: string | null
   sidebarCollapsed: boolean | null
+  /** `m_*` parameters of the active module view; empty for every other view. */
+  moduleParams: NotesModuleParams
 }
 
 export interface NotesUrlSerializableState {
@@ -76,6 +89,8 @@ export interface NotesUrlSerializableState {
   dialog: NotesDialogType | null
   editId: string | null
   sidebarCollapsed: boolean
+  /** Written as `m_*` parameters, and only while a module view is active. */
+  moduleParams?: NotesModuleParams
 }
 
 const VALID_VIEWS = new Set<NotesPrimaryView>([
@@ -88,6 +103,10 @@ const VALID_VIEWS = new Set<NotesPrimaryView>([
   "life",
   "attachments",
   "trash",
+  "assistant",
+  "inbox",
+  "habits",
+  "money",
 ])
 const VALID_LAYOUTS = new Set<NotesViewMode>(["single", "2-col", "3-col", "auto"])
 const VALID_TASK_SCOPES = new Set<TaskScope>([
@@ -220,6 +239,8 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     sidebarCollapsed = false
   }
 
+  const moduleParams = isNotesModuleView(view) ? parseModuleParams(params) : {}
+
   return {
     view,
     layout,
@@ -246,6 +267,7 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     dialog,
     editId,
     sidebarCollapsed,
+    moduleParams,
   }
 }
 
@@ -341,6 +363,9 @@ export function buildNotesUrlSearchParams(
   }
   if (state.sidebarCollapsed) {
     params.set("sidebar", "collapsed")
+  }
+  if (isNotesModuleView(state.view) && state.moduleParams) {
+    writeModuleParams(params, state.moduleParams)
   }
 
   return params

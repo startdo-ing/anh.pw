@@ -4,6 +4,7 @@ import {
   isNotesOverflowView,
   NOTES_MAIN_VIEWS,
   NOTES_PRIMARY_VIEWS,
+  visibleNotesPrimaryViews,
 } from "./primaryViews"
 import type { NotesPrimaryView } from "./urlState"
 
@@ -21,6 +22,10 @@ describe("notes primary view tabs", () => {
       "tasks",
       "calendar",
       "life",
+      "inbox",
+      "assistant",
+      "habits",
+      "money",
       "attachments",
       "trash",
     ])
@@ -33,6 +38,10 @@ describe("notes primary view tabs", () => {
       "people",
       "goals",
       "life",
+      "inbox",
+      "assistant",
+      "habits",
+      "money",
       "attachments",
       "trash",
     ]
@@ -44,5 +53,13 @@ describe("notes primary view tabs", () => {
       expect(isNotesMainView(view)).toBe(false)
       expect(isNotesOverflowView(view)).toBe(true)
     }
+  })
+
+  test("views switched off in settings are left out of the tabs, in the same order", () => {
+    expect(visibleNotesPrimaryViews()).toBe(NOTES_PRIMARY_VIEWS)
+    const visible = visibleNotesPrimaryViews(["inbox", "habits"])
+    expect(visible).not.toContain("inbox")
+    expect(visible).not.toContain("habits")
+    expect(visible).toEqual(NOTES_PRIMARY_VIEWS.filter((v) => v !== "inbox" && v !== "habits"))
   })
 })

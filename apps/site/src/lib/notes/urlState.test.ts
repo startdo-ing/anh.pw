@@ -30,6 +30,7 @@ describe("notes URL view-state helpers", () => {
       dialog: null,
       editId: null,
       sidebarCollapsed: null,
+      moduleParams: {},
     })
   })
 
@@ -63,6 +64,7 @@ describe("notes URL view-state helpers", () => {
       dialog: "edit",
       editId: "memo-42",
       sidebarCollapsed: true,
+      moduleParams: {},
     })
   })
 

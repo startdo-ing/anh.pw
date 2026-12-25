@@ -131,6 +131,17 @@
     parseNotesUrlState,
   } from "../lib/notes/urlState"
   import {
+    disabledModuleViews,
+    isNotesModuleView,
+    moduleParamsEqual,
+    NOTES_OPEN_VIEW_EVENT,
+    type NotesModuleParams,
+    type NotesModuleProps,
+    type NotesOpenViewDetail,
+    sanitizeModuleParams,
+  } from "../lib/notes/modules"
+  import type { NotesSettings } from "../lib/notes/settings/schema"
+  import {
     isPrimaryUnmodifiedClick,
     type LinkContextTarget,
     MOBILE_LINK_MENU_MEDIA_QUERY,
@@ -233,6 +244,8 @@
   import ScheduleItemModal from "./ScheduleItemModal.svelte"
   import NotesAppUtilities from "./NotesAppUtilities.svelte"
   import NotesPrimaryViewTabs from "./NotesPrimaryViewTabs.svelte"
+  import NotesModuleHost from "./notes-modules/NotesModuleHost.svelte"
+  import NotificationBell from "./notes/NotificationBell.svelte"
 
   interface Props {
     initialMemos: MemoItem[]
@@ -268,6 +281,8 @@
     initialGoals?: GoalSummaryDto[]
     initialLife?: LifeCalendarWorkspace
     initialResolvedRefs?: Record<string, ResolvedKnowledgeRefLike>
+    /** Owner settings: decides which module views are shown. */
+    initialNotesSettings?: NotesSettings
     locale?: string
     isAdmin?: boolean
     initialPath?: string
@@ -287,6 +302,7 @@
     initialGoals,
     initialLife,
     initialResolvedRefs,
+    initialNotesSettings,
     locale,
     isAdmin = false,
     initialPath = "/notes",
@@ -338,6 +354,14 @@
 
   // Primary Views: timeline | tasks | calendar | attachments
   let activeView = $state<NotesPrimaryView>(initialUrlState.view)
+
+  // Module views (assistant, inbox, habits, money): each owns its data; this app
+  // only keeps their `m_*` URL parameters and tells them where they are.
+  let moduleParams = $state.raw<NotesModuleParams>(initialUrlState.moduleParams)
+  let moduleRefreshKey = $state(0)
+  const hiddenModuleViews = $derived<NotesPrimaryView[]>(
+    initialNotesSettings ? disabledModuleViews(initialNotesSettings) : [],
+  )
 
   // Layout Views (Timeline): single | 2-col | 3-col | auto
   type ViewMode = NotesViewMode
@@ -809,6 +833,7 @@
         dialog,
         editId,
         sidebarCollapsed: isSidebarCollapsed,
+        moduleParams,
       },
       calendarNow,
     )
@@ -2236,6 +2261,9 @@
     isQuickDashboardOpen = next.dialog === "quick"
     selectedPersonId = next.personId
     selectedGoalId = next.goalId
+    if (!moduleParamsEqual(moduleParams, next.moduleParams)) {
+      moduleParams = next.moduleParams
+    }
     if (next.view === "people") {
       peopleViewRef?.syncSelectedPerson(next.personId)
     }
@@ -2284,6 +2312,8 @@
         void fetchTasksMemos()
       } else if (next.view === "attachments") {
         void fetchAttachments()
+      } else if (isNotesModuleView(next.view)) {
+        // Module views load their own data.
       } else {
         void fetchMemos({ resetPagination: true, filtering: true })
       }
@@ -2394,6 +2424,7 @@
       void createNoteFromClipboard(detail?.mode === "quick" ? "quick" : "modal")
     }
     window.addEventListener(NOTES_CLIPBOARD_EVENT, handleClipboardShortcutEvent)
+    window.addEventListener(NOTES_OPEN_VIEW_EVENT, handleOpenViewEvent)
 
     // PWA Install Event Listener
     const earlyPrompt = (window as any).__pwaInstallPrompt
@@ -2493,6 +2524,7 @@
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
       window.removeEventListener("appinstalled", handleAppInstalled)
       window.removeEventListener(NOTES_CLIPBOARD_EVENT, handleClipboardShortcutEvent)
+      window.removeEventListener(NOTES_OPEN_VIEW_EVENT, handleOpenViewEvent)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       window.removeEventListener("focus", handleWindowFocus)
       window.removeEventListener("online", handleWindowOnline)
@@ -2516,11 +2548,15 @@
     }
   })
 
-  async function switchPrimaryView(view: NotesPrimaryView) {
+  async function switchPrimaryView(view: NotesPrimaryView, nextModuleParams?: NotesModuleParams) {
     if (activeView === "journal" && view !== "journal" && journalViewRef?.hasUnsavedChanges()) {
       await journalViewRef.flushPendingSave()
       isJournalDirty = false
     }
+    // Module params belong to one view: kept when it is re-selected, cleared on leaving it.
+    moduleParams = isNotesModuleView(view)
+      ? sanitizeModuleParams(nextModuleParams ?? (view === activeView ? moduleParams : {}))
+      : {}
     activeView = view
     if (view !== "calendar") calendarSelectedDate = null
     if (view !== "attachments") attachmentPreviewId = null
@@ -2545,9 +2581,42 @@
       void fetchAttachments()
     } else if (view === "trash") {
       void fetchTrashMemos()
+    } else if (isNotesModuleView(view)) {
+      // Module views load their own data.
     } else {
       void fetchMemos({ silent: true })
     }
+  }
+
+  function handleModuleParamsChange(next: NotesModuleParams, options?: { replace?: boolean }) {
+    const clean = sanitizeModuleParams(next)
+    if (moduleParamsEqual(clean, moduleParams)) return
+    moduleParams = clean
+    syncUrl(options?.replace ? "replace" : "push")
+  }
+
+  function handleModuleNotify(message: string, tone: "info" | "success" | "error" = "info") {
+    if (tone === "success") toast.success(message)
+    else if (tone === "error") toast.error(message)
+    else toast.info(message)
+  }
+
+  const moduleHostProps = $derived<NotesModuleProps>({
+    locale: resolvedLocale,
+    messages,
+    todayDateStr,
+    params: moduleParams,
+    onParamsChange: handleModuleParamsChange,
+    onOpenNote: (id) => void openNoteRightDrawer(id),
+    onNavigate: (view, params) => void switchPrimaryView(view, params),
+    onNotify: handleModuleNotify,
+  })
+
+  function handleOpenViewEvent(event: Event) {
+    const detail = (event as CustomEvent<NotesOpenViewDetail>).detail
+    if (!detail || typeof detail.view !== "string") return
+    if (parseNotesUrlState(`?view=${encodeURIComponent(detail.view)}`).view !== detail.view) return
+    void switchPrimaryView(detail.view, detail.params)
   }
 
   async function fetchTrashMemos() {
@@ -4119,6 +4188,9 @@
         tasks.push(fetchRelationships({ silent: !isManual }))
       } else if (activeView === "goals") {
         tasks.push(fetchGoals({ silent: !isManual }))
+      } else if (isNotesModuleView(activeView) && isManual) {
+        // A module owns its data: a manual refresh remounts it so it loads again.
+        moduleRefreshKey += 1
       }
       await Promise.allSettled(tasks)
     } finally {
@@ -5500,6 +5572,87 @@
         <span class="primary-view-label">{messages["life.navLabel"]}</span>
       </button>
 
+      {#if !hiddenModuleViews.includes("inbox") || activeView === "inbox"}
+        <button
+          type="button"
+          data-view="inbox"
+          class="primary-view-tab"
+          class:active={activeView === "inbox"}
+          role="tab"
+          aria-selected={activeView === "inbox"}
+          title={messages["notesView.inbox.title"]}
+          aria-label={messages["notesView.inbox"]}
+          onclick={() => switchPrimaryView("inbox")}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+          </svg>
+          <span class="primary-view-label">{messages["notesView.inbox"]}</span>
+        </button>
+      {/if}
+
+      {#if !hiddenModuleViews.includes("assistant") || activeView === "assistant"}
+        <button
+          type="button"
+          data-view="assistant"
+          class="primary-view-tab"
+          class:active={activeView === "assistant"}
+          role="tab"
+          aria-selected={activeView === "assistant"}
+          title={messages["notesView.assistant.title"]}
+          aria-label={messages["notesView.assistant"]}
+          onclick={() => switchPrimaryView("assistant")}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z" />
+          </svg>
+          <span class="primary-view-label">{messages["notesView.assistant"]}</span>
+        </button>
+      {/if}
+
+      {#if !hiddenModuleViews.includes("habits") || activeView === "habits"}
+        <button
+          type="button"
+          data-view="habits"
+          class="primary-view-tab"
+          class:active={activeView === "habits"}
+          role="tab"
+          aria-selected={activeView === "habits"}
+          title={messages["notesView.habits.title"]}
+          aria-label={messages["notesView.habits"]}
+          onclick={() => switchPrimaryView("habits")}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m17 2 4 4-4 4" />
+            <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+            <path d="m7 22-4-4 4-4" />
+            <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+          </svg>
+          <span class="primary-view-label">{messages["notesView.habits"]}</span>
+        </button>
+      {/if}
+
+      {#if !hiddenModuleViews.includes("money") || activeView === "money"}
+        <button
+          type="button"
+          data-view="money"
+          class="primary-view-tab"
+          class:active={activeView === "money"}
+          role="tab"
+          aria-selected={activeView === "money"}
+          title={messages["notesView.money.title"]}
+          aria-label={messages["notesView.money"]}
+          onclick={() => switchPrimaryView("money")}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+            <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+          </svg>
+          <span class="primary-view-label">{messages["notesView.money"]}</span>
+        </button>
+      {/if}
+
       <button
         type="button"
         data-view="attachments"
@@ -5701,7 +5854,20 @@
           {activeView}
           trashCount={stats.trashCount ?? 0}
           lifeLabel={messages["life.navLabel"]}
-          onSelect={switchPrimaryView}
+          hiddenViews={hiddenModuleViews}
+          labels={{
+            assistant: messages["notesView.assistant"],
+            inbox: messages["notesView.inbox"],
+            habits: messages["notesView.habits"],
+            money: messages["notesView.money"],
+          }}
+          titles={{
+            assistant: messages["notesView.assistant.title"],
+            inbox: messages["notesView.inbox.title"],
+            habits: messages["notesView.habits.title"],
+            money: messages["notesView.money.title"],
+          }}
+          onSelect={(view) => switchPrimaryView(view)}
         />
       </div>
     </div>
@@ -5849,6 +6015,7 @@
       <span class="header-divider header-divider--utilities" aria-hidden="true"></span>
 
       <div class="header-utilities">
+        <NotificationBell locale={resolvedLocale} {messages} />
         <NotesAppUtilities
           locale={resolvedLocale}
           path={initialPath}
@@ -6341,6 +6508,7 @@
       class:view-people={activeView === "people"}
       class:view-tasks={activeView === "tasks"}
       class:view-trash={activeView === "trash"}
+      class:view-module={isNotesModuleView(activeView)}
     >
 
       <!-- Active Filters Bar (Hidden on mobile where filters live inside the sidebar) -->
@@ -6606,6 +6774,14 @@
           onReorderTask={(m, from, target, pos) => handleReorderTask(m.id, from, target, pos)}
           {renderMemoHtml}
         />
+      {:else if isNotesModuleView(activeView)}
+        {#key moduleRefreshKey}
+          <NotesModuleHost
+            view={activeView}
+            enabled={!hiddenModuleViews.includes(activeView)}
+            moduleProps={moduleHostProps}
+          />
+        {/key}
       {:else if activeView === "trash"}
         <NotesTrashView
           memos={trashMemos}
@@ -9142,7 +9318,8 @@
   .feed-column.view-goals,
   .feed-column.view-people,
   .feed-column.view-tasks,
-  .feed-column.view-trash {
+  .feed-column.view-trash,
+  .feed-column.view-module {
     padding: 0;
     gap: 0;
     overflow: hidden;
@@ -9156,7 +9333,7 @@
     box-sizing: border-box;
   }
 
-  .feed-column:not(.view-journal):not(.view-goals):not(.view-people):not(.view-tasks):not(.view-trash) > .feed-active-filters {
+  .feed-column:not(.view-journal):not(.view-goals):not(.view-people):not(.view-tasks):not(.view-trash):not(.view-module) > .feed-active-filters {
     margin: calc(var(--notes-listing-gap) * -1) calc(var(--notes-listing-gap) * -1) 0;
     width: calc(100% + var(--notes-listing-gap) * 2);
   }
@@ -9339,7 +9516,8 @@
     .notes-header {
       --header-btn-half-gap: 0.2rem;
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      /* sidebar toggle | search | notification bell | app menu */
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
       align-items: center;
       gap: 0.45rem 0.4rem;
       padding: max(0.5rem, env(safe-area-inset-top, 0px)) 0.65rem 0.5rem;
@@ -9394,8 +9572,14 @@
       display: none;
     }
 
-    .notes-header :global(.notes-app-menu__trigger) {
+    .notes-header :global(.notification-bell__trigger) {
       grid-column: 3;
+      grid-row: 1;
+      margin-right: 0;
+    }
+
+    .notes-header :global(.notes-app-menu__trigger) {
+      grid-column: 4;
       grid-row: 1;
       justify-self: end;
       position: relative;
@@ -13628,6 +13812,18 @@
   .primary-view-tab[data-view="trash"] {
     --pv-accent: #9f1239;
   }
+  .primary-view-tab[data-view="assistant"] {
+    --pv-accent: #be185d;
+  }
+  .primary-view-tab[data-view="inbox"] {
+    --pv-accent: #0369a1;
+  }
+  .primary-view-tab[data-view="habits"] {
+    --pv-accent: #4d7c0f;
+  }
+  .primary-view-tab[data-view="money"] {
+    --pv-accent: #a16207;
+  }
 
   /* Seamless hit area: eliminate 3px gap and 3px track padding */
   .primary-view-tab::before,
@@ -13757,6 +13953,22 @@
   :global(html[data-theme="dark"]) .primary-view-tab[data-view="trash"],
   :global(html.dark) .primary-view-tab[data-view="trash"] {
     --pv-accent: #fb7185;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="assistant"],
+  :global(html.dark) .primary-view-tab[data-view="assistant"] {
+    --pv-accent: #f472b6;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="inbox"],
+  :global(html.dark) .primary-view-tab[data-view="inbox"] {
+    --pv-accent: #38bdf8;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="habits"],
+  :global(html.dark) .primary-view-tab[data-view="habits"] {
+    --pv-accent: #a3e635;
+  }
+  :global(html[data-theme="dark"]) .primary-view-tab[data-view="money"],
+  :global(html.dark) .primary-view-tab[data-view="money"] {
+    --pv-accent: #facc15;
   }
 
   :global(html[data-theme="dark"]) .primary-view-tab:hover,

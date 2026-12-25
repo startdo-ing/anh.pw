@@ -93,6 +93,63 @@ export async function sendTelegramMessage(
   }
 }
 
+export type TelegramSendResult =
+  | { ok: true }
+  | { ok: false; reason: "not_configured" | "http" | "network"; status: number | null }
+
+/** True when both the bot token and the owner chat are configured. */
+export function isTelegramConfigured(): boolean {
+  return Boolean(getBotToken() && getOwnerChatId())
+}
+
+/** The owner's chat id, or "" when Telegram is not configured. */
+export function getTelegramOwnerChatId(): string {
+  return getOwnerChatId()
+}
+
+/**
+ * Like `sendTelegramMessage`, but reports what happened and never throws, so a
+ * caller can record a send only when it succeeded.
+ */
+export async function sendTelegramMessageResult(
+  chatId: number | string,
+  text: string,
+  options: { replyToMessageId?: number; parseMode?: "HTML" | "MarkdownV2" } = {},
+): Promise<TelegramSendResult> {
+  const token = getBotToken()
+  if (!token || chatId === "" || chatId === null || chatId === undefined) {
+    return { ok: false, reason: "not_configured", status: null }
+  }
+
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    text,
+    disable_web_page_preview: true,
+  }
+  if (options.parseMode) payload.parse_mode = options.parseMode
+  if (options.replyToMessageId) {
+    payload.reply_parameters = { message_id: options.replyToMessageId }
+  }
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "")
+      console.error(`[Telegram] sendMessage failed (${res.status}):`, errText.slice(0, 300))
+      return { ok: false, reason: "http", status: res.status }
+    }
+    return { ok: true }
+  } catch (error) {
+    console.error("[Telegram] sendMessage error:", error instanceof Error ? error.name : error)
+    return { ok: false, reason: "network", status: null }
+  }
+}
+
 /** Answer a Telegram callback query (to dismiss the loading state on button) */
 export async function answerCallbackQuery(callbackQueryId: string, text?: string): Promise<void> {
   const token = getBotToken()

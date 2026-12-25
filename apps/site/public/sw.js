@@ -1,4 +1,4 @@
-const CACHE_NAME = "notes-cache-v8"
+const CACHE_NAME = "notes-cache-v9"
 const ASSET_CACHE = "notes-assets-v1"
 const PRECACHE_ASSETS = ["/manifest.webmanifest", "/images/icon-192.png", "/images/icon-512.png"]
 const NOTES_SHELL_PATH = "/notes"
@@ -56,6 +56,72 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "PURGE_PRIVATE_CACHE") {
     event.waitUntil(purgePrivateShell())
   }
+})
+
+// ─── Web push ────────────────────────────────────────────────────────────────
+// The server sends JSON: { id, kind, title, body, url }. `url` is a same-origin path.
+
+/** A same-origin URL to open for a notification; anything else falls back to /notes. */
+function resolveNotificationUrl(raw) {
+  const fallback = new URL(NOTES_SHELL_PATH, self.location.origin)
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return fallback
+  try {
+    const url = new URL(raw, self.location.origin)
+    return url.origin === self.location.origin ? url : fallback
+  } catch {
+    return fallback
+  }
+}
+
+self.addEventListener("push", (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch {
+    data = { body: event.data ? event.data.text() : "" }
+  }
+  const title = typeof data.title === "string" && data.title ? data.title : "anh.pw Notes"
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof data.body === "string" ? data.body : "",
+      icon: "/images/icon-192.png",
+      badge: "/images/icon-192.png",
+      // One notification per item: a repeat replaces it instead of stacking.
+      tag: typeof data.id === "string" ? data.id : undefined,
+      data: { url: typeof data.url === "string" ? data.url : NOTES_SHELL_PATH },
+    }),
+  )
+})
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close()
+  const target = resolveNotificationUrl(event.notification.data?.url)
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
+      const sameOrigin = windows.filter((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin
+        } catch {
+          return false
+        }
+      })
+      // Already showing that address: just bring it forward.
+      const exact = sameOrigin.find((client) => client.url === target.href)
+      if (exact) return exact.focus()
+      // Reuse an open Notes window, otherwise open a new one.
+      const notes = sameOrigin.find((client) => new URL(client.url).pathname.startsWith("/notes"))
+      if (notes && "navigate" in notes) {
+        try {
+          const navigated = await notes.navigate(target.href)
+          if (navigated) return navigated.focus()
+        } catch {
+          // Fall through to a new window.
+        }
+      }
+      return self.clients.openWindow(target.href)
+    })(),
+  )
 })
 
 self.addEventListener("fetch", (event) => {

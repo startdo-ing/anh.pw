@@ -10,16 +10,24 @@
     SegmentedControl,
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control"
+  import { isNotesModuleView } from "../lib/notes/modules"
   import {
     NOTES_MAIN_VIEWS,
-    NOTES_PRIMARY_VIEWS,
+    visibleNotesPrimaryViews,
   } from "../lib/notes/primaryViews"
   import type { NotesPrimaryView } from "../lib/notes/urlState"
+  import ModuleViewIcon from "./notes-modules/ModuleViewIcon.svelte"
 
   interface Props {
     activeView: NotesPrimaryView
     trashCount?: number
     lifeLabel: string
+    /** Views switched off in settings: left out of the tabs. */
+    hiddenViews?: readonly NotesPrimaryView[]
+    /** Localised labels for views that have one (the module views). */
+    labels?: Partial<Record<NotesPrimaryView, string>>
+    /** Localised tooltips for the same views. */
+    titles?: Partial<Record<NotesPrimaryView, string>>
     onSelect: (view: NotesPrimaryView) => void | Promise<void>
   }
 
@@ -27,8 +35,16 @@
     activeView,
     trashCount = 0,
     lifeLabel,
+    hiddenViews: disabledViews = [],
+    labels = {},
+    titles = {},
     onSelect,
   }: Props = $props()
+
+  // The active view stays in the list even when it is switched off, so the bar never loses its selection.
+  const allViews = $derived(
+    visibleNotesPrimaryViews(disabledViews.filter((view) => view !== activeView)),
+  )
 
   let moreOpen = $state(false)
   let containerEl = $state<HTMLDivElement | null>(null)
@@ -36,10 +52,10 @@
   let visibleCount = $state<number>(NOTES_MAIN_VIEWS.length)
 
   const visibleViews = $derived<readonly NotesPrimaryView[]>(
-    NOTES_PRIMARY_VIEWS.slice(0, visibleCount),
+    allViews.slice(0, visibleCount),
   )
   const hiddenViews = $derived<readonly NotesPrimaryView[]>(
-    NOTES_PRIMARY_VIEWS.slice(visibleCount),
+    allViews.slice(visibleCount),
   )
   const mainValue = $derived(
     visibleViews.includes(activeView) ? activeView : null,
@@ -63,15 +79,15 @@
 
     const itemNodes = measureEl.querySelectorAll<HTMLElement>("[data-measure-view]")
     const moreNode = measureEl.querySelector<HTMLElement>("[data-measure-more]")
-    if (itemNodes.length !== NOTES_PRIMARY_VIEWS.length) return
+    if (itemNodes.length !== allViews.length) return
 
     const widths = Array.from(itemNodes, (el) => Math.ceil(el.getBoundingClientRect().width))
     const totalAll =
       widths.reduce((sum, w) => sum + w, 0) + ITEM_GAP * (widths.length - 1)
 
     if (totalAll <= available) {
-      if (visibleCount !== NOTES_PRIMARY_VIEWS.length) {
-        visibleCount = NOTES_PRIMARY_VIEWS.length
+      if (visibleCount !== allViews.length) {
+        visibleCount = allViews.length
       }
       if (moreOpen) moreOpen = false
       return
@@ -98,7 +114,7 @@
 
     // Re-check if activeView is hidden and wider than the "More" trigger.
     if (count < widths.length) {
-      const activeIdx = NOTES_PRIMARY_VIEWS.indexOf(activeView)
+      const activeIdx = allViews.indexOf(activeView)
       if (activeIdx >= count) {
         const activeTriggerWidth = Math.max(baseMoreWidth, widths[activeIdx] ?? 0)
         const adjustedBudget = available - activeTriggerWidth - ITEM_GAP
@@ -127,6 +143,8 @@
     void lifeLabel
     void trashCount
     void activeView
+    void allViews
+    void labels
     if (!containerEl || !measureEl) return
 
     computeVisibleCount()
@@ -157,6 +175,14 @@
         return "Attachments"
       case "trash":
         return "Trash"
+      case "assistant":
+        return labels.assistant ?? "Assistant"
+      case "inbox":
+        return labels.inbox ?? "Inbox"
+      case "habits":
+        return labels.habits ?? "Habits"
+      case "money":
+        return labels.money ?? "Money"
     }
   }
 
@@ -180,6 +206,11 @@
         return "Attachments"
       case "trash":
         return "Recycle Bin"
+      case "assistant":
+      case "inbox":
+      case "habits":
+      case "money":
+        return titles[view] ?? viewLabel(view)
     }
   }
 
@@ -240,6 +271,8 @@
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
     </svg>
+  {:else if isNotesModuleView(view)}
+    <ModuleViewIcon {view} />
   {:else}
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M3 6h18" />
@@ -252,7 +285,7 @@
 <div class="primary-view-tabs" bind:this={containerEl}>
   <!-- Off-flow measurement row for dynamic overflow calculation -->
   <div class="primary-view-measure" aria-hidden="true" inert bind:this={measureEl}>
-    {#each NOTES_PRIMARY_VIEWS as view (view)}
+    {#each allViews as view (view)}
       <span class="primary-view-tab" data-view={view} data-measure-view={view}>
         {@render viewIcon(view)}
         <span class="primary-view-label">
@@ -473,6 +506,18 @@
   :global(.primary-view-tab[data-view="trash"]) {
     --pv-accent: #9f1239;
   }
+  :global(.primary-view-tab[data-view="assistant"]) {
+    --pv-accent: #be185d;
+  }
+  :global(.primary-view-tab[data-view="inbox"]) {
+    --pv-accent: #0369a1;
+  }
+  :global(.primary-view-tab[data-view="habits"]) {
+    --pv-accent: #4d7c0f;
+  }
+  :global(.primary-view-tab[data-view="money"]) {
+    --pv-accent: #a16207;
+  }
   :global(.primary-view-tab[data-view="more"]) {
     --pv-accent: #475569;
   }
@@ -581,6 +626,22 @@
   :global(html.dark) :global(.primary-view-tab[data-view="trash"]) {
     --pv-accent: #fb7185;
   }
+  :global(html[data-theme="dark"]) :global(.primary-view-tab[data-view="assistant"]),
+  :global(html.dark) :global(.primary-view-tab[data-view="assistant"]) {
+    --pv-accent: #f472b6;
+  }
+  :global(html[data-theme="dark"]) :global(.primary-view-tab[data-view="inbox"]),
+  :global(html.dark) :global(.primary-view-tab[data-view="inbox"]) {
+    --pv-accent: #38bdf8;
+  }
+  :global(html[data-theme="dark"]) :global(.primary-view-tab[data-view="habits"]),
+  :global(html.dark) :global(.primary-view-tab[data-view="habits"]) {
+    --pv-accent: #a3e635;
+  }
+  :global(html[data-theme="dark"]) :global(.primary-view-tab[data-view="money"]),
+  :global(html.dark) :global(.primary-view-tab[data-view="money"]) {
+    --pv-accent: #facc15;
+  }
   :global(html[data-theme="dark"]) :global(.primary-view-tab[data-view="more"]),
   :global(html.dark) :global(.primary-view-tab[data-view="more"]) {
     --pv-accent: #cbd5e1;
@@ -673,6 +734,10 @@
   :global(.primary-view-more-item[data-view="life"]) { --pv-accent: #c2410c; }
   :global(.primary-view-more-item[data-view="attachments"]) { --pv-accent: #4f46e5; }
   :global(.primary-view-more-item[data-view="trash"]) { --pv-accent: #9f1239; }
+  :global(.primary-view-more-item[data-view="assistant"]) { --pv-accent: #be185d; }
+  :global(.primary-view-more-item[data-view="inbox"]) { --pv-accent: #0369a1; }
+  :global(.primary-view-more-item[data-view="habits"]) { --pv-accent: #4d7c0f; }
+  :global(.primary-view-more-item[data-view="money"]) { --pv-accent: #a16207; }
 
   :global(.primary-view-more-item svg) {
     width: 35px;
@@ -737,6 +802,14 @@
   :global(html.dark) :global(.primary-view-more-item[data-view="attachments"]) { --pv-accent: #818cf8; }
   :global(html[data-theme="dark"]) :global(.primary-view-more-item[data-view="trash"]),
   :global(html.dark) :global(.primary-view-more-item[data-view="trash"]) { --pv-accent: #fb7185; }
+  :global(html[data-theme="dark"]) :global(.primary-view-more-item[data-view="assistant"]),
+  :global(html.dark) :global(.primary-view-more-item[data-view="assistant"]) { --pv-accent: #f472b6; }
+  :global(html[data-theme="dark"]) :global(.primary-view-more-item[data-view="inbox"]),
+  :global(html.dark) :global(.primary-view-more-item[data-view="inbox"]) { --pv-accent: #38bdf8; }
+  :global(html[data-theme="dark"]) :global(.primary-view-more-item[data-view="habits"]),
+  :global(html.dark) :global(.primary-view-more-item[data-view="habits"]) { --pv-accent: #a3e635; }
+  :global(html[data-theme="dark"]) :global(.primary-view-more-item[data-view="money"]),
+  :global(html.dark) :global(.primary-view-more-item[data-view="money"]) { --pv-accent: #facc15; }
 
   @media (max-width: 679px) {
     .primary-view-more-grid {

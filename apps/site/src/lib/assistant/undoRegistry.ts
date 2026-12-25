@@ -1,0 +1,11 @@
+/**
+ * Every undo handler, by `undo.op`. A feature that logs its own kind of action
+ * exports a handlers object from its own file and adds one import and one
+ * spread here. Ops are namespaced ("memo.…", "schedule.…", "habit.…").
+ */
+import type { UndoHandler } from "./actionLog"
+import { coreUndoHandlers } from "./operations"
+
+export const UNDO_HANDLERS: Record<string, UndoHandler> = {
+  ...coreUndoHandlers,
+}
