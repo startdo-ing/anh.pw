@@ -1,10 +1,12 @@
-import { asRecord, parseBool, parseIntList, type SettingsSection } from "./helpers"
+import { asRecord, parseBool, parseIntList, parseTime, type SettingsSection } from "./helpers"
 
 export interface NudgeToggle {
   enabled: boolean
 }
 
 export interface NudgeSettings {
+  /** "HH:MM" in the notes timezone: nudges are sent from this time until 12 hours later. */
+  time: string
   renewals: NudgeToggle
   goals: NudgeToggle
   events: NudgeToggle
@@ -20,6 +22,7 @@ function parseToggle(raw: unknown, fallback: NudgeToggle): NudgeToggle {
 export const nudgeSettings: SettingsSection<"nudges", NudgeSettings> = {
   key: "nudges",
   defaults: {
+    time: "08:00",
     renewals: { enabled: false },
     goals: { enabled: false },
     events: { enabled: false },
@@ -30,6 +33,7 @@ export const nudgeSettings: SettingsSection<"nudges", NudgeSettings> = {
     const source = asRecord(raw)
     const d = nudgeSettings.defaults
     return {
+      time: parseTime(source.time, d.time),
       renewals: parseToggle(source.renewals, d.renewals),
       goals: parseToggle(source.goals, d.goals),
       events: parseToggle(source.events, d.events),

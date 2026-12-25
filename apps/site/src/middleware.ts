@@ -24,7 +24,6 @@ import {
 } from "./lib/i18n"
 import { countLocalUsers, createFirstAdminFromKeycloak, findViewerById } from "./lib/models/user"
 import { ensureJobRunner } from "./lib/scheduler/jobs"
-import { ensureNoteLifecycleReminders } from "./lib/scheduler/noteLifecycleReminders"
 import { ensureScheduledPostsPublished } from "./lib/scheduler/scheduledPosts"
 
 function withLocaleCookie(response: Response, langParam: string | null, locale: Locale): Response {
@@ -52,12 +51,15 @@ function finish(
 /** Login entry points: 30 requests / minute / client. */
 const authRateLimiter = createRateLimiter({ max: 30, windowMs: 60_000 })
 
+/** Pages under /notes that only the owner may open. Each page also checks this itself. */
+const OWNER_NOTES_PAGES = new Set(["/notes/settings", "/notes/brief", "/notes/capture"])
+
 function isAdminProtectedPath(pathname: string): boolean {
   if (pathname === "/notes" || pathname === "/notes/") {
     return true
   }
   // Owner-only pages under /notes. Everything else there (/notes/<id>) is a public note.
-  if (pathname === "/notes/settings" || pathname === "/notes/settings/") {
+  if (OWNER_NOTES_PAGES.has(pathname.replace(/\/$/, ""))) {
     return true
   }
   return (
@@ -119,9 +121,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   ) {
     // Scheduled posts must be live before the page renders, so this one is awaited.
     await ensureScheduledPostsPublished()
-    // Reminders only send Telegram messages; never make a visitor wait on that.
-    void ensureNoteLifecycleReminders()
-    // Named jobs (briefs, nudges, sync…): starts the minute tick once, never blocks.
+    // Named jobs (briefs, nudges, renewal reminders, sync…): starts the minute tick once, never blocks.
     ensureJobRunner()
   }
 

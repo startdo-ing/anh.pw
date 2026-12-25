@@ -5,6 +5,7 @@ import {
   parseFlags,
   parseInt32,
   parseIntList,
+  parseOneOf,
   parseTime,
   type SettingsSection,
 } from "./helpers"
@@ -18,6 +19,9 @@ export interface BriefSections {
   birthdays: boolean
 }
 
+export const BRIEF_LANGUAGES = ["vi", "en", "zh"] as const
+export type BriefLanguage = (typeof BRIEF_LANGUAGES)[number]
+
 export interface BriefSettings {
   enabled: boolean
   /** "HH:MM" in the notes timezone. */
@@ -27,6 +31,10 @@ export interface BriefSettings {
   /** How long after `time` a missed brief is still sent (e.g. after a restart). */
   graceMinutes: number
   sections: BriefSections
+  /** Renewals and expiries are listed when they fall within this many days. */
+  renewalDays: number
+  /** Language of everything the app sends on its own: brief, weekly review, nudges. */
+  language: BriefLanguage
   /** Off: assembled from the data, nothing is sent to the AI provider. */
   useAi: boolean
   /** Channels for the brief; the master switches in `notifications.channels` still apply. */
@@ -48,6 +56,8 @@ export const briefSettings: SettingsSection<"brief", BriefSettings> = {
       people: true,
       birthdays: true,
     },
+    renewalDays: 14,
+    language: "vi",
     useAi: false,
     channels: { inapp: true, telegram: true, webpush: true },
   },
@@ -64,6 +74,8 @@ export const briefSettings: SettingsSection<"brief", BriefSettings> = {
         fallback: d.graceMinutes,
       }),
       sections: parseFlags(source.sections, d.sections),
+      renewalDays: parseInt32(source.renewalDays, { min: 1, max: 90, fallback: d.renewalDays }),
+      language: parseOneOf(source.language, BRIEF_LANGUAGES, d.language),
       useAi: parseBool(source.useAi, d.useAi),
       channels: parseFlags(source.channels, d.channels),
     }

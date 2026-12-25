@@ -6,9 +6,10 @@
   import SettingsSection from "../SettingsSection.svelte"
   import SettingToggle from "../SettingToggle.svelte"
 
-  const { settings, messages, onSave }: NotesSettingsSectionProps = $props()
+  const { settings, status, messages, onSave }: NotesSettingsSectionProps = $props()
 
   const draft = new SectionDraft(() => settings.nudges)
+  const uid = $props.id()
 
   const DAY_OPTIONS = [30, 14, 7, 3, 1, 0]
   // Keep any stored value that is not one of the presets selectable.
@@ -26,19 +27,33 @@
 <SettingsSection
   title={messages["settings.nav.nudges"]}
   description={messages["settings.nudges.desc"]}
-  note={messages["settings.moreSoon"]}
+  note={`${messages["proactive.settings.nudges.rules"]} ${messages["settings.timezoneNote"].replace("{timezone}", status.timezone)}`}
   {messages}
   {draft}
   onSave={() => void draft.save((nudges) => onSave({ nudges }))}
   onDiscard={() => draft.reset()}
 >
   <div class="settings-card">
+    <SettingField
+      label={messages["proactive.settings.nudges.time"]}
+      hint={messages["proactive.settings.nudges.time.hint"]}
+      for="{uid}-time"
+    >
+      <input id="{uid}-time" type="time" required bind:value={draft.value.time} />
+    </SettingField>
+  </div>
+
+  <div class="settings-card">
     <SettingToggle
       label={messages["settings.nudges.renewals"]}
       hint={messages["settings.nudges.renewals.hint"]}
       bind:checked={draft.value.renewals.enabled}
     >
-      <SettingField label={messages["settings.nudges.renewalDays"]} nested>
+      <SettingField
+        label={messages["settings.nudges.renewalDays"]}
+        hint={messages["proactive.settings.nudges.renewals.detail"]}
+        nested
+      >
         {#each dayOptions as days (days)}
           <label class="setting-chip">
             <input

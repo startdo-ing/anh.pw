@@ -7,6 +7,7 @@
  * the `job_runs` primary key.
  */
 import type { JobDefinition } from "./jobs"
+import { PROACTIVE_JOBS } from "./jobs/proactiveJobs"
 import { pruneLogsJob } from "./pruneLogsJob"
 
-export const JOB_REGISTRY: JobDefinition[] = [pruneLogsJob]
+export const JOB_REGISTRY: JobDefinition[] = [pruneLogsJob, ...PROACTIVE_JOBS]

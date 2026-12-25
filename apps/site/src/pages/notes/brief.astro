@@ -1,0 +1,81 @@
+---
+import BriefPage from "../../components/proactive/BriefPage.svelte"
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import { adminLoginUrl } from "../../lib/auth/returnTo"
+import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
+import { createTranslator } from "../../lib/i18n"
+import { DEFAULT_NOTES_TIMEZONE } from "../../lib/notes/metadata"
+import { getNotesSettings } from "../../lib/notes/settings"
+import { isoWeekKey, zonedNow } from "../../lib/notes/zonedTime"
+import { previewBrief } from "../../lib/proactive/deliver"
+import {
+  getBrief,
+  isBriefKind,
+  isBriefPeriodKey,
+  listBriefHistory,
+} from "../../lib/proactive/store"
+import type { BriefData } from "../../lib/proactive/types"
+
+// Owner only. This path is not in the middleware's list of owner pages (everything
+// else under /notes/<x> is a public note), so the page protects itself.
+if (!Astro.locals.isAdmin) {
+  return Astro.redirect(adminLoginUrl(`${Astro.url.pathname}${Astro.url.search}`))
+}
+
+// Private: never cached, never indexed.
+Astro.response.headers.set("Cache-Control", CACHE_NO_STORE)
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")
+
+const { t } = createTranslator(Astro.locals.locale)
+
+const rawKind = Astro.url.searchParams.get("kind")
+const kind = isBriefKind(rawKind) ? rawKind : "daily"
+const rawDate = Astro.url.searchParams.get("date")
+const date = isBriefPeriodKey(kind, rawDate) ? rawDate : null
+
+const now = new Date()
+const settings = await getNotesSettings()
+const todayKey = zonedNow(now).dateKey
+const weekKey = isoWeekKey(todayKey)
+const currentKey = kind === "daily" ? todayKey : weekKey
+const selectedKey = date ?? currentKey
+
+const [stored, history] = await Promise.all([
+  getBrief(kind, selectedKey),
+  listBriefHistory({ kind, limit: 30, offset: 0 }),
+])
+
+// The current period without a stored brief shows a live view: built now, not stored, not sent.
+let live: BriefData | null = null
+if (!stored && selectedKey === currentKey) {
+  try {
+    live = (await previewBrief(kind, { now, settings })).data
+  } catch (error) {
+    console.error("[Brief] live view failed:", error)
+  }
+}
+---
+
+<BaseLayout
+  title={`${t("proactive.page.title")} — anh.pw`}
+  description={t("proactive.page.title")}
+  ogType="website"
+  noHeader={true}
+  noFooter={true}
+  fullHeight={true}
+>
+  <meta slot="head" name="robots" content="noindex, nofollow, noarchive" />
+  <BriefPage
+    client:load
+    locale={Astro.locals.locale}
+    todayKey={todayKey}
+    weekKey={weekKey}
+    timezone={DEFAULT_NOTES_TIMEZONE}
+    initialKind={kind}
+    initialDate={date === currentKey ? null : date}
+    initialBrief={stored}
+    initialLive={live}
+    initialHistory={history}
+    enabled={{ daily: settings.brief.enabled, weekly: settings.weeklyReview.enabled }}
+  />
+</BaseLayout>
