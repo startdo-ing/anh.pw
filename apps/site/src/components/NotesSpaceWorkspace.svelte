@@ -1820,8 +1820,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* In the popover the layout picker spans the form, each option an equal third. */
   :global(.sw-pop .sw-switcher-sm) {
-    align-self: flex-start;
+    display: flex;
+    width: 100%;
+  }
+  :global(.sw-pop .sw-switcher-sm .sw-switcher-item) {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
   }
   .sw-count {
     margin-left: auto;
