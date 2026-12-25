@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte"
-  import BentoFeedCard, { type BentoFeedItemData, type FeedItemType } from "./BentoFeedCard.svelte"
+  import BentoFeedCard, { type BentoFeedItemData } from "./BentoFeedCard.svelte"
   import ColophonModal from "./ColophonModal.svelte"
   import FilmCinemaModal from "./FilmCinemaModal.svelte"
   import FilterBar from "./FilterBar.svelte"
@@ -9,9 +9,15 @@
     type DrawerNoteDetail,
     type DrawerPostDetail,
   } from "./QuickReaderDrawer.svelte"
+  import SiteIcon, { type IconName } from "./SiteIcon.svelte"
+  import VirtualWindow from "./VirtualWindow.svelte"
+  import BackToTop from "./home/BackToTop.svelte"
+  import FeaturedStrip from "./home/FeaturedStrip.svelte"
+  import FilmCard from "./home/FilmCard.svelte"
+  import HomeIntro from "./home/HomeIntro.svelte"
+  import HomePlayground from "./home/HomePlayground.svelte"
   import { buildAiFilmCollection, type AiFilmItem } from "../lib/collections/aiFilms"
-  import { adminLoginUrl } from "../lib/auth/returnTo"
-  import type { Locale, Messages } from "../lib/i18n"
+  import type { PublicActivity } from "../lib/home/activityBuckets"
   import {
     buildHomeUrl,
     isHomeFilterType,
@@ -21,11 +27,11 @@
     type HomeFilterType,
     type HomeWorkspaceView,
   } from "../lib/home/homeRoute"
+  import { localeToDateLocale, type Locale, type Messages } from "../lib/i18n"
   import type { ContentType } from "../lib/models/content"
   import { sortMemos } from "../lib/notes/listing"
-  import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import { toast } from "../lib/toast"
-  import VirtualWindow from "./VirtualWindow.svelte"
+  import { copyToClipboard } from "../lib/ui/overlay"
 
   type WorkspaceView = HomeWorkspaceView
   type FilterType = HomeFilterType
@@ -51,8 +57,8 @@
     initialDate?: string
     initialQuery?: string
     initialCols?: ColumnMode
+    activity: PublicActivity
     releaseLabel: string
-    isAdmin: boolean
     locale: Locale
     messages: Messages
   }
@@ -70,55 +76,61 @@
     initialDate = undefined,
     initialQuery = "",
     initialCols = "auto",
+    activity,
     releaseLabel,
-    isAdmin,
     locale,
     messages,
   }: Props = $props()
 
-  // Core workspace state (derived fallback to initial SSR props so props remain reactive)
+  const SPOTLIGHT_PREF_KEY = "anh_home_spotlight"
+  const COLS_PREF_KEY = "anh_home_cols"
+  const COLUMN_MODES: readonly ColumnMode[] = ["1", "2", "3", "auto"]
+  const COLUMN_ICONS: Record<ColumnMode, IconName> = {
+    "1": "cols-1",
+    "2": "cols-2",
+    "3": "cols-3",
+    auto: "cols-auto",
+  }
+
+  // Route state: SSR props are the baseline, client changes are overrides (so props stay reactive).
   let viewOverride = $state<WorkspaceView | undefined>(undefined)
   let colsOverride = $state<ColumnMode | undefined>(undefined)
-  const activeView = $derived(viewOverride ?? initialView)
-  const columnMode = $derived(colsOverride ?? initialCols)
-  let sidebarOpen = $state(true)
-  let mobileSidebarOpen = $state(false)
-  let activityOpen = $state(false) // Collapsed by default on desktop
-  let activityDrawerOpen = $state(false) // Mobile bottom sheet for calendar
-  let spotlightOpen = $state(true)
-  let colophonOpen = $state(false)
-
-  // Mobile dialog / drawer refs
-  let mobileDrawerEl = $state<HTMLDialogElement | null>(null)
-  let mobileDrawerScrollerEl = $state<HTMLDivElement | null>(null)
-  let mobileDrawerSheetEl = $state<HTMLElement | null>(null)
-  let activityDialogEl = $state<HTMLDialogElement | null>(null)
-
-  // Stream / feed state (derived fallback to initial SSR props so props remain reactive)
-  let fetchedItems = $state.raw<BentoFeedItemData[] | null>(null)
-  let fetchedNextCursor = $state<string | null | undefined>(undefined)
   let typeOverride = $state<FilterType | undefined>(undefined)
   let tagOverride = $state<string | null | undefined>(undefined)
   let dateOverride = $state<string | null | undefined>(undefined)
   let searchOverride = $state<string | undefined>(undefined)
+  const activeView = $derived(viewOverride ?? initialView)
+  const columnMode = $derived(colsOverride ?? initialCols)
+  const activeType = $derived(typeOverride ?? initialType)
+  const activeTag = $derived(tagOverride === undefined ? initialTag : (tagOverride ?? undefined))
+  const activeDate = $derived(dateOverride === undefined ? initialDate : (dateOverride ?? undefined))
+  const searchQuery = $derived(searchOverride ?? initialQuery)
+
+  // Panels and preferences
+  let tagsOpen = $state(false)
+  let activityOpen = $state(false)
+  let spotlightOpen = $state(true)
+  let colophonOpen = $state(false)
+  let colophonMounted = $state(false)
+  let tagSearch = $state("")
+
+  // Feed
+  let fetchedItems = $state.raw<BentoFeedItemData[] | null>(null)
+  let fetchedNextCursor = $state<string | null | undefined>(undefined)
   const items = $derived(fetchedItems ?? initialItems)
   const nextCursor = $derived(fetchedNextCursor !== undefined ? fetchedNextCursor : initialNextCursor)
   let loading = $state(false)
   let loadingMore = $state(false)
   let loadMoreError = $state(false)
-  let feedRequestSeq = 0
-  const activeType = $derived(typeOverride ?? initialType)
-  const activeTag = $derived(tagOverride === undefined ? initialTag : (tagOverride ?? undefined))
-  const activeDate = $derived(dateOverride === undefined ? initialDate : (dateOverride ?? undefined))
-  const searchQuery = $derived(searchOverride ?? initialQuery)
-  let tagSearch = $state("")
   let feedError = $state<string | null>(null)
+  let feedRequestSeq = 0
+  let searchTimer: ReturnType<typeof setTimeout> | undefined
 
-  // AI Films state
+  // AI films
   let selectedFilmPlatform = $state<string>("all")
   let activeFilm = $state<AiFilmItem | null>(null)
 
-  // Public Notes state
+  // Public notes
   let fetchedPublicNotes = $state.raw<DrawerNoteDetail[] | null>(null)
   let fetchedPublicNotesTotal = $state<number | null>(null)
   let notesLoadedOverride = $state(false)
@@ -126,15 +138,7 @@
   const publicNotesTotal = $derived(fetchedPublicNotesTotal ?? initialPublicNotesTotal)
   const notesLoaded = $derived(notesLoadedOverride || initialPublicNotes.length > 0)
 
-  // Activity count (updates when heatmap loads, falling back to total published items + public notes)
-  let fetchedHeatmapTotal = $state<number | null>(null)
-  const heatmapTotal = $derived(
-    fetchedHeatmapTotal && fetchedHeatmapTotal > 0
-      ? fetchedHeatmapTotal
-      : initialTypeCounts.total + publicNotesTotal,
-  )
-
-  // Drawer state (for posts & public notes)
+  // Quick-reader drawer (posts and public notes)
   let drawerOpen = $state(false)
   let drawerMode = $state<"post" | "note" | null>(null)
   let drawerLoading = $state(false)
@@ -142,29 +146,21 @@
   let drawerPost = $state<DrawerPostDetail | null>(null)
   let drawerNote = $state<DrawerNoteDetail | null>(null)
 
-  // Playground state
-  let quoteTheme = $state<"paper" | "ink" | "coral">("paper")
   let quoteIndex = $state(0)
 
-  // Scroll containers, width tracking & observers
-  let contentScrollEl = $state<HTMLDivElement | null>(null)
-  let contentWidth = $state(1024)
+  // Layout measurement
+  let anchorEl = $state<HTMLDivElement | null>(null)
+  let activityPanelEl = $state<HTMLElement | null>(null)
   let sentinelEl = $state<HTMLDivElement | null>(null)
+  let feedWidth = $state(1200)
 
   const columnCount = $derived.by(() => {
-    if (columnMode === "1") return 1
-    if (columnMode === "2") return contentWidth < 600 ? 1 : 2
-    if (columnMode === "3") {
-      if (contentWidth < 600) return 1
-      if (contentWidth < 900) return 2
-      return 3
-    }
-    // "auto" fluid left-to-right masonry based on content box width
-    if (contentWidth < 600) return 1
-    if (contentWidth < 920) return 2
-    if (contentWidth < 1300) return 3
-    return 4
+    if (columnMode === "1" || feedWidth < 640) return 1
+    if (columnMode === "2") return 2
+    if (feedWidth < 1000) return 2
+    return 3
   })
+  const cardLayout = $derived<"list" | "grid">(columnCount === 1 ? "list" : "grid")
 
   const FALLBACK_QUOTES = [
     {
@@ -221,9 +217,7 @@
           if (noteDate !== activeDate) return false
         }
         if (tagSlug) {
-          const matchesTag = n.tags.some(
-            (t) => t.toLowerCase().replace(/\s+/g, "-") === tagSlug,
-          )
+          const matchesTag = n.tags.some((t) => t.toLowerCase().replace(/\s+/g, "-") === tagSlug)
           if (!matchesTag) return false
         }
         if (!q) return true
@@ -299,42 +293,104 @@
     )
   })
 
-  type StreamMasonryEntry =
-    | { kind: "spot-film"; id: "spot-film" }
-    | { kind: "spot-quote"; id: "spot-quote" }
-    | { kind: "spot-play"; id: "spot-play" }
-    | { kind: "feed"; id: string; item: BentoFeedItemData }
-
-  const showSpotlight = $derived(
-    spotlightOpen && activeType === "all" && !activeTag && !activeDate && !searchQuery.trim(),
+  const activeTagLabel = $derived(
+    activeTag ? (mergedTags.find((t) => t.slug === activeTag)?.name ?? activeTag) : "",
   )
 
-  const streamEntries = $derived.by<StreamMasonryEntry[]>(() => {
-    const feedEntries: StreamMasonryEntry[] = unifiedStreamItems.map((item) => ({
-      kind: "feed",
-      id: `${item.type}-${item.id}`,
-      item,
-    }))
-    if (!showSpotlight) return feedEntries
-    const spots: StreamMasonryEntry[] = []
-    if (featuredFilm) spots.push({ kind: "spot-film", id: "spot-film" })
-    spots.push({ kind: "spot-quote", id: "spot-quote" })
-    spots.push({ kind: "spot-play", id: "spot-play" })
-    return [...spots, ...feedEntries]
+  /** What a visitor can actually read: public posts plus public notes. */
+  const totalPublic = $derived(initialTypeCounts.total + publicNotesTotal)
+  const typeCounts = $derived<Record<FilterType, number>>({
+    all: totalPublic,
+    ...initialTypeCounts.byType,
+    note: publicNotesTotal,
   })
 
-  // Track content box width for responsive left-to-right masonry
-  $effect(() => {
-    const el = contentScrollEl
-    if (!el) return
-    contentWidth = el.clientWidth
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width
-      if (w && w > 0) contentWidth = w
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
+  const hasFilters = $derived(Boolean(activeTag || activeDate || searchQuery.trim()))
+  /** The unfiltered front page: the only place the intro and the featured strip appear. */
+  const isFrontPage = $derived(activeView === "stream" && activeType === "all" && !hasFilters)
+
+  const dateLocale = $derived(localeToDateLocale(locale))
+  const activeDateLabel = $derived(
+    activeDate
+      ? new Date(`${activeDate}T00:00:00`).toLocaleDateString(dateLocale, {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        })
+      : "",
+  )
+
+  const TYPE_ICONS: Record<FilterType, IconName> = {
+    all: "stream",
+    post: "post",
+    article: "article",
+    image: "image",
+    link: "link",
+    code: "code",
+    video: "video",
+    quote: "quote",
+    note: "note",
+  }
+
+  const pageHead = $derived.by<{ title: string; description: string; icon: IconName }>(() => {
+    if (activeView === "films") {
+      return {
+        title: messages["home.viewFilms"],
+        description: messages["home.filmsSubtitle"],
+        icon: "film",
+      }
+    }
+    if (activeView === "notes") {
+      return {
+        title: messages["home.viewNotes"],
+        description: messages["home.notesSubtitle"],
+        icon: "note",
+      }
+    }
+    if (activeView === "playground") {
+      return {
+        title: messages["home.playgroundTitle"],
+        description: messages["home.playgroundSubtitle"],
+        icon: "flask",
+      }
+    }
+    const titles: Record<FilterType, string> = {
+      all: messages["nav.feed"],
+      post: messages["type.post"],
+      article: messages["filter.articles"],
+      image: messages["filter.images"],
+      link: messages["filter.links"],
+      code: messages["filter.code"],
+      video: messages["filter.videos"],
+      quote: messages["filter.quotes"],
+      note: messages["home.viewNotes"],
+    }
+    const descriptions: Record<FilterType, string> = {
+      all: messages["nav.feed.desc"],
+      post: messages["home.typeDesc.post"],
+      article: messages["home.typeDesc.article"],
+      image: messages["home.typeDesc.image"],
+      link: messages["nav.links.desc"],
+      code: messages["home.typeDesc.code"],
+      video: messages["home.typeDesc.video"],
+      quote: messages["nav.quotes.desc"],
+      note: messages["home.notesSubtitle"],
+    }
+    return {
+      title: titles[activeType],
+      description: descriptions[activeType],
+      icon: TYPE_ICONS[activeType],
+    }
   })
+
+  interface StreamEntry {
+    id: string
+    item: BentoFeedItemData
+  }
+
+  const streamEntries = $derived<StreamEntry[]>(
+    unifiedStreamItems.map((item) => ({ id: `${item.type}-${item.id}`, item })),
+  )
 
   const quotePool = $derived.by(() => {
     const dbQuotes = items
@@ -350,7 +406,7 @@
   const activeQuote = $derived(quotePool[quoteIndex % quotePool.length] ?? FALLBACK_QUOTES[0]!)
   const featuredFilm = $derived(aiFilms[0] ?? null)
 
-  // Prev/Next indexes for drawer & cinema modal
+  // Prev/next inside the drawer and the cinema modal
   const currentStreamIndex = $derived.by(() => {
     if (activeView === "notes") {
       return drawerMode === "note" && drawerNote
@@ -378,18 +434,17 @@
     activeFilm ? filteredFilms.findIndex((f) => f.slug === activeFilm?.slug) : -1,
   )
 
-  const LOAD_MORE_ROOT_MARGIN_PX = 450
+  const LOAD_MORE_ROOT_MARGIN_PX = 600
   let scrollLoadRaf: number | null = null
 
+  const canLoadMore = $derived(
+    activeView === "stream" && activeType !== "note" && Boolean(nextCursor),
+  )
+
   function isSentinelNearViewport(): boolean {
-    if (activeView !== "stream" || activeType === "note" || !sentinelEl || !contentScrollEl) {
-      return false
-    }
-    if (loading || loadingMore || loadMoreError || !nextCursor) return false
-    const rootRect = contentScrollEl.getBoundingClientRect()
-    const sentinelRect = sentinelEl.getBoundingClientRect()
-    if (rootRect.height <= 0) return false
-    return sentinelRect.top <= rootRect.bottom + LOAD_MORE_ROOT_MARGIN_PX
+    if (!canLoadMore || !sentinelEl) return false
+    if (loading || loadingMore || loadMoreError) return false
+    return sentinelEl.getBoundingClientRect().top <= window.innerHeight + LOAD_MORE_ROOT_MARGIN_PX
   }
 
   function scheduleLoadMoreCheck() {
@@ -402,11 +457,9 @@
     })
   }
 
-  // Infinite scroll inside the internal scroll container
+  // Infinite scroll against the page itself (the home is a normal scrolling document).
   $effect(() => {
-    if (activeView !== "stream" || activeType === "note" || !sentinelEl || !contentScrollEl || !nextCursor) {
-      return
-    }
+    if (!canLoadMore || !sentinelEl) return
     if (typeof IntersectionObserver !== "undefined") {
       const observer = new IntersectionObserver(
         (entries) => {
@@ -414,7 +467,7 @@
             void loadMore()
           }
         },
-        { root: contentScrollEl, rootMargin: `${LOAD_MORE_ROOT_MARGIN_PX}px` },
+        { rootMargin: `${LOAD_MORE_ROOT_MARGIN_PX}px` },
       )
       observer.observe(sentinelEl)
       scheduleLoadMoreCheck()
@@ -444,6 +497,40 @@
     window.dispatchEvent(new Event("anh:locationchange"))
   }
 
+  function headerHeight(): number {
+    const header = document.querySelector<HTMLElement>(".site-header")
+    return header ? header.getBoundingClientRect().height : 56
+  }
+
+  /**
+   * Changing a filter swaps the content above and below the tabs (the intro leaves, a new list
+   * arrives). Keep the tabs where the reader's pointer is; if they were pinned to the top, start
+   * the new list from its first item instead of somewhere in the middle.
+   */
+  async function changeInPlace(change: () => void) {
+    const anchor = anchorEl
+    const before = anchor?.getBoundingClientRect().top
+    change()
+    if (!anchor || before === undefined) return
+    await tick()
+    const limit = headerHeight()
+    const after = anchor.getBoundingClientRect().top
+    const delta = before < limit ? after - limit : after - before
+    if (Math.abs(delta) > 1) {
+      window.scrollBy({ top: delta, behavior: "instant" as ScrollBehavior })
+    }
+  }
+
+  function feedParams(): URLSearchParams {
+    const params = new URLSearchParams()
+    params.set("lang", locale)
+    if (activeType !== "all") params.set("type", activeType)
+    if (activeTag) params.set("tag", activeTag)
+    if (activeDate) params.set("date", activeDate)
+    if (searchQuery.trim().length >= 2) params.set("q", searchQuery.trim())
+    return params
+  }
+
   async function loadFeed(reset = true) {
     const seq = ++feedRequestSeq
     if (reset) {
@@ -453,15 +540,8 @@
     feedError = null
     loadMoreError = false
 
-    const params = new URLSearchParams()
-    params.set("lang", locale)
-    if (activeType !== "all") params.set("type", activeType)
-    if (activeTag) params.set("tag", activeTag)
-    if (activeDate) params.set("date", activeDate)
-    if (searchQuery.trim().length >= 2) params.set("q", searchQuery.trim())
-
     try {
-      const res = await fetch(`/api/feed.json?${params}`)
+      const res = await fetch(`/api/feed.json?${feedParams()}`)
       if (!res.ok) throw new Error("Feed load failed")
       const data = (await res.json()) as { items: BentoFeedItemData[]; nextCursor: string | null }
       if (seq !== feedRequestSeq) return
@@ -486,12 +566,7 @@
     loadingMore = true
     loadMoreError = false
 
-    const params = new URLSearchParams()
-    params.set("lang", locale)
-    if (activeType !== "all") params.set("type", activeType)
-    if (activeTag) params.set("tag", activeTag)
-    if (activeDate) params.set("date", activeDate)
-    if (searchQuery.trim().length >= 2) params.set("q", searchQuery.trim())
+    const params = feedParams()
     params.set("cursor", nextCursor)
 
     try {
@@ -530,7 +605,7 @@
       fetchedPublicNotesTotal = data.total
       notesLoadedOverride = true
     } catch {
-      // ignore
+      // The notes tab simply stays empty; the rest of the page still works.
     }
   }
 
@@ -593,66 +668,21 @@
     syncUrl()
   }
 
-  async function openMobileSidebar() {
-    const drawer = mobileDrawerEl
-    const scroller = mobileDrawerScrollerEl
-    if (!drawer || !scroller) {
-      mobileSidebarOpen = true
-      return
-    }
-    mobileSidebarOpen = true
-    if (!drawer.open) {
-      drawer.showModal()
-    }
-    if (!CSS.supports("scroll-initial-target", "nearest")) {
-      scroller.scrollTo({ left: scroller.offsetWidth, behavior: "instant" as ScrollBehavior })
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    }
-    scroller.scrollTo({ left: 0, behavior: "auto" })
-  }
-
-  function closeMobileSidebar() {
-    const drawer = mobileDrawerEl
-    const scroller = mobileDrawerScrollerEl
-    if (!drawer?.open || !scroller) {
-      mobileSidebarOpen = false
-      return
-    }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      drawer.close()
-      mobileSidebarOpen = false
-      return
-    }
-    scroller.scrollTo({ left: scroller.offsetWidth, behavior: "auto" })
-  }
-
-  function openActivityDrawer() {
-    activityDrawerOpen = true
-    if (activityDialogEl && !activityDialogEl.open) {
-      activityDialogEl.showModal()
-    }
-  }
-
-  function closeActivityDrawer() {
-    activityDrawerOpen = false
-    if (activityDialogEl?.open) {
-      void closeDialogSmoothly(activityDialogEl)
-    }
-  }
-
   function switchView(view: WorkspaceView) {
-    viewOverride = view
-    closeMobileSidebar()
+    void changeInPlace(() => {
+      viewOverride = view
+    })
     if (view === "notes") {
       void ensurePublicNotesLoaded()
     }
-    contentScrollEl?.scrollTo({ top: 0, behavior: "smooth" })
     syncUrl()
   }
 
   function onTypeChange(type: FilterType) {
-    viewOverride = "stream"
-    typeOverride = type
+    void changeInPlace(() => {
+      viewOverride = "stream"
+      typeOverride = type
+    })
     syncUrl()
     if (type === "note") {
       feedRequestSeq++
@@ -663,33 +693,87 @@
     void loadFeed(true)
   }
 
-  function onTagClick(slug: string) {
-    viewOverride = "stream"
-    tagOverride = activeTag === slug ? null : slug
-    closeMobileSidebar()
+  function reloadForFilters() {
     syncUrl()
     if (activeType !== "note") {
       void loadFeed(true)
     }
   }
 
+  function onTagClick(slug: string) {
+    void changeInPlace(() => {
+      viewOverride = "stream"
+      tagOverride = activeTag === slug ? null : slug
+    })
+    reloadForFilters()
+  }
+
   function onHeatmapDateSelect(date: string) {
-    viewOverride = "stream"
-    dateOverride = activeDate === date ? null : date
-    typeOverride = "all"
-    tagOverride = null
+    void changeInPlace(() => {
+      viewOverride = "stream"
+      dateOverride = activeDate === date ? null : date
+      typeOverride = "all"
+      tagOverride = null
+    })
     syncUrl()
     void loadFeed(true)
+  }
+
+  function clearFilter(which: "tag" | "date" | "query" | "all") {
+    if (searchTimer) clearTimeout(searchTimer)
+    void changeInPlace(() => {
+      if (which === "tag" || which === "all") tagOverride = null
+      if (which === "date" || which === "all") dateOverride = null
+      if (which === "query" || which === "all") searchOverride = ""
+    })
+    reloadForFilters()
+  }
+
+  /** Typing filters notes and films at once; the server feed follows after a short pause. */
+  function onSearchInput(value: string) {
+    void changeInPlace(() => {
+      searchOverride = value
+    })
+    syncUrl()
+    if (searchTimer) clearTimeout(searchTimer)
+    if (activeView !== "stream" || activeType === "note") return
+    searchTimer = setTimeout(() => {
+      void loadFeed(true)
+    }, 280)
   }
 
   function setColumns(cols: ColumnMode) {
     colsOverride = cols
     try {
-      localStorage.setItem("anh_home_cols", cols)
+      localStorage.setItem(COLS_PREF_KEY, cols)
     } catch {
-      // ignore storage failure
+      // Private mode: the choice still applies to this visit.
     }
     syncUrl()
+  }
+
+  function setSpotlight(open: boolean) {
+    spotlightOpen = open
+    try {
+      localStorage.setItem(SPOTLIGHT_PREF_KEY, open ? "1" : "0")
+    } catch {
+      // Private mode: the choice still applies to this visit.
+    }
+  }
+
+  async function showActivity() {
+    activityOpen = true
+    await tick()
+    activityPanelEl?.scrollIntoView({
+      block: "center",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    })
+  }
+
+  async function openColophon() {
+    colophonMounted = true
+    await tick()
+    colophonOpen = true
   }
 
   function openCommandPanel() {
@@ -705,8 +789,7 @@
 
   function rollRandomGem() {
     const pool: Array<
-      | { kind: "item"; item: BentoFeedItemData }
-      | { kind: "film"; film: AiFilmItem }
+      { kind: "item"; item: BentoFeedItemData } | { kind: "film"; film: AiFilmItem }
     > = [
       ...items.map((item) => ({ kind: "item" as const, item })),
       ...publicNotes.map((n) => ({ kind: "item" as const, item: noteToBentoItem(n) })),
@@ -726,6 +809,13 @@
     syncUrl()
     const ok = await copyToClipboard(window.location.href)
     if (ok) toast.success(messages["toast.copiedPageLink"])
+  }
+
+  function scrollToTop() {
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    })
   }
 
   function handleDrawerPrev() {
@@ -763,7 +853,7 @@
 
     if (e.key === "[") {
       e.preventDefault()
-      sidebarOpen = !sidebarOpen
+      tagsOpen = !tagsOpen
     } else if (e.key === "1") {
       setColumns("1")
     } else if (e.key === "2") {
@@ -783,86 +873,27 @@
 
   const todayIsoDate = new Date().toISOString().slice(0, 10)
 
-  $effect(() => {
-    const drawer = mobileDrawerEl
-    const scroller = mobileDrawerScrollerEl
-    const sheet = mobileDrawerSheetEl
-    if (!drawer || !scroller || !sheet) return
-
-    const visibleThreshold = 1 / Math.max(320, window.innerWidth)
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries.at(-1)
-        if (!entry) return
-        if (entry.intersectionRatio < visibleThreshold && drawer.open) {
-          drawer.close()
-          mobileSidebarOpen = false
-        } else if (entry.intersectionRatio >= 0.99) {
-          mobileSidebarOpen = true
-        }
-      },
-      { root: drawer, threshold: [visibleThreshold, 0.99] },
-    )
-    observer.observe(sheet)
-
-    const supportsTimeline = CSS.supports("animation-timeline: scroll()")
-    const onScroll = () => {
-      if (supportsTimeline || !sheet.offsetWidth) return
-      const ratio = Math.max(0, Math.min(1, 1 - scroller.scrollLeft / sheet.offsetWidth))
-      drawer.style.setProperty("--drawer-backdrop", String(ratio))
-    }
-    if (!supportsTimeline) {
-      scroller.addEventListener("scroll", onScroll, { passive: true })
-    }
-
-    const onDrawerClick = (event: MouseEvent) => {
-      if (!sheet.contains(event.target as Node)) {
-        closeMobileSidebar()
-      }
-    }
-    const onDrawerCancel = (event: Event) => {
-      if (event.cancelable) {
-        event.preventDefault()
-        closeMobileSidebar()
-      } else {
-        mobileSidebarOpen = false
-      }
-    }
-    drawer.addEventListener("click", onDrawerClick)
-    drawer.addEventListener("cancel", onDrawerCancel)
-
-    return () => {
-      observer.disconnect()
-      if (!supportsTimeline) scroller.removeEventListener("scroll", onScroll)
-      drawer.removeEventListener("click", onDrawerClick)
-      drawer.removeEventListener("cancel", onDrawerCancel)
-    }
-  })
-
-  $effect(() => {
-    const dialog = activityDialogEl
-    if (!dialog) return
-    return wireDialogDismiss(dialog, () => {
-      activityDrawerOpen = false
-    })
-  })
-
   onMount(() => {
     const params = new URLSearchParams(window.location.search)
 
-    // Restore saved column preference unless URL specifies one
+    // Preferences live in localStorage; an explicit ?cols= in the address wins.
     const colsParam = params.get("cols") as ColumnMode | null
-    if (colsParam && ["1", "2", "3", "auto"].includes(colsParam)) {
+    if (colsParam && COLUMN_MODES.includes(colsParam)) {
       colsOverride = colsParam
     } else if (initialCols === "auto") {
       try {
-        const saved = localStorage.getItem("anh_home_cols") as ColumnMode | null
-        if (saved && ["1", "2", "3", "auto"].includes(saved)) {
+        const saved = localStorage.getItem(COLS_PREF_KEY) as ColumnMode | null
+        if (saved && COLUMN_MODES.includes(saved)) {
           colsOverride = saved
         }
       } catch {
         // ignore
       }
+    }
+    try {
+      if (localStorage.getItem(SPOTLIGHT_PREF_KEY) === "0") spotlightOpen = false
+    } catch {
+      // ignore
     }
 
     const viewParam = params.get("view") as WorkspaceView | null
@@ -896,7 +927,7 @@
       syncUrl()
     }
 
-    // Reload feed only if client URL filter differs from the initial SSR payload
+    // Reload the feed only if the address differs from what the server rendered
     if (
       shouldFetchFeedOnMount(
         { type: initialType, tag: initialTag, date: initialDate, query: initialQuery },
@@ -906,17 +937,7 @@
       void loadFeed(true)
     }
 
-    // Fetch heatmap count silently while collapsed
-    fetch("/api/heatmap.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (Array.isArray(d)) {
-          fetchedHeatmapTotal = d.reduce((sum, entry) => sum + (Number(entry?.count) || 0), 0)
-        }
-      })
-      .catch(() => {})
-
-    // Deep-link overlay handling (?item=, ?film=, ?note=)
+    // Deep-link overlays (?item=, ?film=, ?note=)
     const itemParam = params.get("item")
     const filmParam = params.get("film")
     const noteParam = params.get("note")
@@ -941,6 +962,7 @@
     }
 
     return () => {
+      if (searchTimer) clearTimeout(searchTimer)
       if (scrollLoadRaf !== null && typeof cancelAnimationFrame !== "undefined") {
         cancelAnimationFrame(scrollLoadRaf)
         scrollLoadRaf = null
@@ -949,1015 +971,499 @@
   })
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} />
+<svelte:window onkeydown={handleWindowKeydown} onscroll={scheduleLoadMoreCheck} />
 
-{#snippet sidebarContent()}
-  <!-- Box 1: Profile & Identity -->
-  <section class="side-box side-profile">
-    <div class="side-profile__top">
-      <img
-        src="/images/brian-avatar.jpg"
-        alt="Brian Cao"
-        class="side-profile__avatar"
-        width="44"
-        height="44"
-      />
-      <div class="side-profile__identity">
-        <div class="side-profile__name-row">
-          <strong class="side-profile__name">Brian Cao</strong>
-          <span class="side-profile__handle">@anh.pw</span>
-        </div>
-        <p class="side-profile__bio">{messages["home.bioTagline"]}</p>
+{#snippet skeletonCards(count: number)}
+  <div class="skeleton-grid" data-cols={columnCount} aria-hidden="true">
+    {#each Array.from({ length: count }) as _, i (i)}
+      <div class="skeleton-card">
+        <div class="skeleton" style="width: 34%; height: 12px;"></div>
+        <div class="skeleton" style="width: 82%; height: 18px;"></div>
+        <div class="skeleton" style="width: 100%; height: 12px;"></div>
+        <div class="skeleton" style="width: 64%; height: 12px;"></div>
       </div>
-    </div>
+    {/each}
+  </div>
+{/snippet}
 
-    <div class="side-profile__actions">
-      <button type="button" class="side-surprise-btn" onclick={rollRandomGem}>
-        <span aria-hidden="true">🎲</span>
-        <span>{messages["home.surpriseMe"]}</span>
-      </button>
-      <a href="/about" class="side-mini-link" title={messages["nav.about"]}>
-        {messages["nav.about"]}
-      </a>
-      <button
-        type="button"
-        class="side-mini-link"
-        title={messages["home.shareLink"]}
-        onclick={async () => {
-          if (await copyToClipboard(window.location.origin)) {
-            toast.success(messages["toast.copiedSiteLink"])
-          }
-        }}
-      >
-        🔗
-      </button>
-    </div>
-  </section>
+<div class="home">
+  {#if isFrontPage}
+    <HomeIntro
+      {totalPublic}
+      {activity}
+      {onTypeChange}
+      onViewChange={switchView}
+      onRandom={rollRandomGem}
+      onShowActivity={showActivity}
+      {locale}
+      {messages}
+    />
 
-  <!-- Box 2: Spaces / Collections -->
-  <nav class="side-box side-spaces" aria-label={messages["home.collections"]}>
-    <h2 class="side-box__heading">{messages["home.collections"]}</h2>
-    <div class="space-list">
-      <button
-        type="button"
-        class="space-btn"
-        data-active={activeView === "stream" ? "true" : undefined}
-        onclick={() => switchView("stream")}
-      >
-        <span class="space-btn__left">
-          <span aria-hidden="true">🌐</span>
-          <span>{messages["home.viewStream"]}</span>
-        </span>
-        <span class="space-btn__count">{initialTypeCounts.total + publicNotesTotal}</span>
-      </button>
-
-      <button
-        type="button"
-        class="space-btn"
-        data-active={activeView === "films" ? "true" : undefined}
-        onclick={() => switchView("films")}
-      >
-        <span class="space-btn__left">
-          <span aria-hidden="true">🎬</span>
-          <span>{messages["home.viewFilms"]}</span>
-        </span>
-        <span class="space-btn__count">{aiFilms.length}</span>
-      </button>
-
-      <button
-        type="button"
-        class="space-btn"
-        data-active={activeView === "notes" ? "true" : undefined}
-        onclick={() => switchView("notes")}
-      >
-        <span class="space-btn__left">
-          <span aria-hidden="true">📝</span>
-          <span>{messages["home.viewNotes"]}</span>
-        </span>
-        <span class="space-btn__count">{publicNotesTotal}</span>
-      </button>
-
-      <button
-        type="button"
-        class="space-btn"
-        data-active={activeView === "playground" ? "true" : undefined}
-        onclick={() => switchView("playground")}
-      >
-        <span class="space-btn__left">
-          <span aria-hidden="true">🧪</span>
-          <span>{messages["home.viewPlayground"]}</span>
-        </span>
-        <span class="space-btn__count">3</span>
-      </button>
-    </div>
-  </nav>
-
-  <!-- Box 3: Tags Explorer (independent internal scroll!) -->
-  <section class="side-box side-tags">
-    <div class="side-tags__header">
-      <h2 class="side-box__heading">{messages["nav.tags"]}</h2>
-      {#if activeTag}
-        <button
-          type="button"
-          class="side-tags__clear"
-          onclick={() => {
-            tagOverride = null
-            syncUrl()
-            void loadFeed(true)
-          }}
-        >
-          ✕ {messages["feed.clear"]}
-        </button>
-      {/if}
-    </div>
-
-    {#if initialTags.length > 8}
-      <input
-        type="search"
-        class="side-tags__search"
-        placeholder={messages["home.filterTags"]}
-        bind:value={tagSearch}
+    {#if spotlightOpen}
+      <FeaturedStrip
+        film={featuredFilm}
+        filmsCount={aiFilms.length}
+        quote={activeQuote}
+        canShuffle={quotePool.length > 1}
+        onWatchFilm={openFilmModal}
+        onOpenFilms={() => switchView("films")}
+        onShuffleQuote={shuffleQuote}
+        onRandom={rollRandomGem}
+        onOpenPlayground={() => switchView("playground")}
+        onHide={() => setSpotlight(false)}
+        {messages}
       />
     {/if}
+  {:else}
+    <header class="page-head">
+      <div class="page-head__text">
+        <h1 class="page-head__title">
+          <span class="page-head__icon" aria-hidden="true">
+            <SiteIcon name={pageHead.icon} size={20} />
+          </span>
+          {pageHead.title}
+        </h1>
+        <p class="page-head__desc">{pageHead.description}</p>
+      </div>
+      <button type="button" class="site-btn site-btn--sm" onclick={shareCurrentView}>
+        <SiteIcon name="share" size={15} />
+        {messages["home.shareView"]}
+      </button>
+    </header>
+  {/if}
 
-    <div class="side-tags__scroll box-scroll">
-      {#if filteredTags.length === 0}
-        <p class="meta" style="margin: 4px 0;">{messages["home.noMatchingTags"]}</p>
-      {:else}
-        <div class="side-tags__cloud">
-          {#each filteredTags as tag (tag.slug)}
+  <!-- Zero-height marker: where the stream starts, used to keep the tabs steady across filter changes. -->
+  <div bind:this={anchorEl} class="stream-anchor" aria-hidden="true"></div>
+
+  <div class="stream-nav">
+    <FilterBar
+      {activeView}
+      {activeType}
+      counts={typeCounts}
+      filmsCount={aiFilms.length}
+      {onTypeChange}
+      onViewChange={switchView}
+      {messages}
+    />
+  </div>
+
+  {#if activeView !== "playground"}
+    <div class="stream-tools">
+      <label class="stream-search">
+        <SiteIcon name="search" size={17} />
+        <span class="sr-only">{messages["home.searchPlaceholder"]}</span>
+        <input
+          type="search"
+          enterkeyhint="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder={messages["home.searchPlaceholder"]}
+          value={searchQuery}
+          oninput={(e) => onSearchInput(e.currentTarget.value)}
+        />
+      </label>
+
+      <div class="stream-tools__actions">
+        {#if activeView === "films"}
+          <div class="segmented" role="group" aria-label={messages["home.viewFilms"]}>
+            {#each filmPlatforms as platform (platform)}
+              <button
+                type="button"
+                class="segmented__btn"
+                aria-pressed={selectedFilmPlatform === platform}
+                onclick={() => (selectedFilmPlatform = platform)}
+              >
+                {platform === "all" ? messages["home.allModels"] : platform}
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <button
+            type="button"
+            class="site-btn site-btn--sm"
+            aria-expanded={tagsOpen}
+            aria-controls="home-tags-panel"
+            onclick={() => (tagsOpen = !tagsOpen)}
+          >
+            <SiteIcon name="tag" size={15} />
+            {messages["nav.tags"]}
+            <span class="tool-count">{mergedTags.length}</span>
+          </button>
+          <button
+            type="button"
+            class="site-btn site-btn--sm"
+            aria-expanded={activityOpen}
+            aria-controls="home-activity-panel"
+            onclick={() => (activityOpen = !activityOpen)}
+          >
+            <SiteIcon name="calendar" size={15} />
+            {messages["home.calendar"]}
+          </button>
+        {/if}
+
+        <div class="segmented segmented--icons" role="group" aria-label={messages["home.colsLabel"]}>
+          {#each COLUMN_MODES as mode (mode)}
+            {@const label = `${messages["home.colsLabel"]}: ${mode === "auto" ? messages["home.colsAuto"] : mode}`}
             <button
               type="button"
-              class="tag"
-              data-active={activeTag === tag.slug ? "true" : undefined}
-              onclick={() => onTagClick(tag.slug)}
+              class="segmented__btn"
+              aria-pressed={columnMode === mode}
+              aria-label={label}
+              title={`${label} (${mode === "auto" ? "A" : mode})`}
+              onclick={() => setColumns(mode)}
             >
-              <span>#{tag.name}</span>
-              <span class="side-tag-count">{tag.count}</span>
+              <SiteIcon name={COLUMN_ICONS[mode]} size={17} />
             </button>
           {/each}
         </div>
-      {/if}
+      </div>
     </div>
-  </section>
-{/snippet}
+  {/if}
 
-<div class="workspace-shell">
-  <!-- 1. Top Collapsible Activity Box (Collapsed by default!) -->
-  <section class="activity-box" data-expanded={activityOpen ? "true" : "false"}>
-    <div class="activity-box__bar">
-      <button
-        type="button"
-        class="activity-box__toggle"
-        aria-expanded={activityOpen}
-        onclick={() => (activityOpen = !activityOpen)}
-      >
-        <span class="activity-box__caret" aria-hidden="true">{activityOpen ? "▾" : "▸"}</span>
-        <span aria-hidden="true">📊</span>
-        <strong>{messages["heatmap.activity"]}</strong>
-        <span class="activity-box__pill">
-          {messages["heatmap.totalPosts"].replace("{count}", String(heatmapTotal))}
-        </span>
-        <span class="activity-box__hint meta">
-          {activityOpen ? messages["home.activityHide"] : messages["home.activityShow"]}
-        </span>
-      </button>
-
-      <div class="activity-box__right">
-        <a href={`/daily/${todayIsoDate}`} class="activity-box__daily-link">
-          📅 {todayIsoDate}
+  {#if tagsOpen && activeView !== "films" && activeView !== "playground"}
+    <section id="home-tags-panel" class="panel" aria-label={messages["nav.tags"]}>
+      <div class="panel__head">
+        <h2 class="panel__title">{messages["nav.tags"]}</h2>
+        {#if mergedTags.length > 8}
+          <input
+            type="search"
+            class="panel__search"
+            placeholder={messages["home.filterTags"]}
+            aria-label={messages["home.filterTags"]}
+            bind:value={tagSearch}
+          />
+        {/if}
+        <a class="panel__link" href="/tags">
+          {messages["home.allTags"]}
+          <SiteIcon name="arrow-right" size={14} />
         </a>
-      </div>
-    </div>
-
-    {#if activityOpen}
-      <div class="activity-box__body">
-        <Heatmap
-          embedded={true}
-          onDateSelect={onHeatmapDateSelect}
-          onLoaded={(n) => (fetchedHeatmapTotal = n)}
-          {locale}
-          {messages}
-        />
-      </div>
-    {/if}
-  </section>
-
-  <!-- 2. Main Split Boxed Workspace -->
-  <div class="workspace-split">
-    <!-- Desktop Collapsible Sidebar -->
-    <aside class="workspace-sidebar box-scroll" class:workspace-sidebar--collapsed={!sidebarOpen}>
-      {@render sidebarContent()}
-    </aside>
-
-    <!-- Main Content Box -->
-    <section class="content-box">
-      <!-- Pinned Toolbar -->
-      <div class="content-toolbar">
-        <div class="content-toolbar__left">
-          <button
-            type="button"
-            class="toolbar-icon-btn desktop-sidebar-btn"
-            aria-label={messages["home.sidebarToggle"]}
-            title={`${messages["home.sidebarToggle"]} ([)`}
-            data-active={sidebarOpen ? "true" : undefined}
-            onclick={() => (sidebarOpen = !sidebarOpen)}
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <line x1="9" y1="3" x2="9" y2="21" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            class="toolbar-icon-btn mobile-sidebar-btn"
-            aria-label={messages["home.sidebarToggle"]}
-            aria-expanded={mobileSidebarOpen}
-            aria-controls="mobile-spaces-drawer"
-            onclick={openMobileSidebar}
-          >
-            ☰
-          </button>
-
-          {#if activeView === "stream"}
-            <div class="toolbar-filters">
-              <FilterBar {activeType} {onTypeChange} includeNotes={true} {messages} />
-            </div>
-          {:else if activeView === "films"}
-            <div class="toolbar-pills seg-control--films" role="tablist">
-              {#each filmPlatforms as platform (platform)}
-                <button
-                  type="button"
-                  role="tab"
-                  class="toolbar-pill"
-                  data-active={selectedFilmPlatform === platform ? "true" : undefined}
-                  aria-selected={selectedFilmPlatform === platform}
-                  onclick={() => (selectedFilmPlatform = platform)}
-                >
-                  {platform === "all" ? messages["home.allModels"] : platform}
-                </button>
-              {/each}
-            </div>
-          {:else if activeView === "notes"}
-            <div class="toolbar-view-badge">
-              <span>📝 {messages["home.viewNotes"]}</span>
-              <span class="meta">· {filteredNotes.length}</span>
-            </div>
-          {:else}
-            <div class="toolbar-view-badge">
-              <span>🧪 {messages["home.playgroundTitle"]}</span>
-            </div>
-          {/if}
-        </div>
-
-        <div class="content-toolbar__right">
-          <button
-            type="button"
-            class="toolbar-icon-btn mobile-activity-btn"
-            onclick={openActivityDrawer}
-            title={messages["heatmap.activity"]}
-            aria-label={messages["heatmap.activity"]}
-            aria-haspopup="dialog"
-            aria-expanded={activityDrawerOpen}
-            aria-controls="mobile-activity-sheet"
-          >
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            class="toolbar-search-btn"
-            onclick={openCommandPanel}
-            title={`${messages["search.label"]} (⌘K)`}
-            aria-label={messages["search.label"]}
-          >
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-            <span class="toolbar-search-btn__label hide-xs">{messages["search.label"]}</span>
-            <kbd class="toolbar-search-btn__kbd hide-xs">⌘K</kbd>
-          </button>
-
-          {#if activeView !== "playground"}
-            <div class="cols-switcher" role="group" aria-label={messages["home.colsLabel"]}>
-              {#each [
-                { id: "1", label: "1" },
-                { id: "2", label: "2" },
-                { id: "3", label: "3" },
-                { id: "auto", label: messages["home.colsAuto"] },
-              ] as col (col.id)}
-                <button
-                  type="button"
-                  class="cols-btn"
-                  data-active={columnMode === col.id ? "true" : undefined}
-                  onclick={() => setColumns(col.id as ColumnMode)}
-                  title={`${messages["home.colsLabel"]}: ${col.label}`}
-                >
-                  {col.label}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      </div>
-
-      <!-- Independent Internal Scroll Area -->
-      <div class="content-scroll box-scroll" bind:this={contentScrollEl} onscroll={scheduleLoadMoreCheck}>
-        {#if activeView === "stream"}
-          <!-- Spotlight Visibility Toggle (shown on unfiltered All stream) -->
-          {#if activeType === "all" && !activeTag && !searchQuery.trim()}
-            <div class="spotlight-bar">
-              <button
-                type="button"
-                class="spotlight-toggle"
-                onclick={() => (spotlightOpen = !spotlightOpen)}
-              >
-                <span>{spotlightOpen ? "▾" : "▸"}</span>
-                <span>✨ {spotlightOpen ? messages["home.spotlightHide"] : messages["home.spotlightShow"]}</span>
-              </button>
-            </div>
-          {/if}
-
-          <!-- Active Filter Pill Bar -->
-          {#if activeTag || activeDate || searchQuery.trim()}
-            <div class="active-filter-strip">
-              <span class="meta">{messages["feed.filteringBy"]}</span>
-              {#if activeTag}
-                <span class="tag" data-active="true">#{activeTag}</span>
-              {/if}
-              {#if activeDate}
-                <span class="tag" data-active="true">📅 {activeDate}</span>
-              {/if}
-              {#if searchQuery.trim()}
-                <span class="tag" data-active="true">“{searchQuery.trim()}”</span>
-              {/if}
-              <button
-                type="button"
-                class="spot-mini-btn"
-                onclick={() => {
-                  tagOverride = null
-                  dateOverride = null
-                  searchOverride = ""
-                  syncUrl()
-                  void loadFeed(true)
-                }}
-              >
-                ✕ {messages["feed.clear"]}
-              </button>
-              <button type="button" class="spot-mini-btn" onclick={shareCurrentView}>
-                🔗 {messages["home.shareLink"]}
-              </button>
-            </div>
-          {/if}
-
-{#snippet spotlightCard(kind: "spot-film" | "spot-quote" | "spot-play")}
-  {#if kind === "spot-film" && featuredFilm}
-    <article class="spot-card spot-card--film hit-area-card">
-      {#if featuredFilm.thumbnailUrl}
-        <img
-          class="spot-film-bg"
-          src={featuredFilm.thumbnailUrl}
-          alt=""
-          onerror={(e) => {
-            ;(e.currentTarget as HTMLImageElement).style.display = "none"
-          }}
-        />
-      {/if}
-      <div class="spot-film-scrim" aria-hidden="true"></div>
-
-      <div class="spot-film-top">
-        <span class="spot-film-kicker">🎬 {messages["home.featuredFilm"]}</span>
-        <span class="spot-film-model">{featuredFilm.platform}</span>
-      </div>
-
-      <div class="spot-film-center" aria-hidden="true">
-        <span class="spot-film-play">▶</span>
-      </div>
-
-      <div class="spot-film-bottom">
-        <div class="spot-film-heading">
-          <a
-            href={featuredFilm.watchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="spot-film-title-btn hit-area-stretch"
-          >
-            {featuredFilm.title}
-          </a>
-          <span class="spot-film-meta">
-            {featuredFilm.creator
-              ? `${featuredFilm.creator} · `
-              : ""}{featuredFilm.sourceDomain}{featuredFilm.duration
-              ? ` · ${featuredFilm.duration}`
-              : ""}
-          </span>
-        </div>
-        <div class="spot-film-actions">
-          <a
-            href={featuredFilm.watchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="spot-film-btn spot-film-btn--primary hit-area"
-          >
-            ▶ {featuredFilm.platform} ↗
-          </a>
-          <button
-            type="button"
-            class="spot-film-btn hit-area"
-            onclick={() => switchView("films")}
-          >
-            {messages["home.viewFilms"]} ({aiFilms.length})
-          </button>
-          <button
-            type="button"
-            class="spot-film-btn hit-area"
-            title={messages["home.shareLink"]}
-            aria-label={messages["home.shareLink"]}
-            onclick={async (e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              if (await copyToClipboard(featuredFilm.watchUrl)) {
-                toast.success(messages["toast.copiedFilmLink"])
-              }
-            }}
-          >
-            🔗
-          </button>
-        </div>
-      </div>
-    </article>
-  {:else if kind === "spot-quote"}
-    <article class="spot-card spot-card--quote">
-      <span class="spot-quote-watermark" aria-hidden="true">“</span>
-      <div class="spot-card__head">
-        <span class="spot-card__label">💬 {messages["home.quoteSpark"]}</span>
-        <div class="spot-card__mini-btns">
-          <button type="button" class="spot-mini-btn" onclick={shuffleQuote}>
-            ↻ {messages["home.shuffle"]}
-          </button>
-          {#if activeQuote.slug}
-            <button
-              type="button"
-              class="spot-mini-btn"
-              onclick={async () => {
-                const url = `${window.location.origin}/quotes/${encodeURIComponent(activeQuote.slug)}`
-                if (await copyToClipboard(url)) {
-                  toast.success(messages["toast.copiedQuoteLink"])
-                }
-              }}
-              title={messages["home.shareLink"]}
-              aria-label={messages["home.shareLink"]}
-            >
-              🔗
-            </button>
-          {/if}
-        </div>
-      </div>
-      <blockquote class="spot-quote">
-        <p>“{activeQuote.text}”</p>
-        <footer class="meta">— {activeQuote.author}</footer>
-      </blockquote>
-    </article>
-  {:else if kind === "spot-play"}
-    <article class="spot-card spot-card--play">
-      <div class="spot-card__head">
-        <span class="spot-card__label">🧪 {messages["home.playgroundSpot"]}</span>
-        <span class="spot-chip">{messages["home.interactive"]}</span>
-      </div>
-      <p class="spot-desc">{messages["home.serendipityDesc"]}</p>
-      <div class="spot-card__actions">
-        <button type="button" class="spot-action spot-action--accent" onclick={rollRandomGem}>
-          🎲 {messages["home.rollGem"]}
-        </button>
         <button
           type="button"
-          class="spot-action"
-          onclick={() => switchView("playground")}
+          class="site-icon-btn"
+          aria-label={messages["home.closeDrawer"]}
+          title={messages["home.closeDrawer"]}
+          onclick={() => (tagsOpen = false)}
         >
-          {messages["home.openPlayground"]}
+          <SiteIcon name="close" size={17} />
         </button>
       </div>
-    </article>
+      {#if mergedTags.length === 0}
+        <p class="panel__empty">{messages["home.noTagsYet"]}</p>
+      {:else if filteredTags.length === 0}
+        <p class="panel__empty">{messages["home.noMatchingTags"]}</p>
+      {:else}
+        <ul class="tag-cloud">
+          {#each filteredTags as tag (tag.slug)}
+            <li>
+              <button
+                type="button"
+                class="tag-chip"
+                aria-pressed={activeTag === tag.slug}
+                onclick={() => onTagClick(tag.slug)}
+              >
+                <span>#{tag.name}</span>
+                <span class="tag-chip__count">{tag.count}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
   {/if}
-{/snippet}
 
-          <!-- Unified Left-to-Right Masonry Grid (Spotlight + Stream share exact columns!) -->
-          {#if loading}
-            <div class="bento-grid" data-cols={columnMode}>
-              {#each Array.from({ length: 6 }) as _, i (i)}
-                <div class="skeleton-box">
-                  <div class="skeleton" style="width: 72px; height: 18px; margin-bottom: 10px;"></div>
-                  <div class="skeleton" style="width: 78%; height: 22px; margin-bottom: 8px;"></div>
-                  <div class="skeleton" style="width: 100%; height: 48px;"></div>
-                </div>
-              {/each}
-            </div>
-          {:else if feedError}
-            <div class="banner banner--error">{feedError}</div>
-          {:else if streamEntries.length === 0}
-            <div class="empty-box">
-              <p>
-                {messages["feed.empty"]}
-                {activeType !== "all" || activeTag || searchQuery.trim()
-                  ? messages["feed.emptyTryClear"]
-                  : ""}
-              </p>
-            </div>
-          {:else}
-            {#if showSpotlight}
-              <div class="mobile-spotlight-strip" aria-label={messages["home.spotlightShow"]}>
-                {#if featuredFilm}
-                  <div class="mobile-spotlight-slide">
-                    {@render spotlightCard("spot-film")}
-                  </div>
-                {/if}
-                <div class="mobile-spotlight-slide">
-                  {@render spotlightCard("spot-quote")}
-                </div>
-                <div class="mobile-spotlight-slide">
-                  {@render spotlightCard("spot-play")}
-                </div>
-              </div>
-            {/if}
+  {#if activityOpen && activeView !== "films" && activeView !== "playground"}
+    <section
+      id="home-activity-panel"
+      class="panel"
+      aria-label={messages["heatmap.activity"]}
+      bind:this={activityPanelEl}
+    >
+      <div class="panel__head">
+        <h2 class="panel__title">{messages["heatmap.activity"]}</h2>
+        <span class="panel__hint">{messages["home.calendarHint"]}</span>
+        <a class="panel__link" href={`/daily/${todayIsoDate}`}>
+          {messages["nav.todayArchive"]}
+          <SiteIcon name="arrow-right" size={14} />
+        </a>
+        <button
+          type="button"
+          class="site-icon-btn"
+          aria-label={messages["home.closeDrawer"]}
+          title={messages["home.closeDrawer"]}
+          onclick={() => (activityOpen = false)}
+        >
+          <SiteIcon name="close" size={17} />
+        </button>
+      </div>
+      <Heatmap embedded={true} onDateSelect={onHeatmapDateSelect} {locale} {messages} />
+    </section>
+  {/if}
 
-            <VirtualWindow
-              items={streamEntries}
-              getKey={(entry) => entry.id}
-              layout="masonry"
-              {columnCount}
-              scrollRoot={contentScrollEl}
-              estimateSize={220}
-              gap={12}
-              class={columnCount === 1 ? "masonry-grid masonry-grid--single" : "masonry-grid"}
-              columnClass="masonry-col"
-            >
-              {#snippet item(entry)}
-                {#if entry.kind === "spot-film" || entry.kind === "spot-quote" || entry.kind === "spot-play"}
-                  <div class="masonry-spot-item">
-                    {@render spotlightCard(entry.kind)}
-                  </div>
-                {:else if entry.kind === "feed"}
-                  <BentoFeedCard
-                    item={entry.item}
-                    {columnMode}
-                    onOpenItem={openUnifiedItem}
-                    {onTagClick}
-                    {locale}
-                    {messages}
-                  />
-                {/if}
-              {/snippet}
-            </VirtualWindow>
+  {#if hasFilters && activeView !== "playground"}
+    <div class="active-filters" aria-live="polite">
+      <span class="active-filters__label">{messages["feed.filteringBy"]}</span>
+      {#if activeTag}
+        <button type="button" class="filter-pill" onclick={() => clearFilter("tag")}>
+          <span class="filter-pill__text">#{activeTagLabel}</span>
+          <SiteIcon name="close" size={14} />
+          <span class="sr-only">{messages["feed.clear"]}</span>
+        </button>
+      {/if}
+      {#if activeDate}
+        <button type="button" class="filter-pill" onclick={() => clearFilter("date")}>
+          <SiteIcon name="calendar" size={14} />
+          <span class="filter-pill__text">{activeDateLabel}</span>
+          <SiteIcon name="close" size={14} />
+          <span class="sr-only">{messages["feed.clear"]}</span>
+        </button>
+      {/if}
+      {#if searchQuery.trim()}
+        <button type="button" class="filter-pill" onclick={() => clearFilter("query")}>
+          <span class="filter-pill__text">“{searchQuery.trim()}”</span>
+          <SiteIcon name="close" size={14} />
+          <span class="sr-only">{messages["feed.clear"]}</span>
+        </button>
+      {/if}
+      <button type="button" class="site-btn site-btn--quiet site-btn--sm" onclick={() => clearFilter("all")}>
+        {messages["home.clearAll"]}
+      </button>
+    </div>
+  {/if}
 
-            {#if activeType !== "note" && nextCursor}
-              <div class="sentinel" bind:this={sentinelEl}></div>
-              {#if loadingMore}
-                <div class="load-more-row">
-                  <div class="skeleton" style="width: 100%; height: 84px;"></div>
-                </div>
-              {:else if loadMoreError}
-                <div class="load-more-error-row" aria-live="polite">
-                  <span class="meta">{messages["feed.loadError"]}</span>
-                  <button
-                    type="button"
-                    class="spot-action"
-                    onclick={() => void loadMore({ manual: true })}
-                  >
-                    ↻ {messages["feed.retry"]}
-                  </button>
-                </div>
+  {#if isFrontPage && !spotlightOpen}
+    <div class="spotlight-restore">
+      <button type="button" class="site-btn site-btn--quiet site-btn--sm" onclick={() => setSpotlight(true)}>
+        <SiteIcon name="eye" size={15} />
+        {messages["home.spotlightShow"]}
+      </button>
+    </div>
+  {/if}
+
+  <div class="stream" bind:clientWidth={feedWidth} data-layout={cardLayout}>
+    {#if activeView === "stream"}
+      {#if loading}
+        <p class="sr-only" role="status">{messages["home.loadingItem"]}</p>
+        {@render skeletonCards(6)}
+      {:else if feedError}
+        <div class="state" role="alert">
+          <span class="state__icon"><SiteIcon name="refresh" size={22} /></span>
+          <h2 class="state__title">{feedError}</h2>
+          <div class="state__actions">
+            <button type="button" class="site-btn site-btn--solid" onclick={() => void loadFeed(true)}>
+              {messages["feed.retry"]}
+            </button>
+          </div>
+        </div>
+      {:else if streamEntries.length === 0}
+        <div class="state">
+          <span class="state__icon"><SiteIcon name="inbox" size={22} /></span>
+          {#if hasFilters}
+            <h2 class="state__title">{messages["home.emptyFilteredTitle"]}</h2>
+            <p class="state__body">{messages["home.emptyFilteredBody"]}</p>
+            <div class="state__actions">
+              <button type="button" class="site-btn site-btn--solid" onclick={() => clearFilter("all")}>
+                {messages["home.clearAll"]}
+              </button>
+              {#if activeType !== "all"}
+                <button type="button" class="site-btn" onclick={() => onTypeChange("all")}>
+                  {messages["home.browseAll"]}
+                </button>
               {/if}
-            {:else}
-              <div class="end-marker meta">{messages["feed.endMarker"]}</div>
-            {/if}
-          {/if}
-        {:else if activeView === "films"}
-          <!-- AI FILMS COLLECTION VIEW -->
-          <div class="view-intro-box">
-            <div>
-              <h1 class="view-intro-title">🎬 {messages["home.viewFilms"]}</h1>
-              <p class="meta" style="margin: 4px 0 0;">{messages["home.filmsSubtitle"]}</p>
             </div>
-            <button type="button" class="spot-action" onclick={shareCurrentView}>
-              🔗 {messages["home.shareView"]}
-            </button>
-          </div>
-
-          <VirtualWindow
-            items={filteredFilms}
-            getKey={(film) => film.id}
-            layout="masonry"
-            {columnCount}
-            scrollRoot={contentScrollEl}
-            estimateSize={280}
-            gap={12}
-            class={columnCount === 1 ? "masonry-grid masonry-grid--single" : "masonry-grid"}
-            columnClass="masonry-col"
-          >
-            {#snippet item(film)}
-                  <article class="film-card hit-area-card" class:film-card--single={columnCount === 1}>
-                    {#if film.thumbnailUrl}
-                      <img class="film-card__bg" src={film.thumbnailUrl} alt={film.title} loading="lazy" />
-                    {/if}
-                    <div class="film-card__scrim" aria-hidden="true"></div>
-
-                    <div class="film-card__top">
-                      <span class="film-card__model-pill">🎬 {film.platform}</span>
-                      <div class="film-card__top-right">
-                        {#if film.duration}
-                          <span class="film-card__duration">{film.duration}</span>
-                        {/if}
-                        <span class="film-card__duration">{film.sourceDomain} ↗</span>
-                        <button
-                          type="button"
-                          class="film-card__icon-btn hit-area"
-                          title={messages["home.shareLink"]}
-                          aria-label={messages["home.shareLink"]}
-                          onclick={async (e) => {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            if (await copyToClipboard(film.watchUrl)) {
-                              toast.success(messages["toast.copiedFilmLink"])
-                            }
-                          }}
-                        >
-                          🔗
-                        </button>
-                      </div>
-                    </div>
-
-                    <div class="film-card__center" aria-hidden="true">
-                      <span class="film-card__play">▶</span>
-                    </div>
-
-                    <div class="film-card__bottom">
-                      {#if film.creator}
-                        <span class="film-card__creator">{film.creator}</span>
-                      {/if}
-                      <h2 class="film-card__title">
-                        <a
-                          href={film.watchUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          class="film-title-btn hit-area-stretch"
-                        >
-                          {film.title}
-                        </a>
-                      </h2>
-                      <p class="film-card__logline">{film.logline}</p>
-                      {#if film.tags.length > 0}
-                        <div class="film-card__tags">
-                          {#each film.tags.slice(0, 3) as tag (tag)}
-                            <span class="film-tag">#{tag}</span>
-                          {/each}
-                        </div>
-                      {/if}
-                    </div>
-                  </article>
-            {/snippet}
-          </VirtualWindow>
-        {:else if activeView === "notes"}
-          <!-- PUBLIC NOTES GARDEN VIEW -->
-          <div class="view-intro-box">
-            <div>
-              <h1 class="view-intro-title">📝 {messages["home.viewNotes"]}</h1>
-              <p class="meta" style="margin: 4px 0 0;">{messages["home.notesSubtitle"]}</p>
-            </div>
-            <button type="button" class="spot-action" onclick={shareCurrentView}>
-              🔗 {messages["home.shareView"]}
-            </button>
-          </div>
-
-          {#if filteredNotes.length === 0}
-            <div class="empty-box">
-              <p>{messages["home.notesEmpty"]}</p>
+          {:else if activeType !== "all"}
+            <h2 class="state__title">{messages["home.emptyTypeTitle"]}</h2>
+            <p class="state__body">
+              {activeType === "note" ? messages["home.notesEmpty"] : messages["home.emptyTypeBody"]}
+            </p>
+            <div class="state__actions">
+              <button type="button" class="site-btn site-btn--solid" onclick={() => onTypeChange("all")}>
+                {messages["home.browseAll"]}
+              </button>
             </div>
           {:else}
-            <VirtualWindow
-              items={filteredNotes}
-              getKey={(note) => note.id}
-              layout="masonry"
-              {columnCount}
-              scrollRoot={contentScrollEl}
-              estimateSize={220}
-              gap={12}
-              class={columnCount === 1 ? "masonry-grid masonry-grid--single" : "masonry-grid"}
-              columnClass="masonry-col"
-            >
-              {#snippet item(note)}
-                <BentoFeedCard
-                  item={noteToBentoItem(note)}
-                  {columnMode}
-                  onOpenItem={openUnifiedItem}
-                  {onTagClick}
-                  {locale}
-                  {messages}
-                />
-              {/snippet}
-            </VirtualWindow>
+            <h2 class="state__title">{messages["home.emptyAllTitle"]}</h2>
+            <p class="state__body">{messages["home.emptyAllBody"]}</p>
+            <div class="state__actions">
+              <a class="site-btn site-btn--solid" href="/about">{messages["nav.about"]}</a>
+              <a class="site-btn" href="/rss.xml">
+                <SiteIcon name="rss" size={16} />
+                RSS
+              </a>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <VirtualWindow
+          items={streamEntries}
+          getKey={(entry) => entry.id}
+          layout="masonry"
+          {columnCount}
+          estimateSize={220}
+          gap={16}
+          class="home-masonry"
+          columnClass="home-masonry__col"
+        >
+          {#snippet item(entry)}
+            <BentoFeedCard
+              item={entry.item}
+              layout={cardLayout}
+              onOpenItem={openUnifiedItem}
+              {onTagClick}
+              {activeTag}
+              {locale}
+              {messages}
+            />
+          {/snippet}
+        </VirtualWindow>
+
+        {#if canLoadMore}
+          <div class="sentinel" bind:this={sentinelEl}></div>
+          {#if loadingMore}
+            <p class="sr-only" role="status">{messages["home.loadingItem"]}</p>
+            <div class="load-more">{@render skeletonCards(columnCount)}</div>
+          {:else if loadMoreError}
+            <div class="feed-end" role="alert">
+              <p class="feed-end__text">{messages["feed.loadError"]}</p>
+              <button
+                type="button"
+                class="site-btn site-btn--solid site-btn--sm"
+                onclick={() => void loadMore({ manual: true })}
+              >
+                <SiteIcon name="refresh" size={15} />
+                {messages["feed.retry"]}
+              </button>
+            </div>
           {/if}
         {:else}
-          <!-- PLAYGROUND / LABS VIEW -->
-          <div class="view-intro-box">
-            <div>
-              <h1 class="view-intro-title">🧪 {messages["home.playgroundTitle"]}</h1>
-              <p class="meta" style="margin: 4px 0 0;">{messages["home.playgroundSubtitle"]}</p>
-            </div>
-          </div>
-
-          <div class="playground-grid">
-            <!-- Box A: Shareable Quote Card Studio -->
-            <div class="play-box">
-              <div class="play-box__head">
-                <h2>❝ {messages["home.quoteStudio"]}</h2>
-                <div class="play-theme-pills">
-                  <button
-                    type="button"
-                    class="spot-mini-btn"
-                    data-active={quoteTheme === "paper" ? "true" : undefined}
-                    onclick={() => (quoteTheme = "paper")}
-                  >
-                    {messages["home.quoteThemePaper"]}
-                  </button>
-                  <button
-                    type="button"
-                    class="spot-mini-btn"
-                    data-active={quoteTheme === "ink" ? "true" : undefined}
-                    onclick={() => (quoteTheme = "ink")}
-                  >
-                    {messages["home.quoteThemeInk"]}
-                  </button>
-                  <button
-                    type="button"
-                    class="spot-mini-btn"
-                    data-active={quoteTheme === "coral" ? "true" : undefined}
-                    onclick={() => (quoteTheme = "coral")}
-                  >
-                    {messages["home.quoteThemeCoral"]}
-                  </button>
-                </div>
-              </div>
-
-              <div class="quote-studio-card" data-quote-theme={quoteTheme}>
-                <p class="quote-studio-card__text">“{activeQuote.text}”</p>
-                <div class="quote-studio-card__footer">
-                  <span>— {activeQuote.author}</span>
-                  <span>anh.pw</span>
-                </div>
-              </div>
-
-              <div class="play-box__actions">
-                <button type="button" class="spot-action" onclick={shuffleQuote}>
-                  ↻ {messages["home.shuffle"]}
+          <div class="feed-end">
+            <p class="feed-end__text">
+              {messages["home.endOfFeed"].replace("{count}", String(streamEntries.length))}
+            </p>
+            <div class="feed-end__actions">
+              {#if streamEntries.length > 6}
+                <button type="button" class="site-btn site-btn--sm" onclick={scrollToTop}>
+                  <SiteIcon name="arrow-up" size={15} />
+                  {messages["home.backToTop"]}
                 </button>
-                {#if activeQuote.slug}
-                  <button
-                    type="button"
-                    class="spot-action"
-                    onclick={async () => {
-                      const url = `${window.location.origin}/quotes/${encodeURIComponent(activeQuote.slug)}`
-                      if (await copyToClipboard(url)) {
-                        toast.success(messages["toast.copiedQuoteLink"])
-                      }
-                    }}
-                  >
-                    🔗 {messages["home.shareLink"]}
-                  </button>
-                {/if}
-              </div>
-            </div>
-
-            <!-- Box B: Serendipity Roulette -->
-            <div class="play-box">
-              <div class="play-box__head">
-                <h2>🎲 {messages["home.serendipityTitle"]}</h2>
-              </div>
-              <p class="play-desc">{messages["home.serendipityDesc"]}</p>
-              <div class="play-box__actions">
-                <button type="button" class="btn" onclick={rollRandomGem}>
-                  🎲 {messages["home.rollGem"]}
-                </button>
-                <button type="button" class="spot-action" onclick={() => switchView("films")}>
-                  🎬 {messages["home.viewFilms"]}
-                </button>
-              </div>
-            </div>
-
-            <!-- Box C: Side Projects & Interactive Links -->
-            <div class="play-box play-box--wide">
-              <div class="play-box__head">
-                <h2>🚀 {messages["home.projectsTitle"]}</h2>
-              </div>
-              <div class="projects-list">
-                <div class="project-row">
-                  <div>
-                    <strong>♟️ VietCoTuong.com</strong>
-                    <p class="meta" style="margin: 2px 0 0;">
-                      {messages["home.projectVietCoTuongDesc"]}
-                    </p>
-                  </div>
-                  <div class="film-card__actions">
-                    <a
-                      href="https://vietcotuong.com"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="spot-action"
-                    >
-                      {messages["home.visit"]}
-                    </a>
-                    <button
-                      type="button"
-                      class="spot-mini-btn"
-                      onclick={async () => {
-                        if (await copyToClipboard("https://vietcotuong.com")) {
-                          toast.success(messages["toast.copiedProjectLink"])
-                        }
-                      }}
-                    >
-                      🔗
-                    </button>
-                  </div>
-                </div>
-
-                <div class="project-row">
-                  <div>
-                    <strong>🏡 {messages["home.projectAnhPwTitle"]}</strong>
-                    <p class="meta" style="margin: 2px 0 0;">
-                      {messages["home.projectAnhPwDesc"]}
-                    </p>
-                  </div>
-                  <div class="film-card__actions">
-                    <a href="/about" class="spot-action">{messages["nav.about"]}</a>
-                    <a href="/tags" class="spot-action">{messages["nav.tags"]}</a>
-                  </div>
-                </div>
-              </div>
+              {/if}
+              <button type="button" class="site-btn site-btn--sm" onclick={rollRandomGem}>
+                <SiteIcon name="dice" size={15} />
+                {messages["home.surpriseMe"]}
+              </button>
+              <a class="site-btn site-btn--quiet site-btn--sm" href="/rss.xml" title={messages["home.feedHint"]}>
+                <SiteIcon name="rss" size={15} />
+                RSS
+              </a>
             </div>
           </div>
         {/if}
-      </div>
-    </section>
+      {/if}
+    {:else if activeView === "films"}
+      {#if filteredFilms.length === 0}
+        <div class="state">
+          <span class="state__icon"><SiteIcon name="film" size={22} /></span>
+          <h2 class="state__title">{messages["home.emptyFilteredTitle"]}</h2>
+          <p class="state__body">{messages["home.emptyFilteredBody"]}</p>
+          <div class="state__actions">
+            <button
+              type="button"
+              class="site-btn site-btn--solid"
+              onclick={() => {
+                selectedFilmPlatform = "all"
+                clearFilter("all")
+              }}
+            >
+              {messages["home.clearAll"]}
+            </button>
+          </div>
+        </div>
+      {:else}
+        <VirtualWindow
+          items={filteredFilms}
+          getKey={(film) => film.id}
+          layout="masonry"
+          {columnCount}
+          estimateSize={320}
+          gap={16}
+          class="home-masonry"
+          columnClass="home-masonry__col"
+        >
+          {#snippet item(film)}
+            <FilmCard {film} onWatch={openFilmModal} {messages} />
+          {/snippet}
+        </VirtualWindow>
+      {/if}
+    {:else if activeView === "notes"}
+      {#if filteredNotes.length === 0}
+        <div class="state">
+          <span class="state__icon"><SiteIcon name="note" size={22} /></span>
+          <h2 class="state__title">
+            {hasFilters ? messages["home.emptyFilteredTitle"] : messages["home.emptyTypeTitle"]}
+          </h2>
+          <p class="state__body">
+            {hasFilters ? messages["home.emptyFilteredBody"] : messages["home.notesEmpty"]}
+          </p>
+          <div class="state__actions">
+            {#if hasFilters}
+              <button type="button" class="site-btn site-btn--solid" onclick={() => clearFilter("all")}>
+                {messages["home.clearAll"]}
+              </button>
+            {/if}
+            <button type="button" class="site-btn" onclick={() => onTypeChange("all")}>
+              {messages["home.browseAll"]}
+            </button>
+          </div>
+        </div>
+      {:else}
+        <VirtualWindow
+          items={filteredNotes}
+          getKey={(note) => note.id}
+          layout="masonry"
+          {columnCount}
+          estimateSize={220}
+          gap={16}
+          class="home-masonry"
+          columnClass="home-masonry__col"
+        >
+          {#snippet item(note)}
+            <BentoFeedCard
+              item={noteToBentoItem(note)}
+              layout={cardLayout}
+              onOpenItem={openUnifiedItem}
+              {onTagClick}
+              {activeTag}
+              {locale}
+              {messages}
+            />
+          {/snippet}
+        </VirtualWindow>
+      {/if}
+    {:else}
+      <HomePlayground
+        quote={activeQuote}
+        canShuffle={quotePool.length > 1}
+        onShuffleQuote={shuffleQuote}
+        onRandom={rollRandomGem}
+        onOpenFilms={() => switchView("films")}
+        {messages}
+      />
+    {/if}
   </div>
 
-  <!-- 3. Interactive Compact Workspace Dock (Replaces boring footer, zero page scroll) -->
-  <footer class="workspace-dock">
-    <div class="workspace-dock__left">
-      <span class="dock-pulse" aria-hidden="true"></span>
-      <span class="dock-brand">{messages["footer.tagline"]}</span>
-      <button
-        type="button"
-        class="dock-pill"
-        onclick={() => (colophonOpen = true)}
-        title={messages["home.colophon"]}
-      >
-        v{releaseLabel.replace(/^v/, "")} · ⌨️
-      </button>
-    </div>
-
-    <nav class="workspace-dock__right" aria-label="Footer">
-      <button type="button" class="dock-action" onclick={rollRandomGem}>
-        🎲 <span class="hide-xs">{messages["home.surpriseMe"]}</span>
-      </button>
-      <button type="button" class="dock-action" onclick={shareCurrentView}>
-        🔗 <span class="hide-xs">{messages["home.shareView"]}</span>
-      </button>
-      <a href="/affiliate" class="dock-link">{messages["nav.affiliate"]}</a>
-      <a href="/legal" class="dock-link">{messages["nav.legal"]}</a>
-      {#if isAdmin}
-        <a href="/dash" class="dock-link">{messages["nav.dash"]}</a>
-      {:else}
-        <a href={adminLoginUrl()} class="dock-link">{messages["nav.login"]}</a>
-      {/if}
-    </nav>
-  </footer>
+  <div class="home-foot">
+    <button type="button" class="site-btn site-btn--quiet site-btn--sm" onclick={shareCurrentView}>
+      <SiteIcon name="share" size={15} />
+      {messages["home.shareView"]}
+    </button>
+    <button type="button" class="site-btn site-btn--quiet site-btn--sm" onclick={openColophon}>
+      <SiteIcon name="keyboard" size={15} />
+      {messages["home.colophon"]}
+    </button>
+  </div>
 </div>
 
-<!-- Mobile Swipeable Spaces Drawer (top-layer dialog) -->
-<dialog
-  id="mobile-spaces-drawer"
-  bind:this={mobileDrawerEl}
-  class="mobile-nav-drawer"
-  aria-label={messages["home.collections"]}
->
-  <div class="mobile-nav-drawer__scroller" bind:this={mobileDrawerScrollerEl}>
-    <aside class="mobile-nav-drawer__sheet box-scroll" bind:this={mobileDrawerSheetEl}>
-      <div class="mobile-sidebar-head">
-        <strong>{messages["home.collections"]}</strong>
-        <button
-          type="button"
-          class="toolbar-icon-btn"
-          onclick={closeMobileSidebar}
-          aria-label={messages["home.closeDrawer"]}
-          autofocus
-        >
-          ✕
-        </button>
-      </div>
+<BackToTop label={messages["home.backToTop"]} />
 
-      {@render sidebarContent()}
-
-      <section class="side-box mobile-activity-card">
-        <button
-          type="button"
-          class="space-btn"
-          onclick={() => {
-            closeMobileSidebar()
-            openActivityDrawer()
-          }}
-        >
-          <span class="space-btn__left">
-            <span aria-hidden="true">📊</span>
-            <span>{messages["heatmap.activity"]}</span>
-          </span>
-          <span class="space-btn__count">{heatmapTotal}</span>
-        </button>
-        <a href={`/daily/${todayIsoDate}`} class="activity-box__daily-link mobile-activity-card__daily">
-          📅 {todayIsoDate}
-        </a>
-      </section>
-
-      <div class="mobile-drawer-footer">
-        <button
-          type="button"
-          class="dock-pill"
-          onclick={() => {
-            closeMobileSidebar()
-            colophonOpen = true
-          }}
-        >
-          v{releaseLabel.replace(/^v/, "")} · {messages["home.colophon"]}
-        </button>
-        <div class="mobile-drawer-footer__links">
-          <a href="/affiliate" class="dock-link">{messages["nav.affiliate"]}</a>
-          <a href="/legal" class="dock-link">{messages["nav.legal"]}</a>
-          {#if isAdmin}
-            <a href="/dash" class="dock-link">{messages["nav.dash"]}</a>
-          {:else}
-            <a href={adminLoginUrl()} class="dock-link">{messages["nav.login"]}</a>
-          {/if}
-        </div>
-      </div>
-    </aside>
-  </div>
-</dialog>
-
-<!-- Mobile Activity Calendar Bottom Sheet -->
-<dialog
-  id="mobile-activity-sheet"
-  bind:this={activityDialogEl}
-  class="activity-sheet"
-  closedby="any"
-  aria-labelledby="activity-sheet-title"
->
-  <div class="activity-sheet__panel">
-    <div class="activity-sheet__header">
-      <div class="activity-sheet__title-group">
-        <span aria-hidden="true">📊</span>
-        <h2 id="activity-sheet-title" class="activity-sheet__title">{messages["heatmap.activity"]}</h2>
-        <span class="activity-box__pill">
-          {messages["heatmap.totalPosts"].replace("{count}", String(heatmapTotal))}
-        </span>
-      </div>
-      <div class="activity-sheet__actions">
-        <a href={`/daily/${todayIsoDate}`} class="activity-box__daily-link">
-          📅 {todayIsoDate}
-        </a>
-        <button
-          type="button"
-          class="toolbar-icon-btn"
-          onclick={closeActivityDrawer}
-          aria-label={messages["home.closeDrawer"]}
-        >
-          ✕
-        </button>
-      </div>
-    </div>
-
-    <div class="activity-sheet__body">
-      {#if activityDrawerOpen}
-        <Heatmap
-          embedded={true}
-          onDateSelect={(date) => {
-            closeActivityDrawer()
-            onHeatmapDateSelect(date)
-          }}
-          onLoaded={(n) => (fetchedHeatmapTotal = n)}
-          {locale}
-          {messages}
-        />
-      {/if}
-    </div>
-  </div>
-</dialog>
-
-<!-- Overlays: Quick-Reader Drawer, AI Film Cinema Modal, Colophon & Shortcuts Modal -->
 <QuickReaderDrawer
   open={drawerOpen}
   mode={drawerMode}
@@ -1991,6 +1497,8 @@
   {messages}
 />
 
+<!-- Mounted on first use: the modal carries its own <h1>, which must not sit in the page outline. -->
+{#if colophonMounted}
 <ColophonModal
   open={colophonOpen}
   {releaseLabel}
@@ -2000,1887 +1508,539 @@
   onClose={() => (colophonOpen = false)}
   {messages}
 />
+{/if}
 
 <style>
-  /* Full-viewport boxed shell: NO page scrollbar */
-  .workspace-shell {
-    flex: 1 1 auto;
-    min-height: 0;
-    height: 100%;
+  .home {
+    width: 100%;
+    max-width: calc(var(--page-width) + 2 * var(--page-gutter));
+    margin: 0 auto;
+    padding: 0 var(--page-gutter) 40px;
+  }
+
+  /* ── Heading for a filtered or special view (the front page uses the intro instead) ── */
+  .page-head {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 10px 12px;
-    overflow: hidden;
-    background: var(--color-neutral);
-    box-sizing: border-box;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 32px;
+    padding: clamp(28px, 5vw, 52px) 0 clamp(20px, 3vw, 28px);
   }
 
-  /* 1. Top Collapsible Activity Box */
-  .activity-box {
-    flex-shrink: 0;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-card);
-    overflow: hidden;
+  .page-head__text {
+    min-width: 0;
+    max-width: 44rem;
   }
 
-  .activity-box__bar {
+  .page-head__title {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 6px 12px;
-    min-height: 36px;
+    gap: 12px;
+    margin: 0;
+    font-size: clamp(1.7rem, 1.3rem + 1.6vw, 2.3rem);
+    font-weight: 650;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
   }
 
-  .activity-box__toggle {
-    display: inline-flex;
+  .page-head__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--color-surface);
+    color: var(--color-secondary);
+    box-shadow: var(--ring-card);
+  }
+
+  .page-head__desc {
+    margin: 10px 0 0;
+    color: var(--color-secondary);
+    font-size: 1.02rem;
+    line-height: 1.55;
+    text-wrap: pretty;
+  }
+
+  .stream-anchor {
+    height: 0;
+  }
+
+  /* ── Tabs stay reachable while the stream scrolls ── */
+  .stream-nav {
+    position: sticky;
+    top: var(--site-header-height);
+    z-index: 20;
+    padding: 10px 0;
+    background: var(--color-neutral);
+    /* Paint the band edge to edge without leaving the page column. */
+    box-shadow: 0 0 0 100vmax var(--color-neutral);
+    clip-path: inset(0 -100vmax);
+  }
+
+  .stream-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    padding: 6px 0 16px;
+  }
+
+  .stream-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 260px;
+    min-width: 0;
+    max-width: 420px;
+    margin: 0;
+    color: var(--color-secondary);
+    font-size: inherit;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .stream-search :global(svg) {
+    position: absolute;
+    left: 13px;
+    pointer-events: none;
+  }
+
+  .stream-search input {
+    width: 100%;
+    height: 40px;
+    padding: 0 14px 0 38px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-surface);
+    box-shadow: var(--ring-card);
+    color: var(--color-primary);
+    font-size: 0.92rem;
+  }
+
+  .stream-search input::placeholder {
+    color: var(--color-secondary);
+    opacity: 0.85;
+  }
+
+  .stream-search input:focus-visible {
+    box-shadow:
+      0 0 0 1px var(--color-tertiary),
+      0 0 0 4px color-mix(in oklab, var(--color-tertiary) 18%, transparent);
+  }
+
+  .stream-tools__actions {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 2px 6px;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--color-primary);
-    font-size: 0.82rem;
-    font-weight: 600;
+    margin-left: auto;
   }
 
-  .activity-box__toggle:hover {
-    background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
-    transform: none;
-    opacity: 1;
-  }
-
-  .activity-box__caret {
+  .tool-count {
     color: var(--color-secondary);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
   }
 
-  .activity-box__pill {
-    padding: 1px 8px;
-    border-radius: 999px;
-    font-size: 0.72rem;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
-    color: var(--color-tertiary);
-  }
-
-  .activity-box__hint {
-    font-weight: 400;
-  }
-
-  .activity-box__daily-link {
-    font-size: 0.74rem;
-    color: var(--color-secondary);
-    padding: 3px 8px;
-    border-radius: var(--radius-sm);
-    background: var(--color-neutral);
-    border: 1px solid var(--color-border);
-  }
-
-  .activity-box__daily-link:hover {
-    color: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-  }
-
-  .activity-box__body {
-    padding: 0 14px 10px;
-    border-top: 1px solid var(--color-border);
-  }
-
-  /* 2. Middle Split Workspace */
-  .workspace-split {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    gap: 10px;
-    overflow: hidden;
-    position: relative;
-  }
-
-  /* Left Sidebar Box */
-  .workspace-sidebar {
-    width: 276px;
-    flex-shrink: 0;
-    height: 100%;
-    overflow-y: auto;
-    overflow-x: hidden;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    transition:
-      width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.18s ease,
-      margin-right 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .workspace-sidebar--collapsed {
-    width: 0;
-    opacity: 0;
-    pointer-events: none;
-    margin-right: -10px;
-    overflow: hidden;
-  }
-
-  .side-box {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: 12px;
-    box-shadow: var(--shadow-card);
-  }
-
-  .side-box__heading {
-    margin: 0 0 8px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--color-secondary);
-  }
-
-  .side-profile {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .side-profile__top {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .side-profile__avatar {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex-shrink: 0;
-    border: 1px solid var(--color-border);
-  }
-
-  .side-profile__identity {
-    min-width: 0;
-    flex: 1;
-  }
-
-  .side-profile__name-row {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .side-profile__name {
-    font-size: 0.94rem;
-    color: var(--color-primary);
-  }
-
-  .side-profile__handle {
-    font-size: 0.72rem;
-    color: var(--color-secondary);
-  }
-
-  .side-profile__bio {
-    margin: 4px 0 0;
-    font-size: 0.78rem;
-    line-height: 1.45;
-    color: var(--color-secondary);
-  }
-
-  .side-profile__actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .side-surprise-btn {
-    flex: 1;
-    justify-content: center;
-    padding: 7px 10px;
-    font-size: 0.8rem;
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    background: var(--color-tertiary);
-    color: var(--color-on-primary);
-  }
-
-  .side-mini-link {
+  /* Segmented control: the chosen option is a raised fill. */
+  .segmented {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 7px 10px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--color-border);
-    background: var(--color-neutral);
-    color: var(--color-secondary);
-    font-size: 0.78rem;
-    font-weight: 500;
-    text-decoration: none;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--color-surface-active);
   }
 
-  .side-mini-link:hover {
-    color: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    transform: none;
-    opacity: 1;
-  }
-
-  /* Spaces Switcher */
-  .space-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .space-btn {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding: 8px 10px;
-    border-radius: var(--radius-md);
+  .segmented__btn {
+    display: inline-grid;
+    place-items: center;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
     background: transparent;
     color: var(--color-secondary);
     font-size: 0.84rem;
     font-weight: 500;
-    border: 1px solid transparent;
-  }
-
-  .space-btn:hover {
-    background: color-mix(in srgb, var(--color-secondary) 7%, transparent);
-    color: var(--color-primary);
-    transform: none;
     opacity: 1;
   }
 
-  .space-btn[data-active="true"] {
-    background: color-mix(in srgb, var(--color-tertiary) 12%, var(--color-surface));
-    border-color: color-mix(in srgb, var(--color-tertiary) 35%, transparent);
-    color: var(--color-tertiary);
-    font-weight: 700;
-  }
-
-  .space-btn__left {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .space-btn__count {
-    padding: 1px 7px;
-    border-radius: 999px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
-    color: inherit;
-  }
-
-  /* Tags Box (independent scroll inside sidebar) */
-  .side-tags {
-    flex: 1 1 auto;
-    min-height: 150px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .side-tags__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 6px;
-  }
-
-  .side-tags__header .side-box__heading {
-    margin: 0;
-  }
-
-  .side-tags__clear {
-    padding: 2px 6px;
-    font-size: 0.72rem;
-    background: transparent;
-    color: var(--color-tertiary);
-  }
-
-  .side-tags__search {
-    padding: 6px 10px;
-    font-size: 0.78rem;
-    margin-bottom: 8px;
-    background: var(--color-neutral);
-  }
-
-  .side-tags__scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    padding-right: 2px;
-  }
-
-  .side-tags__cloud {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  .side-tags__cloud .tag {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .side-tags__cloud .tag::before {
-    content: "";
-    position: absolute;
-    inset: -2px;
-    border-radius: 0;
-    pointer-events: inherit;
-  }
-
-  .side-tag-count {
-    font-size: 0.65rem;
-    opacity: 0.72;
-  }
-
-  /* Right Main Content Box */
-  .content-box {
-    flex: 1 1 auto;
-    min-width: 0;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-card);
-    container-type: inline-size;
-    container-name: content-box;
-  }
-
-  .content-toolbar {
-    position: relative;
-    z-index: 20;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--color-border);
-    background: var(--color-surface);
-    min-width: 0;
-  }
-
-  .content-toolbar__left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    flex: 1 1 0;
-  }
-
-  .toolbar-filters {
-    display: flex;
-    align-items: center;
-    flex: 1 1 0;
-    min-width: 0;
-    overflow: visible;
-  }
-
-  .toolbar-pills {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-md);
-    background: var(--color-neutral);
-    border: 1px solid var(--color-border);
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .toolbar-pills::-webkit-scrollbar {
-    display: none;
-  }
-
-  .toolbar-pill {
-    position: relative;
-    padding: 5px 10px;
-    border-radius: var(--radius-sm);
-    border: none;
-    background: transparent;
-    color: var(--color-secondary);
-    font-size: 0.78rem;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-
-  /* Seamless hit area: eliminate 2px gap and 2px track padding */
-  .toolbar-pill::before {
-    content: "";
-    position: absolute;
-    inset: -2px -1px;
-    border-radius: 0;
-    pointer-events: inherit;
-  }
-  .toolbar-pill:first-child::before {
-    left: -2px;
-  }
-  .toolbar-pill:last-child::before {
-    right: -2px;
-  }
-
-  .toolbar-pill[data-active="true"] {
-    background: var(--color-surface);
-    color: var(--color-tertiary);
-    font-weight: 700;
-    box-shadow: var(--shadow-card);
-  }
-
-  .toolbar-view-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.88rem;
-    font-weight: 650;
-    color: var(--color-primary);
-  }
-
-  .content-toolbar__right {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-
-  .toolbar-search-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 10px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--color-border);
-    background: var(--color-neutral);
-    color: var(--color-secondary);
-    font-size: 0.78rem;
-    font-weight: 500;
-    flex-shrink: 0;
-  }
-
-  .toolbar-search-btn:hover {
-    color: var(--color-tertiary);
-    border-color: color-mix(in srgb, var(--color-tertiary) 45%, transparent);
-    transform: none;
-    opacity: 1;
-  }
-
-  .toolbar-search-btn__kbd {
-    padding: 1px 5px;
-    border-radius: 4px;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-    font-family: ui-monospace, monospace;
-    font-size: 0.66rem;
-    color: var(--color-secondary);
-  }
-
-  .cols-switcher {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px;
-    gap: 2px;
-    border-radius: var(--radius-md);
-    background: var(--color-neutral);
-    border: 1px solid var(--color-border);
-    flex-shrink: 0;
-  }
-
-  .cols-btn {
-    position: relative;
-    padding: 4px 8px;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-secondary);
-    font-size: 0.74rem;
-    font-weight: 600;
-  }
-
-  /* Seamless hit area: eliminate 2px gap and 2px track padding */
-  .cols-btn::before {
-    content: "";
-    position: absolute;
-    inset: -2px -1px;
-    border-radius: 0;
-    pointer-events: inherit;
-  }
-  .cols-btn:first-child::before {
-    left: -2px;
-  }
-  .cols-btn:last-child::before {
-    right: -2px;
-  }
-
-  .cols-btn:hover {
-    color: var(--color-primary);
-    transform: none;
-    opacity: 1;
-  }
-
-  .cols-btn[data-active="true"] {
-    background: var(--color-surface);
-    color: var(--color-tertiary);
-    box-shadow: var(--shadow-card);
-  }
-
-  .toolbar-icon-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 32px;
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
+  .segmented--icons .segmented__btn {
     padding: 0;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--color-border);
-    background: var(--color-neutral);
-    color: var(--color-secondary);
-    font-size: 0.85rem;
   }
 
-  .toolbar-icon-btn:hover,
-  .toolbar-icon-btn[data-active="true"] {
-    color: var(--color-tertiary);
-    border-color: color-mix(in srgb, var(--color-tertiary) 45%, transparent);
-    transform: none;
-    opacity: 1;
-  }
-
-  .mobile-sidebar-btn,
-  .mobile-activity-btn {
-    display: none;
-  }
-
-  /* Scrollable Inner Canvas */
-  .content-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 14px 16px 28px;
-    background: color-mix(in srgb, var(--color-neutral) 55%, var(--color-surface));
-  }
-
-  .spotlight-bar {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 8px;
-  }
-
-  .spotlight-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 2px 8px;
-    font-size: 0.72rem;
-    font-weight: 600;
-    background: transparent;
-    color: var(--color-secondary);
-  }
-
-  .spotlight-toggle:hover {
-    color: var(--color-tertiary);
-    transform: none;
-  }
-
-  .spot-card {
-    position: relative;
+  .segmented__btn[aria-pressed="true"] {
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: 14px 16px;
+    color: var(--color-primary);
     box-shadow: var(--shadow-card);
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 10px;
-    min-width: 0;
-    min-height: 204px;
-    overflow: hidden;
-  }
-
-  /* Full-Cell Featured Film Poster */
-  .spot-card--film {
-    background: #191816;
-    border-color: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
-    cursor: pointer;
-    transition:
-      border-color 180ms ease,
-      box-shadow 180ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .spot-card--film:hover {
-      border-color: var(--color-tertiary);
-      box-shadow: var(--shadow-card-hover);
-    }
-
-    .spot-card--film:hover .spot-film-bg {
-      transform: scale(1.04);
-    }
-
-    .spot-card--film:hover .spot-film-play {
-      background: var(--color-tertiary);
-      border-color: var(--color-tertiary);
-      transform: scale(1.08);
+    .segmented__btn:not([aria-pressed="true"]):hover {
+      color: var(--color-primary);
     }
   }
 
-  .spot-film-bg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 240ms var(--ease-out);
+  /* ── Panels (tags, calendar): open under the tools, pushed content instead of floating ── */
+  .panel {
+    margin-bottom: 16px;
+    padding: 14px 18px 18px;
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    box-shadow: var(--ring-card);
+    animation: panel-in 180ms var(--ease-out) both;
   }
 
-  .spot-film-scrim {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      to top,
-      rgba(15, 14, 13, 0.94) 0%,
-      rgba(15, 14, 13, 0.45) 54%,
-      rgba(15, 14, 13, 0.42) 100%
-    );
-    pointer-events: none;
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
   }
 
-  .spot-film-top {
-    position: relative;
-    z-index: 2;
+  .panel__head {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .spot-film-kicker {
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: rgba(255, 255, 255, 0.88);
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-  }
-
-  .spot-film-model {
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: 0.7rem;
-    font-weight: 700;
-    background: rgba(25, 25, 24, 0.72);
-    backdrop-filter: blur(6px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    color: #ffffff;
-    white-space: nowrap;
-  }
-
-  .spot-film-center {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-  }
-
-  .spot-film-play {
-    width: 42px;
-    height: 42px;
-    border-radius: 999px;
-    background: rgba(25, 25, 24, 0.76);
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    color: #ffffff;
-    font-size: 0.9rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding-left: 3px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-    transition:
-      transform 180ms var(--ease-out),
-      background-color 180ms ease,
-      border-color 180ms ease;
-  }
-
-  .spot-film-bottom {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .spot-film-heading {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 2px 8px;
-  }
-
-  .spot-film-title-btn {
-    display: block;
-    padding: 0;
-    background: transparent;
-    color: #ffffff;
-    font-size: 1rem;
-    font-weight: 700;
-    text-align: left;
-    text-decoration: none;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .spot-film-title-btn:hover {
-    color: #f4b2a7;
-    transform: none;
-    opacity: 1;
-  }
-
-  .spot-film-meta {
-    font-size: 0.74rem;
-    color: rgba(255, 255, 255, 0.76);
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .spot-film-actions {
-    position: relative;
-    z-index: 2;
-    display: flex;
     align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
+    gap: 8px 14px;
+    min-height: 40px;
+    margin-bottom: 10px;
   }
 
-  .spot-film-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 10px;
-    border-radius: var(--radius-md);
-    background: rgba(255, 255, 255, 0.14);
-    backdrop-filter: blur(6px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: #ffffff;
-    font-size: 0.74rem;
-    font-weight: 600;
-    text-decoration: none;
+  .panel__title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 620;
+    letter-spacing: -0.01em;
   }
 
-  .spot-film-btn:hover {
-    background: rgba(255, 255, 255, 0.24);
-    transform: none;
-    opacity: 1;
-  }
-
-  .spot-film-btn--primary {
-    background: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-  }
-
-  .spot-film-btn--primary:hover {
-    background: color-mix(in srgb, var(--color-tertiary) 88%, #000);
-  }
-
-  /* Full-Cell Quote Spark Spotlight */
-  .spot-card--quote {
-    background: #efe8da;
-    border-color: #dcd0bc;
-  }
-
-  :global(html[data-theme="dark"]) .spot-card--quote {
-    background: #2a241d;
-    border-color: #41372b;
-  }
-
-  .spot-quote-watermark {
-    position: absolute;
-    top: -12px;
-    left: 10px;
-    font-family: Georgia, serif;
-    font-size: 5rem;
-    line-height: 1;
-    color: color-mix(in srgb, #a67c3d 18%, transparent);
-    pointer-events: none;
-    user-select: none;
-  }
-
-  /* Interactive Studio Spotlight */
-  .spot-card--play {
-    background-color: #faf3f1;
-    background-image: radial-gradient(
-      color-mix(in srgb, var(--color-tertiary) 18%, transparent) 1px,
-      transparent 1px
-    );
-    background-size: 14px 14px;
-    border-color: color-mix(in srgb, var(--color-tertiary) 24%, transparent);
-  }
-
-  :global(html[data-theme="dark"]) .spot-card--play {
-    background-color: #261f1d;
-    border-color: color-mix(in srgb, var(--color-tertiary) 28%, transparent);
-  }
-
-  .spot-card__head {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: nowrap;
-  }
-
-  .spot-card__label {
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+  .panel__hint {
     color: var(--color-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-
-  .spot-chip {
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
-    color: var(--color-tertiary);
-    white-space: nowrap;
-  }
-
-  .spot-quote {
-    position: relative;
-    z-index: 1;
-    margin: auto 0;
-  }
-
-  .spot-quote p {
-    margin: 0 0 8px;
-    font-family: Georgia, serif;
-    font-style: italic;
-    font-size: 1.02rem;
-    line-height: 1.5;
-    color: var(--color-primary);
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .spot-desc {
-    margin: auto 0;
     font-size: 0.86rem;
-    color: var(--color-primary);
-    line-height: 1.5;
   }
 
-  .spot-card__actions,
-  .spot-card__mini-btns {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    flex-shrink: 0;
+  .panel__search {
+    flex: 1 1 180px;
+    max-width: 260px;
+    height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-neutral);
+    font-size: 0.88rem;
   }
 
-  .spot-action {
+  .panel__link {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 5px 10px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--color-border);
-    background: var(--color-neutral);
-    color: var(--color-primary);
-    font-size: 0.76rem;
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .spot-action:hover {
-    border-color: var(--color-tertiary);
-    color: var(--color-tertiary);
-    transform: none;
-    opacity: 1;
-  }
-
-  .spot-action--accent {
-    background: color-mix(in srgb, var(--color-tertiary) 12%, var(--color-surface));
-    border-color: color-mix(in srgb, var(--color-tertiary) 40%, transparent);
-    color: var(--color-tertiary);
-  }
-
-  .spot-mini-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-border);
-    background: var(--color-neutral);
+    margin-left: auto;
+    padding: 8px 0;
     color: var(--color-secondary);
-    font-size: 0.72rem;
+    font-size: 0.86rem;
     font-weight: 500;
     text-decoration: none;
+    white-space: nowrap;
   }
 
-  .spot-mini-btn:hover,
-  .spot-mini-btn[data-active="true"] {
-    color: var(--color-tertiary);
-    border-color: var(--color-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .panel__link:hover {
+      color: var(--color-tertiary);
+    }
+  }
+
+  .panel__head .site-icon-btn {
+    margin-right: -8px;
+  }
+
+  .panel__empty {
+    margin: 4px 0 0;
+    color: var(--color-secondary);
+    font-size: 0.92rem;
+  }
+
+  .tag-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-height: 264px;
+    margin: 0;
+    padding: 2px;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--color-neutral);
+    color: var(--color-primary);
+    font-size: 0.86rem;
+    font-weight: 450;
+    opacity: 1;
     transform: none;
+  }
+
+  .tag-chip:active {
+    transform: none;
+  }
+
+  .tag-chip__count {
+    color: var(--color-secondary);
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .tag-chip:hover {
+      background: var(--color-surface-active);
+    }
+  }
+
+  .tag-chip[aria-pressed="true"] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 600;
+  }
+
+  .tag-chip[aria-pressed="true"] .tag-chip__count {
+    color: var(--color-on-primary);
+    opacity: 0.7;
+  }
+
+  /* ── Active filters ── */
+  .active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .active-filters__label {
+    color: var(--color-secondary);
+    font-size: 0.88rem;
+  }
+
+  .filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 0 10px 0 13px;
+    border-radius: 999px;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+    font-size: 0.88rem;
+    font-weight: 550;
     opacity: 1;
   }
 
-  .active-filter-strip {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-    padding: 8px 12px;
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-  }
-
-  /* True Left-to-Right Fluid Masonry Grid (matching Notes workspace) */
-  :global(.masonry-grid) {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    width: 100%;
-  }
-
-  :global(.masonry-grid--single) {
-    max-width: 780px;
-    margin: 0 auto;
-  }
-
-  :global(.masonry-col) {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    flex: 1 1 0;
+  .filter-pill__text {
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  /* Loading Skeleton Grid */
-  .bento-grid {
+  .spotlight-restore {
+    display: flex;
+    justify-content: flex-end;
+    margin: -8px 0 8px;
+  }
+
+  /* ── Stream ── */
+  .stream {
+    min-height: 40vh;
+  }
+
+  .stream[data-layout="list"] :global(.home-masonry),
+  .stream[data-layout="list"] .skeleton-grid,
+  .stream[data-layout="list"] .feed-end,
+  .stream[data-layout="list"] .load-more {
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Before hydration the server cannot know the width: on phones stack the columns
+     instead of flashing three squeezed ones. */
+  @media (max-width: 639px) {
+    .stream :global(.home-masonry) {
+      flex-direction: column;
+    }
+
+    .stream :global(.home-masonry__col) {
+      flex: none;
+      width: 100%;
+    }
+  }
+
+  .skeleton-grid {
     display: grid;
-    gap: 12px;
-    align-items: stretch;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
   }
 
-  .bento-grid[data-cols="1"] {
-    grid-template-columns: minmax(0, 780px);
-    justify-content: center;
-  }
-
-  .bento-grid[data-cols="2"] {
+  .skeleton-grid[data-cols="2"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .bento-grid[data-cols="3"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .skeleton-grid[data-cols="1"] {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .bento-grid[data-cols="auto"] {
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  }
-
-  @container content-box (max-width: 900px) {
-    .bento-grid[data-cols="3"] {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @container content-box (max-width: 720px) {
-    .content-toolbar {
-      gap: 6px;
-    }
-
-    .toolbar-search-btn__label,
-    .toolbar-search-btn__kbd {
-      display: none;
-    }
-
-    .toolbar-search-btn {
-      width: 32px;
-      padding: 0;
-      justify-content: center;
-    }
-  }
-
-  @container content-box (max-width: 600px) {
-    .bento-grid[data-cols="2"],
-    .bento-grid[data-cols="3"],
-    .bento-grid[data-cols="auto"] {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  .skeleton-box {
+  .skeleton-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    border-radius: var(--radius-xl);
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: 16px;
+    box-shadow: var(--ring-card);
   }
 
-  .empty-box {
-    padding: 40px 20px;
-    text-align: center;
-    color: var(--color-secondary);
-    background: var(--color-surface);
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius-lg);
+  .load-more {
+    margin-top: 16px;
   }
 
   .sentinel {
     height: 1px;
   }
 
-  .load-more-row {
-    margin-top: 12px;
-  }
-
-  .load-more-error-row {
+  /* ── Empty, error and end states: say what happened and what to do next ── */
+  .state {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 10px;
-    padding: 16px 12px;
-  }
-
-  .end-marker {
+    gap: 8px;
+    max-width: 30rem;
+    margin: 0 auto;
+    padding: clamp(40px, 8vw, 80px) 0;
     text-align: center;
-    padding: 20px;
   }
 
-  /* Films & Notes View Headers + Cards */
-  .view-intro-box {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 16px;
-    margin-bottom: 14px;
-    border-radius: var(--radius-lg);
+  .state__icon {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    margin-bottom: 8px;
+    border-radius: 50%;
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    color: var(--color-secondary);
+    box-shadow: var(--ring-card);
   }
 
-  .view-intro-title {
+  .state__title {
     margin: 0;
     font-size: 1.2rem;
-    font-weight: 700;
+    font-weight: 620;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
   }
 
-  /* Full-Cell AI Film Posters */
-  .film-card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    min-height: 270px;
-    padding: 14px 16px;
-    background: #191816;
-    color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
-    box-shadow: var(--shadow-card);
-    cursor: pointer;
-    transition:
-      border-color 180ms ease,
-      box-shadow 180ms ease;
-  }
-
-  .film-card--single {
-    min-height: 360px;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .film-card:hover {
-      border-color: var(--color-tertiary);
-      box-shadow: var(--shadow-card-hover);
-    }
-
-    .film-card:hover .film-card__bg {
-      transform: scale(1.04);
-    }
-
-    .film-card:hover .film-card__play {
-      background: var(--color-tertiary);
-      border-color: var(--color-tertiary);
-      transform: scale(1.08);
-    }
-  }
-
-  .film-card__bg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-    transition: transform 240ms var(--ease-out);
-  }
-
-  .film-card__scrim {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      to top,
-      rgba(14, 13, 12, 0.94) 0%,
-      rgba(14, 13, 12, 0.45) 50%,
-      rgba(14, 13, 12, 0.38) 100%
-    );
-    pointer-events: none;
-  }
-
-  .film-card__top {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .film-card__model-pill {
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    background: rgba(25, 25, 24, 0.72);
-    backdrop-filter: blur(6px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    color: #ffffff;
-    white-space: nowrap;
-  }
-
-  .film-card__top-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  .film-card__duration {
-    padding: 3px 7px;
-    border-radius: var(--radius-sm);
-    background: rgba(25, 25, 24, 0.72);
-    color: rgba(255, 255, 255, 0.9);
-    font-size: 0.7rem;
-    font-weight: 600;
-  }
-
-  .film-card__icon-btn {
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    justify-content: center;
-    border-radius: var(--radius-md);
-    background: rgba(25, 25, 24, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    color: #ffffff;
-    font-size: 0.76rem;
-    backdrop-filter: blur(4px);
-  }
-
-  .film-card__icon-btn:hover {
-    background: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    transform: none;
-    opacity: 1;
-  }
-
-  .film-card__center {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 10px 0;
-    pointer-events: none;
-  }
-
-  .film-card__play {
-    width: 50px;
-    height: 50px;
-    border-radius: 999px;
-    background: rgba(25, 25, 24, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding-left: 3px;
-    font-size: 1.05rem;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
-    transition:
-      background-color 180ms ease,
-      border-color 180ms ease,
-      transform 180ms var(--ease-out);
-  }
-
-  .film-card__bottom {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .film-card__creator {
-    font-size: 0.74rem;
-    color: rgba(255, 255, 255, 0.76);
-  }
-
-  .film-card__title {
-    margin: 0;
-    font-size: 1.12rem;
-    font-weight: 700;
-    line-height: 1.25;
-  }
-
-  .film-card__title .film-title-btn {
-    color: #ffffff;
-  }
-
-  .film-card:hover .film-card__title .film-title-btn {
-    color: #f4b2a7;
-  }
-
-  .film-card__logline {
-    margin: 0;
-    font-size: 0.83rem;
-    line-height: 1.45;
-    color: rgba(255, 255, 255, 0.82);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .film-card__tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 2px;
-  }
-
-  .film-tag {
-    padding: 2px 7px;
-    border-radius: var(--radius-sm);
-    background: rgba(255, 255, 255, 0.14);
-    color: rgba(255, 255, 255, 0.9);
-    font-size: 0.7rem;
-    font-weight: 500;
-  }
-
-  .film-title-btn {
-    display: block;
-    padding: 0;
-    background: transparent;
-    color: var(--color-primary);
-    text-align: left;
-    text-decoration: none;
-    white-space: normal;
-    font-weight: 650;
-    font-size: inherit;
-  }
-
-  .film-title-btn:hover {
-    color: var(--color-tertiary);
-    transform: none;
-    opacity: 1;
-  }
-
-  .film-card__actions {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-
-  /* Playground Grid */
-  .playground-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-    gap: 12px;
-  }
-
-  .play-box {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: 16px;
-    box-shadow: var(--shadow-card);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .play-box--wide {
-    grid-column: 1 / -1;
-  }
-
-  .play-box__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .play-box__head h2 {
-    margin: 0;
-    font-size: 1rem;
-  }
-
-  .play-theme-pills,
-  .play-box__actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .play-desc {
+  .state__body {
     margin: 0;
     color: var(--color-secondary);
-    font-size: 0.9rem;
     line-height: 1.55;
+    text-wrap: pretty;
   }
 
-  .quote-studio-card {
-    padding: 20px;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--color-border);
-    transition: background-color 0.2s ease, color 0.2s ease;
-  }
-
-  .quote-studio-card[data-quote-theme="paper"] {
-    background: #f7f6f3;
-    color: #191918;
-  }
-
-  .quote-studio-card[data-quote-theme="ink"] {
-    background: #191918;
-    color: #f7f6f3;
-  }
-
-  .quote-studio-card[data-quote-theme="coral"] {
-    background: #b55c4d;
-    color: #ffffff;
-  }
-
-  .quote-studio-card__text {
-    margin: 0 0 12px;
-    font-family: Georgia, serif;
-    font-style: italic;
-    font-size: 1.08rem;
-    line-height: 1.5;
-  }
-
-  .quote-studio-card__footer {
+  .state__actions {
     display: flex;
-    justify-content: space-between;
-    font-size: 0.78rem;
-    opacity: 0.8;
-  }
-
-  .projects-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .project-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px;
-    border-radius: var(--radius-md);
-    background: var(--color-neutral);
-    border: 1px solid var(--color-border);
-  }
-
-  /* 3. Compact Workspace Dock (Footer replacement) */
-  .workspace-dock {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 6px 12px;
-    min-height: 36px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-card);
-    font-size: 0.76rem;
-  }
-
-  .workspace-dock__left,
-  .workspace-dock__right {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .dock-pulse {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--color-tertiary);
-    flex-shrink: 0;
-  }
-
-  .dock-brand {
-    color: var(--color-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .dock-pill {
-    padding: 2px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--color-border);
-    background: var(--color-neutral);
-    color: var(--color-secondary);
-    font-family: ui-monospace, monospace;
-    font-size: 0.68rem;
-  }
-
-  .dock-pill:hover {
-    color: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    transform: none;
-  }
-
-  .dock-action {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: var(--radius-sm);
-    background: var(--color-neutral);
-    border: 1px solid var(--color-border);
-    color: var(--color-primary);
-    font-size: 0.72rem;
-    font-weight: 500;
-  }
-
-  .dock-action:hover {
-    color: var(--color-tertiary);
-    border-color: var(--color-tertiary);
-    transform: none;
-    opacity: 1;
-  }
-
-  .dock-link {
-    color: var(--color-secondary);
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-
-  .dock-link:hover {
-    color: var(--color-tertiary);
-  }
-
-  /* Mobile Spotlight Horizontal Carousel & Top-Layer Drawers */
-  .mobile-spotlight-strip {
-    display: none;
-  }
-
-  .masonry-spot-item {
-    display: contents;
-  }
-
-  /* Native swipeable mobile drawer (<dialog>) */
-  .mobile-nav-drawer {
-    --drawer-width: min(320px, 84dvw, calc(100dvw - 24px));
-    --drawer-backdrop: 0;
-    inset: 0;
-    width: auto;
-    height: auto;
-    max-width: none;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    overflow: visible;
-  }
-
-  .mobile-nav-drawer::backdrop {
-    background: #191918;
-    opacity: calc(var(--drawer-backdrop) * 0.48);
-  }
-
-  .mobile-nav-drawer__scroller {
-    position: relative;
-    display: grid;
-    grid-template-columns: var(--drawer-width) 100%;
-    overflow-x: scroll;
-    overscroll-behavior: none;
-    scrollbar-width: none;
-    scroll-snap-type: x mandatory;
-  }
-
-  .mobile-nav-drawer__scroller::-webkit-scrollbar {
-    display: none;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .mobile-nav-drawer__scroller {
-      scroll-behavior: smooth;
-    }
-  }
-
-  .mobile-nav-drawer__scroller::after {
-    content: "";
-    scroll-snap-align: end;
-    scroll-initial-target: nearest;
-  }
-
-  .mobile-nav-drawer__sheet {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    height: 100svh;
-    padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(16px, env(safe-area-inset-bottom, 0px));
-    background: var(--color-neutral);
-    border-right: 1px solid var(--color-border);
-    box-shadow: var(--shadow-modal);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scroll-snap-align: start;
-    box-sizing: border-box;
-  }
-
-  @supports (animation-timeline: scroll()) {
-    .mobile-nav-drawer {
-      timeline-scope: --mobile-drawer-fade;
-      animation: fade-mobile-drawer-backdrop linear both;
-      animation-timeline: --mobile-drawer-fade;
-    }
-
-    .mobile-nav-drawer__scroller {
-      scroll-timeline: --mobile-drawer-fade x;
-    }
-
-    @property --drawer-backdrop {
-      syntax: "<number>";
-      inherits: true;
-      initial-value: 0;
-    }
-
-    @keyframes fade-mobile-drawer-backdrop {
-      0% {
-        --drawer-backdrop: 1;
-      }
-      100% {
-        --drawer-backdrop: 0;
-      }
-    }
-  }
-
-  .mobile-sidebar-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 2px 4px;
-    flex-shrink: 0;
-  }
-
-  .mobile-activity-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .mobile-activity-card .space-btn {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .mobile-activity-card__daily {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-
-  .mobile-drawer-footer {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px 4px 4px;
-    border-top: 1px solid var(--color-border);
-    margin-top: auto;
-  }
-
-  .mobile-drawer-footer__links {
-    display: flex;
-    align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 14px;
   }
 
-  /* Mobile Activity Bottom Sheet */
-  .activity-sheet {
-    margin: auto 0 0 0;
-    padding: 0;
-    border: none;
-    border-top: 1px solid var(--color-border);
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    width: 100vw;
-    max-width: 100vw;
-    max-height: 82dvh;
-    background: var(--color-surface);
-    color: var(--color-primary);
-    box-shadow: var(--shadow-modal);
-    overflow: hidden;
-    opacity: 0;
-    transition-property: opacity, transform, display, overlay;
-    transition-duration: 300ms;
-    transition-timing-function: var(--ease-drawer);
-    transition-behavior: allow-discrete;
+  .feed-end {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 44px 0 12px;
+    text-align: center;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .activity-sheet {
-      transform: translateY(100%);
+  .feed-end__text {
+    margin: 0;
+    color: var(--color-secondary);
+    font-size: 0.94rem;
+  }
+
+  .feed-end__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .home-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 28px;
+  }
+
+  @media (max-width: 639px) {
+    .stream-nav {
+      padding-top: 8px;
+      padding-bottom: 8px;
+    }
+
+    .stream-search {
+      flex-basis: 100%;
+      max-width: none;
+    }
+
+    .stream-tools__actions {
+      margin-left: 0;
+    }
+
+    /* One column on a phone whatever the preference, so the switch would do nothing. */
+    .segmented--icons {
+      display: none;
+    }
+
+    .panel {
+      padding: 12px 14px 16px;
+    }
+
+    .panel__hint {
+      display: none;
     }
   }
 
-  :is(.activity-sheet[open]):where(:not([data-closing])) {
-    opacity: 1;
-    transform: translateY(0);
-
-    @starting-style {
-      opacity: 0;
-      @media (prefers-reduced-motion: no-preference) {
-        transform: translateY(100%);
-      }
+  @media (pointer: coarse) {
+    .segmented__btn,
+    .tag-chip,
+    .filter-pill {
+      min-height: 40px;
     }
-  }
 
-  .activity-sheet::backdrop {
-    background-color: rgba(25, 25, 24, 0);
-    backdrop-filter: blur(0px);
-    transition-property: background-color, backdrop-filter, display, overlay;
-    transition-duration: 240ms;
-    transition-timing-function: var(--ease-out);
-    transition-behavior: allow-discrete;
-  }
+    .segmented__btn {
+      min-width: 40px;
+    }
 
-  :is(.activity-sheet[open]):where(:not([data-closing]))::backdrop {
-    background-color: rgba(25, 25, 24, 0.45);
-    backdrop-filter: blur(3px);
-
-    @starting-style {
-      background-color: rgba(25, 25, 24, 0);
-      backdrop-filter: blur(0px);
+    .panel__search {
+      height: 40px;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .activity-sheet,
-    .activity-sheet::backdrop {
-      transition-duration: 120ms;
-      transform: none;
-    }
-
-    .spot-film-bg,
-    .film-card__bg,
-    .spot-film-play,
-    .film-card__play {
-      transition: background-color 150ms ease, border-color 150ms ease;
-    }
-
-    .spot-card--film:hover .spot-film-bg,
-    .spot-card--film:hover .spot-film-play,
-    .film-card:hover .film-card__bg,
-    .film-card:hover .film-card__play {
-      transform: none;
-    }
-  }
-
-  .activity-sheet__panel {
-    display: flex;
-    flex-direction: column;
-    max-height: 82dvh;
-    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
-  }
-
-  .activity-sheet__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .activity-sheet__title-group {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .activity-sheet__title {
-    margin: 0;
-    font-size: 0.95rem;
-    font-weight: 700;
-  }
-
-  .activity-sheet__actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .activity-sheet__body {
-    padding: 8px 14px 12px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  @media (max-width: 960px) {
-    .activity-box {
-      display: none;
-    }
-
-    .workspace-sidebar {
-      display: none;
-    }
-
-    .desktop-sidebar-btn {
-      display: none;
-    }
-
-    .mobile-sidebar-btn,
-    .mobile-activity-btn {
-      display: inline-flex;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .workspace-shell {
-      padding: 0;
-      gap: 0;
-      background: var(--color-neutral);
-    }
-
-    .content-box {
-      border: none;
-      border-radius: 0;
-      box-shadow: none;
-      background: transparent;
-    }
-
-    .content-toolbar {
-      padding: 8px 12px;
-    }
-
-    .workspace-dock {
-      display: none;
-    }
-
-    .cols-switcher {
-      display: none;
-    }
-
-    .content-scroll {
-      padding: 10px 12px max(24px, env(safe-area-inset-bottom, 0px));
-      background: var(--color-neutral);
-    }
-
-    .mobile-spotlight-strip {
-      display: flex;
-      gap: 10px;
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-      scroll-snap-type: x mandatory;
-      scrollbar-width: none;
-      margin: 0 -2px 12px;
-      padding: 2px;
-    }
-
-    .mobile-spotlight-strip::-webkit-scrollbar {
-      display: none;
-    }
-
-    .mobile-spotlight-slide {
-      flex: 0 0 84%;
-      min-width: 0;
-      scroll-snap-align: start;
-      display: flex;
-    }
-
-    .mobile-spotlight-slide > :global(.spot-card) {
-      width: 100%;
-      min-height: 168px;
-      padding: 12px 14px;
-    }
-
-    .masonry-spot-item {
-      display: none;
-    }
-
-    .view-intro-box {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 12px 14px;
-    }
-
-    .project-row {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .activity-box__hint,
-    .dock-brand,
-    .hide-xs {
-      display: none;
+    .panel {
+      animation: none;
     }
   }
 </style>

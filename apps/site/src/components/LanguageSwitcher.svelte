@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/svelte/menu"
   import { onMount } from "svelte"
+  import SiteIcon from "./SiteIcon.svelte"
   import {
     LOCALES,
-    localeFlag,
     localeLabel,
     withLangParam,
     type Locale,
@@ -18,6 +18,9 @@
   }
 
   const { locale, path, search, messages }: Props = $props()
+
+  /** Each language in its own name, so it can be found by someone who cannot read the current one. */
+  const LOCALE_NAMES: Record<Locale, string> = { vi: "Tiếng Việt", en: "English", zh: "中文" }
 
   let open = $state(false)
   let livePath = $state<string | null>(null)
@@ -61,9 +64,8 @@
       data-variant="ghost"
       aria-label={`${messages["lang.switcher"]}: ${localeLabel(locale)}`}
     >
-      <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(locale)}</span>
+      <SiteIcon name="globe" size={17} />
       <span class="lang-switcher__current">{localeLabel(locale)}</span>
-      <span class="lang-switcher__chevron" aria-hidden="true">▾</span>
     </MenuTrigger>
 
     <MenuContent
@@ -86,8 +88,10 @@
               href={hrefFor(code)}
               aria-current={code === locale ? "page" : undefined}
             >
-              <span class="lang-switcher__flag" aria-hidden="true">{localeFlag(code)}</span>
-              {localeLabel(code)}
+              <span>{LOCALE_NAMES[code]}</span>
+              {#if code === locale}
+                <SiteIcon name="check" size={15} />
+              {/if}
             </a>
           {/snippet}
         </MenuItem>
@@ -106,31 +110,43 @@
   .lang-switcher :global(.lang-switcher__trigger) {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     height: auto;
-    padding: 6px 8px;
-    font-size: 0.78rem;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 999px;
+    color: var(--color-secondary);
+    font-size: 0.8rem;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
   }
 
-  .lang-switcher__flag {
-    font-size: 1rem;
-    line-height: 1;
+  @media (hover: hover) and (pointer: fine) {
+    .lang-switcher :global(.lang-switcher__trigger:hover) {
+      opacity: 1;
+      color: var(--color-primary);
+      background: var(--color-surface-hover);
+    }
   }
 
-  .lang-switcher__chevron {
-    font-size: 0.65rem;
-    opacity: 0.7;
+  .lang-switcher :global(.lang-switcher__trigger[aria-expanded="true"]) {
+    color: var(--color-primary);
+    background: var(--color-surface-active);
+  }
+
+  @media (pointer: coarse) {
+    .lang-switcher :global(.lang-switcher__trigger) {
+      min-height: 40px;
+    }
   }
 
   :global(.lang-switcher__menu) {
-    min-width: 96px;
+    min-width: 168px;
     padding: 4px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     box-shadow: var(--shadow-modal);
     display: flex;
     flex-direction: column;
@@ -144,37 +160,40 @@
   :global(.lang-switcher__menu[data-starting-style]),
   :global(.lang-switcher__menu[data-ending-style]) {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.96);
   }
 
   :global(.lang-switcher__option) {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: calc(var(--radius-md) - 2px);
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: var(--radius-md);
     color: var(--color-secondary);
-    font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: 0.9rem;
+    font-weight: 500;
     text-decoration: none;
-    transition: color 150ms ease, background-color 150ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
     :global(.lang-switcher__option:hover) {
       color: var(--color-primary);
-      background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
+      background: var(--color-surface-hover);
       text-decoration: none;
     }
   }
 
-  :global(.lang-switcher__option[data-highlighted]),
+  :global(.lang-switcher__option[data-highlighted]) {
+    color: var(--color-primary);
+    background: var(--color-surface-hover);
+    text-decoration: none;
+  }
+
   :global(.lang-switcher__option[data-active="true"]) {
     color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
-    text-decoration: none;
+    font-weight: 650;
   }
 
   @media (prefers-reduced-motion: reduce) {

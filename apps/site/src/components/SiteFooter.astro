@@ -1,6 +1,7 @@
 ---
-import type { Messages } from "../lib/i18n"
+import SiteIcon from "./SiteIcon.svelte"
 import { adminLoginUrl } from "../lib/auth/returnTo"
+import type { Messages } from "../lib/i18n"
 import { getReleaseInfo } from "../lib/release"
 
 interface Props {
@@ -14,42 +15,38 @@ const release = getReleaseInfo()
 const showSeparateSha =
   release.shortSha !== "dev" && !release.version.endsWith(`-${release.shortSha}`)
 
-const footerLinks = [
+const groups = [
   {
-    href: "/features",
-    label: messages["nav.features"],
-    icon: "features" as const,
+    title: messages["nav.sectionExplore"],
+    links: [
+      { href: "/", label: messages["nav.feed"] },
+      { href: "/links", label: messages["nav.links"] },
+      { href: "/quotes", label: messages["nav.quotes"] },
+      { href: "/tags", label: messages["nav.tags"] },
+    ],
   },
   {
-    href: "/now",
-    label: "Now",
-    icon: "now" as const,
+    title: messages["footer.sectionSite"],
+    links: [
+      { href: "/about", label: messages["nav.about"] },
+      { href: "/now", label: messages["nav.now"] },
+      { href: "/shelf", label: messages["nav.shelf"] },
+      { href: "/ask", label: messages["nav.ask"] },
+      { href: "/features", label: messages["nav.features"] },
+    ],
   },
   {
-    href: "/shelf",
-    label: "Shelf",
-    icon: "shelf" as const,
-  },
-  {
-    href: "/ask",
-    label: "Ask",
-    icon: "ask" as const,
-  },
-  {
-    href: "/affiliate",
-    label: messages["nav.affiliate"],
-    icon: "affiliate" as const,
-  },
-  {
-    href: "/legal",
-    label: messages["nav.legal"],
-    icon: "legal" as const,
+    title: messages["footer.sectionMore"],
+    links: [
+      { href: "/rss.xml", label: messages["nav.rss"], icon: "rss" as const },
+      { href: "/affiliate", label: messages["nav.affiliate"] },
+      { href: "/legal", label: messages["nav.legal"] },
+      isAdmin
+        ? { href: "/dash", label: messages["nav.dash"] }
+        : { href: adminLoginUrl(), label: messages["nav.login"] },
+    ],
   },
 ]
-
-const authLink = isAdmin
-  ? { href: "/dash", label: messages["nav.dash"], icon: "dash" as const }
-  : { href: adminLoginUrl(), label: messages["nav.login"], icon: "login" as const }
 
 function isActive(href: string): boolean {
   if (href === "/") return path === "/"
@@ -58,242 +55,173 @@ function isActive(href: string): boolean {
 ---
 
 <footer class="site-footer">
-  <div class="site-footer__inner shell">
+  <div class="site-footer__inner">
     <div class="site-footer__brand">
+      <a href="/" class="site-footer__home">
+        <img src="/images/brian-avatar.jpg" alt="" width="28" height="28" loading="lazy" decoding="async" />
+        <span>Brian Cao</span>
+      </a>
       <p class="site-footer__copy">{messages["footer.tagline"]}</p>
       <p
         class="site-footer__release"
         title={`${messages["footer.releaseTitle"]}: ${release.label}`}
       >
-        <span class="site-footer__release-label">{messages["footer.release"]}</span>
-        <span aria-hidden="true">/</span>
-        <span class="site-footer__release-version">
-          <span>v{release.version}</span>
-          {showSeparateSha && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{release.shortSha}</span>
-            </>
-          )}
-        </span>
+        <span>{messages["footer.release"]}</span>
+        <span>v{release.version}</span>
+        {showSeparateSha && <span>{release.shortSha}</span>}
       </p>
     </div>
+
     <nav class="site-footer__nav" aria-label="Footer">
-      {footerLinks.map((link) => (
-        <a
-          href={link.href}
-          class="site-footer__link"
-          data-active={isActive(link.href) ? "true" : undefined}
-        >
-          <span class="site-footer__icon" aria-hidden="true">
-            {link.icon === "features" ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                <polyline points="2 17 12 22 22 17" />
-                <polyline points="2 12 12 17 22 12" />
-              </svg>
-            ) : link.icon === "now" ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            ) : link.icon === "shelf" ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-              </svg>
-            ) : link.icon === "ask" ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-            ) : link.icon === "affiliate" ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8" />
-                <path d="M12 18V6" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" x2="8" y1="13" y2="13" />
-                <line x1="16" x2="8" y1="17" y2="17" />
-                <line x1="10" x2="8" y1="9" y2="9" />
-              </svg>
-            )}
-          </span>
-          <span class="site-footer__label">{link.label}</span>
-        </a>
+      {groups.map((group) => (
+        <div class="site-footer__group">
+          <h2 class="site-footer__heading">{group.title}</h2>
+          <ul class="site-footer__list">
+            {group.links.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  class="site-footer__link"
+                  aria-current={isActive(link.href) ? "page" : undefined}
+                >
+                  {"icon" in link && link.icon && <SiteIcon name={link.icon} size={15} />}
+                  <span>{link.label}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
       ))}
-      <a
-        href={authLink.href}
-        class="site-footer__link"
-        data-active={isActive(authLink.href) ? "true" : undefined}
-      >
-        <span class="site-footer__icon" aria-hidden="true">
-          {authLink.icon === "dash" ? (
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect width="7" height="9" x="3" y="3" rx="1" />
-              <rect width="7" height="5" x="14" y="3" rx="1" />
-              <rect width="7" height="9" x="14" y="12" rx="1" />
-              <rect width="7" height="5" x="3" y="16" rx="1" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-              <polyline points="10 17 15 12 10 7" />
-              <line x1="15" x2="3" y1="12" y2="12" />
-            </svg>
-          )}
-        </span>
-        <span class="site-footer__label">{authLink.label}</span>
-      </a>
     </nav>
   </div>
 </footer>
 
 <style>
   .site-footer {
-    border-top: 1px solid var(--color-border);
     margin-top: var(--spacing-xl);
+    background: var(--color-surface);
+    box-shadow: inset 0 1px 0 var(--color-border);
   }
 
   .site-footer__inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    padding-top: var(--spacing-md);
-    padding-bottom: var(--spacing-md);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 32px 64px;
+    width: 100%;
+    max-width: calc(var(--page-width) + 2 * var(--page-gutter));
+    margin: 0 auto;
+    padding: 40px var(--page-gutter) max(36px, env(safe-area-inset-bottom, 0px));
   }
 
   .site-footer__brand {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    align-items: flex-start;
+    gap: 8px;
     min-width: 0;
   }
 
+  .site-footer__home {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    color: var(--color-primary);
+    font-size: 0.97rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+  }
+
+  .site-footer__home img {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
   .site-footer__copy {
-    margin: 0;
+    margin: 4px 0 0;
     color: var(--color-secondary);
-    font-size: 0.8rem;
+    font-size: 0.9rem;
   }
 
   .site-footer__release {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
     margin: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--color-tertiary);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-      "Courier New", monospace;
-    font-size: 0.68rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  .site-footer__release-version {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
     color: var(--color-secondary);
-    text-transform: none;
-    letter-spacing: normal;
+    font-family: var(--font-family-mono);
+    font-size: 0.74rem;
+    opacity: 0.8;
   }
 
   .site-footer__nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(120px, auto));
+    gap: 24px 56px;
+  }
+
+  .site-footer__heading {
+    margin: 0 0 6px;
+    color: var(--color-secondary);
+    font-size: 0.82rem;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  .site-footer__list {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--spacing-sm) var(--spacing-md);
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   .site-footer__link {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    color: var(--color-secondary);
-    font-size: 0.8rem;
-    text-decoration: none;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease;
-  }
-
-  .site-footer__icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    line-height: 0;
-    color: var(--color-tertiary);
-    transition: color 0.15s ease;
-  }
-
-  .site-footer__link:hover {
+    gap: 7px;
+    min-height: 32px;
     color: var(--color-primary);
+    font-size: 0.92rem;
     text-decoration: none;
   }
 
-  .site-footer__link:hover .site-footer__icon {
-    color: var(--color-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .site-footer__link:hover,
+    .site-footer__home:hover {
+      color: var(--color-tertiary);
+    }
   }
 
-  .site-footer__link[data-active="true"] {
-    color: var(--color-primary);
-    font-weight: 600;
+  .site-footer__link[aria-current="page"] {
+    font-weight: 650;
   }
 
-  .site-footer__link[data-active="true"] .site-footer__icon {
-    color: var(--color-primary);
+  @media (pointer: coarse) {
+    .site-footer__link {
+      min-width: 40px;
+      min-height: 40px;
+    }
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 760px) {
     .site-footer__inner {
-      flex-direction: column;
-      align-items: stretch;
-      gap: var(--spacing-lg);
-      padding-top: var(--spacing-lg);
-      padding-bottom: max(var(--spacing-lg), env(safe-area-inset-bottom, 0px));
-    }
-
-    .site-footer__brand {
-      align-items: center;
-      text-align: center;
-    }
-
-    .site-footer__copy {
-      text-align: center;
+      grid-template-columns: minmax(0, 1fr);
+      padding-top: 32px;
     }
 
     .site-footer__nav {
-      flex-direction: row;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: center;
-      gap: var(--spacing-sm);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px 16px;
     }
+  }
 
-    .site-footer__link {
-      padding: 10px 12px;
-      border-radius: var(--radius-md);
-      font-size: var(--font-size-label);
-      letter-spacing: var(--letter-spacing-label);
-      text-transform: uppercase;
-      font-weight: 500;
-    }
-
-    .site-footer__link:hover {
-      background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
-    }
-
-    .site-footer__link[data-active="true"] {
-      background: color-mix(in srgb, var(--color-tertiary) 12%, transparent);
-    }
-
-    .site-footer__icon {
-      width: 20px;
+  @media (max-width: 420px) {
+    .site-footer__nav {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>

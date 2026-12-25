@@ -1,403 +1,279 @@
 <script lang="ts">
   import { onMount, tick } from "svelte"
   import type { Messages } from "../lib/i18n"
-
-  type FilterType =
-    | "all"
-    | "post"
-    | "article"
-    | "image"
-    | "link"
-    | "code"
-    | "video"
-    | "quote"
-    | "note"
+  import {
+    getPathForFilterType,
+    type HomeFilterType,
+    type HomeWorkspaceView,
+  } from "../lib/home/homeRoute"
 
   interface Props {
-    activeType: FilterType
-    onTypeChange: (type: FilterType) => void
-    includeNotes?: boolean
+    activeView: HomeWorkspaceView
+    activeType: HomeFilterType
+    /** Public item count per type; `all` is the grand total. */
+    counts: Record<HomeFilterType, number>
+    filmsCount: number
+    onTypeChange: (type: HomeFilterType) => void
+    onViewChange: (view: HomeWorkspaceView) => void
     messages: Messages
   }
 
-  const { activeType, onTypeChange, includeNotes = false, messages }: Props = $props()
+  const { activeView, activeType, counts, filmsCount, onTypeChange, onViewChange, messages }: Props =
+    $props()
 
-  const filters = $derived.by(() => {
-    const base: { type: FilterType; label: string; icon: string }[] = [
-      { type: "all", label: messages["filter.all"], icon: "🌐" },
-      { type: "image", label: messages["filter.images"], icon: "📸" },
-      { type: "article", label: messages["filter.articles"], icon: "📰" },
-      { type: "link", label: messages["filter.links"], icon: "🔗" },
-      { type: "quote", label: messages["filter.quotes"], icon: "🗨️" },
-      { type: "code", label: messages["filter.code"], icon: "💻" },
-      { type: "video", label: messages["filter.videos"], icon: "🎥" },
+  interface TypeTab {
+    type: HomeFilterType
+    label: string
+  }
+
+  const typeTabs = $derived.by<TypeTab[]>(() => {
+    const all: TypeTab[] = [
+      { type: "all", label: messages["filter.all"] },
+      { type: "article", label: messages["filter.articles"] },
+      { type: "post", label: messages["type.post"] },
+      { type: "link", label: messages["filter.links"] },
+      { type: "quote", label: messages["filter.quotes"] },
+      { type: "image", label: messages["filter.images"] },
+      { type: "code", label: messages["filter.code"] },
+      { type: "video", label: messages["filter.videos"] },
+      { type: "note", label: messages["filter.notes"] },
     ]
-    if (includeNotes) {
-      base.push({ type: "note", label: messages["filter.notes"], icon: "📝" })
-    }
-    return base
+    // An empty kind is noise for a visitor: show it only while it is the one being viewed.
+    return all.filter(
+      (tab) =>
+        tab.type === "all" ||
+        (counts[tab.type] ?? 0) > 0 ||
+        (activeView === "stream" && activeType === tab.type),
+    )
   })
 
-  let wrapEl = $state<HTMLDivElement | null>(null)
-  let measureEl = $state<HTMLDivElement | null>(null)
-  let moreMeasureEl = $state<HTMLButtonElement | null>(null)
-  let availableWidth = $state(900)
-  let itemWidths = $state<number[]>([])
-  let moreWidth = $state(52)
-  let menuOpen = $state(false)
+  let scrollerEl = $state<HTMLElement | null>(null)
+  let fadeStart = $state(false)
+  let fadeEnd = $state(false)
 
-  function measureItems() {
-    if (!measureEl) return
-    const btns = Array.from(measureEl.querySelectorAll<HTMLElement>("[data-measure-item]"))
-    itemWidths = btns.map((el) => Math.ceil(el.getBoundingClientRect().width))
-    if (moreMeasureEl) {
-      moreWidth = Math.ceil(moreMeasureEl.getBoundingClientRect().width)
-    }
+  function updateFades() {
+    const el = scrollerEl
+    if (!el) return
+    fadeStart = el.scrollLeft > 4
+    fadeEnd = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+  }
+
+  function revealActive() {
+    const el = scrollerEl
+    const active = el?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!el || !active) return
+    const left = active.offsetLeft - 24
+    const right = active.offsetLeft + active.offsetWidth + 24
+    if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left)
+    else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth
+    updateFades()
   }
 
   onMount(() => {
-    void tick().then(measureItems)
-    const el = wrapEl
-    if (!el) return
-    availableWidth = el.clientWidth
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width
-      if (w && w > 0) availableWidth = w
-    })
+    revealActive()
+    const el = scrollerEl
+    if (!el || typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(updateFades)
     ro.observe(el)
     return () => ro.disconnect()
   })
 
   $effect(() => {
-    // Re-measure when labels or includeNotes change
-    filters.length
-    void tick().then(measureItems)
+    // Keep the current tab in view when the selection changes from elsewhere (a tag, a deep link).
+    void activeType
+    void activeView
+    void tick().then(revealActive)
   })
 
-  const splitResult = $derived.by(() => {
-    if (itemWidths.length !== filters.length) {
-      return { visible: filters, overflow: [] as typeof filters }
-    }
-    const gap = 2
-    const padding = 6
-    const maxW = Math.max(0, availableWidth - padding)
-    const totalW = itemWidths.reduce((acc, w, idx) => acc + w + (idx > 0 ? gap : 0), 0)
-
-    if (totalW <= maxW) {
-      return { visible: filters, overflow: [] as typeof filters }
-    }
-
-    const budget = Math.max(0, maxW - moreWidth - gap)
-    let used = 0
-    let cutIndex = 0
-    for (let i = 0; i < filters.length; i++) {
-      const w = itemWidths[i] ?? 0
-      const nextUsed = used + w + (i > 0 ? gap : 0)
-      if (nextUsed <= budget || i === 0) {
-        used = nextUsed
-        cutIndex = i + 1
-      } else {
-        break
-      }
-    }
-
-    return {
-      visible: filters.slice(0, cutIndex),
-      overflow: filters.slice(cutIndex),
-    }
-  })
-
-  const overflowHasActive = $derived(
-    splitResult.overflow.some((f) => f.type === activeType),
-  )
-
-  const activeOverflowItem = $derived(
-    splitResult.overflow.find((f) => f.type === activeType) ?? null,
-  )
-
-  function handleWindowClick(e: MouseEvent) {
-    if (!menuOpen || !wrapEl) return
-    if (!wrapEl.contains(e.target as Node)) {
-      menuOpen = false
-    }
-  }
-
-  function handleWindowKeydown(e: KeyboardEvent) {
-    if (e.key === "Escape" && menuOpen) {
-      menuOpen = false
-    }
+  /** Plain clicks filter in place; modified clicks and middle clicks open the real URL. */
+  function intercept(e: MouseEvent, run: () => void) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    run()
   }
 </script>
 
-<svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
+<nav
+  class="tabs-bar"
+  aria-label={messages["filter.contentTypeAria"]}
+  data-fade-start={fadeStart ? "true" : undefined}
+  data-fade-end={fadeEnd ? "true" : undefined}
+>
+  <div class="tabs-bar__scroll" bind:this={scrollerEl} onscroll={updateFades}>
+    <ul class="tabs-bar__list">
+      {#each typeTabs as tab (tab.type)}
+        {@const current = activeView === "stream" && activeType === tab.type}
+        <li>
+          <a
+            class="tab"
+            href={getPathForFilterType(tab.type)}
+            aria-current={current ? "page" : undefined}
+            onclick={(e) => intercept(e, () => onTypeChange(tab.type))}
+          >
+            <span>{tab.label}</span>
+            <span class="tab__count">{counts[tab.type] ?? 0}</span>
+          </a>
+        </li>
+      {/each}
 
-<div class="seg-wrap" bind:this={wrapEl}>
-  <!-- Hidden measurement row so we never clip a tab mid-word -->
-  <div class="seg-measure" aria-hidden="true" bind:this={measureEl}>
-    {#each filters as f (f.type)}
-      <span class="seg-btn" data-measure-item="true">
-        <span class="seg-btn__icon">{f.icon}</span>
-        <span>{f.label}</span>
-      </span>
-    {/each}
-    <button type="button" class="seg-btn seg-more-btn" bind:this={moreMeasureEl}>
-      <span>•••</span>
-      <span class="seg-caret">▾</span>
-    </button>
-  </div>
+      <li class="tabs-bar__divider" aria-hidden="true"></li>
 
-  <!-- Visible Segmented Control -->
-  <div class="seg-control" role="tablist" aria-label={messages["filter.contentTypeAria"]}>
-    {#each splitResult.visible as f (f.type)}
-      <button
-        type="button"
-        role="tab"
-        class="seg-btn"
-        data-active={activeType === f.type ? "true" : undefined}
-        aria-selected={activeType === f.type}
-        onclick={() => {
-          menuOpen = false
-          onTypeChange(f.type)
-        }}
-      >
-        <span class="seg-btn__icon" aria-hidden="true">{f.icon}</span>
-        <span>{f.label}</span>
-      </button>
-    {/each}
-
-    {#if splitResult.overflow.length > 0}
-      <div class="seg-more-wrap">
-        <button
-          type="button"
-          class="seg-btn seg-more-btn"
-          data-active={overflowHasActive ? "true" : undefined}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onclick={() => (menuOpen = !menuOpen)}
-          title={splitResult.overflow.map((f) => f.label).join(", ")}
+      <li>
+        <a
+          class="tab"
+          href="/?view=films"
+          aria-current={activeView === "films" ? "page" : undefined}
+          onclick={(e) => intercept(e, () => onViewChange("films"))}
         >
-          {#if activeOverflowItem}
-            <span class="seg-btn__icon" aria-hidden="true">{activeOverflowItem.icon}</span>
-            <span>{activeOverflowItem.label}</span>
-          {:else}
-            <span>+{splitResult.overflow.length}</span>
-          {/if}
-          <span class="seg-caret" aria-hidden="true">▾</span>
-        </button>
-
-        {#if menuOpen}
-          <div class="seg-menu" role="menu">
-            {#each splitResult.overflow as f (f.type)}
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={activeType === f.type}
-                class="seg-menu__item"
-                data-active={activeType === f.type ? "true" : undefined}
-                onclick={() => {
-                  menuOpen = false
-                  onTypeChange(f.type)
-                }}
-              >
-                <span aria-hidden="true">{f.icon}</span>
-                <span>{f.label}</span>
-                {#if activeType === f.type}
-                  <span class="seg-menu__check" aria-hidden="true">✓</span>
-                {/if}
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </div>
-    {/if}
+          <span>{messages["home.viewFilms"]}</span>
+          <span class="tab__count">{filmsCount}</span>
+        </a>
+      </li>
+      <li>
+        <a
+          class="tab"
+          href="/?view=playground"
+          aria-current={activeView === "playground" ? "page" : undefined}
+          onclick={(e) => intercept(e, () => onViewChange("playground"))}
+        >
+          <span>{messages["home.viewPlayground"]}</span>
+        </a>
+      </li>
+    </ul>
   </div>
-</div>
+</nav>
 
 <style>
-  .seg-wrap {
+  .tabs-bar {
     position: relative;
-    width: 100%;
     min-width: 0;
-    display: flex;
-    align-items: center;
   }
 
-  .seg-measure {
-    position: fixed;
-    left: -9999px;
-    top: 0;
-    visibility: hidden;
-    pointer-events: none;
-    height: 0;
-    overflow: hidden;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    white-space: nowrap;
+  .tabs-bar__scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    /* Room for focus rings, which overflow-x would otherwise clip. */
+    margin: -4px;
+    padding: 4px;
   }
 
-  .seg-control {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-md);
-    background: var(--color-neutral);
-    border: 1px solid var(--color-border);
-    max-width: 100%;
+  .tabs-bar__scroll::-webkit-scrollbar {
+    display: none;
   }
 
-  .seg-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 5px 10px;
-    border-radius: var(--radius-sm);
-    border: none;
-    background: transparent;
-    color: var(--color-secondary);
-    font-size: 0.78rem;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-    opacity: 1;
-    transform: none;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease,
-      box-shadow 0.15s ease;
-  }
-
-  /* Seamless hit area: eliminate 2px gap and 2px track padding */
-  .seg-control .seg-btn::before {
+  /* Soft edges tell the reader the row scrolls; they only show when there is more to see. */
+  .tabs-bar::before,
+  .tabs-bar::after {
     content: "";
     position: absolute;
-    inset: -2px -1px;
-    border-radius: 0;
-    pointer-events: inherit;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 36px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 160ms ease;
   }
-  .seg-control > .seg-btn:first-child::before {
-    left: -2px;
+
+  .tabs-bar::before {
+    left: -4px;
+    background: linear-gradient(to right, var(--tabs-bg, var(--color-neutral)), transparent);
   }
-  .seg-control > .seg-btn:last-child::before,
-  .seg-control > .seg-more-wrap:last-child > .seg-more-btn::before {
-    right: -2px;
+
+  .tabs-bar::after {
+    right: -4px;
+    background: linear-gradient(to left, var(--tabs-bg, var(--color-neutral)), transparent);
+  }
+
+  .tabs-bar[data-fade-start="true"]::before,
+  .tabs-bar[data-fade-end="true"]::after {
+    opacity: 1;
+  }
+
+  .tabs-bar__list {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: max-content;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tabs-bar__divider {
+    flex-shrink: 0;
+    width: 1px;
+    height: 18px;
+    margin: 0 8px;
+    background: var(--color-border-strong);
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    color: var(--color-secondary);
+    font-size: 0.92rem;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .tab__count {
+    color: var(--color-secondary);
+    font-size: 0.76rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.75;
+    transition: color 150ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .seg-btn:hover {
+    .tab:hover {
+      background: var(--color-surface-active);
       color: var(--color-primary);
-      transform: none;
-      opacity: 1;
     }
   }
 
-  .seg-btn[data-active="true"] {
-    background: var(--color-surface);
-    color: var(--color-tertiary);
-    font-weight: 700;
-    box-shadow: var(--shadow-card);
+  .tab:active {
+    background: var(--color-surface-active);
   }
 
-  .seg-btn__icon {
-    font-size: 0.88em;
-    line-height: 1;
+  /* The current tab is a solid fill, so it reads at a glance without an accent bar. */
+  .tab[aria-current="page"] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 600;
   }
 
-  .seg-more-wrap {
-    position: relative;
-    flex-shrink: 0;
-  }
-
-  .seg-more-btn {
-    padding: 5px 8px;
-    gap: 3px;
-  }
-
-  .seg-caret {
-    font-size: 0.68rem;
-    opacity: 0.75;
-  }
-
-  .seg-menu {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: 60;
-    min-width: 165px;
-    max-width: calc(100vw - 24px);
-    padding: 5px;
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    box-shadow: var(--shadow-modal);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    transform-origin: top right;
-    opacity: 1;
-    transform: scale(1);
-    transition:
-      opacity 160ms var(--ease-out),
-      transform 160ms var(--ease-out);
-
-    @starting-style {
-      opacity: 0;
-      transform: scale(0.95);
-    }
+  .tab[aria-current="page"] .tab__count {
+    color: var(--color-on-primary);
+    opacity: 0.7;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .seg-menu {
-      transition: opacity 140ms ease;
-      @starting-style {
-        opacity: 0;
-        transform: none;
-      }
+    .tab,
+    .tab__count,
+    .tabs-bar::before,
+    .tabs-bar::after {
+      transition: none;
     }
   }
 
-  .seg-menu__item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 8px 10px;
-    min-height: 38px;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--color-primary);
-    font-size: 0.82rem;
-    font-weight: 500;
-    text-align: left;
-  }
-
-  @media (pointer: coarse) {
-    .seg-menu__item {
-      min-height: 44px;
-      padding: 10px 12px;
+  @media (forced-colors: active) {
+    .tab[aria-current="page"] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
     }
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .seg-menu__item:hover {
-      background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
-      color: var(--color-primary);
-      transform: none;
-      opacity: 1;
-    }
-  }
-
-  .seg-menu__item[data-active="true"] {
-    background: color-mix(in srgb, var(--color-tertiary) 12%, var(--color-surface));
-    color: var(--color-tertiary);
-    font-weight: 700;
-  }
-
-  .seg-menu__check {
-    margin-left: auto;
-    font-size: 0.78rem;
   }
 </style>

@@ -1914,3 +1914,293 @@ dialog::backdrop {
     outline-offset: -2px;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Public site additions (home + shared header/footer). Additive only: nothing
+   above this line was renamed or changed.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --font-family-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-family-mono:
+    ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --site-header-height: calc(56px + env(safe-area-inset-top, 0px));
+  --page-width: 1200px;
+  --page-gutter: clamp(16px, 4vw, 32px);
+  /* One hairline for every public card: a ring, so it never adds to the box size. */
+  --ring-card: 0 0 0 1px var(--color-border);
+  --ring-card-hover: 0 0 0 1px var(--color-border-strong);
+}
+
+/* ── Header actions (search, share, language, theme, owner links) ── */
+.site-header__actions {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+
+.site-header__actions > button,
+.site-header__actions > astro-island > button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--color-secondary);
+}
+
+.site-header__search {
+  gap: 8px;
+}
+
+.site-header__search-label,
+.site-header__kbd {
+  display: none;
+}
+
+.site-header__kbd {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-secondary);
+  font-family: var(--font-family-mono);
+  font-size: 0.68rem;
+  line-height: 1.3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-header__actions > button:hover,
+  .site-header__actions > astro-island > button:hover {
+    opacity: 1;
+    color: var(--color-primary);
+    background: var(--color-surface-hover);
+  }
+}
+
+@media (min-width: 1000px) {
+  .site-header__actions > .site-header__search {
+    min-width: 172px;
+    padding: 0 8px 0 12px;
+    justify-content: flex-start;
+    margin-right: 6px;
+    background: var(--color-surface-hover);
+    font-size: 0.86rem;
+    font-weight: 400;
+  }
+
+  .site-header__search-label {
+    display: inline;
+    flex: 1;
+    text-align: left;
+  }
+
+  .site-header__kbd {
+    display: inline-block;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 1000px) {
+  .site-header__actions > .site-header__search:hover {
+    background: var(--color-surface-active);
+  }
+}
+
+.site-header__admin-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding-left: 8px;
+  box-shadow: inset 1px 0 0 var(--color-border);
+}
+
+.site-header__admin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--color-secondary);
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-header__admin:hover {
+    color: var(--color-primary);
+    background: var(--color-surface-hover);
+  }
+}
+
+@media (max-width: 1120px) {
+  .site-header__admin {
+    padding: 0;
+  }
+
+  .site-header__admin-label {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .site-header__actions > button,
+  .site-header__actions > astro-island > button,
+  .site-header__admin {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 640px) {
+  .site-header > .site-header__actions {
+    gap: 0;
+  }
+
+  .site-header__admin-group {
+    display: none;
+  }
+}
+
+/* ── Public buttons: one pill family (default, solid, quiet) and a round icon button ── */
+.site-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  box-shadow: var(--ring-card);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.site-btn:active,
+.site-btn.is-pressed {
+  transform: scale(0.97);
+  filter: none;
+}
+
+.site-btn--solid {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: none;
+}
+
+.site-btn--quiet {
+  padding: 0 12px;
+  background: transparent;
+  color: var(--color-secondary);
+  box-shadow: none;
+}
+
+.site-btn--sm {
+  min-height: 34px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 0.84rem;
+}
+
+.site-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.site-icon-btn:active,
+.site-icon-btn.is-pressed {
+  transform: scale(0.94);
+  filter: none;
+}
+
+.site-icon-btn[aria-pressed="true"],
+.site-icon-btn[aria-expanded="true"] {
+  background: var(--color-surface-active);
+  color: var(--color-primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-btn:hover {
+    opacity: 1;
+    background: var(--color-surface-hover);
+    box-shadow: var(--ring-card-hover);
+  }
+
+  .site-btn--solid:hover {
+    background: color-mix(in oklab, var(--color-primary) 84%, var(--color-neutral));
+    box-shadow: none;
+  }
+
+  .site-btn--quiet:hover {
+    background: var(--color-surface-active);
+    color: var(--color-primary);
+    box-shadow: none;
+  }
+
+  .site-icon-btn:hover {
+    opacity: 1;
+    background: var(--color-surface-active);
+    color: var(--color-primary);
+  }
+}
+
+@media (pointer: coarse) {
+  .site-btn--sm {
+    min-height: 40px;
+  }
+
+  .site-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-btn,
+  .site-icon-btn {
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .site-btn:active,
+  .site-btn.is-pressed,
+  .site-icon-btn:active,
+  .site-icon-btn.is-pressed {
+    transform: none;
+  }
+}

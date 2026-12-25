@@ -5,6 +5,7 @@ import HeaderShareButton from "../components/HeaderShareButton.svelte"
 import LanguageSwitcher from "../components/LanguageSwitcher.svelte"
 import SiteFooter from "../components/SiteFooter.astro"
 import SiteHeader from "../components/SiteHeader.svelte"
+import SiteIcon from "../components/SiteIcon.svelte"
 import ThemeToggle from "../components/ThemeToggle.svelte"
 import Toaster from "../components/Toaster.svelte"
 import { analyticsBodyHtml, analyticsHeadHtml } from "../lib/analytics"
@@ -109,6 +110,9 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
     <!-- Canonical -->
     <link rel="canonical" href={canonicalUrl} />
     <link rel="alternate" type="text/plain" title="LLMs Guide" href="/llms.txt" />
+    <link rel="alternate" type="application/rss+xml" title="anh.pw — RSS" href={`${siteUrl}/rss.xml`} />
+    <link rel="alternate" type="application/atom+xml" title="anh.pw — Atom" href={`${siteUrl}/atom.xml`} />
+    <link rel="sitemap" type="application/xml" href={`${siteUrl}/sitemap.xml`} />
 
     <!-- hreflang -->
     {LOCALES.map((loc) => (
@@ -172,7 +176,7 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
       rel="stylesheet"
     />
     {analytics && <link rel="preconnect" href="https://www.googletagmanager.com" />}
@@ -216,25 +220,19 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
         </a>
         <header class="site-header">
           <SiteHeader client:load path={path} search={search} messages={i18n.messages} {isAdmin} />
-          <div class="row-actions" style="flex-shrink:0;">
-            {isAdmin && !isNotesPage && (
-              <a
-                href="/notes"
-                class="site-header__dash"
-                data-active={path.startsWith("/notes") ? "true" : undefined}
-              >
-                {i18n.messages["nav.notes"]}
-              </a>
-            )}
-            {isAdmin && (
-              <a
-                href="/dash"
-                class="site-header__dash"
-                data-active={path.startsWith("/dash") ? "true" : undefined}
-              >
-                {i18n.messages["nav.dash"]}
-              </a>
-            )}
+          <div class="row-actions site-header__actions">
+            <button
+              type="button"
+              class="site-header__search"
+              data-variant="ghost"
+              data-open-command-panel
+              aria-label={i18n.messages["search.label"]}
+              title={`${i18n.messages["search.label"]} (⌘K)`}
+            >
+              <SiteIcon name="search" size={17} />
+              <span class="site-header__search-label">{i18n.messages["search.label"]}</span>
+              <kbd class="site-header__kbd">⌘K</kbd>
+            </button>
             <HeaderShareButton
               client:load
               label={i18n.messages["home.shareView"]}
@@ -248,13 +246,37 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
               messages={i18n.messages}
             />
             <ThemeToggle client:load messages={i18n.messages} />
+            {isAdmin && (
+              <span class="site-header__admin-group">
+                {!isNotesPage && (
+                  <a
+                    href="/notes"
+                    class="site-header__admin"
+                    title={i18n.messages["nav.notes"]}
+                    aria-label={i18n.messages["nav.notes"]}
+                  >
+                    <SiteIcon name="note" size={17} />
+                    <span class="site-header__admin-label">{i18n.messages["nav.notes"]}</span>
+                  </a>
+                )}
+                <a
+                  href="/dash"
+                  class="site-header__admin"
+                  title={i18n.messages["nav.dash"]}
+                  aria-label={i18n.messages["nav.dash"]}
+                >
+                  <SiteIcon name="sliders" size={17} />
+                  <span class="site-header__admin-label">{i18n.messages["nav.dash"]}</span>
+                </a>
+              </span>
+            )}
             <slot name="header-actions" />
           </div>
         </header>
       </>
     )}
 
-    <main id="main-content">
+    <main id="main-content" tabindex="-1">
       <slot />
     </main>
 
@@ -276,6 +298,13 @@ const analyticsBody = analytics ? analyticsBodyHtml(analytics) : ""
 
       initPressable()
       initMermaidDiagrams()
+
+      // Header search opens the command panel (the same thing ⌘K does).
+      for (const button of document.querySelectorAll("[data-open-command-panel]")) {
+        button.addEventListener("click", () => {
+          window.dispatchEvent(new CustomEvent("anh:open-command-panel"))
+        })
+      }
     </script>
   </body>
 </html>
