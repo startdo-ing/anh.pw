@@ -1,0 +1,89 @@
+---
+/**
+ * /notes/capture: where the share sheet (manifest `share_target`) and the web
+ * clipper bookmarklet land. Shows what will be saved, lets the owner add a
+ * line, and saves to the Inbox.
+ *
+ * It deliberately does not use BaseLayout: the address carries what is being
+ * captured (title, text, link), and the shared layout loads analytics, which
+ * would report that address to a third party. This shell loads nothing from
+ * outside except the site's own fonts, and sends no referrer.
+ */
+import "../../styles/global.css"
+import CapturePage from "../../components/capture/CapturePage.svelte"
+import { adminLoginUrl } from "../../lib/auth/returnTo"
+import { parseCaptureParams } from "../../lib/capture/compose"
+import { pickCaptureMessages } from "../../lib/capture/pageMessages"
+import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
+import { createTranslator } from "../../lib/i18n"
+import { getNotesSettingsOrDefaults } from "../../lib/notes/settings"
+
+// Owner only. The middleware does not list this path (everything else under
+// /notes/<x> is a public note), so the page protects itself.
+if (!Astro.locals.isAdmin) {
+  return Astro.redirect(adminLoginUrl(`${Astro.url.pathname}${Astro.url.search}`))
+}
+
+Astro.response.headers.set("Cache-Control", CACHE_NO_STORE)
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")
+Astro.response.headers.set("Referrer-Policy", "no-referrer")
+
+const i18n = createTranslator(Astro.locals.locale)
+const initial = parseCaptureParams(Astro.url.searchParams)
+const settings = await getNotesSettingsOrDefaults()
+---
+
+<!doctype html>
+<html lang={i18n.htmlLang} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#211f1c" />
+    <title>{i18n.t("capture.title")}</title>
+    <link rel="icon" href="/images/brian-avatar.jpg" type="image/jpeg" />
+    <link rel="apple-touch-icon" href="/images/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&display=swap"
+      rel="stylesheet"
+    />
+    <script is:inline>
+      ;(function () {
+        let saved = null
+        try {
+          saved = localStorage.getItem("theme")
+        } catch {}
+        const mode = saved === "light" || saved === "dark" || saved === "system" ? saved : "system"
+        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
+        const theme = mode === "system" ? (prefersDark ? "dark" : "light") : mode
+        document.documentElement.setAttribute("data-theme", theme)
+        document.documentElement.setAttribute("data-theme-mode", mode)
+      })()
+    </script>
+  </head>
+  <body class="site-body capture-body">
+    <CapturePage
+      client:load
+      initial={initial}
+      inboxEnabled={settings.inbox.enabled}
+      messages={pickCaptureMessages(i18n.messages)}
+    />
+  </body>
+</html>
+
+<style is:global>
+  .capture-body {
+    min-height: 100dvh;
+    margin: 0;
+    background: var(--color-surface-subtle, var(--color-surface));
+  }
+</style>

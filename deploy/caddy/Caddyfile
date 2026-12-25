@@ -14,7 +14,8 @@ anh.pw {
     X-Content-Type-Options "nosniff"
     X-Frame-Options "SAMEORIGIN"
     Referrer-Policy "strict-origin-when-cross-origin"
-    Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+    # Microphone and camera: this origin only (voice notes and photos in the /notes Inbox); never embedded frames.
+    Permissions-Policy "geolocation=(), microphone=(self), camera=(self), payment=()"
     Cross-Origin-Opener-Policy "same-origin"
     Cross-Origin-Resource-Policy "same-origin"
     # wasm-unsafe-eval: Shiki (Carta code plugin) instantiates Oniguruma WASM in the markdown editor
@@ -68,6 +69,26 @@ anh.pw {
   }
   handle @aiApi {
     header Cache-Control "no-store"
+    reverse_proxy 127.0.0.1:3512 {
+      flush_interval -1
+      transport http {
+        compression off
+        response_header_timeout 180s
+      }
+      @upstream_error status 502 504
+      handle_response @upstream_error {
+        respond "Service temporarily unavailable" {http.response.status_code}
+      }
+    }
+  }
+
+  # The /notes assistant streams one turn as NDJSON (tool progress, then the answer):
+  # no buffering, and up to 180s before the first byte of a slow turn.
+  @assistantApi {
+    path /api/notes/assistant/*
+  }
+  handle @assistantApi {
+    header Cache-Control "private, no-store"
     reverse_proxy 127.0.0.1:3512 {
       flush_interval -1
       transport http {

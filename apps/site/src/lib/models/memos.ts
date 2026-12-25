@@ -92,9 +92,18 @@ export interface ListMemosOptions {
   priority?: TaskPriority
   hasGeo?: boolean
   includeArchived?: boolean
+  /**
+   * Notes waiting in the Inbox (`metadata.inbox === true`) are left out of every
+   * list until they are filed. `"only"` returns just those, `"include"` returns
+   * both. The trash (`onlyDeleted`) always shows both.
+   */
+  inbox?: "only" | "include"
   limit?: number
   offset?: number
 }
+
+/** True for a note that is still waiting in the Inbox. Safe on NULL metadata. */
+const MEMO_IN_INBOX_SQL = sql`COALESCE(${memos.metadata} @> '{"inbox": true}'::jsonb, false)`
 
 const TASK_CHECKLIST_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[[ xX]\\][ \\t\\r\\n]"
 const TASK_CHECKED_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[[xX]\\]([ \\t\\r\\n]|$)"
@@ -132,6 +141,7 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     priority,
     hasGeo,
     includeArchived = false,
+    inbox,
   } = options
   const conditions = []
 
@@ -143,6 +153,12 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
 
   if (!includeArchived) {
     conditions.push(eq(memos.isArchived, false))
+  }
+
+  if (inbox === "only") {
+    conditions.push(sql`${MEMO_IN_INBOX_SQL} = true`)
+  } else if (inbox !== "include" && !onlyDeleted) {
+    conditions.push(sql`${MEMO_IN_INBOX_SQL} = false`)
   }
 
   if (visibility) {

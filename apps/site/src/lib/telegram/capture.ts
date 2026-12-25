@@ -1,12 +1,16 @@
+import { buildInboxSource, type InboxSource } from "../inbox/model"
+import { captureToInbox } from "../inbox/service"
 import { periodKeyForDate } from "../journal/periods"
 import { resolveNextLunarOccurrences } from "../lunar/vietnameseLunar"
 import { saveUpload } from "../media/storage"
 import { createContent } from "../models/content"
 import { createGoal } from "../models/goals"
 import { appendDailyDiarySnippet } from "../models/journal"
-import { createMemo } from "../models/memos"
+import { createMemo, type MemoItem, type MemoMetadata } from "../models/memos"
 import { createPerson, createScheduleItem, findPeopleByMentions } from "../models/relationships"
 import { checkSlugAvailability } from "../models/slug"
+import { combineDateAndTimeInput } from "../notes/metadata"
+import { getNotesSettingsOrDefaults } from "../notes/settings"
 import { slugify } from "../slug"
 import { unfurlUrl } from "../unfurl"
 import {
@@ -79,6 +83,69 @@ function getTodaySaigonDate(): string {
   }).format(new Date())
 }
 
+/** Where a note captured from Telegram came from. Stamped on every one of them. */
+function telegramSource(msg: TelegramIncomingMessage): InboxSource {
+  return buildInboxSource("telegram", { from: msg.from?.first_name })
+}
+
+/** True when plain Telegram captures go to the Inbox (both switches are on). */
+async function telegramGoesToInbox(): Promise<boolean> {
+  const settings = await getNotesSettingsOrDefaults()
+  return settings.inbox.enabled && settings.capture.telegramToInbox
+}
+
+interface TelegramNoteInput {
+  content: string
+  visibility?: "private" | "public"
+  maturity?: Parameters<typeof createMemo>[0]["maturity"]
+  space?: string | null
+  metadata?: MemoMetadata
+}
+
+/**
+ * Saves a note captured from Telegram, stamped with `metadata.source`.
+ * It goes to the Inbox when the owner switched that on, unless the message
+ * already says where it belongs (a Space, `#public`, or a command such as
+ * /daily or /task): those keep going where they always went.
+ */
+async function saveTelegramNote(
+  msg: TelegramIncomingMessage,
+  input: TelegramNoteInput,
+  options: { namesDestination?: boolean } = {},
+): Promise<{ memo: MemoItem; inInbox: boolean }> {
+  const namesDestination =
+    options.namesDestination ||
+    Boolean(input.space) ||
+    input.visibility === "public" ||
+    // A maturity hint means the owner already classified it; the Inbox would drop the hint.
+    (input.maturity !== undefined && input.maturity !== "seedling")
+  if (!namesDestination && (await telegramGoesToInbox())) {
+    const result = await captureToInbox({
+      kind: "telegram",
+      content: input.content,
+      from: msg.from?.first_name,
+      metadata: input.metadata,
+    })
+    if (!result.ok) throw new Error(result.error)
+    return { memo: result.memo, inInbox: result.inInbox }
+  }
+  const memo = await createMemo({
+    content: input.content,
+    visibility: input.visibility ?? "private",
+    maturity: input.maturity ?? "seedling",
+    space: input.space ?? null,
+    metadata: { ...(input.metadata ?? {}), source: telegramSource(msg) },
+  })
+  return { memo, inInbox: false }
+}
+
+/** The link a reply points at: the Inbox for an Inbox item, the note itself otherwise. */
+function noteLink(origin: string, saved: { memo: MemoItem; inInbox: boolean }): string {
+  return saved.inInbox
+    ? `<a href="${origin}/notes?view=inbox&amp;m_item=${saved.memo.id}">Open Inbox</a>`
+    : `<a href="${origin}/notes/${saved.memo.id}">Open note</a>`
+}
+
 async function handlePhotoCapture(msg: TelegramIncomingMessage): Promise<void> {
   const origin = getSiteOrigin()
   const largestPhoto = msg.photo?.[msg.photo.length - 1]
@@ -112,7 +179,7 @@ async function handlePhotoCapture(msg: TelegramIncomingMessage): Promise<void> {
   const alt = captionText.slice(0, 80).replace(/[[\]\r\n]/g, " ") || "Photo"
   const markdownParts = [captionText, `![${alt}](${asset.cdnUrl})`].filter(Boolean)
 
-  const memo = await createMemo({
+  const saved = await saveTelegramNote(msg, {
     content: markdownParts.join("\n\n"),
     visibility,
     maturity,
@@ -121,7 +188,9 @@ async function handlePhotoCapture(msg: TelegramIncomingMessage): Promise<void> {
 
   await sendTelegramMessage(
     msg.chat.id,
-    `📸 <b>Photo note saved</b> (${visibility})\n<a href="${origin}/notes/${memo.id}">Open note</a>`,
+    saved.inInbox
+      ? `📸 <b>Photo saved to the Inbox</b>\n${noteLink(origin, saved)}`
+      : `📸 <b>Photo note saved</b> (${visibility})\n${noteLink(origin, saved)}`,
     { replyToMessageId: msg.message_id, parseMode: "HTML" },
   )
 }
@@ -160,11 +229,7 @@ async function handleVoiceCapture(msg: TelegramIncomingMessage): Promise<void> {
   }
   lines.push("#voice")
 
-  const memo = await createMemo({
-    content: lines.join("\n\n"),
-    visibility: "private",
-    maturity: "seedling",
-  })
+  const saved = await saveTelegramNote(msg, { content: lines.join("\n\n") })
 
   const snippet = transcript
     ? `\n<i>${escapeHtmlForTelegram(transcript.slice(0, 180))}${transcript.length > 180 ? "…" : ""}</i>`
@@ -172,7 +237,7 @@ async function handleVoiceCapture(msg: TelegramIncomingMessage): Promise<void> {
 
   await sendTelegramMessage(
     msg.chat.id,
-    `🎙️ <b>Voice note saved</b>${snippet}\n<a href="${origin}/notes/${memo.id}">Open note</a>`,
+    `🎙️ <b>Voice note saved${saved.inInbox ? " to the Inbox" : ""}</b>${snippet}\n${noteLink(origin, saved)}`,
     { replyToMessageId: msg.message_id, parseMode: "HTML" },
   )
 }
@@ -183,7 +248,8 @@ async function handleTextCapture(msg: TelegramIncomingMessage): Promise<void> {
   if (!parsed) return
 
   if (parsed.kind === "help") {
-    await sendTelegramMessage(msg.chat.id, buildTelegramHelpText(), {
+    const toInbox = await telegramGoesToInbox()
+    await sendTelegramMessage(msg.chat.id, buildTelegramHelpText({ toInbox }), {
       replyToMessageId: msg.message_id,
       parseMode: "HTML",
     })
@@ -191,7 +257,7 @@ async function handleTextCapture(msg: TelegramIncomingMessage): Promise<void> {
   }
 
   if (parsed.kind === "note") {
-    const memo = await createMemo({
+    const saved = await saveTelegramNote(msg, {
       content: parsed.content,
       visibility: parsed.visibility,
       maturity: parsed.maturity,
@@ -199,7 +265,42 @@ async function handleTextCapture(msg: TelegramIncomingMessage): Promise<void> {
     })
     await sendTelegramMessage(
       msg.chat.id,
-      `📝 <b>Note saved</b> (${parsed.visibility} · ${parsed.maturity})\n<a href="${origin}/notes/${memo.id}">Open note</a>`,
+      saved.inInbox
+        ? `📥 <b>Saved to the Inbox</b>\n${noteLink(origin, saved)}`
+        : `📝 <b>Note saved</b> (${parsed.visibility} · ${parsed.maturity})\n${noteLink(origin, saved)}`,
+      { replyToMessageId: msg.message_id, parseMode: "HTML" },
+    )
+    return
+  }
+
+  if (parsed.kind === "task") {
+    // /task names its destination (the task list): it never waits in the Inbox.
+    const due = parsed.dueDate
+      ? combineDateAndTimeInput(parsed.dueDate, parsed.dueTime ?? "", "+07:00")
+      : null
+    const saved = await saveTelegramNote(
+      msg,
+      {
+        content: parsed.content,
+        space: parsed.space,
+        metadata: {
+          task: {
+            enabled: true,
+            status: "todo",
+            ...(due ? { dueAt: due.isoOrDate, dueHasTime: due.hasTime } : {}),
+            ...(parsed.priority ? { priority: parsed.priority } : {}),
+          },
+        },
+      },
+      { namesDestination: true },
+    )
+    const duePart = parsed.dueDate
+      ? `\n⏰ Due ${parsed.dueDate}${parsed.dueTime ? ` ${parsed.dueTime}` : ""}`
+      : ""
+    const priorityPart = parsed.priority ? ` · ${parsed.priority}` : ""
+    await sendTelegramMessage(
+      msg.chat.id,
+      `✅ <b>Task saved</b>${priorityPart}${duePart}\n<a href="${origin}/notes?view=tasks">Open tasks</a> · ${noteLink(origin, saved)}`,
       { replyToMessageId: msg.message_id, parseMode: "HTML" },
     )
     return
@@ -210,11 +311,12 @@ async function handleTextCapture(msg: TelegramIncomingMessage): Promise<void> {
     const contentWithTag = parsed.content.includes("#daily")
       ? parsed.content
       : `${parsed.content}\n\n#daily`
-    const memo = await createMemo({
-      content: contentWithTag,
-      visibility: parsed.visibility,
-      maturity: "seedling",
-    })
+    // /daily names its destination (the daily log): it never waits in the Inbox.
+    const { memo } = await saveTelegramNote(
+      msg,
+      { content: contentWithTag, visibility: parsed.visibility },
+      { namesDestination: true },
+    )
     await sendTelegramMessage(
       msg.chat.id,
       `📅 <b>Daily entry saved</b> (${today})\n<a href="${origin}/notes/${memo.id}">Open note</a>`,

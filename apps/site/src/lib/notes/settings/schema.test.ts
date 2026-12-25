@@ -28,7 +28,12 @@ describe("notes settings parser", () => {
       expect(d.nudges[key]).toEqual({ enabled: false })
     }
     expect(d.inbox).toEqual({ enabled: true, autoTriage: false })
-    expect(d.capture).toEqual({ telegramToInbox: true, voice: true, ocr: false })
+    expect(d.capture).toEqual({
+      telegramToInbox: true,
+      voice: true,
+      ocr: false,
+      emailAllowedSenders: [],
+    })
     expect(d.habits).toEqual({ enabled: true })
     expect(d.money).toEqual({ defaultCurrency: "VND" })
     expect(d.sync).toEqual({ enabled: false })

@@ -61,6 +61,7 @@ export const AI_RATE_LIMITS: Record<string, AiRateLimitRule> = {
   assistant: { max: 40, windowMs: 5 * 60_000 },
   triage: { max: 60, windowMs: 10 * 60_000 },
   ocr: { max: 20, windowMs: 10 * 60_000 },
+  voice: { max: 20, windowMs: 10 * 60_000 },
   brief: { max: 6, windowMs: 60 * 60_000 },
   weekly_review: { max: 4, windowMs: 60 * 60_000 },
   automation: { max: 30, windowMs: 10 * 60_000 },

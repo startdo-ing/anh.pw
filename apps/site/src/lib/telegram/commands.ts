@@ -1,6 +1,8 @@
 import { type GoalHorizon, type GoalPillar, isGoalPillar } from "../goals/goalHelpers"
+import { findDatePhrase } from "../inbox/dates"
 import type { MemoMaturity } from "../knowledge/refs"
 import { parseIsoDateParts } from "../lunar/vietnameseLunar"
+import type { TaskPriority } from "../notes/metadata"
 
 export type TelegramCaptureCommand =
   | { kind: "help" }
@@ -15,6 +17,16 @@ export type TelegramCaptureCommand =
       kind: "daily"
       content: string
       visibility: "private" | "public"
+    }
+  | {
+      kind: "task"
+      content: string
+      space: string | null
+      /** YYYY-MM-DD, read from the text ("mai", "thứ sáu", "next Friday", "2026-12-31"). */
+      dueDate: string | null
+      /** HH:MM, when a time was written too. */
+      dueTime: string | null
+      priority: TaskPriority | null
     }
   | {
       kind: "link"
@@ -380,10 +392,58 @@ export function parseGoalPayload(raw: string): {
   return { horizon, periodKey, pillar, title: rest }
 }
 
+function todayKeyInSaigon(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now)
+}
+
+/**
+ * Parse `/task Text [date words] [!high] [space:name]`.
+ * The due date is read from the text in Vietnamese or English and left in it:
+ * "Nộp báo cáo thứ sáu", "Call the bank tomorrow at 3pm", "Gia hạn tên miền 2026-12-31".
+ */
+export function parseTaskPayload(
+  raw: string,
+  todayKey: string = todayKeyInSaigon(),
+): {
+  content: string
+  space: string | null
+  dueDate: string | null
+  dueTime: string | null
+  priority: TaskPriority | null
+} | null {
+  let priority: TaskPriority | null = null
+  const withoutPriority = raw.replace(
+    /(^|[ \t])!(urgent|high|medium|low)(?=[ \t]|$|\r?\n)/gi,
+    (_match, lead: string, level: string) => {
+      priority = level.toLowerCase() as TaskPriority
+      return lead
+    },
+  )
+  const note = extractNoteDirectives(withoutPriority)
+  if (!note.content) return null
+  const date = findDatePhrase(note.content, todayKey)
+  return {
+    content: note.content,
+    space: note.space,
+    dueDate: date?.date ?? null,
+    dueTime: date?.time ?? null,
+    priority,
+  }
+}
+
 /**
  * Parse an incoming Telegram text message into a structured capture command.
+ * `options.todayKey` (YYYY-MM-DD in the notes time zone) anchors relative dates; it defaults to today.
  */
-export function parseTelegramCaptureText(rawText: string): TelegramCaptureCommand | null {
+export function parseTelegramCaptureText(
+  rawText: string,
+  options: { todayKey?: string } = {},
+): TelegramCaptureCommand | null {
   const text = rawText.trim()
   if (!text) return null
 
@@ -412,6 +472,12 @@ export function parseTelegramCaptureText(rawText: string): TelegramCaptureComman
     const note = extractNoteDirectives(arg)
     if (!note.content) return null
     return { kind: "daily", content: note.content, visibility: note.visibility }
+  }
+
+  if (cmd === "task" || cmd === "todo") {
+    const parsed = parseTaskPayload(arg, options.todayKey)
+    if (!parsed) return null
+    return { kind: "task", ...parsed }
   }
 
   if (cmd === "link") {
@@ -461,14 +527,25 @@ export function parseTelegramCaptureText(rawText: string): TelegramCaptureComman
   return fallback.content ? { kind: "note", ...fallback } : null
 }
 
-export function buildTelegramHelpText(): string {
+/** `toInbox`: plain captures go to the Inbox (the owner's setting), not straight to the timeline. */
+export function buildTelegramHelpText(options: { toInbox?: boolean } = {}): string {
+  const plain = options.toInbox
+    ? [
+        "• <b>Plain text</b> → goes to your Inbox to sort later (add <code>space:name</code> or <code>#public</code> to file it straight away; <code>#budding</code>, <code>#evergreen</code> set maturity)",
+        "• <b>Photo / Image</b> → uploads to R2 and saves to the Inbox with its caption",
+        "• <b>Voice memo</b> → transcribes audio and saves to the Inbox",
+      ]
+    : [
+        "• <b>Plain text</b> → saves a private note (add <code>#public</code>, <code>#budding</code>, <code>#evergreen</code>, or <code>space:name</code>)",
+        "• <b>Photo / Image</b> → uploads to R2 and saves as a note with caption",
+        "• <b>Voice memo</b> → transcribes audio and saves as a draft note",
+      ]
   return [
     "<b>anh.pw Quick-Capture Bot</b>",
     "",
-    "• <b>Plain text</b> → saves a private note (add <code>#public</code>, <code>#budding</code>, <code>#evergreen</code>, or <code>space:name</code>)",
-    "• <b>Photo / Image</b> → uploads to R2 and saves as a note with caption",
-    "• <b>Voice memo</b> → transcribes audio and saves as a draft note",
+    ...plain,
     "• <code>/note &lt;text&gt;</code> → save a note",
+    "• <code>/task &lt;text&gt; [!high] [space:name]</code> → add a task; a date in the text (<i>mai</i>, <i>thứ sáu</i>, <i>tomorrow</i>, <i>2026-12-31</i>) becomes its due date",
     "• <code>/daily &lt;text&gt;</code> → save a daily log entry",
     "• <code>/link &lt;url&gt; [note]</code> → unfurl URL and save as a draft link",
     '• <code>/quote "text" — Author</code> → save a draft quote',

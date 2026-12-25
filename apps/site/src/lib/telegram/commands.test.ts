@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test"
-import { parseLinkPayload, parseQuotePayload, parseTelegramCaptureText } from "./commands"
+import {
+  buildTelegramHelpText,
+  parseLinkPayload,
+  parseQuotePayload,
+  parseTelegramCaptureText,
+} from "./commands"
 
 describe("telegram capture command parser", () => {
   it("parses plain text as private seedling note by default", () => {
@@ -187,5 +192,73 @@ describe("telegram capture command parser", () => {
 
     expect(parseTelegramCaptureText("/mr 2026-02-31 10:00 Coffee")).toBeNull()
     expect(parseTelegramCaptureText("/event 2026-02-31 Bad date")).toBeNull()
+  })
+})
+
+describe("telegram /task command", () => {
+  // Friday 25 December 2026.
+  const today = { todayKey: "2026-12-25" }
+
+  it("reads a Vietnamese due date and keeps the text as written", () => {
+    expect(parseTelegramCaptureText("/task Nộp báo cáo thuế thứ sáu tuần sau", today)).toEqual({
+      kind: "task",
+      content: "Nộp báo cáo thuế thứ sáu tuần sau",
+      space: null,
+      dueDate: "2027-01-01",
+      dueTime: null,
+      priority: null,
+    })
+    expect(parseTelegramCaptureText("/task mai 9h sáng họp nhóm", today)).toMatchObject({
+      dueDate: "2026-12-26",
+      dueTime: "09:00",
+    })
+  })
+
+  it("reads an English due date, a priority and a Space", () => {
+    expect(
+      parseTelegramCaptureText("/task Call the bank tomorrow at 3pm !high space:finance", today),
+    ).toEqual({
+      kind: "task",
+      content: "Call the bank tomorrow at 3pm",
+      space: "finance",
+      dueDate: "2026-12-26",
+      dueTime: "15:00",
+      priority: "high",
+    })
+    expect(
+      parseTelegramCaptureText("/todo@anh_pw_bot Renew domain 2026-12-31 !urgent", today),
+    ).toMatchObject({
+      kind: "task",
+      content: "Renew domain 2026-12-31",
+      dueDate: "2026-12-31",
+      priority: "urgent",
+    })
+  })
+
+  it("a task without a date has no due date; an empty one is nothing", () => {
+    expect(parseTelegramCaptureText("/task Dọn bàn làm việc", today)).toMatchObject({
+      kind: "task",
+      dueDate: null,
+      dueTime: null,
+      priority: null,
+    })
+    expect(parseTelegramCaptureText("/task", today)).toBeNull()
+    expect(parseTelegramCaptureText("/task   !high  ", today)).toBeNull()
+  })
+
+  it("an exclamation mark inside the text is not a priority", () => {
+    expect(parseTelegramCaptureText("/task Mua quà cho mẹ! Gấp!high", today)).toMatchObject({
+      content: "Mua quà cho mẹ! Gấp!high",
+      priority: null,
+    })
+  })
+})
+
+describe("telegram help text", () => {
+  it("mentions /task and says where plain captures go", () => {
+    expect(buildTelegramHelpText()).toContain("/task")
+    expect(buildTelegramHelpText()).toContain("saves a private note")
+    expect(buildTelegramHelpText({ toInbox: true })).toContain("goes to your Inbox")
+    expect(buildTelegramHelpText({ toInbox: true })).not.toContain("saves a private note")
   })
 })
