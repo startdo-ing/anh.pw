@@ -38,6 +38,7 @@
   import { addDaysToDateKey, resolveMemoTaskSummary } from "../../lib/notes/metadata"
   import {
     collapseQuickOccurrences,
+    quickTaskTitle,
     type QuickWidgetSize,
     type QuickWidgetType,
   } from "../../lib/notes/quickWidgets"
@@ -201,7 +202,7 @@
           const summary = resolveMemoTaskSummary(memo)
           return {
             id: memo.id,
-            title: extractTaskTitle(memo.content),
+            title: quickTaskTitle(extractTaskTitle(memo.content)),
             due: summary.targetDateKey,
             overdue: summary.isOverdue,
             progress:

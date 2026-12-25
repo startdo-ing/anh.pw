@@ -8,7 +8,7 @@
     "build": "astro build && bun ../../scripts/generate-runtime-package.mjs",
     "start": "set -a; [ -f ../../.env.local ] && . ../../.env.local; [ -f ../../.env ] && . ../../.env; set +a; HOST=0.0.0.0 PORT=3512 bun ./dist/server/entry.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "biome check src astro.config.mjs"
+    "lint": "biome check src integrations astro.config.mjs"
   },
   "dependencies": {
     "@anh-pw/db": "workspace:*",

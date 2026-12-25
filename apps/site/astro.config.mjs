@@ -3,13 +3,14 @@ import node from "@astrojs/node"
 import svelte from "@astrojs/svelte"
 import tailwindcss from "@tailwindcss/vite"
 import { defineConfig } from "astro/config"
+import scopedCss from "./integrations/scopedCss.mjs"
 
 setMaxListeners(50)
 
 export default defineConfig({
   output: "server",
   adapter: node({ mode: "standalone" }),
-  integrations: [svelte()],
+  integrations: [svelte(), scopedCss()],
   security: {
     checkOrigin: false,
   },

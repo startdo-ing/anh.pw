@@ -13,6 +13,7 @@
   import type { SidebarStats } from "../lib/notes/listing"
   import {
     addQuickWidget,
+    collapseQuickOccurrences,
     defaultQuickLayout,
     hiddenQuickWidgets,
     moveQuickWidget,
@@ -20,6 +21,7 @@
     parseQuickLayout,
     QUICK_LAYOUT_STORAGE_KEY,
     QUICK_WIDGET_SIZES,
+    quickCountLabel,
     type QuickWidget,
     type QuickWidgetSize,
     type QuickWidgetType,
@@ -327,6 +329,16 @@
   let nowMs = $state(Date.now())
   let tasks = $state.raw<QuickList>({ status: "idle", memos: [] })
   let pinned = $state.raw<QuickList>({ status: "idle", memos: [] })
+
+  /** How many rows a list widget holds, shown beside its name: a list only fits a few of them. */
+  const widgetCounts = $derived.by((): Partial<Record<QuickWidgetType, string>> => ({
+    upcoming: quickCountLabel(collapseQuickOccurrences(upcoming).length),
+    tasks: quickCountLabel(tasks.memos.length, LIST_LIMIT),
+    pinned: quickCountLabel(pinned.memos.length, LIST_LIMIT),
+    goals: quickCountLabel(
+      goals.filter((goal) => goal.status === "on_track" || goal.status === "at_risk").length,
+    ),
+  }))
   let draft = $state("")
   let captureState = $state<"idle" | "saving" | "saved" | "failed">("idle")
   let listSeq = 0
@@ -532,7 +544,10 @@
                   onpointerdown={(event) => startDrag(event, type)}
                 >
                   <header class="quick-card-head">
-                    <h3>{widgetName(type)}</h3>
+                    <h3>
+                      {widgetName(type)}
+                      {#if widgetCounts[type]}<span class="quick-count">{widgetCounts[type]}</span>{/if}
+                    </h3>
                     {#if customizing}
                       <button
                         type="button"
@@ -811,6 +826,12 @@
     letter-spacing: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .quick-count {
+    margin-left: 0.3rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
   }
   .quick-grip,
   .quick-remove {

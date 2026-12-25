@@ -11,6 +11,8 @@ import {
   QUICK_WIDGET_SIZES,
   QUICK_WIDGET_TYPES,
   type QuickWidget,
+  quickCountLabel,
+  quickTaskTitle,
   removeQuickWidget,
   resizeQuickWidget,
   resolveQuickDropIndex,
@@ -152,4 +154,26 @@ test("collapseQuickOccurrences lists a multi-day event once", () => {
     "p:1",
     "p:2",
   ])
+})
+
+describe("quickTaskTitle", () => {
+  test("drops trailing hashtags only", () => {
+    expect(quickTaskTitle("Buy gifts #todo")).toBe("Buy gifts")
+    expect(quickTaskTitle("Gọi ngân hàng #việc #gia-đình")).toBe("Gọi ngân hàng")
+    expect(quickTaskTitle("Fix issue #12 in the parser")).toBe("Fix issue #12 in the parser")
+    expect(quickTaskTitle("C# notes")).toBe("C# notes")
+  })
+
+  test("keeps a title that is nothing but a hashtag", () => {
+    expect(quickTaskTitle("#todo")).toBe("#todo")
+  })
+})
+
+describe("quickCountLabel", () => {
+  test("is empty for nothing, exact below the limit, and open-ended at it", () => {
+    expect(quickCountLabel(0)).toBe("")
+    expect(quickCountLabel(7)).toBe("7")
+    expect(quickCountLabel(7, 12)).toBe("7")
+    expect(quickCountLabel(12, 12)).toBe("12+")
+  })
 })

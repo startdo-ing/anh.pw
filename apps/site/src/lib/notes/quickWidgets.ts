@@ -222,3 +222,15 @@ export function collapseQuickOccurrences<
     return true
   })
 }
+
+/** A task's title without the hashtags that trail it ("Buy gifts #todo" reads as "Buy gifts"). */
+export function quickTaskTitle(title: string): string {
+  const stripped = title.replace(/(?:\s+#[\p{L}\p{N}_/-]+)+\s*$/u, "").trim()
+  return stripped || title
+}
+
+/** Header count for a list widget: "12+" when the list was cut off at its fetch limit. */
+export function quickCountLabel(count: number, limit?: number): string {
+  if (count <= 0) return ""
+  return limit !== undefined && count >= limit ? `${limit}+` : String(count)
+}
