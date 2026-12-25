@@ -1,180 +1,648 @@
 ---
-import ApiTokensManager from "../../components/ApiTokensManager.svelte"
+import DashActivityChart from "../../components/dash/DashActivityChart.svelte"
+import DashEmpty from "../../components/dash/DashEmpty.astro"
+import DashIcon from "../../components/dash/DashIcon.svelte"
+import DashPageHeader from "../../components/dash/DashPageHeader.astro"
+import DashTime from "../../components/dash/DashTime.astro"
 import DashArticleAnalytics from "../../components/DashArticleAnalytics.svelte"
 import DashLayout from "../../layouts/DashLayout.astro"
-import { getManagementApiToken } from "../../lib/auth/managementToken"
-import { listApiTokens, type ApiTokenSummary } from "../../lib/models/apiTokens"
-import { getAllComments } from "../../lib/models/comments"
-import { listAllContent } from "../../lib/models/content"
-import { getTagsWithCounts } from "../../lib/models/tags"
+import { hasArticleAnalyticsCredentials } from "../../lib/analytics/stats"
+import { createPreviewToken } from "../../lib/auth/preview"
+import { bucketByWeek } from "../../lib/dash/activity"
+import {
+  buildAttentionItems,
+  STALE_DRAFT_DAYS,
+  summarizeAttention,
+} from "../../lib/dash/attention"
+import {
+  CONTENT_TYPE_ICON,
+  CONTENT_TYPE_LABEL,
+  contentStatusBadgeClass,
+  contentStatusLabel,
+  isLive,
+} from "../../lib/dash/contentLabels"
+import { countLabel, formatBytes, formatRelativeTime } from "../../lib/dash/format"
+import { describeIntegrations } from "../../lib/dash/integrations"
+import {
+  type CommentStatusCounts,
+  type ContentStatusCounts,
+  countActiveNotes,
+  type DashCommentRow,
+  type DashContentRow,
+  getCommentStatusCounts,
+  getContentStatusCounts,
+  getMediaTotals,
+  listCommentsForDash,
+  listDraftAges,
+  listPublishDatesSince,
+  listRecentContent,
+  listScheduledContent,
+  pingDatabase,
+} from "../../lib/dash/queries"
+import { type ApiTokenSummary, listApiTokens } from "../../lib/models/apiTokens"
+import { GOOGLE_ANALYTICS_ID_KEY, getSetting } from "../../lib/models/siteSettings"
+import { getReleaseInfo } from "../../lib/release"
 
-const [allContent, pendingComments, tags, initialTokens] = await Promise.all([
-  listAllContent(),
-  getAllComments("pending"),
-  getTagsWithCounts(),
+const WEEKS = 12
+const RECENT_LIMIT = 8
+const COMMENT_LIMIT = 4
+const DAY_MS = 86_400_000
+const now = new Date()
+
+const emptyContentCounts: ContentStatusCounts = {
+  all: 0,
+  public: 0,
+  scheduled: 0,
+  draft: 0,
+  unlisted: 0,
+  protected: 0,
+}
+const emptyCommentCounts: CommentStatusCounts = {
+  all: 0,
+  pending: 0,
+  approved: 0,
+  spam: 0,
+  oldestPendingAt: null,
+}
+
+// Every block degrades on its own: one failing query must not take the page down.
+const [
+  database,
+  statusCounts,
+  recent,
+  scheduled,
+  drafts,
+  commentCounts,
+  pendingComments,
+  tokens,
+  noteCount,
+  media,
+  publishDates,
+  trackingId,
+] = await Promise.all([
+  pingDatabase(),
+  getContentStatusCounts().catch(() => emptyContentCounts),
+  listRecentContent(RECENT_LIMIT).catch((): DashContentRow[] => []),
+  listScheduledContent().catch(() => []),
+  listDraftAges().catch(() => []),
+  getCommentStatusCounts().catch(() => emptyCommentCounts),
+  listCommentsForDash({ status: "pending", limit: COMMENT_LIMIT }).catch((): DashCommentRow[] => []),
   listApiTokens().catch((): ApiTokenSummary[] => []),
+  countActiveNotes().catch(() => 0),
+  getMediaTotals().catch(() => ({ count: 0, bytes: 0 })),
+  listPublishDatesSince(new Date(now.getTime() - (WEEKS + 1) * 7 * DAY_MS)).catch((): Date[] => []),
+  getSetting(GOOGLE_ANALYTICS_ID_KEY).catch(() => ""),
 ])
 
-const envTokenConfigured = Boolean(getManagementApiToken())
-const siteOrigin = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
+// When nothing is pending, show the latest approved comments instead of an empty card.
+const latestApproved =
+  pendingComments.length === 0 && commentCounts.approved > 0
+    ? await listCommentsForDash({ status: "approved", limit: 3 }).catch((): DashCommentRow[] => [])
+    : []
+const shownComments = pendingComments.length > 0 ? pendingComments : latestApproved
 
-const published = allContent.filter((c) => c.status === "public" || c.status === "published").length
-const scheduled = allContent.filter((c) => c.status === "scheduled").length
-const drafts = allContent.filter((c) => c.status === "draft").length
+const reportingConfigured = hasArticleAnalyticsCredentials()
+// Presence only: describeIntegrations never returns a variable's value.
+const integrations = describeIntegrations(process.env, {
+  trackingIdSaved: Boolean(trackingId),
+  reportingCredentialsFound: reportingConfigured,
+})
 
-function getStatusBadgeClass(status: string) {
-  switch (status) {
-    case "public":
-    case "published":
-      return "badge--public"
-    case "unlisted":
-      return "badge--unlisted"
-    case "protected":
-      return "badge--protected"
-    case "scheduled":
-      return "badge--scheduled"
-    case "draft":
-    default:
-      return "badge--draft"
+const attention = buildAttentionItems({
+  now,
+  pendingComments: commentCounts.pending,
+  oldestPendingCommentAt: commentCounts.oldestPendingAt,
+  scheduled,
+  drafts,
+  tokens,
+  integrations,
+  databaseReachable: database.ok,
+})
+const attentionSummary = summarizeAttention(attention)
+const activeAttention = attention.filter((item) => item.severity !== "setup")
+const setupAttention = attention.filter((item) => item.severity === "setup")
+const severityLabel = { urgent: "Urgent", soon: "Soon", setup: "Setup" } as const
+
+const weeks = bucketByWeek(publishDates, now, { weeks: WEEKS })
+const publishedThisWeek = weeks[weeks.length - 1]?.count ?? 0
+
+const nextScheduled = scheduled.find(
+  (item) => item.scheduledAt && item.scheduledAt.getTime() > now.getTime(),
+)
+const staleDrafts = drafts.filter(
+  (draft) => draft.updatedAt.getTime() <= now.getTime() - STALE_DRAFT_DAYS * DAY_MS,
+).length
+
+const kpis = [
+  {
+    label: "Published",
+    icon: "globe",
+    value: statusCounts.public,
+    href: "/dash/posts?status=public",
+    hint: publishedThisWeek > 0 ? `${publishedThisWeek} this week` : "None this week",
+    flag: false,
+  },
+  {
+    label: "Scheduled",
+    icon: "calendar",
+    value: statusCounts.scheduled,
+    href: "/dash/posts?status=scheduled",
+    hint: nextScheduled?.scheduledAt
+      ? `Next ${formatRelativeTime(nextScheduled.scheduledAt, now)}`
+      : "Nothing queued",
+    flag: false,
+  },
+  {
+    label: "Drafts",
+    icon: "posts",
+    value: statusCounts.draft,
+    href: "/dash/posts?status=draft",
+    hint:
+      staleDrafts > 0
+        ? `${staleDrafts} untouched ${STALE_DRAFT_DAYS}+ days`
+        : statusCounts.draft > 0
+          ? "All edited recently"
+          : "Nothing in progress",
+    flag: staleDrafts > 0,
+  },
+  {
+    label: "Pending comments",
+    icon: "comments",
+    value: commentCounts.pending,
+    href: "/dash/comments?status=pending",
+    hint:
+      commentCounts.pending > 0
+        ? commentCounts.oldestPendingAt
+          ? `Oldest ${formatRelativeTime(commentCounts.oldestPendingAt, now)}`
+          : "Waiting for review"
+        : "Inbox is clear",
+    flag: commentCounts.pending > 0,
+  },
+  {
+    label: "Notes",
+    icon: "notes",
+    value: noteCount,
+    href: "/notes",
+    hint: "Private workspace",
+    flag: false,
+  },
+  {
+    label: "Media",
+    icon: "media",
+    value: media.count,
+    href: "/dash/media",
+    hint: media.count > 0 ? `${formatBytes(media.bytes)} stored` : "No files yet",
+    flag: false,
+  },
+] as const
+
+function viewHref(item: DashContentRow): string {
+  if (item.status === "draft" || item.status === "scheduled") {
+    return `/posts/${item.slug}?preview=${createPreviewToken(item.id)}`
   }
+  return `/posts/${item.slug}`
 }
+
+// ── Tokens ──
+const activeTokens = tokens.filter((token) => token.status === "active")
+const lastUsed = tokens
+  .filter((token) => token.lastUsedAt)
+  .sort((a, b) => (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? ""))[0]
+const expiringTokens = activeTokens.filter(
+  (token) =>
+    token.expiresAt && new Date(token.expiresAt).getTime() <= now.getTime() + 14 * DAY_MS,
+).length
+
+const release = getReleaseInfo()
+// The page title is today's date in the owner's zone; the sentence under it is the brief.
+const greeting = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "Asia/Ho_Chi_Minh",
+}).format(now)
+// `drafts` is sorted oldest edit first.
+const latestDraft = drafts[drafts.length - 1]
 ---
 
 <DashLayout title="Overview — anh.pw">
-  <!-- Stats cards -->
-  <div class="stats-grid">
-    <div class="stat-card">
-      <span class="stat-card__value">{published}</span>
-      <span class="stat-card__label">Published</span>
-    </div>
-    <div class="stat-card">
-      <span class="stat-card__value">{scheduled}</span>
-      <span class="stat-card__label">Scheduled</span>
-    </div>
-    <div class="stat-card">
-      <span class="stat-card__value">{drafts}</span>
-      <span class="stat-card__label">Drafts</span>
-    </div>
-    <div class="stat-card stat-card--alert" data-highlight={pendingComments.length > 0 ? "true" : undefined}>
-      <span class="stat-card__value">{pendingComments.length}</span>
-      <span class="stat-card__label">Pending Comments</span>
-    </div>
-    <div class="stat-card">
-      <span class="stat-card__value">{tags.length}</span>
-      <span class="stat-card__label">Tags</span>
-    </div>
-  </div>
-
-  <!-- Quick actions -->
-  <div class="row-actions" style="margin-bottom:var(--spacing-lg);">
-    <a href="/dash/tokens" class="btn" data-variant="secondary">🔑 API Tokens</a>
-    {pendingComments.length > 0 && (
-      <a href="/dash/comments" class="btn" data-variant="secondary">
-        💬 Review {pendingComments.length} comment{pendingComments.length !== 1 ? "s" : ""}
+  <DashPageHeader title={greeting} description={attentionSummary.headline}>
+    {latestDraft && (
+      <a
+        slot="actions"
+        class="dash-btn"
+        data-variant="secondary"
+        href={`/dash/posts/${latestDraft.id}/edit`}
+        title={latestDraft.title}
+      >
+        <DashIcon name="posts" />
+        Continue last draft
       </a>
     )}
-  </div>
+    <a slot="actions" class="dash-btn" href="/dash/posts/new">
+      <DashIcon name="plus" />
+      New post
+    </a>
+  </DashPageHeader>
 
-  <!-- AI Agent API Tokens -->
-  <div style="margin-bottom:var(--spacing-xl);">
-    <ApiTokensManager
-      client:load
-      compact={true}
-      initialTokens={initialTokens}
-      initialEnvTokenConfigured={envTokenConfigured}
-      siteOrigin={siteOrigin}
-    />
-  </div>
+  <section class="dash-kpis" aria-label="At a glance">
+    {kpis.map((kpi) => (
+      <a
+        class="dash-kpi"
+        href={kpi.href}
+        data-zero={kpi.value === 0 ? "true" : undefined}
+        data-flag={kpi.flag ? "true" : undefined}
+      >
+        <span class="dash-kpi__label">
+          <DashIcon name={kpi.icon} size={15} />
+          <span>{kpi.label}</span>
+          <DashIcon name="arrow-right" size={14} class="dash-kpi__go" />
+        </span>
+        <span class="dash-kpi__value">{kpi.value.toLocaleString("en-US")}</span>
+        <span class="dash-kpi__hint">{kpi.hint}</span>
+      </a>
+    ))}
+  </section>
 
-  <!-- Article Analytics -->
-  <DashArticleAnalytics client:load />
-
-  <!-- Recent content -->
-  <h2 style="margin-bottom:var(--spacing-md);">Recent Content</h2>
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Title</th>
-        <th>Type</th>
-        <th>Status</th>
-        <th>Updated</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {allContent.slice(0, 10).map((item) => (
-        <tr>
-          <td>
-            <a class="hit-area-stretch" href={`/dash/posts/${item.id}/edit`}>{item.title}</a>
-          </td>
-          <td><span class="badge" data-type={item.type}>{item.type}</span></td>
-          <td>
-            <span class:list={["badge", getStatusBadgeClass(item.status)]}>
-              {item.status === "published" ? "public" : item.status}
-            </span>
-          </td>
-          <td class="meta">
-            {item.status === "scheduled" && item.scheduledAt ? (
-              <span title={`Scheduled: ${item.scheduledAt.toISOString()}`}>
-                🗓️ {item.scheduledAt.toLocaleDateString("vi-VN")}
-              </span>
-            ) : (
-              item.updatedAt.toLocaleDateString("vi-VN")
+  <div class="dash-overview">
+    <div class="dash-overview__main">
+      <!-- Needs attention -->
+      <section class="dash-card" aria-labelledby="attention-title">
+        <div class="dash-card__head">
+          <h2 class="dash-card__title" id="attention-title">
+            Needs attention
+            {activeAttention.length > 0 && (
+              <span class="dash-card__count">{activeAttention.length}</span>
             )}
-          </td>
-          <td class="table-actions">
-            <div class="table-actions__inner">
-              <a href={`/dash/posts/${item.id}/edit`} class="btn hit-area" data-variant="ghost" data-size="sm">Edit</a>
+          </h2>
+        </div>
+        {activeAttention.length === 0 && (
+          <div class="dash-clear">
+            <span class="dash-clear__chip"><DashIcon name="check" size={17} stroke={2} /></span>
+            <div>
+              <strong>All clear</strong>
+              <span>
+                No comments to review, nothing going live unseen, no stale drafts, no tokens
+                about to expire.
+              </span>
             </div>
-          </td>
-        </tr>
-      ))}
-      {allContent.length === 0 && (
-        <tr><td colspan="5" class="meta" style="text-align:center; padding:var(--spacing-lg);">No content yet. <a href="/dash/posts/new">Create your first post</a></td></tr>
-      )}
-    </tbody>
-  </table>
+          </div>
+        )}
+        {attention.length > 0 && (
+          <ul class="dash-attn">
+            {activeAttention.map((item) => (
+              <li class="dash-attn__row" data-severity={item.severity}>
+                <span class="dash-attn__chip"><DashIcon name={item.icon} size={17} /></span>
+                <div class="dash-attn__text">
+                  <a class="dash-attn__title" href={item.href}>
+                    {item.title}
+                    {item.severity === "urgent" && (
+                      <span class="badge badge--spam dash-attn__tag">{severityLabel.urgent}</span>
+                    )}
+                  </a>
+                  {item.detail && <p class="dash-attn__detail">{item.detail}</p>}
+                </div>
+                <span class="dash-attn__action" aria-hidden="true">
+                  <span>{item.action}</span>
+                  <DashIcon name="chevron-right" size={15} />
+                </span>
+              </li>
+            ))}
+            {setupAttention.length > 0 && (
+              <li class="dash-attn__group">
+                Setup · {countLabel(setupAttention.length, "step")} left
+              </li>
+            )}
+            {setupAttention.map((item) => (
+              <li class="dash-attn__row" data-severity={item.severity}>
+                <span class="dash-attn__chip"><DashIcon name={item.icon} size={17} /></span>
+                <div class="dash-attn__text">
+                  <a class="dash-attn__title" href={item.href}>{item.title}</a>
+                  {item.detail && <p class="dash-attn__detail">{item.detail}</p>}
+                </div>
+                <span class="dash-attn__action" aria-hidden="true">
+                  <span>{item.action}</span>
+                  <DashIcon name="chevron-right" size={15} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <!-- Recent content -->
+      <section class="dash-card" aria-labelledby="recent-title">
+        <div class="dash-card__head">
+          <h2 class="dash-card__title" id="recent-title">Recently edited</h2>
+          <a class="dash-card__link" href="/dash/posts">
+            All posts
+            <DashIcon name="arrow-right" size={13} />
+          </a>
+        </div>
+        {recent.length === 0 ? (
+          <DashEmpty
+            icon="posts"
+            title="Nothing written yet"
+            text="Posts, articles, links and quotes you create show up here, newest edit first."
+          >
+            <a class="dash-btn" href="/dash/posts/new">
+              <DashIcon name="plus" />
+              Write the first post
+            </a>
+          </DashEmpty>
+        ) : (
+          <div class="dash-table-wrap">
+            <table class="dash-table">
+              <thead>
+                <tr>
+                  <th scope="col">Title</th>
+                  <th scope="col" class="dash-col-md">Type</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="dash-col-md">Edited</th>
+                  <th scope="col"><span class="dash-sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((item) => (
+                  <tr>
+                    <td class="dash-table__main">
+                      <a class="dash-table__title" href={`/dash/posts/${item.id}/edit`}>
+                        {item.title || "Untitled"}
+                      </a>
+                      <span class="dash-table__sub dash-only-sm">
+                        <span>{CONTENT_TYPE_LABEL[item.type]}</span>
+                        <span class="dash-table__sep">·</span>
+                        <DashTime date={item.updatedAt} now={now} />
+                      </span>
+                    </td>
+                    <td class="dash-col-md">
+                      <span class="dash-type">
+                        <DashIcon name={CONTENT_TYPE_ICON[item.type]} size={14} />
+                        {CONTENT_TYPE_LABEL[item.type]}
+                      </span>
+                    </td>
+                    <td>
+                      <span class:list={["badge", contentStatusBadgeClass(item.status)]}>
+                        {contentStatusLabel(item.status)}
+                      </span>
+                    </td>
+                    <td class="dash-col-md dash-table__muted">
+                      {item.status === "scheduled" && item.scheduledAt ? (
+                        <span title="Goes live">
+                          <DashIcon name="clock" size={13} />{" "}
+                          <DashTime date={item.scheduledAt} mode="datetime" now={now} />
+                        </span>
+                      ) : (
+                        <DashTime date={item.updatedAt} now={now} />
+                      )}
+                    </td>
+                    <td class="dash-table__actions">
+                      <div class="dash-table__actions-inner">
+                        <a
+                          class="dash-btn"
+                          data-variant="ghost"
+                          data-size="sm"
+                          data-icon-only
+                          href={viewHref(item)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={isLive(item.status) ? "View on site" : "Preview"}
+                          aria-label={`${isLive(item.status) ? "View" : "Preview"} ${item.title}`}
+                        >
+                          <DashIcon name="eye" />
+                        </a>
+                        <a
+                          class="dash-btn"
+                          data-variant="ghost"
+                          data-size="sm"
+                          data-icon-only
+                          href={`/dash/posts/${item.id}/edit`}
+                          title="Edit"
+                          aria-label={`Edit ${item.title}`}
+                        >
+                          <DashIcon name="edit" />
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <DashArticleAnalytics
+        client:load
+        configured={reportingConfigured}
+        trackingOn={Boolean(trackingId)}
+        initialRange={Astro.url.searchParams.get("views") ?? "30d"}
+        initialLanguage={Astro.url.searchParams.get("viewsLang") ?? "all"}
+      />
+    </div>
+
+    <div class="dash-overview__side">
+      <!-- Publishing activity -->
+      <section class="dash-card" aria-labelledby="activity-title">
+        <div class="dash-card__head">
+          <h2 class="dash-card__title" id="activity-title">Publishing activity</h2>
+          <a class="dash-card__link" href="/dash/posts?sort=published">
+            By date
+            <DashIcon name="arrow-right" size={13} />
+          </a>
+        </div>
+        <DashActivityChart
+          client:load
+          weeks={weeks.map((week) => ({
+            label: week.label,
+            rangeLabel: week.rangeLabel,
+            count: week.count,
+            isCurrent: week.isCurrent,
+          }))}
+          href="/dash/posts/new"
+        />
+      </section>
+
+      <!-- Comments -->
+      <section class="dash-card" aria-labelledby="comments-title">
+        <div class="dash-card__head">
+          <h2 class="dash-card__title" id="comments-title">
+            {pendingComments.length > 0 ? "Comments to review" : "Latest comments"}
+            {commentCounts.pending > 0 && (
+              <span class="dash-card__count">{commentCounts.pending}</span>
+            )}
+          </h2>
+          <a class="dash-card__link" href="/dash/comments">
+            All comments
+            <DashIcon name="arrow-right" size={13} />
+          </a>
+        </div>
+        {shownComments.length === 0 ? (
+          <DashEmpty
+            icon="comments"
+            size="sm"
+            title="No comments yet"
+            text="New comments wait here for approval before readers can see them."
+          />
+        ) : (
+          <ul class="dash-list">
+            {shownComments.map((comment) => (
+              <li>
+                <div class="dash-comment__head">
+                  {comment.author.avatarUrl ? (
+                    <img
+                      class="dash-comment__avatar"
+                      src={comment.author.avatarUrl}
+                      alt=""
+                      width="24"
+                      height="24"
+                      loading="lazy"
+                      referrerpolicy="no-referrer"
+                    />
+                  ) : (
+                    <span class="dash-comment__avatar" aria-hidden="true">
+                      {Array.from(comment.author.displayName.trim())[0] ?? "?"}
+                    </span>
+                  )}
+                  <span class="dash-comment__name">{comment.author.displayName}</span>
+                  {comment.author.isTrusted && <span class="badge badge--approved">Trusted</span>}
+                  <DashTime class="dash-comment__time" date={comment.createdAt} now={now} />
+                </div>
+                <p class="dash-comment__body">{comment.body}</p>
+                {comment.contentSlug && (
+                  <span class="dash-comment__on">
+                    on{" "}
+                    <a href={`/posts/${comment.contentSlug}`} target="_blank" rel="noopener noreferrer">
+                      {comment.contentTitle ?? comment.contentSlug}
+                    </a>
+                  </span>
+                )}
+                {comment.status === "pending" && (
+                  <div class="dash-comment__actions">
+                    <form method="post" action={`/api/dash/comments/${comment.id}/approve`}>
+                      <button type="submit" class="dash-btn" data-variant="secondary" data-size="sm">
+                        <DashIcon name="check" size={14} />
+                        Approve
+                      </button>
+                    </form>
+                    <form method="post" action={`/api/dash/comments/${comment.id}/spam`}>
+                      <button type="submit" class="dash-btn" data-variant="ghost" data-size="sm">
+                        <DashIcon name="reserved" size={14} />
+                        Spam
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {commentCounts.pending > pendingComments.length && (
+          <div class="dash-card__foot">
+            <a href="/dash/comments?status=pending">
+              {commentCounts.pending - pendingComments.length} more waiting
+            </a>
+          </div>
+        )}
+      </section>
+
+      <!-- API tokens -->
+      <section class="dash-card" aria-labelledby="tokens-title">
+        <div class="dash-card__head">
+          <h2 class="dash-card__title" id="tokens-title">API tokens</h2>
+          <a class="dash-card__link" href="/dash/tokens">
+            Manage
+            <DashIcon name="arrow-right" size={13} />
+          </a>
+        </div>
+        {tokens.length === 0 ? (
+          <DashEmpty
+            icon="tokens"
+            size="sm"
+            title="No tokens yet"
+            text="Create a token so an AI agent or a script can read and manage this site."
+          >
+            <a class="dash-btn" data-variant="secondary" data-size="sm" href="/dash/tokens">
+              Create a token
+            </a>
+          </DashEmpty>
+        ) : (
+          <div>
+            <div class="dash-kv">
+              <span class="dash-kv__key">Active</span>
+              <span class="dash-kv__value">
+                {activeTokens.length} of {tokens.length}
+              </span>
+            </div>
+            <div class="dash-kv">
+              <span class="dash-kv__key">Last used</span>
+              <span class="dash-kv__value">
+                {lastUsed?.lastUsedAt ? (
+                  <>
+                    <DashTime date={new Date(lastUsed.lastUsedAt)} now={now} /> · {lastUsed.name}
+                  </>
+                ) : (
+                  "Never"
+                )}
+              </span>
+            </div>
+            <div class="dash-kv">
+              <span class="dash-kv__key">Expiring in 14 days</span>
+              <span class="dash-kv__value">
+                {expiringTokens > 0 ? (
+                  <span class="dash-state" data-state="bad">
+                    <DashIcon name="alert" size={14} />
+                    {expiringTokens}
+                  </span>
+                ) : (
+                  "None"
+                )}
+              </span>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <!-- System -->
+      <section class="dash-card" aria-labelledby="system-title">
+        <div class="dash-card__head">
+          <h2 class="dash-card__title" id="system-title">System</h2>
+          <a class="dash-card__link" href="/dash/settings">
+            Settings
+            <DashIcon name="arrow-right" size={13} />
+          </a>
+        </div>
+        <div>
+          <div class="dash-kv">
+            <span class="dash-kv__key">Release</span>
+            <span class="dash-kv__value" title={release.sha}>{release.label}</span>
+          </div>
+          <div class="dash-kv">
+            <span class="dash-kv__key">Database</span>
+            <span class="dash-kv__value">
+              <span class="dash-state" data-state={database.ok ? "ok" : "bad"}>
+                <DashIcon name={database.ok ? "circle-check" : "alert"} size={14} />
+                {database.ok ? `Reachable · ${database.ms} ms` : "Not responding"}
+              </span>
+            </span>
+          </div>
+          {integrations.map((integration) => (
+            <div class="dash-kv" title={integration.summary}>
+              {integration.href ? (
+                <a class="dash-kv__key" href={integration.href}><span>{integration.label}</span></a>
+              ) : (
+                <span class="dash-kv__key"><span>{integration.label}</span></span>
+              )}
+              <span class="dash-kv__value">
+                <span class="dash-state" data-state={integration.configured ? "ok" : "off"}>
+                  <DashIcon name={integration.configured ? "circle-check" : "circle-minus"} size={14} />
+                  {integration.configured ? "Configured" : "Not configured"}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  </div>
 </DashLayout>
-
-<style>
-  .stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: var(--spacing-md);
-    margin-bottom: var(--spacing-lg);
-  }
-
-  .stat-card {
-    background: var(--color-surface);
-    border-radius: var(--radius-lg);
-    padding: var(--spacing-md);
-    border: 1px solid var(--color-border);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .stat-card[data-highlight="true"] {
-    border-color: color-mix(in srgb, var(--color-tertiary) 40%, transparent);
-    background: color-mix(in srgb, var(--color-tertiary) 5%, var(--color-surface));
-  }
-
-  .stat-card__value {
-    font-size: 2rem;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--color-primary);
-  }
-
-  .stat-card[data-highlight="true"] .stat-card__value {
-    color: var(--color-tertiary);
-  }
-
-  .stat-card__label {
-    font-size: var(--font-size-label);
-    color: var(--color-secondary);
-    text-transform: uppercase;
-    letter-spacing: var(--letter-spacing-label);
-    font-weight: 500;
-  }
-</style>

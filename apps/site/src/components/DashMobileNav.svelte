@@ -7,79 +7,19 @@
     DrawerTitle,
     DrawerTrigger,
   } from "@ui-sdk/svelte/drawer"
-
-  interface NavItem {
-    href: string
-    label: string
-    section?: string
-    external?: boolean
-    isActive: boolean
-  }
+  import { DASH_NAV, isDashNavActive } from "../lib/dash/nav"
+  import DashIcon from "./dash/DashIcon.svelte"
 
   interface Props {
     path: string
     title: string
     email?: string
+    pendingComments?: number
   }
 
-  const { path, title, email = "" }: Props = $props()
-
-  const navItems = $derived<NavItem[]>([
-    { href: "/dash", label: "Overview", isActive: path === "/dash" },
-    { href: "/notes", label: "Notes (Memos)", section: "Content", isActive: path.startsWith("/notes") },
-    { href: "/dash/posts", label: "Posts", isActive: path.startsWith("/dash/posts") },
-    { href: "/dash/media", label: "Media", isActive: path.startsWith("/dash/media") },
-    { href: "/dash/tags", label: "Tags", isActive: path.startsWith("/dash/tags") },
-    {
-      href: "/dash/reserved-paths",
-      label: "Reserved Paths",
-      isActive: path.startsWith("/dash/reserved-paths"),
-    },
-    {
-      href: "/dash/comments",
-      label: "Comments",
-      section: "Community",
-      isActive: path.startsWith("/dash/comments"),
-    },
-    {
-      href: "/dash/pages",
-      label: "Pages",
-      section: "Site",
-      isActive: path.startsWith("/dash/pages"),
-    },
-    {
-      href: "/dash/prompts",
-      label: "AI & Prompts",
-      section: "Site",
-      isActive: path.startsWith("/dash/prompts"),
-    },
-    {
-      href: "/dash/tokens",
-      label: "API Tokens",
-      section: "Site",
-      isActive: path.startsWith("/dash/tokens"),
-    },
-    {
-      href: "/dash/settings",
-      label: "Settings",
-      section: "Site",
-      isActive: path.startsWith("/dash/settings"),
-    },
-    { href: "/", label: "View Site", section: "Site", external: true, isActive: false },
-  ])
+  const { path, title, email = "", pendingComments = 0 }: Props = $props()
 
   let menuOpen = $state(false)
-
-  function shouldShowSection(index: number): string | null {
-    const item = navItems[index]
-    if (!item?.section) return null
-    for (let i = index - 1; i >= 0; i--) {
-      if (navItems[i]?.section) {
-        return navItems[i]?.section === item.section ? null : item.section
-      }
-    }
-    return item.section
-  }
 </script>
 
 <div class="dash-mobile-nav">
@@ -87,58 +27,82 @@
     <DrawerTrigger
       class="dash-mobile-nav__menu"
       data-variant="ghost"
-      aria-label={menuOpen ? "Close dashboard menu" : "Open dashboard menu"}
+      aria-label={menuOpen ? "Close console menu" : "Open console menu"}
     >
-      ☰
+      <DashIcon name="menu" size={20} />
     </DrawerTrigger>
 
     <DrawerBackdrop class="dash-nav-backdrop" />
 
     <DrawerContent id="dash-nav-panel" class="dash-nav-panel">
       <div class="dash-nav-panel__header">
-        <DrawerTitle class="dash-nav-panel__title">Dashboard</DrawerTitle>
-        <DrawerClose class="dash-nav-panel__close" aria-label="Close dashboard menu">✕</DrawerClose>
+        <DrawerTitle class="dash-nav-panel__title">anh.pw console</DrawerTitle>
+        <DrawerClose class="dash-nav-panel__close" aria-label="Close console menu">
+          <DashIcon name="close" size={18} />
+        </DrawerClose>
       </div>
 
-      <nav class="dash-nav-panel__nav" aria-label="Dashboard">
-        {#each navItems as item, index (item.href)}
-          {const sectionHeading = shouldShowSection(index)}
-          {#if sectionHeading}
-            <div class="dash-nav-panel__section">{sectionHeading}</div>
+      <nav class="dash-nav-panel__nav" aria-label="Console sections">
+        {#each DASH_NAV as group (group.label)}
+          {#if group.label}
+            <div class="dash-nav__group">{group.label}</div>
           {/if}
-          <a
-            href={item.href}
-            class="dash-nav-panel__link"
-            target={item.external ? "_blank" : undefined}
-            rel={item.external ? "noopener noreferrer" : undefined}
-            data-active={item.isActive ? "true" : undefined}
-            onclick={() => (menuOpen = false)}
-          >
-            {item.label}
-          </a>
+          {#each group.items as item (item.href)}
+            <a
+              href={item.href}
+              class="dash-nav__item"
+              aria-current={isDashNavActive(item, path) ? "page" : undefined}
+              onclick={() => (menuOpen = false)}
+            >
+              <DashIcon name={item.icon} size={18} />
+              <span class="dash-nav__label">{item.label}</span>
+              {#if item.badge === "pendingComments" && pendingComments > 0}
+                <span class="dash-nav__count">
+                  {pendingComments > 99 ? "99+" : pendingComments}
+                  <span class="dash-sr-only"> waiting for review</span>
+                </span>
+              {/if}
+            </a>
+          {/each}
         {/each}
       </nav>
 
       <div class="dash-nav-panel__footer">
         {#if email}
-          <span class="dash-nav-panel__email">{email}</span>
+          <p class="dash-nav-panel__account">
+            <span>Signed in as</span>
+            <strong>{email}</strong>
+          </p>
         {/if}
-        <form method="post" action="/auth/logout">
-          <button type="submit" class="btn" data-variant="secondary" data-size="sm">
-            Sign out
-          </button>
-        </form>
+        <div class="dash-nav-panel__footer-actions">
+          <a
+            href="/"
+            class="dash-btn"
+            data-variant="secondary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <DashIcon name="globe" size={16} />
+            View site
+          </a>
+          <form method="post" action="/auth/logout">
+            <button type="submit" class="dash-btn" data-variant="secondary">
+              <DashIcon name="logout" size={16} />
+              Sign out
+            </button>
+          </form>
+        </div>
       </div>
     </DrawerContent>
   </Drawer>
-  <div class="dash-mobile-nav__title">{title.replace(" — anh.pw", "")}</div>
+  <div class="dash-mobile-nav__title">{title}</div>
 </div>
 
 <style>
   .dash-mobile-nav {
     display: none;
     align-items: center;
-    gap: var(--spacing-sm);
+    gap: 2px;
     min-width: 0;
     flex: 1;
   }
@@ -147,21 +111,24 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     padding: 0;
-    font-size: 1.1rem;
-    line-height: 1;
     flex-shrink: 0;
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-primary);
   }
 
   .dash-mobile-nav__title {
-    font-weight: 600;
-    font-size: 0.95rem;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 0.9375rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
   }
 
   @media (max-width: 768px) {
@@ -172,7 +139,7 @@
 
   :global(.dash-nav-backdrop) {
     z-index: 49;
-    background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+    background: var(--ui-overlay);
     transition: opacity 220ms var(--ease-out);
   }
 
@@ -186,13 +153,17 @@
     display: flex;
     flex-direction: column;
     gap: 0;
+    width: min(300px, 86vw);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: var(--spacing-sm);
-    padding-bottom: max(var(--spacing-md), env(safe-area-inset-bottom, 0px));
-    background: var(--color-surface);
+    padding: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--color-surface-subtle);
     border-right: 1px solid var(--color-border);
-    transition: transform 280ms var(--ease-drawer), opacity 220ms var(--ease-out);
+    font-size: 0.875rem;
+    transition:
+      transform 280ms var(--ease-drawer),
+      opacity 220ms var(--ease-out);
   }
 
   :global(.dash-nav-panel[data-starting-style]),
@@ -204,91 +175,90 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--spacing-xs) 12px var(--spacing-sm);
+    min-height: 56px;
+    padding: 0 6px 0 18px;
     border-bottom: 1px solid var(--color-border);
-    margin-bottom: var(--spacing-xs);
   }
 
   :global(.dash-nav-panel__title) {
     margin: 0;
-    font-size: 0.95rem;
-    font-weight: 600;
+    font-size: 0.9375rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
   }
 
   :global(.dash-nav-panel__close) {
-    height: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     border: none;
+    border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-secondary);
-    padding: 4px 8px;
-    border-radius: var(--radius-sm);
   }
 
   .dash-nav-panel__nav {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    flex: 1;
+    padding: 10px 8px 16px;
   }
 
-  .dash-nav-panel__section {
-    font-size: 0.65rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--color-secondary);
-    padding: var(--spacing-md) 12px 4px;
-    font-weight: 600;
+  .dash-nav-panel__nav :global(.dash-nav__item) {
+    min-height: 44px;
+    padding: 0 12px;
+    gap: 12px;
   }
 
-  .dash-nav-panel__link {
-    display: flex;
-    align-items: center;
-    padding: 12px;
-    border-radius: var(--radius-md);
-    color: var(--color-secondary);
-    font-size: 0.875rem;
-    text-decoration: none;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .dash-nav-panel__link:hover {
-      color: var(--color-primary);
-      background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
-      text-decoration: none;
-    }
-  }
-
-  .dash-nav-panel__link[data-active="true"] {
-    color: var(--color-tertiary);
-    font-weight: 500;
-    background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
-  }
-
+  /* Stays in view while the sections scroll under it on short screens. */
   .dash-nav-panel__footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-sm);
+    position: sticky;
+    bottom: 0;
     margin-top: auto;
-    padding: var(--spacing-sm) 12px;
+    padding: 12px 16px 14px;
     border-top: 1px solid var(--color-border);
-    font-size: 0.875rem;
-    color: var(--color-secondary);
+    background: var(--color-surface-subtle);
   }
 
-  .dash-nav-panel__email {
+  .dash-nav-panel__account {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 10px;
     min-width: 0;
+    line-height: 1.35;
+  }
+
+  .dash-nav-panel__account span {
+    color: var(--color-secondary);
+    font-size: 0.75rem;
+  }
+
+  .dash-nav-panel__account strong {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 0.875rem;
+    font-weight: 600;
   }
 
-  .dash-nav-panel__footer form {
-    display: inline-flex;
+  .dash-nav-panel__footer-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .dash-nav-panel__footer-actions form {
+    display: flex;
     margin: 0;
-    flex-shrink: 0;
+  }
+
+  .dash-nav-panel__footer-actions :global(.dash-btn) {
+    width: 100%;
+    height: 44px;
   }
 
   @media (prefers-reduced-motion: reduce) {

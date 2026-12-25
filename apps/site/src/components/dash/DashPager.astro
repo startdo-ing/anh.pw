@@ -1,0 +1,68 @@
+---
+/** "1–25 of 132" plus page links. Renders nothing for an empty list. */
+import type { Pagination } from "../../lib/dash/listParams"
+import DashIcon from "./DashIcon.svelte"
+
+interface Props {
+  pagination: Pagination
+  /** Noun for the count, e.g. "post". */
+  noun: string
+  nounPlural?: string
+  /** Build the address of a page number (keeps the other filters). */
+  hrefFor: (page: number) => string
+}
+const { pagination: p, noun, nounPlural = `${noun}s`, hrefFor } = Astro.props
+---
+
+{p.total > 0 && (
+  <div class="dash-list-foot">
+    <span>
+      {p.pageCount > 1 ? `${p.from}–${p.to} of ${p.total}` : p.total} {p.total === 1 ? noun : nounPlural}
+    </span>
+    {p.pageCount > 1 && (
+      <nav class="dash-pager" aria-label="Pages">
+        <a
+          class="dash-btn"
+          data-variant="ghost"
+          data-size="sm"
+          data-icon-only
+          href={p.hasPrev ? hrefFor(p.page - 1) : undefined}
+          aria-disabled={p.hasPrev ? undefined : "true"}
+          aria-label="Previous page"
+          rel="prev"
+        >
+          <DashIcon name="chevron-left" size={16} />
+        </a>
+        {p.pages.map((entry) =>
+          entry === "gap" ? (
+            <span class="dash-pager__gap" aria-hidden="true">…</span>
+          ) : (
+            <a
+              class="dash-btn"
+              data-variant="ghost"
+              data-size="sm"
+              data-icon-only
+              href={hrefFor(entry)}
+              aria-current={entry === p.page ? "page" : undefined}
+              aria-label={`Page ${entry}`}
+            >
+              {entry}
+            </a>
+          ),
+        )}
+        <a
+          class="dash-btn"
+          data-variant="ghost"
+          data-size="sm"
+          data-icon-only
+          href={p.hasNext ? hrefFor(p.page + 1) : undefined}
+          aria-disabled={p.hasNext ? undefined : "true"}
+          aria-label="Next page"
+          rel="next"
+        >
+          <DashIcon name="chevron-right" size={16} />
+        </a>
+      </nav>
+    )}
+  </div>
+)}

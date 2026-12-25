@@ -1,6 +1,9 @@
 ---
 import MediaLibrary from "../../../components/MediaLibrary.svelte"
+import DashPageHeader from "../../../components/dash/DashPageHeader.astro"
 import DashLayout from "../../../layouts/DashLayout.astro"
+import { formatBytes } from "../../../lib/dash/format"
+import { getMediaTotals } from "../../../lib/dash/queries"
 import { listMediaAssetsPage } from "../../../lib/media/storage"
 import { getMediaTagNamesMap, listMediaTags } from "../../../lib/models/mediaTags"
 import { getMediaUsageMap } from "../../../lib/models/mediaUsage"
@@ -13,6 +16,7 @@ const [usage, tagNames, tags] = await Promise.all([
   getMediaTagNamesMap(ids),
   listMediaTags(),
 ])
+const totals = await getMediaTotals().catch(() => ({ count: 0, bytes: 0 }))
 const assets = rows.map((asset) => ({
   id: asset.id,
   filename: asset.filename,
@@ -25,11 +29,16 @@ const assets = rows.map((asset) => ({
 ---
 
 <DashLayout title={pickMode ? "Insert media — anh.pw" : "Media — anh.pw"}>
-  {pickMode && (
-    <div class="banner banner--notice" style="margin-bottom:var(--spacing-md);">
-      Pick an item to insert into your post. Upload first if you need a new file.
-    </div>
-  )}
+  <DashPageHeader
+    title={pickMode ? "Insert media" : "Media"}
+    description={
+      pickMode
+        ? "Pick a file to insert into your post. Upload first if you need a new one."
+        : totals.count > 0
+          ? `${totals.count.toLocaleString("en-US")} ${totals.count === 1 ? "file" : "files"}, ${formatBytes(totals.bytes)} stored. Images, video and PDFs used in posts and notes.`
+          : "Images, video and PDFs used in posts and notes. Drop files anywhere on this page to upload."
+    }
+  />
 
   <MediaLibrary client:load {assets} {usage} {tags} {nextCursor} {pickMode} />
 </DashLayout>

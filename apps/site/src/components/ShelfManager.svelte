@@ -5,6 +5,7 @@
   import { toast } from "../lib/toast"
   import KnowledgeRefPickerModal, { type KnowledgePickerItem } from "./KnowledgeRefPickerModal.svelte"
   import VirtualWindow from "./VirtualWindow.svelte"
+  import DashIcon from "./dash/DashIcon.svelte"
 
   interface LinkedRefDisplay extends ShelfLinkedRef {
     label?: string
@@ -17,12 +18,12 @@
 
   const { initialItems, initialRefLabels = {} }: Props = $props()
 
-  const KINDS: Array<{ value: ShelfKind; icon: string; label: string }> = [
-    { value: "book", icon: "📚", label: "Book" },
-    { value: "paper", icon: "📄", label: "Paper" },
-    { value: "video", icon: "🎥", label: "Video" },
-    { value: "podcast", icon: "🎧", label: "Podcast" },
-    { value: "course", icon: "🎓", label: "Course" },
+  const KINDS: Array<{ value: ShelfKind; label: string }> = [
+    { value: "book", label: "Book" },
+    { value: "paper", label: "Paper" },
+    { value: "video", label: "Video" },
+    { value: "podcast", label: "Podcast" },
+    { value: "course", label: "Course" },
   ]
 
   const STATUSES: Array<{ value: ShelfStatus; label: string }> = [
@@ -184,7 +185,7 @@
         <label for="shelf-kind">Kind</label>
         <select id="shelf-kind" bind:value={kind}>
           {#each KINDS as k (k.value)}
-            <option value={k.value}>{k.icon} {k.label}</option>
+            <option value={k.value}>{k.label}</option>
           {/each}
         </select>
       </div>
@@ -233,21 +234,22 @@
           data-size="sm"
           onclick={() => (pickerOpen = true)}
         >
-          🔗 Link note / article
+          <DashIcon name="link" size={14} />
+          Link a note or article
         </button>
       </div>
       {#if linkedRefs.length > 0}
         <div class="shelf-refs__chips">
           {#each linkedRefs as ref (`${ref.type}:${ref.id}`)}
             <span class="shelf-ref-chip">
-              <span>{ref.type === "memo" ? "🌱" : "📰"} {ref.label ?? ref.id.slice(0, 8)}</span>
+              <span>{ref.type === "memo" ? "Note" : "Post"}: {ref.label ?? ref.id.slice(0, 8)}</span>
               <button
                 type="button"
                 class="shelf-ref-chip__x"
                 onclick={() => removeLinkedRef(ref.type, ref.id)}
                 aria-label="Remove link"
               >
-                ✕
+                <DashIcon name="close" size={12} />
               </button>
             </span>
           {/each}
@@ -284,7 +286,7 @@
           <article class="shelf-row">
             <div class="shelf-row__main">
               <div class="shelf-row__top">
-                <span class="shelf-row__kind">{kindInfo?.icon} {kindInfo?.label}</span>
+                <span class="shelf-row__kind">{kindInfo?.label}</span>
                 <span class="shelf-row__status">{statusInfo?.label}</span>
                 {#if item.rating}
                   <span class="shelf-row__rating">{"★".repeat(item.rating)}</span>
@@ -299,7 +301,7 @@
               {/if}
               {#if item.linkedRefs?.length}
                 <div class="shelf-row__links-count">
-                  🔗 {item.linkedRefs.length} linked {item.linkedRefs.length === 1 ? "item" : "items"}
+                  <DashIcon name="link" size={13} /> {item.linkedRefs.length} linked {item.linkedRefs.length === 1 ? "item" : "items"}
                 </div>
               {/if}
             </div>

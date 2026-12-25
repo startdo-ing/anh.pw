@@ -18,6 +18,7 @@
   import type { MediaUsageMap, MediaUsageRef, MediaUsageRole } from "../lib/models/mediaUsage"
   import { toast } from "../lib/toast"
   import CopyButton from "./CopyButton.svelte"
+  import DashIcon from "./dash/DashIcon.svelte"
   import VirtualWindow from "./VirtualWindow.svelte"
 
   type KindOption = "image" | "video" | "pdf"
@@ -533,8 +534,8 @@
     }
   }
 
-  function thumbIcon(mime: string): string {
-    return mime.startsWith("video/") ? "🎥" : "📄"
+  function thumbIcon(mime: string): "video" | "pages" {
+    return mime.startsWith("video/") ? "video" : "pages"
   }
 
   function pruneSelectionToLoaded() {
@@ -655,7 +656,7 @@
           data-active={selectedKinds.has("image") ? "true" : undefined}
           onclick={() => toggleKind("image")}
         >
-          <span aria-hidden="true">🖼️</span>
+          <DashIcon name="media" size={14} />
           Images
         </button>
         <button
@@ -664,7 +665,7 @@
           data-active={selectedKinds.has("video") ? "true" : undefined}
           onclick={() => toggleKind("video")}
         >
-          <span aria-hidden="true">🎥</span>
+          <DashIcon name="video" size={14} />
           Videos
         </button>
         <button
@@ -673,7 +674,7 @@
           data-active={selectedKinds.has("pdf") ? "true" : undefined}
           onclick={() => toggleKind("pdf")}
         >
-          <span aria-hidden="true">📄</span>
+          <DashIcon name="pages" size={14} />
           PDFs
         </button>
       </div>
@@ -771,7 +772,7 @@
           <h2>No matches.</h2>
           <p class="meta">Try clearing search or filters.</p>
         {:else}
-          <div class="media-placeholder__icon">🖼️</div>
+          <div class="media-placeholder__icon"><DashIcon name="media" size={28} stroke={1.5} /></div>
           <h2>No media yet</h2>
           <p class="meta">Drop files here or upload below.</p>
         {/if}
@@ -826,7 +827,7 @@
                   loading="lazy"
                 />
               {:else}
-                <div class="media-card__thumb media-card__thumb--icon">{thumbIcon(asset.mime)}</div>
+                <div class="media-card__thumb media-card__thumb--icon"><DashIcon name={thumbIcon(asset.mime)} size={32} stroke={1.5} /></div>
               {/if}
             </div>
             <div class="media-card__body">
@@ -1071,8 +1072,14 @@
   }
 
   .media-placeholder__icon {
-    font-size: 3rem;
-    margin-bottom: var(--spacing-md);
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    margin: 0 auto var(--spacing-md);
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--color-secondary) 8%, transparent);
+    color: var(--color-secondary);
   }
 
   .media-placeholder__upload {

@@ -1,15 +1,14 @@
 ---
+import DashPageHeader from "../../components/dash/DashPageHeader.astro"
 import DashLayout from "../../layouts/DashLayout.astro"
 import AiPromptsManager from "../../components/AiPromptsManager.svelte"
 ---
 
-<DashLayout title="AI & Prompts — anh.pw">
-  <div style="margin-bottom: var(--spacing-lg);">
-    <h1 style="font-size: 1.5rem; font-weight: 700; margin: 0 0 6px 0;">🤖 AI Integration & System Prompts</h1>
-    <p style="color: var(--color-secondary); margin: 0; font-size: 0.9rem;">
-      Configure your AI provider (endpoint and API key) and customize system prompts for drafting and translating articles.
-    </p>
-  </div>
+<DashLayout title="AI and prompts — anh.pw">
+  <DashPageHeader
+    title="AI and prompts"
+    description="Choose the AI provider and model, and edit the system prompts used to draft, improve and translate posts. The API key stays in the server environment."
+  />
 
   <AiPromptsManager client:load />
 </DashLayout>

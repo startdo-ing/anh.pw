@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte"
-  import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
-  import VirtualWindow from "./VirtualWindow.svelte"
+  import { LOCALES, localeLabel } from "../lib/i18n"
+  import DashIcon from "./dash/DashIcon.svelte"
 
   interface ArticleStatItem {
     slug: string
@@ -21,31 +21,86 @@
     recentTrending: ArticleStatItem[]
   }
 
-  let range = $state("30daysAgo")
-  let languageFilter = $state("all")
-  let loading = $state(true)
-  let stats = $state<AggregatedArticleStats>({
-    totalViews: 0,
-    totalUniqueVisitors: 0,
-    avgTimeSeconds: 0,
-    viewsByLanguage: { vi: 0, en: 0, zh: 0 },
-    topArticles: [],
-    recentTrending: [],
-  })
+  type RangeKey = "7d" | "30d" | "90d"
+
+  interface Props {
+    /** Google Analytics Data API credentials were found on the server. */
+    configured?: boolean
+    /** A tracking tag is installed on the public pages. */
+    trackingOn?: boolean
+    /** Initial values, read from the page address by the server. */
+    initialRange?: string
+    initialLanguage?: string
+  }
+
+  const {
+    configured = true,
+    trackingOn = true,
+    initialRange = "30d",
+    initialLanguage = "all",
+  }: Props = $props()
+
+  const RANGES: Array<{ key: RangeKey; api: string; label: string }> = [
+    { key: "7d", api: "7daysAgo", label: "Last 7 days" },
+    { key: "30d", api: "30daysAgo", label: "Last 30 days" },
+    { key: "90d", api: "90daysAgo", label: "Last 90 days" },
+  ]
+  const TOP_LIMIT = 8
+
+  let pickedRange = $state<RangeKey | null>(null)
+  let pickedLanguage = $state<string | null>(null)
+  const range = $derived<RangeKey>(
+    pickedRange ?? (RANGES.some((r) => r.key === initialRange) ? (initialRange as RangeKey) : "30d"),
+  )
+  const languageFilter = $derived(
+    pickedLanguage ??
+      ((LOCALES as readonly string[]).includes(initialLanguage) ? initialLanguage : "all"),
+  )
+
+  let status = $state<"loading" | "ready" | "error">("loading")
+  let showAll = $state(false)
+  let stats = $state.raw<AggregatedArticleStats | null>(null)
+  let requestId = 0
 
   async function loadAnalytics() {
-    loading = true
+    if (!configured) return
+    const current = ++requestId
+    status = "loading"
+    const api = RANGES.find((r) => r.key === range)?.api ?? "30daysAgo"
     try {
-      const res = await fetch(`/api/dash/analytics/articles?range=${range}`)
+      const res = await fetch(`/api/dash/analytics/articles?range=${api}`)
       const data = await res.json()
+      if (current !== requestId) return
       if (res.ok && data.ok) {
         stats = data.stats
+        status = "ready"
+      } else {
+        status = "error"
       }
     } catch {
-      // ignore
-    } finally {
-      loading = false
+      if (current === requestId) status = "error"
     }
+  }
+
+  // The selection lives in the address so a reload or a shared link keeps it.
+  function syncAddress() {
+    const url = new URL(window.location.href)
+    if (range === "30d") url.searchParams.delete("views")
+    else url.searchParams.set("views", range)
+    if (languageFilter === "all") url.searchParams.delete("viewsLang")
+    else url.searchParams.set("viewsLang", languageFilter)
+    history.replaceState(history.state, "", url)
+  }
+
+  function onRangeChange(event: Event & { currentTarget: HTMLSelectElement }) {
+    pickedRange = event.currentTarget.value as RangeKey
+    syncAddress()
+    loadAnalytics()
+  }
+
+  function onLanguageChange(event: Event & { currentTarget: HTMLSelectElement }) {
+    pickedLanguage = event.currentTarget.value
+    syncAddress()
   }
 
   onMount(() => {
@@ -53,268 +108,279 @@
   })
 
   const filteredArticles = $derived.by(() => {
-    if (languageFilter === "all") return stats.topArticles
-    return stats.topArticles.filter(
-      (a) => a.viewsByLanguage && (a.viewsByLanguage[languageFilter] || 0) > 0,
-    )
+    const all = stats?.topArticles ?? []
+    if (languageFilter === "all") return all
+    return all.filter((a) => (a.viewsByLanguage?.[languageFilter] ?? 0) > 0)
   })
+  const visibleArticles = $derived(showAll ? filteredArticles : filteredArticles.slice(0, TOP_LIMIT))
+  const languageEntries = $derived(
+    Object.entries(stats?.viewsByLanguage ?? {}).filter(([, value]) => value > 0),
+  )
 
   function formatTime(seconds: number): string {
     if (!seconds || seconds <= 0) return "0s"
     const m = Math.floor(seconds / 60)
-    const s = seconds % 60
+    const s = Math.round(seconds % 60)
     return m > 0 ? `${m}m ${s}s` : `${s}s`
   }
 </script>
 
-<div class="analytics-widget">
-  <div class="analytics-header">
-    <div class="analytics-title-group">
-      <h2 class="analytics-title">📊 Article Analytics & Performance</h2>
-      <p class="analytics-subtitle">Audience engagement, total pageviews, and multilingual reach powered by GA4.</p>
-    </div>
-
-    <div class="analytics-controls">
-      <select bind:value={range} onchange={loadAnalytics} class="control-select">
-        <option value="7daysAgo">Last 7 Days</option>
-        <option value="30daysAgo">Last 30 Days</option>
-        <option value="90daysAgo">Last 90 Days</option>
-      </select>
-
-      <select bind:value={languageFilter} class="control-select">
-        <option value="all">All Languages</option>
-        {#each LOCALES as loc}
-          <option value={loc}>{localeFlag(loc)} {localeLabel(loc)}</option>
-        {/each}
-      </select>
-    </div>
+<section class="dash-card analytics" aria-labelledby="dash-analytics-title">
+  <div class="dash-card__head">
+    <h2 class="dash-card__title" id="dash-analytics-title">
+      <DashIcon name="chart" />
+      Page views
+    </h2>
+    {#if configured}
+      <div class="analytics__controls">
+        <label class="dash-field dash-field--select">
+          <span class="dash-sr-only">Period</span>
+          <select value={range} onchange={onRangeChange}>
+            {#each RANGES as option (option.key)}
+              <option value={option.key}>{option.label}</option>
+            {/each}
+          </select>
+          <DashIcon name="chevrons-up-down" size={13} />
+        </label>
+        <label class="dash-field dash-field--select">
+          <span class="dash-sr-only">Language</span>
+          <select value={languageFilter} onchange={onLanguageChange}>
+            <option value="all">All languages</option>
+            {#each LOCALES as loc (loc)}
+              <option value={loc}>{localeLabel(loc)}</option>
+            {/each}
+          </select>
+          <DashIcon name="chevrons-up-down" size={13} />
+        </label>
+      </div>
+    {/if}
   </div>
 
-  {#if loading}
-    <div class="loading-state">Loading Google Analytics statistics…</div>
-  {:else}
-    <!-- Summary Metrics Cards -->
-    <div class="metrics-grid">
-      <div class="metric-card">
-        <span class="metric-value">{stats.totalViews.toLocaleString()}</span>
-        <span class="metric-label">Total Article Views</span>
-      </div>
-      <div class="metric-card">
-        <span class="metric-value">{stats.totalUniqueVisitors.toLocaleString()}</span>
-        <span class="metric-label">Unique Readers</span>
-      </div>
-      <div class="metric-card">
-        <span class="metric-value">{formatTime(stats.avgTimeSeconds)}</span>
-        <span class="metric-label">Avg. Time on Page</span>
-      </div>
-      <div class="metric-card">
-        <div class="lang-pills-row">
-          {#each Object.entries(stats.viewsByLanguage) as [code, count]}
-            <span class="lang-tag" title={`${count} views in ${code.toUpperCase()}`}>
-              {localeFlag(code as Locale) || "🌐"} {code.toUpperCase()}: <strong>{count}</strong>
-            </span>
-          {/each}
+  {#if !configured}
+    <div class="dash-empty" data-size="sm">
+      <span class="dash-empty__icon"><DashIcon name="chart" size={18} /></span>
+      <p class="dash-empty__title">Page views are not connected</p>
+      <p class="dash-empty__text">
+        {#if trackingOn}
+          The tracking tag is installed, but the console cannot read the numbers yet. Add Google
+          Analytics Data API credentials on the server (<code>GA_CREDENTIALS_JSON</code> or
+          <code>GA_KEY_FILE</code>) and views, readers and top articles appear here.
+        {:else}
+          Two steps: install a Google Analytics tag in settings, then add Data API credentials on
+          the server (<code>GA_CREDENTIALS_JSON</code> or <code>GA_KEY_FILE</code>).
+        {/if}
+      </p>
+      {#if !trackingOn}
+        <div class="dash-empty__actions">
+          <a class="dash-btn" data-variant="secondary" data-size="sm" href="/dash/settings">
+            Install the tracking tag
+          </a>
         </div>
-        <span class="metric-label" style="margin-top: 6px;">Views by Language</span>
+      {/if}
+    </div>
+  {:else if status === "error"}
+    <div class="dash-empty" data-size="sm">
+      <span class="dash-empty__icon"><DashIcon name="alert" size={18} /></span>
+      <p class="dash-empty__title">Could not load page views</p>
+      <p class="dash-empty__text">Google Analytics did not answer. Nothing was changed.</p>
+      <div class="dash-empty__actions">
+        <button type="button" class="dash-btn" data-variant="secondary" data-size="sm" onclick={loadAnalytics}>
+          <DashIcon name="refresh" size={14} />
+          Try again
+        </button>
+      </div>
+    </div>
+  {:else}
+    <div class="analytics__metrics" aria-busy={status === "loading"}>
+      <div class="analytics__metric">
+        <span class="analytics__label">Views</span>
+        <span class="analytics__value" class:is-loading={status === "loading"}>
+          {stats ? stats.totalViews.toLocaleString("en-US") : "–"}
+        </span>
+      </div>
+      <div class="analytics__metric">
+        <span class="analytics__label">Readers</span>
+        <span class="analytics__value" class:is-loading={status === "loading"}>
+          {stats ? stats.totalUniqueVisitors.toLocaleString("en-US") : "–"}
+        </span>
+      </div>
+      <div class="analytics__metric">
+        <span class="analytics__label">Average time on page</span>
+        <span class="analytics__value" class:is-loading={status === "loading"}>
+          {stats ? formatTime(stats.avgTimeSeconds) : "–"}
+        </span>
+      </div>
+      <div class="analytics__metric">
+        <span class="analytics__label">By language</span>
+        <span class="analytics__langs" class:is-loading={status === "loading"}>
+          {#if languageEntries.length === 0}
+            <span class="analytics__lang-empty">{stats ? "No views yet" : "–"}</span>
+          {:else}
+            {#each languageEntries as [code, count] (code)}
+              <span class="analytics__lang">
+                <abbr title={LOCALES.includes(code as (typeof LOCALES)[number]) ? localeLabel(code as (typeof LOCALES)[number]) : code}>{code.toUpperCase()}</abbr>
+                <strong>{count.toLocaleString("en-US")}</strong>
+              </span>
+            {/each}
+          {/if}
+        </span>
       </div>
     </div>
 
-    <!-- Top Articles Table -->
-    <div class="articles-table-wrap">
-      <div class="table-header-title">
-        <h3>🏆 Top Performing Articles</h3>
+    {#if stats && filteredArticles.length === 0}
+      <div class="dash-empty" data-size="sm">
+        <p class="dash-empty__title">No article views in this period</p>
+        <p class="dash-empty__text">
+          {languageFilter === "all"
+            ? "Try a longer period, or check that the tracking tag is installed."
+            : "No views for this language. Switch back to all languages."}
+        </p>
       </div>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Article</th>
-            <th style="text-align: right;">Total Views</th>
-            <th style="text-align: right;">Unique Visitors</th>
-            <th style="text-align: right;">Avg. Time</th>
-            <th>Language Breakdown</th>
-          </tr>
-        </thead>
-        {#if filteredArticles.length === 0}
-          <tbody>
+    {:else if stats}
+      <div class="dash-table-wrap">
+        <table class="dash-table">
+          <thead>
             <tr>
-              <td colspan="5" style="text-align: center; color: var(--color-secondary); padding: var(--spacing-lg);">
-                No article views recorded in this period yet.
-              </td>
+              <th scope="col">Top articles</th>
+              <th scope="col" data-num>Views</th>
+              <th scope="col" data-num class="dash-col-md">Readers</th>
+              <th scope="col" data-num class="dash-col-md">Avg. time</th>
+              <th scope="col" class="dash-col-lg">Languages</th>
             </tr>
-          </tbody>
-        {:else}
-          <VirtualWindow
-            items={filteredArticles}
-            getKey={(art) => art.slug}
-            layout="table"
-            estimateSize={56}
-            gap={0}
-            colSpan={5}
-          >
-            {#snippet item(art)}
+          </thead>
+          <tbody>
+            {#each visibleArticles as art (art.slug)}
               <tr>
-                <td>
-                  <a href={`/posts/${art.slug}`} target="_blank" class="article-title-link">
-                    {art.title || art.slug} ↗
+                <td class="dash-table__main">
+                  <a
+                    class="dash-table__title"
+                    href={`/posts/${art.slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {art.title || art.slug}
                   </a>
                 </td>
-                <td style="text-align: right; font-weight: 600;">{art.views.toLocaleString()}</td>
-                <td style="text-align: right;">{art.uniqueVisitors.toLocaleString()}</td>
-                <td style="text-align: right;" class="meta">{formatTime(art.avgTimeSeconds)}</td>
-                <td>
-                  <div class="table-lang-breakdown">
-                    {#each Object.entries(art.viewsByLanguage) as [loc, v]}
-                      <span class="breakdown-chip">
-                        {localeFlag(loc as Locale) || "🌐"} {loc}: {v}
-                      </span>
-                    {/each}
-                  </div>
+                <td data-num><strong>{art.views.toLocaleString("en-US")}</strong></td>
+                <td data-num class="dash-col-md">{art.uniqueVisitors.toLocaleString("en-US")}</td>
+                <td data-num class="dash-col-md dash-table__muted">{formatTime(art.avgTimeSeconds)}</td>
+                <td class="dash-col-lg dash-table__muted">
+                  {Object.entries(art.viewsByLanguage)
+                    .filter(([, v]) => v > 0)
+                    .map(([loc, v]) => `${loc.toUpperCase()} ${v}`)
+                    .join(" · ")}
                 </td>
               </tr>
-            {/snippet}
-          </VirtualWindow>
-        {/if}
-      </table>
-    </div>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      {#if filteredArticles.length > TOP_LIMIT}
+        <div class="dash-card__foot">
+          <button type="button" class="dash-btn" data-variant="ghost" data-size="sm" onclick={() => (showAll = !showAll)}>
+            {showAll ? "Show fewer" : `Show all ${filteredArticles.length}`}
+          </button>
+        </div>
+      {/if}
+    {:else}
+      <p class="analytics__loading">Loading page views…</p>
+    {/if}
   {/if}
-</div>
+</section>
 
 <style>
-  .analytics-widget {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: var(--spacing-lg);
-    margin-bottom: var(--spacing-xl);
-    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05));
-  }
-
-  .analytics-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    margin-bottom: var(--spacing-lg);
-    flex-wrap: wrap;
-  }
-
-  .analytics-title {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-  }
-
-  .analytics-subtitle {
-    margin: 4px 0 0;
-    font-size: 0.85rem;
-    color: var(--color-secondary);
-  }
-
-  .analytics-controls {
+  .analytics__controls {
     display: flex;
     align-items: center;
-    gap: var(--spacing-sm);
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
-  .control-select {
-    padding: 6px 10px;
-    font-size: 0.82rem;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-bg);
-    color: var(--color-primary);
+  .analytics__controls :global(select) {
+    height: 30px;
+    font-size: 0.75rem;
   }
 
-  .loading-state {
-    text-align: center;
-    padding: var(--spacing-xl);
-    color: var(--color-secondary);
-    font-size: 0.9rem;
+  @media (pointer: coarse) {
+    .analytics__controls :global(select) {
+      height: 40px;
+    }
   }
 
-  .metrics-grid {
+  .analytics__metrics {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    gap: var(--spacing-md);
-    margin-bottom: var(--spacing-lg);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--color-border);
+    border-bottom: 1px solid var(--color-border);
   }
 
-  .metric-card {
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    padding: var(--spacing-md);
+  .analytics__metric {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-  }
-
-  .metric-value {
-    font-size: 1.75rem;
-    font-weight: 700;
-    color: var(--color-primary);
-    line-height: 1;
-  }
-
-  .metric-label {
-    font-size: 0.72rem;
-    color: var(--color-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    font-weight: 600;
-    margin-top: 6px;
-  }
-
-  .lang-pills-row {
-    display: flex;
-    flex-wrap: wrap;
     gap: 6px;
-  }
-
-  .lang-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 6px;
+    min-width: 0;
+    padding: 14px 16px;
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    color: var(--color-primary);
   }
 
-  .articles-table-wrap {
-    margin-top: var(--spacing-md);
-  }
-
-  .table-header-title h3 {
-    margin: 0 0 var(--spacing-sm) 0;
-    font-size: 0.95rem;
-    font-weight: 600;
-  }
-
-  .article-title-link {
-    font-weight: 500;
-    color: var(--color-primary);
-    text-decoration: none;
-  }
-
-  .article-title-link:hover {
-    color: var(--color-tertiary);
-    text-decoration: underline;
-  }
-
-  .table-lang-breakdown {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .breakdown-chip {
-    font-size: 0.72rem;
-    padding: 2px 6px;
-    background: var(--color-bg-subtle, rgba(0,0,0,0.03));
-    border-radius: var(--radius-sm);
+  .analytics__label {
     color: var(--color-secondary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  .analytics__value {
+    font-size: 1.5rem;
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    transition: opacity 160ms ease;
+  }
+
+  .is-loading {
+    opacity: 0.4;
+  }
+
+  .analytics__langs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-height: 1.65rem;
+    align-items: center;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    transition: opacity 160ms ease;
+  }
+
+  .analytics__lang abbr {
+    color: var(--color-secondary);
+    text-decoration: none;
+    margin-right: 4px;
+  }
+
+  .analytics__lang-empty {
+    color: var(--color-secondary);
+  }
+
+  .analytics__loading {
+    margin: 0;
+    padding: 28px 16px;
+    color: var(--color-secondary);
+    font-size: 0.8125rem;
+    text-align: center;
+  }
+
+  .analytics :global(.dash-table-wrap) {
+    border: none;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  }
+
+  @media (max-width: 720px) {
+    .analytics__metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 </style>

@@ -1,0 +1,24 @@
+---
+/**
+ * A timestamp. `relative` prints "3 days ago" (computed on the server, exact time in the
+ * tooltip); `date` and `datetime` are rewritten in the browser's own zone and format by
+ * the layout script, with a server-rendered fallback.
+ */
+import { formatDateTime, formatRelativeTime, formatShortDate } from "../../lib/dash/format"
+
+interface Props {
+  date: Date
+  mode?: "relative" | "date" | "datetime"
+  now?: Date
+  class?: string
+}
+const { date, mode = "relative", now = new Date(), class: className } = Astro.props
+const text =
+  mode === "relative"
+    ? formatRelativeTime(date, now)
+    : mode === "date"
+      ? formatShortDate(date, now)
+      : formatDateTime(date)
+---
+
+<time class={className} datetime={date.toISOString()} data-dash-time={mode}>{text}</time>

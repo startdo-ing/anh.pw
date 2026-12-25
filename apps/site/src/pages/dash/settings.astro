@@ -1,75 +1,230 @@
 ---
+import DashIcon from "../../components/dash/DashIcon.svelte"
+import DashPageHeader from "../../components/dash/DashPageHeader.astro"
 import DashLayout from "../../layouts/DashLayout.astro"
-import { getSetting, GOOGLE_ANALYTICS_ID_KEY } from "../../lib/models/siteSettings"
+import { hasArticleAnalyticsCredentials } from "../../lib/analytics/stats"
+import { describeIntegrations } from "../../lib/dash/integrations"
+import { pingDatabase } from "../../lib/dash/queries"
+import { GOOGLE_ANALYTICS_ID_KEY, getSetting } from "../../lib/models/siteSettings"
+import { getReleaseInfo } from "../../lib/release"
 
-const googleAnalyticsId = await getSetting(GOOGLE_ANALYTICS_ID_KEY)
+const [googleAnalyticsId, database] = await Promise.all([
+  getSetting(GOOGLE_ANALYTICS_ID_KEY).catch(() => ""),
+  pingDatabase(),
+])
 const trackingOn = Boolean(googleAnalyticsId)
+// Presence only: describeIntegrations never returns a variable's value.
+const integrations = describeIntegrations(process.env, {
+  trackingIdSaved: trackingOn,
+  reportingCredentialsFound: hasArticleAnalyticsCredentials(),
+})
+const release = getReleaseInfo()
+const configuredCount = integrations.filter((integration) => integration.configured).length
 ---
 
 <DashLayout title="Settings — anh.pw">
-  <p class="meta" style="margin-bottom:var(--spacing-lg);">
-    Site-wide configuration. Tracking runs on public pages only, not in this dashboard.
-  </p>
+  <DashPageHeader
+    title="Settings"
+    description="Site-wide configuration and the state of every integration. Secrets live in the server environment and are never shown here."
+  />
 
-  <section class="settings-card" aria-labelledby="analytics-heading">
-    <div class="settings-card__header">
-      <h2 id="analytics-heading">Google Analytics</h2>
-      <span class:list={["badge", trackingOn ? "badge--published" : "badge--draft"]}>
-        {trackingOn ? `On · ${googleAnalyticsId}` : "Off"}
-      </span>
-    </div>
-
-    <form method="post" action="/api/dash/settings/update">
-      <div class="form-row">
-        <label for="google-analytics">Tracking code</label>
+  <div class="settings-grid">
+    <section class="dash-card" aria-labelledby="analytics-heading">
+      <div class="dash-card__head">
+        <h2 class="dash-card__title" id="analytics-heading">
+          <DashIcon name="chart" />
+          Visitor tracking
+        </h2>
+        <span class:list={["badge", trackingOn ? "badge--public" : "badge--draft"]} style="margin-right:8px;">
+          {trackingOn ? `On · ${googleAnalyticsId}` : "Off"}
+        </span>
+      </div>
+      <form method="post" action="/api/dash/settings/update" class="dash-card__body settings-form">
+        <label class="settings-form__label" for="google-analytics">Google Analytics tracking code</label>
         <textarea
           id="google-analytics"
           name="googleAnalytics"
-          rows="6"
+          rows="4"
           spellcheck="false"
           autocomplete="off"
           autocapitalize="off"
           placeholder="G-XXXXXXXXXX"
           aria-describedby="google-analytics-hint"
         >{googleAnalyticsId}</textarea>
-        <p id="google-analytics-hint" class="meta" style="margin:6px 0 0;">
-          Paste a Measurement ID (G-XXXXXXXXXX) or the tracking snippet from Google. Leave empty to turn tracking off. The ID is saved; the site injects the Google tag for you.
+        <p id="google-analytics-hint" class="settings-form__hint">
+          Paste a Measurement ID (G-XXXXXXXXXX) or the whole snippet from Google; only the ID is
+          saved. Leave it empty to turn tracking off. The tag runs on public pages only, never in
+          this console.
         </p>
+        <div>
+          <button type="submit" class="dash-btn">Save tracking code</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="dash-card" aria-labelledby="integrations-heading">
+      <div class="dash-card__head">
+        <h2 class="dash-card__title" id="integrations-heading">
+          <DashIcon name="plug" />
+          Integrations
+          <span class="dash-card__count">{configuredCount} of {integrations.length}</span>
+        </h2>
       </div>
-      <div class="row-actions">
-        <button type="submit" class="btn">Save tracking code</button>
+      <ul class="dash-list">
+        {integrations.map((integration) => (
+          <li class="settings-integration">
+            <div class="settings-integration__text">
+              <strong>{integration.label}</strong>
+              <span>{integration.summary}</span>
+            </div>
+            <span class="dash-state" data-state={integration.configured ? "ok" : "off"}>
+              <DashIcon name={integration.configured ? "circle-check" : "circle-minus"} size={14} />
+              {integration.configured ? "Configured" : "Not configured"}
+            </span>
+            {integration.href && integration.href !== "/dash/settings" && (
+              <a class="dash-btn" data-variant="ghost" data-size="sm" href={integration.href}>Open</a>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div class="dash-card__foot">
+        Integrations are switched on with environment variables on the server. See
+        <code>.env.example</code> in the repository for the names.
       </div>
-    </form>
-  </section>
+    </section>
+
+    <section class="dash-card" aria-labelledby="system-heading">
+      <div class="dash-card__head">
+        <h2 class="dash-card__title" id="system-heading">
+          <DashIcon name="server" />
+          System
+        </h2>
+      </div>
+      <div>
+        <div class="dash-kv">
+          <span class="dash-kv__key">Release</span>
+          <span class="dash-kv__value">{release.label}</span>
+        </div>
+        <div class="dash-kv">
+          <span class="dash-kv__key">Build</span>
+          <span class="dash-kv__value">{release.shortSha === "dev" ? "Local development" : release.shortSha}</span>
+        </div>
+        <div class="dash-kv">
+          <span class="dash-kv__key">Database</span>
+          <span class="dash-kv__value">
+            <span class="dash-state" data-state={database.ok ? "ok" : "bad"}>
+              <DashIcon name={database.ok ? "circle-check" : "alert"} size={14} />
+              {database.ok ? `Reachable · ${database.ms} ms` : "Not responding"}
+            </span>
+          </span>
+        </div>
+        <a class="dash-kv settings-link" href="/health" target="_blank" rel="noopener noreferrer">
+          <span class="dash-kv__key">Health endpoint</span>
+          <span class="dash-kv__value">/health <DashIcon name="external" size={13} /></span>
+        </a>
+      </div>
+    </section>
+  </div>
 </DashLayout>
 
 <style>
-  .settings-card {
-    max-width: 40rem;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: var(--spacing-lg);
+  .settings-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    gap: var(--dash-gap);
+    align-items: start;
   }
 
-  .settings-card__header {
+  .settings-grid > :nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .settings-grid > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .settings-form__label {
+    margin: 0;
+    color: var(--color-primary);
+    font-size: 0.8125rem;
+    font-weight: 550;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .settings-form textarea {
+    min-height: 5.5rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.8125rem;
+  }
+
+  .settings-form__hint {
+    max-width: 68ch;
+    margin: 0 0 6px;
+    color: var(--color-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .settings-integration {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--spacing-sm);
-    margin-bottom: var(--spacing-md);
+    gap: 12px;
   }
 
-  .settings-card__header h2 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
+  .settings-integration__text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
   }
 
-  .settings-card textarea {
-    min-height: 8rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  .settings-integration__text strong {
     font-size: 0.875rem;
+    font-weight: 550;
+  }
+
+  .settings-integration__text span {
+    color: var(--color-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+
+  .settings-link {
+    color: inherit;
+  }
+
+  .settings-link:hover {
+    background: var(--color-surface-subtle);
+    text-decoration: none;
+  }
+
+  @media (max-width: 1080px) {
+    .settings-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .settings-grid > :nth-child(2),
+    .settings-grid > :nth-child(3) {
+      grid-column: auto;
+      grid-row: auto;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .settings-integration {
+      flex-wrap: wrap;
+    }
+    .settings-integration__text {
+      flex-basis: 100%;
+    }
   }
 </style>

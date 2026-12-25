@@ -1,9 +1,13 @@
 ---
+import DashIcon from "../../../components/dash/DashIcon.svelte"
+import DashPageHeader from "../../../components/dash/DashPageHeader.astro"
+import DashTime from "../../../components/dash/DashTime.astro"
 import DashLayout from "../../../layouts/DashLayout.astro"
 import { LOCALES, localeLabel } from "../../../lib/i18n/locale"
 import { listSitePageSummaries, SITE_PAGE_KEYS } from "../../../lib/models/sitePages"
 import { defaultSitePageFields } from "../../../lib/sitePages/defaults"
 
+const now = new Date()
 const summaries = await listSitePageSummaries()
 
 const rows = SITE_PAGE_KEYS.map((pageKey) => {
@@ -26,55 +30,88 @@ const rows = SITE_PAGE_KEYS.map((pageKey) => {
 ---
 
 <DashLayout title="Pages — anh.pw">
-  <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
-    <p class="meta" style="margin:0;">
-      Editable static pages (about, now, features, legal, affiliate). Each locale has its own Markdown body.
-    </p>
-  </div>
+  <DashPageHeader
+    title="Pages"
+    description="The fixed pages of the site. Each language has its own Markdown body; a language you have not written yet shows the built-in default."
+  />
 
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Page</th>
-        <th>Title</th>
-        <th>Locales</th>
-        <th>Updated</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {rows.map((row) => (
+  <div class="dash-table-wrap">
+    <table class="dash-table">
+      <thead>
         <tr>
-          <td>
-            <a class="hit-area-stretch" href={`/dash/pages/${row.pageKey}/edit`}>
-              <code>/{row.pageKey}</code>
-            </a>
-          </td>
-          <td>{row.title}</td>
-          <td>
-            {row.locales.map((l) => (
-              <span
-                class:list={["badge", l.present ? "badge--published" : "badge--draft"]}
-                style="margin-right:0.25rem;"
-              >
-                {localeLabel(l.locale)}
-              </span>
-            ))}
-          </td>
-          <td class="meta">
-            {row.updatedAt && row.updatedAt.getTime() > 0
-              ? row.updatedAt.toLocaleDateString("vi-VN")
-              : "—"}
-          </td>
-          <td class="table-actions">
-            <div class="table-actions__inner">
-              <a href={`/dash/pages/${row.pageKey}/edit`} class="btn hit-area" data-variant="ghost" data-size="sm">
-                Edit
-              </a>
-            </div>
-          </td>
+          <th scope="col">Page</th>
+          <th scope="col">Written in</th>
+          <th scope="col" class="dash-col-md">Edited</th>
+          <th scope="col"><span class="dash-sr-only">Actions</span></th>
         </tr>
-      ))}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr>
+            <td class="dash-table__main">
+              <a class="dash-table__title" href={`/dash/pages/${row.pageKey}/edit`}>{row.title}</a>
+              <span class="dash-table__sub"><code>/{row.pageKey}</code></span>
+            </td>
+            <td>
+              <span class="pages-locales">
+                {row.locales.map((l) => (
+                  <span
+                    class:list={["badge", l.present ? "badge--public" : "badge--draft"]}
+                    title={l.present ? `${localeLabel(l.locale)}: written` : `${localeLabel(l.locale)}: using the default text`}
+                  >
+                    {l.present && <DashIcon name="check" size={11} stroke={2} />}
+                    {l.locale.toUpperCase()}
+                    <span class="dash-sr-only">{l.present ? " written" : " default text"}</span>
+                  </span>
+                ))}
+              </span>
+            </td>
+            <td class="dash-col-md dash-table__muted">
+              {row.updatedAt && row.updatedAt.getTime() > 0 ? (
+                <DashTime date={row.updatedAt} now={now} />
+              ) : (
+                "Never"
+              )}
+            </td>
+            <td class="dash-table__actions">
+              <div class="dash-table__actions-inner">
+                <a
+                  class="dash-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  data-icon-only
+                  href={`/${row.pageKey}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="View on site"
+                  aria-label={`View /${row.pageKey} on the site`}
+                >
+                  <DashIcon name="eye" />
+                </a>
+                <a
+                  class="dash-btn dash-col-md"
+                  data-variant="ghost"
+                  data-size="sm"
+                  data-icon-only
+                  href={`/dash/pages/${row.pageKey}/edit`}
+                  title="Edit"
+                  aria-label={`Edit /${row.pageKey}`}
+                >
+                  <DashIcon name="edit" />
+                </a>
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
 </DashLayout>
+
+<style>
+  .pages-locales {
+    display: inline-flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+</style>

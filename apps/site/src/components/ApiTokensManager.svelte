@@ -5,6 +5,7 @@
   import type { ApiTokenSummary } from "../lib/models/apiTokens"
   import { toast } from "../lib/toast"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
+  import DashIcon from "./dash/DashIcon.svelte"
 
   interface Props {
     initialTokens?: ApiTokenSummary[]
@@ -300,6 +301,10 @@
     return `${scopes.slice(0, 2).join(", ")} +${scopes.length - 2}`
   }
 
+  function statusLabel(status: ApiTokenSummary["status"]): string {
+    return status === "active" ? "Active" : status === "expired" ? "Expired" : "Revoked"
+  }
+
   function statusBadgeClass(status: ApiTokenSummary["status"]): string {
     if (status === "active") return "badge--public"
     if (status === "expired") return "badge--scheduled"
@@ -310,32 +315,100 @@
 <section class="tokens-manager" aria-labelledby={`${idPrefix}-heading`}>
   <div class="visually-hidden" role="status" aria-live="polite">{liveAnnouncement}</div>
 
-  <div class="tokens-header">
-    <div>
-      <h2 id={`${idPrefix}-heading`} class="tokens-title">
-        🔑 AI Agent API Tokens
-      </h2>
-      <p class="tokens-subtitle">
-        Create Bearer tokens so AI assistants (Cursor, Claude, OpenAI agents, or custom scripts) can read and manage your notes, articles, media, and site settings via <code>/api/agent/*</code>.
-      </p>
-    </div>
+  <h2 id={`${idPrefix}-heading`} class="visually-hidden">API tokens</h2>
+
+  <!-- Existing tokens -->
+  <div class="tokens-section-head">
+    <h3 class="tokens-section-title">Your tokens</h3>
     <div class="tokens-header-meta">
-      <span class={["badge", activeTokensCount > 0 || envTokenConfigured ? "badge--public" : "badge--draft"]}>
-        {activeTokensCount} active token{activeTokensCount === 1 ? "" : "s"}
+      <span class={["badge", activeTokensCount > 0 ? "badge--public" : "badge--draft"]}>
+        {activeTokensCount} active
       </span>
       {#if envTokenConfigured}
-        <span class="badge badge--unlisted" title="MANAGEMENT_API_TOKEN is set in server environment">
-          Env token active
+        <span class="badge badge--unlisted" title="MANAGEMENT_API_TOKEN is set in the server environment">
+          Server token set
         </span>
-      {/if}
-      {#if compact}
-        <a href="/dash/tokens" class="btn" data-variant="secondary" data-size="sm">
-          Manage all →
-        </a>
       {/if}
     </div>
   </div>
+  {#if loading}
+    <p class="tokens-empty">Loading API tokens…</p>
+  {:else if visibleTokens.length === 0}
+    <div class="tokens-empty">
+      <span class="dash-empty__icon"><DashIcon name="tokens" size={18} /></span>
+      <p class="tokens-empty__title">No tokens yet</p>
+      <p>
+        Create one below so an agent can authenticate with
+        <code>Authorization: Bearer &lt;token&gt;</code>.
+      </p>
+    </div>
+  {:else}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div tabindex="0" role="region" aria-labelledby={`${idPrefix}-table-caption`} class="dash-table-wrap table-wrapper">
+      <table class="dash-table tokens-table">
+        <caption id={`${idPrefix}-table-caption`} class="visually-hidden">
+          Issued API tokens for AI agents
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Prefix</th>
+            <th scope="col">Scopes</th>
+            <th scope="col">Status</th>
+            <th scope="col">Last used</th>
+            <th scope="col">Expires</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each visibleTokens as t (t.id)}
+            <tr>
+              <th scope="row" class="token-row-name">{t.name}</th>
+              <td><code class="token-prefix">{t.tokenPrefix}…</code></td>
+              <td class="dash-table__muted" title={t.scopes.join(", ")}>{formatScopesSummary(t.scopes)}</td>
+              <td>
+                <span class={["badge", statusBadgeClass(t.status)]}>{statusLabel(t.status)}</span>
+              </td>
+              <td class="dash-table__muted">{formatDate(t.lastUsedAt)}</td>
+              <td class="dash-table__muted">{t.expiresAt ? formatDate(t.expiresAt) : "Never"}</td>
+              <td class="dash-table__actions">
+                <div class="dash-table__actions-inner">
+                  {#if t.status === "active"}
+                    <button
+                      type="button"
+                      class="dash-btn"
+                      data-variant="secondary"
+                      data-size="sm"
+                      disabled={mutatingTokenId === t.id}
+                      aria-label={`Revoke token ${t.name}`}
+                      onclick={() => openConfirmDialog("revoke", t)}
+                    >
+                      Revoke
+                    </button>
+                  {/if}
+                  <button
+                    type="button"
+                    class="dash-btn"
+                    data-variant="ghost"
+                    data-size="sm"
+                    disabled={mutatingTokenId === t.id}
+                    aria-label={`Delete token ${t.name}`}
+                    onclick={() => openConfirmDialog("delete", t)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
 
+  <div class="tokens-section-head">
+    <h3 class="tokens-section-title" id={`${idPrefix}-create-heading`}>Create a token</h3>
+  </div>
   <!-- Create Token Form -->
   <form class="token-create-card" onsubmit={handleCreateToken} novalidate aria-labelledby={`${idPrefix}-create-legend`}>
     <div class="token-create-grid">
@@ -367,7 +440,7 @@
         </span>
         {#if nameError}
           <p id={`${idPrefix}-name-error`} class="field-error">
-            <span role="img" aria-label="Error">⚠</span> {nameError}
+            <DashIcon name="alert" size={14} label="Error" /> {nameError}
           </p>
         {/if}
       </div>
@@ -430,7 +503,7 @@
 
     <div class="token-create-actions">
       <button type="submit" class="btn" disabled={creating}>
-        {creating ? "Generating…" : "+ Create API Token"}
+        {creating ? "Creating…" : "Create token"}
       </button>
     </div>
   </form>
@@ -464,7 +537,7 @@
           data-size="sm"
           onclick={() => handleCopy("secret", revealedToken?.plaintextToken ?? "", "API token")}
         >
-          {copiedField === "secret" ? "✓ Copied" : "Copy token"}
+          {copiedField === "secret" ? "Copied" : "Copy token"}
         </button>
       </div>
     </div>
@@ -497,7 +570,7 @@
             data-size="sm"
             onclick={() => handleCopy("curl", curlSnippet, "cURL example")}
           >
-            {copiedField === "curl" ? "✓ Copied" : "Copy"}
+            {copiedField === "curl" ? "Copied" : "Copy"}
           </button>
         </div>
       </TabsPanel>
@@ -512,7 +585,7 @@
             data-size="sm"
             onclick={() => handleCopy("mcp", mcpSnippet, "MCP config")}
           >
-            {copiedField === "mcp" ? "✓ Copied" : "Copy"}
+            {copiedField === "mcp" ? "Copied" : "Copy"}
           </button>
         </div>
       </TabsPanel>
@@ -527,84 +600,11 @@
             data-size="sm"
             onclick={() => handleCopy("discovery", discoverySnippet, "Discovery URLs")}
           >
-            {copiedField === "discovery" ? "✓ Copied" : "Copy"}
+            {copiedField === "discovery" ? "Copied" : "Copy"}
           </button>
         </div>
       </TabsPanel>
     </Tabs>
-  {/if}
-
-  <!-- Existing Tokens Table -->
-  {#if loading}
-    <p class="meta">Loading API tokens…</p>
-  {:else if visibleTokens.length === 0}
-    <div class="tokens-empty">
-      <p class="meta" style="margin:0;">
-        No dashboard API tokens yet. Create one above so your AI agent can authenticate with <code>Authorization: Bearer &lt;token&gt;</code>.
-      </p>
-    </div>
-  {:else}
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div tabindex="0" role="region" aria-labelledby={`${idPrefix}-table-caption`} class="table-wrapper">
-      <table class="table tokens-table">
-        <caption id={`${idPrefix}-table-caption`} class="visually-hidden">
-          Issued API tokens for AI agents
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Prefix</th>
-            <th scope="col">Scopes</th>
-            <th scope="col">Status</th>
-            <th scope="col">Last used</th>
-            <th scope="col">Expires</th>
-            <th scope="col">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each visibleTokens as t (t.id)}
-            <tr>
-              <th scope="row" class="token-row-name">{t.name}</th>
-              <td><code class="token-prefix">{t.tokenPrefix}…</code></td>
-              <td class="meta" title={t.scopes.join(", ")}>{formatScopesSummary(t.scopes)}</td>
-              <td>
-                <span class={["badge", statusBadgeClass(t.status)]}>{t.status}</span>
-              </td>
-              <td class="meta">{formatDate(t.lastUsedAt)}</td>
-              <td class="meta">{t.expiresAt ? formatDate(t.expiresAt) : "Never"}</td>
-              <td class="table-actions">
-                <div class="table-actions__inner">
-                  {#if t.status === "active"}
-                    <button
-                      type="button"
-                      class="btn"
-                      data-variant="secondary"
-                      data-size="sm"
-                      disabled={mutatingTokenId === t.id}
-                      aria-label={`Revoke token ${t.name}`}
-                      onclick={() => openConfirmDialog("revoke", t)}
-                    >
-                      Revoke
-                    </button>
-                  {/if}
-                  <button
-                    type="button"
-                    class="btn"
-                    data-variant="ghost"
-                    data-size="sm"
-                    disabled={mutatingTokenId === t.id}
-                    aria-label={`Delete token ${t.name}`}
-                    onclick={() => openConfirmDialog("delete", t)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
   {/if}
 
   <!-- Native Confirmation Dialog -->
@@ -674,26 +674,20 @@
     white-space: nowrap !important;
   }
 
-  .tokens-header {
+  .tokens-section-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: var(--spacing-md);
+    gap: 8px;
+    margin-top: 4px;
   }
 
-  .tokens-title {
-    margin: 0 0 4px;
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: var(--color-primary);
-  }
-
-  .tokens-subtitle {
+  .tokens-section-title {
     margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-secondary);
-    max-width: 68ch;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-primary);
   }
 
   .tokens-header-meta {
@@ -899,36 +893,46 @@
     color: var(--color-secondary);
   }
 
+  /* Selected tab = filled pill, heavier weight. No coloured edge bar. */
   :global(.connect-tablist) {
     display: flex;
-    gap: 4px;
+    gap: 2px;
+    padding: 3px;
     overflow-x: auto;
     border-bottom: none;
+    border-radius: var(--radius-lg);
+    background: color-mix(in oklab, var(--color-secondary) 8%, transparent);
+    scrollbar-width: none;
   }
 
   :global(.connect-tab) {
     position: relative;
     height: auto;
+    min-height: 30px;
     margin-bottom: 0;
     background: transparent;
     color: var(--color-secondary);
     border: none;
-    border-radius: var(--radius-sm);
-    padding: 6px 12px;
-    font-size: 0.82rem;
+    border-radius: var(--radius-md);
+    padding: 0 12px;
+    font-size: 0.8125rem;
     font-weight: 500;
     flex: none;
   }
 
   :global(.connect-tab[aria-selected="true"]) {
-    color: var(--color-tertiary);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-weight: 650;
+    box-shadow:
+      0 0 0 1px var(--color-border),
+      0 1px 2px color-mix(in srgb, #191918 8%, transparent);
   }
 
-  :global(.connect-tab[aria-selected="true"])::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    border-block-end: 2px solid var(--color-tertiary);
+  @media (pointer: coarse) {
+    :global(.connect-tab) {
+      min-height: 40px;
+    }
   }
 
   :global(.connect-tabpanel:not([hidden])) {
@@ -960,25 +964,34 @@
   }
 
   .tokens-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 28px 16px;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    padding: var(--spacing-md);
+    color: var(--color-secondary);
+    font-size: 0.8125rem;
+    text-align: center;
+  }
+
+  .tokens-empty p {
+    margin: 0;
+    max-width: 52ch;
+  }
+
+  .tokens-empty .tokens-empty__title {
+    color: var(--color-primary);
+    font-size: 0.875rem;
+    font-weight: 600;
   }
 
   .table-wrapper {
-    overflow: auto;
     max-inline-size: 100%;
     container-type: inline-size;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-  }
-
-  .tokens-table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
   }
 
   .token-row-name {

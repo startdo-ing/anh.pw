@@ -1,26 +1,74 @@
 ---
 import "../styles/global.css"
+import "../styles/dash.css"
 import Avatar from "../components/Avatar.svelte"
 import CommandPanel from "../components/CommandPanel.svelte"
+import DashIcon from "../components/dash/DashIcon.svelte"
+import DashMenu from "../components/dash/DashMenu.svelte"
 import DashMobileNav from "../components/DashMobileNav.svelte"
 import LanguageSwitcher from "../components/LanguageSwitcher.svelte"
 import ThemeToggle from "../components/ThemeToggle.svelte"
 import Toaster from "../components/Toaster.svelte"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../lib/auth/constants"
 import { popFlash } from "../lib/auth/session"
+import {
+  DASH_NAV,
+  type DashMenuItem,
+  findDashNavLocation,
+  isDashNavActive,
+} from "../lib/dash/nav"
+import { countPendingComments } from "../lib/dash/queries"
 import { createTranslator } from "../lib/i18n"
+
+interface Crumb {
+  label: string
+  href?: string
+}
 
 interface Props {
   title?: string
   flush?: boolean
+  /** Extra breadcrumb steps after the section, e.g. the post being edited. */
+  crumbs?: Crumb[]
 }
-const { title = "Dash — anh.pw", flush = false } = Astro.props
+const { title = "Dash — anh.pw", flush = false, crumbs = [] } = Astro.props
 const path = Astro.url.pathname
 const search = Astro.url.search
 const viewer = Astro.locals.viewer
 const i18n = createTranslator(Astro.locals.locale)
 const flashError = popFlash(Astro.locals.session, FLASH_ERROR_KEY) ?? null
 const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
+
+const pageTitle = title.replace(/ — (Dash — )?anh\.pw$/, "")
+const location = findDashNavLocation(path)
+const pendingComments = await countPendingComments().catch(() => 0)
+
+// Breadcrumb: section group, section, then anything the page adds.
+const trail: Crumb[] = []
+if (location) {
+  if (location.group.label) trail.push({ label: location.group.label })
+  trail.push({ label: location.item.label, href: location.item.href })
+} else {
+  trail.push({ label: pageTitle })
+}
+trail.push(...crumbs)
+
+const email = viewer?.email ?? ""
+const initials = (email.match(/[a-z0-9]/i)?.[0] ?? "a").toUpperCase()
+
+const newItems: DashMenuItem[] = [
+  { label: "Post", icon: "posts", href: "/dash/posts/new", hint: "Short" },
+  { label: "Article", icon: "pages", href: "/dash/posts/new?type=article", hint: "Long-form" },
+  { label: "Link", icon: "link", href: "/dash/posts/new?type=link" },
+  { label: "Note", icon: "notes", href: "/notes", separated: true },
+  { label: "Upload media", icon: "upload", href: "/dash/media" },
+]
+
+const accountItems: DashMenuItem[] = [
+  { label: "View site", icon: "globe", href: "/", external: true },
+  { label: "Settings", icon: "settings", href: "/dash/settings" },
+  { label: "Sign out", icon: "logout", post: "/auth/logout", separated: true },
+]
 ---
 
 <!doctype html>
@@ -84,261 +132,66 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         } catch {}
       })()
     </script>
-    <style>
-      :root {
-        --dash-sidebar-width: 220px;
-        --dash-right-sidebar-width: 300px;
-        --dash-topbar-height: 52px;
-      }
-      :root[data-sidebar-resizing="true"],
-      :root[data-sidebar-resizing="true"] * {
-        cursor: col-resize !important;
-        user-select: none !important;
-      }
-      .dash-shell {
-        display: flex;
-        min-height: 100dvh;
-      }
-      .dash-sidebar {
-        width: var(--dash-sidebar-width, 220px);
-        flex-shrink: 0;
-        background: var(--color-surface);
-        border-right: 1px solid var(--color-border);
-        display: flex;
-        flex-direction: column;
-        position: sticky;
-        top: 0;
-        height: 100dvh;
-        overflow: hidden;
-        padding: 0;
-      }
-      .dash-sidebar-resizer {
-        position: sticky;
-        top: 0;
-        height: 100dvh;
-        width: 8px;
-        margin-inline: -4px;
-        z-index: 30;
-        flex-shrink: 0;
-        cursor: col-resize;
-        touch-action: none;
-        display: flex;
-        justify-content: center;
-        outline: none;
-      }
-      .dash-sidebar-resizer::after {
-        content: "";
-        width: 2px;
-        height: 100%;
-        background: transparent;
-        transition: background-color 0.15s ease;
-      }
-      @media (hover: hover) and (pointer: fine) {
-        .dash-sidebar-resizer:hover::after {
-          background: var(--color-tertiary);
-        }
-      }
-      .dash-sidebar-resizer:focus-visible::after,
-      .dash-sidebar-resizer[data-resizing="true"]::after {
-        background: var(--color-tertiary);
-      }
-      .dash-sidebar-brand {
-        padding: 0 var(--spacing-md);
-        height: var(--dash-topbar-height);
-        min-height: var(--dash-topbar-height);
-        flex-shrink: 0;
-        font-weight: 700;
-        font-size: 0.95rem;
-        color: var(--color-primary);
-        border-bottom: 1px solid var(--color-border);
-        margin-bottom: 0;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        box-sizing: border-box;
-        text-decoration: none;
-        white-space: nowrap;
-        overflow: hidden;
-      }
-      .dash-sidebar-brand:hover {
-        color: var(--color-primary);
-        text-decoration: none;
-      }
-      .dash-nav {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        padding: var(--spacing-sm) var(--spacing-sm);
-        flex: 1;
-        min-height: 0;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-      }
-      .dash-nav a {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        border-radius: var(--radius-md);
-        color: var(--color-secondary);
-        font-size: 0.875rem;
-        text-decoration: none;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        transition: background 0.1s ease, color 0.1s ease;
-      }
-      @media (hover: hover) and (pointer: fine) {
-        .dash-nav a:hover {
-          background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
-          color: var(--color-primary);
-          text-decoration: none;
-        }
-      }
-      .dash-nav a[data-active="true"] {
-        background: color-mix(in srgb, var(--color-tertiary) 10%, transparent);
-        color: var(--color-tertiary);
-        font-weight: 500;
-      }
-      .dash-nav-section {
-        font-size: 0.65rem;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: var(--color-secondary);
-        padding: var(--spacing-md) 12px 4px;
-        font-weight: 600;
-      }
-      .dash-footer {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--spacing-sm);
-        padding: var(--spacing-sm) var(--spacing-md);
-        border-top: 1px solid var(--color-border);
-        font-size: var(--font-size-label);
-        color: var(--color-secondary);
-      }
-      .dash-footer-email {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .dash-footer form {
-        display: inline-flex;
-        margin: 0;
-        flex-shrink: 0;
-      }
-      .dash-main {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        background: var(--color-neutral);
-      }
-      .dash-topbar {
-        padding: 0 var(--spacing-lg);
-        border-bottom: 1px solid var(--color-border);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        background: var(--color-surface);
-        gap: var(--spacing-md);
-        height: var(--dash-topbar-height);
-        min-height: var(--dash-topbar-height);
-        position: sticky;
-        top: 0;
-        z-index: 20;
-        flex-shrink: 0;
-      }
-      .dash-content {
-        padding: var(--spacing-lg);
-        flex: 1;
-      }
-      .dash-content[data-flush="true"] {
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        min-height: 0;
-      }
-      .dash-topbar-title {
-        font-weight: 600;
-        font-size: 0.95rem;
-        min-width: 0;
-        flex: 1;
-      }
-      .dash-topbar > .row-actions {
-        flex-shrink: 0;
-        flex-wrap: nowrap;
-        gap: var(--spacing-sm);
-      }
-      @media (max-width: 768px) {
-        .dash-sidebar,
-        .dash-sidebar-resizer { display: none; }
-        .dash-topbar { padding: 0 var(--spacing-md); }
-        .dash-content { padding: var(--spacing-md); }
-        .dash-content[data-flush="true"] { padding: 0; }
-        .dash-topbar-title { display: none; }
-      }
-    </style>
   </head>
   <body>
+    <a class="dash-skip" href="#dash-content">Skip to content</a>
     <div class="dash-shell">
-      <aside class="dash-sidebar">
-        <a href="/" class="dash-sidebar-brand">
-          <Avatar src="/images/brian-avatar.jpg" alt="Brian Cao" size={28} />
-          anh.pw
-        </a>
-        <nav class="dash-nav">
-          <a href="/dash" data-active={path === "/dash" ? "true" : undefined}>
-            📊 Overview
+      <aside class="dash-sidebar" aria-label="Console">
+        <div class="dash-brand">
+          <a href="/dash" class="dash-brand__home" aria-label="anh.pw console, overview">
+            <Avatar src="/images/brian-avatar.jpg" alt="" size={26} />
+            <span class="dash-brand__name">anh.pw</span>
+            <span class="dash-brand__tag">Console</span>
           </a>
-
-          <div class="dash-nav-section">Content</div>
-          <a href="/notes" data-active={path.startsWith("/notes") ? "true" : undefined}>
-            📝 Notes (Memos)
+          <a
+            href="/"
+            class="dash-btn"
+            data-variant="ghost"
+            data-size="sm"
+            data-icon-only
+            target="_blank"
+            rel="noopener noreferrer"
+            title="View site"
+            aria-label="View site in a new tab"
+          >
+            <DashIcon name="external" size={15} />
           </a>
-          <a href="/dash/posts" data-active={path.startsWith("/dash/posts") ? "true" : undefined}>
-            ✏️ Posts
-          </a>
-          <a href="/dash/media" data-active={path.startsWith("/dash/media") ? "true" : undefined}>
-            🖼️ Media
-          </a>
-          <a href="/dash/tags" data-active={path.startsWith("/dash/tags") ? "true" : undefined}>
-            🏷️ Tags
-          </a>
-          <a href="/dash/reserved-paths" data-active={path.startsWith("/dash/reserved-paths") ? "true" : undefined}>
-            🚫 Reserved Paths
-          </a>
-
-          <div class="dash-nav-section">Community</div>
-          <a href="/dash/comments" data-active={path.startsWith("/dash/comments") ? "true" : undefined}>
-            💬 Comments
-          </a>
-
-          <div class="dash-nav-section">Site</div>
-          <a href="/dash/pages" data-active={path.startsWith("/dash/pages") ? "true" : undefined}>
-            📄 Pages
-          </a>
-          <a href="/dash/shelf" data-active={path.startsWith("/dash/shelf") ? "true" : undefined}>
-            📚 Shelf
-          </a>
-          <a href="/dash/prompts" data-active={path.startsWith("/dash/prompts") ? "true" : undefined}>
-            🤖 AI & Prompts
-          </a>
-          <a href="/dash/tokens" data-active={path.startsWith("/dash/tokens") ? "true" : undefined}>
-            🔑 API Tokens
-          </a>
-          <a href="/dash/settings" data-active={path.startsWith("/dash/settings") ? "true" : undefined}>
-            ⚙️ Settings
-          </a>
-          <a href="/" target="_blank" rel="noopener">↗ View Site</a>
+        </div>
+        <nav class="dash-nav" aria-label="Console sections">
+          {DASH_NAV.map((group) => (
+            <>
+              {group.label && <div class="dash-nav__group">{group.label}</div>}
+              {group.items.map((item) => (
+                <a
+                  href={item.href}
+                  class="dash-nav__item"
+                  aria-current={isDashNavActive(item, path) ? "page" : undefined}
+                >
+                  <DashIcon name={item.icon} size={17} />
+                  <span class="dash-nav__label">{item.label}</span>
+                  {item.badge === "pendingComments" && pendingComments > 0 && (
+                    <span class="dash-nav__count" title={`${pendingComments} waiting for review`}>
+                      {pendingComments > 99 ? "99+" : pendingComments}
+                      <span class="dash-sr-only"> waiting for review</span>
+                    </span>
+                  )}
+                </a>
+              ))}
+            </>
+          ))}
         </nav>
-        <div class="dash-footer">
-          <span class="dash-footer-email">{viewer?.email}</span>
-          <form method="post" action="/auth/logout">
-            <button type="submit" class="btn" data-variant="secondary" data-size="sm">Sign out</button>
-          </form>
+        <div class="dash-sidebar__foot">
+          <DashMenu
+            client:load
+            variant="account"
+            placement="top-start"
+            label={email || "Account"}
+            ariaLabel="Account menu"
+            initials={initials}
+            header="Signed in as"
+            headerDetail={email}
+            items={accountItems}
+          />
         </div>
       </aside>
       <div
@@ -349,34 +202,89 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
         aria-label="Resize navigation sidebar"
         aria-valuemin="180"
         aria-valuemax="420"
-        aria-valuenow="220"
+        aria-valuenow="232"
         tabindex="0"
         title="Drag to resize sidebar (double-click to reset)"
       ></div>
 
       <div class="dash-main">
-        <div class="dash-topbar">
-          <DashMobileNav client:load path={path} title={title} email={viewer?.email ?? ""} />
-          <div class="dash-topbar-title">{title.replace(" — anh.pw", "")}</div>
-          <div class="row-actions">
-            {path !== "/dash/posts/new" && (
-              <a href="/dash/posts/new" class="btn" data-size="sm">✏️ New Post</a>
-            )}
-            <LanguageSwitcher
+        <header class="dash-topbar">
+          <DashMobileNav
+            client:load
+            path={path}
+            title={trail[trail.length - 1]?.label ?? pageTitle}
+            email={email}
+            pendingComments={pendingComments}
+          />
+          <nav aria-label="Breadcrumb" style="display:contents;">
+            <ol class="dash-crumbs">
+              {trail.map((crumb, index) => (
+                <li>
+                  {index > 0 && <DashIcon name="chevron-right" size={14} />}
+                  {index === trail.length - 1 ? (
+                    <span aria-current="page">{crumb.label}</span>
+                  ) : crumb.href ? (
+                    <a href={crumb.href}>{crumb.label}</a>
+                  ) : (
+                    <span>{crumb.label}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <div class="dash-topbar__actions">
+            <button
+              type="button"
+              class="dash-search-trigger"
+              data-dash-command
+              aria-label="Search or run a command"
+              aria-keyshortcuts="Control+K Meta+K"
+            >
+              <DashIcon name="search" size={16} />
+              <span class="dash-search-trigger__text">Search or jump to…</span>
+              <kbd class="dash-kbd" data-dash-modkey>Ctrl K</kbd>
+            </button>
+            <DashMenu
               client:load
-              locale={i18n.locale}
-              path={path}
-              search={search}
-              messages={i18n.messages}
+              variant="primary"
+              label="New"
+              ariaLabel="Create new"
+              icon="plus"
+              compactOnMobile={true}
+              header="Create"
+              items={newItems}
             />
+            <span class="dash-topbar__lang">
+              <LanguageSwitcher
+                client:load
+                locale={i18n.locale}
+                path={path}
+                search={search}
+                messages={i18n.messages}
+              />
+            </span>
             <ThemeToggle client:load messages={i18n.messages} />
           </div>
-        </div>
-        <div class="dash-content" data-flush={flush ? "true" : undefined}>
-          <slot />
-        </div>
+        </header>
+        <main class="dash-content" id="dash-content" data-flush={flush ? "true" : undefined}>
+          {flush ? <slot /> : <div class="dash-page"><slot /></div>}
+        </main>
       </div>
     </div>
+
+    <dialog class="dash-confirm" data-dash-confirm aria-labelledby="dash-confirm-title">
+      <div class="dash-confirm__body">
+        <h2 class="dash-confirm__title" id="dash-confirm-title" data-dash-confirm-title></h2>
+        <p class="dash-confirm__text" data-dash-confirm-text></p>
+      </div>
+      <div class="dash-confirm__actions">
+        <button type="button" class="dash-btn" data-variant="secondary" data-dash-confirm-cancel>
+          Cancel
+        </button>
+        <button type="button" class="dash-btn" data-dash-confirm-ok>Confirm</button>
+      </div>
+    </dialog>
+
     <CommandPanel
       client:load
       messages={i18n.messages}
@@ -394,8 +302,129 @@ const flashNotice = popFlash(Astro.locals.session, FLASH_NOTICE_KEY) ?? null
       initPressable()
       initMermaidDiagrams()
 
+      // ── Command panel trigger ──
+      for (const button of document.querySelectorAll<HTMLElement>("[data-dash-command]")) {
+        button.addEventListener("click", () => {
+          window.dispatchEvent(new CustomEvent("anh:open-command-panel"))
+        })
+      }
+      if (/Mac|iPhone|iPad/.test(navigator.platform)) {
+        for (const kbd of document.querySelectorAll<HTMLElement>("[data-dash-modkey]")) {
+          kbd.textContent = "⌘K"
+        }
+      }
+
+      // ── Timestamps: show the owner's local date and time ──
+      for (const el of document.querySelectorAll<HTMLTimeElement>("time[data-dash-time]")) {
+        const parsed = new Date(el.dateTime)
+        if (Number.isNaN(parsed.getTime())) continue
+        const full = parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+        const mode = el.dataset.dashTime
+        if (mode === "datetime") {
+          el.textContent = full
+        } else if (mode === "date") {
+          el.textContent = parsed.toLocaleDateString(undefined, {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })
+        }
+        if (!el.title) el.title = full
+      }
+
+      // ── Filters: selects submit their form, "/" focuses the list search ──
+      for (const select of document.querySelectorAll<HTMLSelectElement>("[data-dash-autosubmit]")) {
+        select.addEventListener("change", () => select.form?.requestSubmit())
+      }
+      // Keep addresses short: leave empty and default-valued filters out of the query.
+      for (const form of document.querySelectorAll<HTMLFormElement>("[data-dash-filter-form]")) {
+        form.addEventListener("submit", () => {
+          for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+            "input[name], select[name]",
+          )) {
+            if (field.value === "" || field.value === field.dataset.default) field.disabled = true
+          }
+        })
+      }
+      // Coming back with the back button must not leave those fields disabled.
+      window.addEventListener("pageshow", () => {
+        for (const field of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+          "[data-dash-filter-form] :disabled",
+        )) {
+          field.disabled = false
+        }
+      })
+      document.addEventListener("keydown", (event) => {
+        if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
+        const target = event.target
+        if (
+          target instanceof HTMLElement &&
+          (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+        ) {
+          return
+        }
+        const field = document.querySelector<HTMLInputElement>("[data-dash-search]")
+        if (!field) return
+        event.preventDefault()
+        field.focus()
+        field.select()
+      })
+
+      // ── Confirmation for destructive forms: <form data-confirm="…"> ──
+      const confirmDialog = document.querySelector<HTMLDialogElement>("[data-dash-confirm]")
+      const confirmTitle = confirmDialog?.querySelector<HTMLElement>("[data-dash-confirm-title]")
+      const confirmText = confirmDialog?.querySelector<HTMLElement>("[data-dash-confirm-text]")
+      const confirmOk = confirmDialog?.querySelector<HTMLButtonElement>("[data-dash-confirm-ok]")
+      const confirmCancel = confirmDialog?.querySelector<HTMLButtonElement>(
+        "[data-dash-confirm-cancel]",
+      )
+      let pendingConfirm: { form: HTMLFormElement; submitter: HTMLElement | null } | null = null
+
+      if (confirmDialog && confirmTitle && confirmText && confirmOk && confirmCancel) {
+        document.addEventListener("submit", (event) => {
+          const form = event.target
+          if (!(form instanceof HTMLFormElement)) return
+          const message = form.dataset.confirm
+          if (!message) return
+          if (form.dataset.confirmed === "true") {
+            delete form.dataset.confirmed
+            return
+          }
+          event.preventDefault()
+          pendingConfirm = { form, submitter: event.submitter }
+          confirmTitle.textContent = form.dataset.confirmTitle ?? "Are you sure?"
+          confirmText.textContent = message
+          confirmOk.textContent = form.dataset.confirmLabel ?? "Confirm"
+          confirmOk.dataset.variant = form.dataset.confirmTone === "danger" ? "danger-solid" : ""
+          confirmDialog.showModal()
+          // The safe choice gets focus, so Enter never destroys anything by accident.
+          confirmCancel.focus()
+        })
+        confirmCancel.addEventListener("click", () => confirmDialog.close())
+        confirmDialog.addEventListener("click", (event) => {
+          if (event.target === confirmDialog) confirmDialog.close()
+        })
+        confirmDialog.addEventListener("close", () => {
+          pendingConfirm?.submitter?.focus()
+          pendingConfirm = null
+        })
+        confirmOk.addEventListener("click", () => {
+          const pending = pendingConfirm
+          pendingConfirm = null
+          confirmDialog.close()
+          if (!pending) return
+          pending.form.dataset.confirmed = "true"
+          const submitter = pending.submitter
+          pending.form.requestSubmit(
+            submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement
+              ? submitter
+              : undefined,
+          )
+        })
+      }
+
       const STORAGE_KEY = "dash_sidebar_width"
-      const DEFAULT_WIDTH = 220
+      const DEFAULT_WIDTH = 232
       const MIN_WIDTH = 180
       const MAX_WIDTH = 420
       const MIN_MAIN_WIDTH = 360

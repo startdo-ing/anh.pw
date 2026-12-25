@@ -1,136 +1,259 @@
 ---
+import DashEmpty from "../../../components/dash/DashEmpty.astro"
+import DashIcon from "../../../components/dash/DashIcon.svelte"
+import DashPageHeader from "../../../components/dash/DashPageHeader.astro"
+import DashPager from "../../../components/dash/DashPager.astro"
+import DashTime from "../../../components/dash/DashTime.astro"
 import DashLayout from "../../../layouts/DashLayout.astro"
-import { getAllComments } from "../../../lib/models/comments"
+import { truncate } from "../../../lib/dash/format"
+import {
+  buildListUrl,
+  COMMENT_STATUS_FILTERS,
+  COMMENTS_DEFAULTS,
+  type CommentsListParams,
+  DASH_PAGE_SIZE,
+  paginate,
+  parseCommentsListParams,
+} from "../../../lib/dash/listParams"
+import { getCommentStatusCounts, listCommentsForDash } from "../../../lib/dash/queries"
 
-const statusFilter = (Astro.url.searchParams.get("status") ?? "pending") as "pending" | "approved" | "spam"
-const comments = await getAllComments(statusFilter)
+const BASE = "/dash/comments"
+const now = new Date()
+const params = parseCommentsListParams(Astro.url.searchParams)
+const link = (overrides: Partial<CommentsListParams>) =>
+  buildListUrl(BASE, params, COMMENTS_DEFAULTS, overrides)
+
+const counts = await getCommentStatusCounts(params.q)
+const pagination = paginate(counts[params.status], params.page, DASH_PAGE_SIZE)
+const comments = await listCommentsForDash({
+  status: params.status,
+  q: params.q,
+  sort: params.sort,
+  limit: pagination.pageSize,
+  offset: pagination.offset,
+})
+
+const statusLabel: Record<CommentsListParams["status"], string> = {
+  pending: "Pending",
+  approved: "Approved",
+  spam: "Spam",
+  all: "All",
+}
+const badgeClass = { pending: "badge--pending", approved: "badge--approved", spam: "badge--spam" }
+
+const empty: Record<CommentsListParams["status"], { title: string; text: string }> = {
+  pending: {
+    title: "Nothing waiting for review",
+    text: "You are caught up. New comments land here first and stay hidden until you approve them.",
+  },
+  approved: {
+    title: "No approved comments",
+    text: "Comments you approve are shown under the post and listed here.",
+  },
+  spam: { title: "No spam", text: "Comments you mark as spam are kept here, hidden from readers." },
+  all: {
+    title: "No comments yet",
+    text: "When a signed-in reader comments on a post, it shows up here for review.",
+  },
+}
 ---
 
 <DashLayout title="Comments — anh.pw">
-  <div class="tabs">
-    <a href="/dash/comments?status=pending" data-active={statusFilter === "pending" ? "true" : undefined}>
-      Pending
-    </a>
-    <a href="/dash/comments?status=approved" data-active={statusFilter === "approved" ? "true" : undefined}>
-      Approved
-    </a>
-    <a href="/dash/comments?status=spam" data-active={statusFilter === "spam" ? "true" : undefined}>
-      Spam
-    </a>
+  <DashPageHeader
+    title="Comments"
+    description="Readers' comments stay hidden until you approve them. Three approvals make a reader trusted, and trusted readers are published straight away."
+  />
+
+  <div class="dash-filters">
+    <nav class="dash-seg" aria-label="Filter by status">
+      {COMMENT_STATUS_FILTERS.map((status) => (
+        <a href={link({ status })} aria-current={params.status === status ? "true" : undefined}>
+          {statusLabel[status]}
+          <span class="dash-seg__count">{counts[status]}</span>
+        </a>
+      ))}
+    </nav>
+    <span class="dash-filters__spacer"></span>
+    <form method="get" action={BASE} class="dash-filters__form" role="search" data-dash-filter-form>
+      <input type="hidden" name="status" value={params.status} data-default="pending" />
+      <label class="dash-field dash-field--search" data-icon>
+        <span class="dash-sr-only">Search comments</span>
+        <DashIcon name="search" size={15} />
+        <input
+          type="search"
+          name="q"
+          value={params.q}
+          placeholder="Search text, author or post"
+          autocomplete="off"
+          data-dash-search
+          aria-keyshortcuts="/"
+        />
+      </label>
+      <label class="dash-field dash-field--select">
+        <span class="dash-sr-only">Sort by</span>
+        <select name="sort" data-dash-autosubmit data-default="newest">
+          <option value="newest" selected={params.sort === "newest"}>Newest first</option>
+          <option value="oldest" selected={params.sort === "oldest"}>Oldest first</option>
+        </select>
+        <DashIcon name="chevrons-up-down" size={13} />
+      </label>
+      <noscript><button type="submit" class="dash-btn" data-variant="secondary">Apply</button></noscript>
+    </form>
   </div>
 
-  {comments.length === 0 ? (
-    <div class="meta" style="text-align:center; padding:var(--spacing-xl);">
-      No {statusFilter} comments.
-    </div>
-  ) : (
-    <div class="comment-list">
-      {comments.map((c) => (
-        <div class="comment-card">
-          <div class="comment-card__header">
-            <div class="comment-card__author">
-              {c.commentor.avatarUrl && (
-                <img src={c.commentor.avatarUrl} alt="" width="28" height="28" class="avatar" />
-              )}
-              <span class="comment-card__name">{c.commentor.displayName}</span>
-              {c.commentor.isTrusted && <span class="badge badge--approved">Trusted</span>}
-              {c.autoApproved && <span class="badge" style="font-size:0.6rem;">Auto</span>}
-            </div>
-            <time class="meta">{c.createdAt.toLocaleDateString("vi-VN")}</time>
-          </div>
-          <p class="comment-card__body">{c.body}</p>
-          <div class="comment-card__actions row-actions">
-            {statusFilter !== "approved" && (
-              <form method="post" action={`/api/dash/comments/${c.id}/approve`} style="display:inline;">
-                <button type="submit" data-size="sm">✅ Approve</button>
-              </form>
-            )}
-            {statusFilter !== "spam" && (
-              <form method="post" action={`/api/dash/comments/${c.id}/reject`} style="display:inline;">
-                <button type="submit" data-variant="secondary" data-size="sm">❌ Reject</button>
-              </form>
-            )}
-            <form method="post" action={`/api/dash/comments/${c.id}/spam`} style="display:inline;">
-              <button type="submit" data-variant="danger" data-size="sm">
-                <svg
-                  class="comment-card__block-icon"
-                  viewBox="0 0 16 16"
-                  width="14"
-                  height="14"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.75"></circle>
-                  <path d="M4.4 4.4l7.2 7.2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                  ></path>
-                </svg>
-                Block
-              </button>
-            </form>
-            <a href={`/posts/${c.contentSlug ?? c.contentItemId}`} class="btn" data-variant="ghost" data-size="sm" target="_blank">
-              View post ↗
-            </a>
-          </div>
-        </div>
-      ))}
+  {params.q && (
+    <div class="dash-chips">
+      <span>Showing</span>
+      <a class="dash-chip" href={link({ q: "" })} aria-label={`Remove search “${params.q}”`}>
+        “{params.q}”
+        <DashIcon name="close" size={13} />
+      </a>
     </div>
   )}
+
+  <div class="dash-card">
+    {comments.length === 0 ? (
+      params.q ? (
+        <DashEmpty icon="search" title="No comments match" text="Try another word, or look in a different status.">
+          <a class="dash-btn" data-variant="secondary" href={link({ q: "" })}>Clear search</a>
+        </DashEmpty>
+      ) : (
+        <DashEmpty
+          icon={params.status === "pending" ? "circle-check" : "comments"}
+          title={empty[params.status].title}
+          text={empty[params.status].text}
+        />
+      )
+    ) : (
+      <ul class="dash-list">
+        {comments.map((c) => (
+          <li class="comment">
+            <div class="dash-comment__head">
+              {c.author.avatarUrl ? (
+                <img
+                  class="dash-comment__avatar"
+                  src={c.author.avatarUrl}
+                  alt=""
+                  width="24"
+                  height="24"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                />
+              ) : (
+                <span class="dash-comment__avatar" aria-hidden="true">
+                  {Array.from(c.author.displayName.trim())[0] ?? "?"}
+                </span>
+              )}
+              <span class="dash-comment__name">{c.author.displayName}</span>
+              {c.author.isTrusted && <span class="badge badge--approved">Trusted</span>}
+              {c.autoApproved && <span class="badge" title="Published without review because the reader is trusted">Auto-approved</span>}
+              {params.status === "all" && (
+                <span class:list={["badge", badgeClass[c.status]]}>{statusLabel[c.status]}</span>
+              )}
+              <DashTime class="dash-comment__time" date={c.createdAt} now={now} />
+            </div>
+            <p class="comment__body">{c.body}</p>
+            <div class="comment__foot">
+              <span class="dash-comment__on">
+                {c.contentSlug ? (
+                  <>
+                    on{" "}
+                    <a href={`/posts/${c.contentSlug}`} target="_blank" rel="noopener noreferrer">
+                      {c.contentTitle ?? c.contentSlug}
+                    </a>
+                  </>
+                ) : (
+                  "on a deleted post"
+                )}
+              </span>
+              <div class="dash-comment__actions">
+                {c.status !== "approved" && (
+                  <form method="post" action={`/api/dash/comments/${c.id}/approve`}>
+                    <button type="submit" class="dash-btn" data-variant="secondary" data-size="sm">
+                      <DashIcon name="check" size={14} />
+                      Approve
+                    </button>
+                  </form>
+                )}
+                {c.status !== "pending" && (
+                  <form method="post" action={`/api/dash/comments/${c.id}/reject`}>
+                    <button type="submit" class="dash-btn" data-variant="ghost" data-size="sm">
+                      <DashIcon name="undo" size={14} />
+                      {c.status === "spam" ? "Not spam" : "Back to pending"}
+                    </button>
+                  </form>
+                )}
+                {c.status !== "spam" && (
+                  <form method="post" action={`/api/dash/comments/${c.id}/spam`}>
+                    <button type="submit" class="dash-btn" data-variant="ghost" data-size="sm">
+                      <DashIcon name="reserved" size={14} />
+                      Spam
+                    </button>
+                  </form>
+                )}
+                <form
+                  method="post"
+                  action={`/api/dash/comments/${c.id}/delete`}
+                  data-confirm={`${c.author.displayName}: “${truncate(c.body, 90)}” is deleted for good. This cannot be undone.`}
+                  data-confirm-title="Delete this comment?"
+                  data-confirm-label="Delete"
+                  data-confirm-tone="danger"
+                >
+                  <button
+                    type="submit"
+                    class="dash-btn"
+                    data-variant="ghost"
+                    data-size="sm"
+                    data-icon-only
+                    title="Delete"
+                    aria-label={`Delete comment by ${c.author.displayName}`}
+                  >
+                    <DashIcon name="trash" size={15} />
+                  </button>
+                </form>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+
+  <DashPager pagination={pagination} noun="comment" hrefFor={(page) => link({ page })} />
 </DashLayout>
 
 <style>
-  .comment-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-md);
+  .comment {
+    padding-top: 14px;
+    padding-bottom: 12px;
   }
 
-  .comment-card {
-    background: var(--color-surface);
-    border-radius: var(--radius-lg);
-    padding: var(--spacing-md);
-    border: 1px solid var(--color-border);
+  .comment__body {
+    max-width: 78ch;
+    margin: 8px 0 0;
+    color: var(--color-primary);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
-  .comment-card__header {
+  .comment__foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
-    gap: var(--spacing-sm);
+    gap: 8px 16px;
+    flex-wrap: wrap;
+    margin-top: 8px;
   }
 
-  .comment-card__author {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .comment__foot :global(.dash-comment__on) {
+    flex: 1 1 200px;
+    min-width: 0;
+    margin-top: 0;
   }
 
-  .comment-card__name {
-    font-weight: 600;
-    font-size: 0.875rem;
-  }
-
-  .avatar {
-    border-radius: 50%;
-    object-fit: cover;
-  }
-
-  .comment-card__body {
-    margin: 0 0 12px;
-    font-size: 0.9rem;
-    line-height: 1.6;
-    color: var(--color-primary);
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-
-  .comment-card__actions {
-    border-top: 1px solid var(--color-border);
-    padding-top: 10px;
-  }
-
-  .comment-card__block-icon {
-    display: block;
-    flex-shrink: 0;
+  .comment__foot :global(.dash-comment__actions) {
+    margin-top: 0;
   }
 </style>

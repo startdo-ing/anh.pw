@@ -1,5 +1,6 @@
 ---
 import ApiTokensManager from "../../components/ApiTokensManager.svelte"
+import DashPageHeader from "../../components/dash/DashPageHeader.astro"
 import DashLayout from "../../layouts/DashLayout.astro"
 import { getManagementApiToken } from "../../lib/auth/managementToken"
 import { listApiTokens, type ApiTokenSummary } from "../../lib/models/apiTokens"
@@ -16,9 +17,15 @@ const envTokenConfigured = Boolean(getManagementApiToken())
 const siteOrigin = (process.env.APP_URL ?? Astro.url.origin).replace(/\/$/, "")
 ---
 
-<DashLayout title="API Tokens — anh.pw">
+<DashLayout title="API tokens — anh.pw">
+  <DashPageHeader title="API tokens">
+    <Fragment slot="description">
+      Bearer tokens let an AI assistant or a script read and manage notes, posts, media and
+      settings through <code>/api/agent/*</code>. A token is shown once, when you create it.
+    </Fragment>
+  </DashPageHeader>
   {dbWarning && (
-    <div class="banner banner--error" role="alert" style="margin-bottom:var(--spacing-md);">
+    <div class="dash-note" data-tone="warn" role="alert" style="margin-bottom:16px;">
       {dbWarning}
     </div>
   )}

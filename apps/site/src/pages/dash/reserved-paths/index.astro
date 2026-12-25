@@ -1,88 +1,143 @@
 ---
+import DashEmpty from "../../../components/dash/DashEmpty.astro"
+import DashIcon from "../../../components/dash/DashIcon.svelte"
+import DashPageHeader from "../../../components/dash/DashPageHeader.astro"
 import InlineEdit from "../../../components/InlineEdit.svelte"
 import DashLayout from "../../../layouts/DashLayout.astro"
+import { countLabel } from "../../../lib/dash/format"
 import { listReservedPaths } from "../../../lib/models/slug"
 
 const paths = await listReservedPaths()
 ---
 
-<DashLayout title="Reserved Paths — anh.pw">
-  <p class="meta" style="margin-bottom:var(--spacing-md);">
-    Slugs matching these paths cannot be used for articles. Static routes like <code>/about</code> and <code>/daily</code> are listed here.
-  </p>
+<DashLayout title="Reserved paths — anh.pw">
+  <DashPageHeader title="Reserved paths">
+    <Fragment slot="description">
+      Addresses a post may never take as its slug, such as <code>/about</code> or
+      <code>/daily</code>. Reserve a path before you build a page there.
+    </Fragment>
+  </DashPageHeader>
 
-  <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
-    <span class="meta">{paths.length} reserved path{paths.length !== 1 ? "s" : ""}</span>
-    <form method="post" action="/api/dash/reserved-paths/create" class="row-actions reserved-paths-add-form">
-      <input type="text" name="path" placeholder="path-name..." class="reserved-paths-add-form__path" required />
-      <input type="text" name="note" placeholder="Note (optional)" class="reserved-paths-add-form__note" />
-      <button type="submit">+ Add</button>
+  <div class="dash-filters">
+    <form method="post" action="/api/dash/reserved-paths/create" class="dash-filters__form reserved-add">
+      <label class="dash-field" data-prefix>
+        <span class="dash-sr-only">Path</span>
+        <span class="dash-field__prefix" aria-hidden="true">/</span>
+        <input type="text" name="path" placeholder="path" required maxlength="120" autocomplete="off" class="reserved-add__path" />
+      </label>
+      <label class="dash-field">
+        <span class="dash-sr-only">Note</span>
+        <input type="text" name="note" placeholder="Why it is reserved (optional)" maxlength="200" autocomplete="off" class="reserved-add__note" />
+      </label>
+      <button type="submit" class="dash-btn">
+        <DashIcon name="plus" />
+        Reserve path
+      </button>
     </form>
   </div>
 
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Path</th>
-        <th>Note</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {paths.length === 0 && (
-        <tr><td colspan="3" class="meta" style="text-align:center; padding:var(--spacing-lg);">No reserved paths.</td></tr>
-      )}
-      {paths.map((path) => (
-        <tr>
-          <td>
-            <InlineEdit
-              client:load
-              value={path.path}
-              display={`/${path.path}`}
-              prefix="/"
-              name="path"
-              action={`/api/dash/reserved-paths/${path.id}/update`}
-              fields={{ note: path.note ?? "" }}
-              required
-              mono
-              ariaLabel={`Edit path ${path.path}`}
-            />
-          </td>
-          <td>
-            <InlineEdit
-              client:load
-              class="meta"
-              value={path.note ?? ""}
-              name="note"
-              action={`/api/dash/reserved-paths/${path.id}/update`}
-              fields={{ path: path.path }}
-              placeholder="Note (optional)"
-              ariaLabel={`Edit note for /${path.path}`}
-            />
-          </td>
-          <td class="table-actions">
-            <div class="table-actions__inner">
-              <form method="post" action={`/api/dash/reserved-paths/${path.id}/delete`} onsubmit="return confirm('Remove this reserved path?')">
-                <button type="submit" class="hit-area" data-variant="ghost" data-size="sm">🗑 Remove</button>
-              </form>
-            </div>
-          </td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
+  {paths.length === 0 ? (
+    <div class="dash-card">
+      <DashEmpty
+        icon="reserved"
+        title="No reserved paths"
+        text="Posts can use any slug right now. Reserve the addresses of your static pages so a post can never shadow them."
+      />
+    </div>
+  ) : (
+    <div class="dash-table-wrap">
+      <table class="dash-table">
+        <thead>
+          <tr>
+            <th scope="col">Path</th>
+            <th scope="col">Note</th>
+            <th scope="col"><span class="dash-sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {paths.map((path) => (
+            <tr>
+              <td>
+                <InlineEdit
+                  client:load
+                  value={path.path}
+                  display={`/${path.path}`}
+                  prefix="/"
+                  name="path"
+                  action={`/api/dash/reserved-paths/${path.id}/update`}
+                  fields={{ note: path.note ?? "" }}
+                  required
+                  mono
+                  ariaLabel={`Edit path ${path.path}`}
+                />
+              </td>
+              <td>
+                <InlineEdit
+                  client:load
+                  class="meta"
+                  value={path.note ?? ""}
+                  name="note"
+                  action={`/api/dash/reserved-paths/${path.id}/update`}
+                  fields={{ path: path.path }}
+                  placeholder="Add a note"
+                  ariaLabel={`Edit note for /${path.path}`}
+                />
+              </td>
+              <td class="dash-table__actions">
+                <div class="dash-table__actions-inner">
+                  <form
+                    method="post"
+                    action={`/api/dash/reserved-paths/${path.id}/delete`}
+                    data-confirm={`Posts will be able to use /${path.path} as their slug again.`}
+                    data-confirm-title="Release this path?"
+                    data-confirm-label="Release"
+                    data-confirm-tone="danger"
+                  >
+                    <button
+                      type="submit"
+                      class="dash-btn"
+                      data-variant="ghost"
+                      data-size="sm"
+                      data-icon-only
+                      title="Release"
+                      aria-label={`Release /${path.path}`}
+                    >
+                      <DashIcon name="trash" />
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+
+  {paths.length > 0 && (
+    <div class="dash-list-foot"><span>{countLabel(paths.length, "reserved path")}</span></div>
+  )}
 </DashLayout>
 
 <style>
-  .reserved-paths-add-form {
-    align-items: stretch;
-  }
-
-  .reserved-paths-add-form__path {
-    width: 140px;
-  }
-
-  .reserved-paths-add-form__note {
+  .reserved-add__path {
     width: 160px;
+  }
+
+  .reserved-add__note {
+    width: 280px;
+  }
+
+  @media (max-width: 640px) {
+    .reserved-add .dash-field {
+      flex: 1 1 100%;
+    }
+    .reserved-add__path,
+    .reserved-add__note {
+      width: 100%;
+    }
+    .reserved-add :global(.dash-btn) {
+      width: 100%;
+    }
   }
 </style>

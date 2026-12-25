@@ -1,132 +1,348 @@
 ---
+import DashEmpty from "../../../components/dash/DashEmpty.astro"
+import DashIcon from "../../../components/dash/DashIcon.svelte"
+import DashPageHeader from "../../../components/dash/DashPageHeader.astro"
+import DashPager from "../../../components/dash/DashPager.astro"
+import DashTime from "../../../components/dash/DashTime.astro"
 import DashLayout from "../../../layouts/DashLayout.astro"
-import { listAllContent } from "../../../lib/models/content"
-import type { ContentType, ContentStatus } from "../../../lib/models/content"
+import { createPreviewToken } from "../../../lib/auth/preview"
+import { CONTENT_TYPES } from "../../../lib/contentTypes"
+import {
+  CONTENT_STATUS_LABEL,
+  CONTENT_TYPE_ICON,
+  CONTENT_TYPE_LABEL,
+  contentStatusBadgeClass,
+  contentStatusLabel,
+  isLive,
+} from "../../../lib/dash/contentLabels"
+import {
+  buildListUrl,
+  DASH_PAGE_SIZE,
+  hasActiveFilters,
+  paginate,
+  parsePostsListParams,
+  POST_STATUS_FILTERS,
+  POSTS_DEFAULTS,
+  type PostsListParams,
+} from "../../../lib/dash/listParams"
+import {
+  countContentByStatus,
+  type DashContentRow,
+  listContentForDash,
+} from "../../../lib/dash/queries"
 
-const typeFilter = Astro.url.searchParams.get("type") as ContentType | null
-const statusFilter = Astro.url.searchParams.get("status") as ContentStatus | null
+const BASE = "/dash/posts"
+const now = new Date()
+const params = parsePostsListParams(Astro.url.searchParams)
+const link = (overrides: Partial<PostsListParams>) =>
+  buildListUrl(BASE, params, POSTS_DEFAULTS, overrides)
 
-const items = await listAllContent({
-  type: typeFilter ?? undefined,
-  status: statusFilter ?? undefined,
-})
+const counts = await countContentByStatus({ type: params.type, q: params.q, tag: params.tag })
+const pagination = paginate(counts[params.status], params.page, DASH_PAGE_SIZE)
+const items = await listContentForDash(
+  { status: params.status, type: params.type, q: params.q, tag: params.tag },
+  { sort: params.sort, limit: pagination.pageSize, offset: pagination.offset },
+)
 
-const typeLabel: Record<string, string> = {
-  post: "✏️ Post", article: "📰 Article", image: "📸 Image",
-  link: "🔗 Link", code: "💻 Code", video: "🎥 Video",
+const filtered = hasActiveFilters(params, POSTS_DEFAULTS)
+const narrowed = Boolean(params.q || params.tag || params.type !== "all")
+
+const statusLabel: Record<PostsListParams["status"], string> = {
+  all: "All",
+  ...CONTENT_STATUS_LABEL,
+  draft: "Drafts",
 }
-function getStatusBadgeClass(status: string) {
-  switch (status) {
-    case "public":
-    case "published":
-      return "badge--public"
-    case "unlisted":
-      return "badge--unlisted"
-    case "protected":
-      return "badge--protected"
-    case "scheduled":
-      return "badge--scheduled"
-    case "draft":
-    default:
-      return "badge--draft"
+
+const sortOptions: Array<{ value: PostsListParams["sort"]; label: string }> = [
+  { value: "updated", label: "Last edited" },
+  { value: "oldest", label: "Oldest edit first" },
+  { value: "published", label: "Publish date" },
+  { value: "title", label: "Title A to Z" },
+]
+
+function viewHref(item: DashContentRow): string {
+  if (item.status === "draft" || item.status === "scheduled") {
+    return `/posts/${item.slug}?preview=${createPreviewToken(item.id)}`
   }
+  return `/posts/${item.slug}`
 }
 ---
 
 <DashLayout title="Posts — anh.pw">
-  <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
-    <div class="tabs" style="border:none; margin:0; flex-wrap:wrap; gap:4px;">
-      <a href={`/dash/posts${typeFilter ? `?type=${typeFilter}` : ""}`} data-active={!statusFilter ? "true" : undefined}>All</a>
-      <a href={`/dash/posts?status=public${typeFilter ? `&type=${typeFilter}` : ""}`} data-active={statusFilter === "public" || statusFilter === "published" ? "true" : undefined}>Public</a>
-      <a href={`/dash/posts?status=unlisted${typeFilter ? `&type=${typeFilter}` : ""}`} data-active={statusFilter === "unlisted" ? "true" : undefined}>Unlisted</a>
-      <a href={`/dash/posts?status=protected${typeFilter ? `&type=${typeFilter}` : ""}`} data-active={statusFilter === "protected" ? "true" : undefined}>Protected</a>
-      <a href={`/dash/posts?status=scheduled${typeFilter ? `&type=${typeFilter}` : ""}`} data-active={statusFilter === "scheduled" ? "true" : undefined}>Scheduled</a>
-      <a href={`/dash/posts?status=draft${typeFilter ? `&type=${typeFilter}` : ""}`} data-active={statusFilter === "draft" ? "true" : undefined}>Drafts</a>
-    </div>
-    <div class="row-actions">
-      <a href="/dash/posts/new?type=article" class="btn" data-variant="secondary">📰 New Article</a>
-      <a href="/dash/posts/new" class="btn">+ New Post</a>
-    </div>
-  </div>
+  <DashPageHeader
+    title="Posts"
+    description="Everything you publish: posts, articles, links, quotes, images, code and video."
+  >
+    <a slot="actions" class="dash-btn" data-variant="secondary" href="/dash/posts/new?type=article">
+      New article
+    </a>
+    <a slot="actions" class="dash-btn" href="/dash/posts/new">
+      <DashIcon name="plus" />
+      New post
+    </a>
+  </DashPageHeader>
 
-  <div class="tabs" style="margin-bottom:var(--spacing-md); flex-wrap:wrap;">
-    <a href={`/dash/posts${statusFilter ? `?status=${statusFilter}` : ""}`} data-active={!typeFilter ? "true" : undefined}>All Types</a>
-    <a href={`/dash/posts?type=post${statusFilter ? `&status=${statusFilter}` : ""}`} data-active={typeFilter === "post" ? "true" : undefined}>✏️ Posts</a>
-    <a href={`/dash/posts?type=article${statusFilter ? `&status=${statusFilter}` : ""}`} data-active={typeFilter === "article" ? "true" : undefined}>📰 Articles</a>
-    <a href={`/dash/posts?type=image${statusFilter ? `&status=${statusFilter}` : ""}`} data-active={typeFilter === "image" ? "true" : undefined}>📸 Images</a>
-    <a href={`/dash/posts?type=link${statusFilter ? `&status=${statusFilter}` : ""}`} data-active={typeFilter === "link" ? "true" : undefined}>🔗 Links</a>
-    <a href={`/dash/posts?type=code${statusFilter ? `&status=${statusFilter}` : ""}`} data-active={typeFilter === "code" ? "true" : undefined}>💻 Code</a>
-    <a href={`/dash/posts?type=video${statusFilter ? `&status=${statusFilter}` : ""}`} data-active={typeFilter === "video" ? "true" : undefined}>🎥 Videos</a>
-  </div>
-
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Title</th>
-        <th>Type</th>
-        <th>Status</th>
-        <th>Tags</th>
-        <th>Updated</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {items.length === 0 && (
-        <tr>
-          <td colspan="6" class="meta" style="text-align:center; padding:var(--spacing-lg);">
-            No content. <a href="/dash/posts/new">Create one?</a>
-          </td>
-        </tr>
-      )}
-      {items.map((item) => (
-        <tr>
-          <td>
-            <a class="hit-area-stretch" href={`/dash/posts/${item.id}/edit`}>{item.title}</a>
-          </td>
-          <td><span class="badge" data-type={item.type}>{typeLabel[item.type] ?? item.type}</span></td>
-          <td>
-            <span class:list={["badge", getStatusBadgeClass(item.status)]}>
-              {item.status === "published" ? "public" : item.status}
-            </span>
-          </td>
-          <td class="meta">
-            {item.tagNames.slice(0, 3).join(", ")}{item.tagNames.length > 3 ? `+${item.tagNames.length - 3}` : ""}
-          </td>
-          <td class="meta">
-            {item.status === "scheduled" && item.scheduledAt ? (
-              <span title={`Scheduled: ${item.scheduledAt.toISOString()}`}>
-                🗓️ <time data-local-datetime={item.scheduledAt.toISOString()}>{item.scheduledAt.toLocaleString("vi-VN")}</time>
-              </span>
-            ) : (
-              item.updatedAt.toLocaleDateString("vi-VN")
-            )}
-          </td>
-          <td class="table-actions">
-            <div class="table-actions__inner">
-              <a href={`/posts/${item.slug}`} target="_blank" rel="noopener noreferrer" class="btn hit-area" data-variant="ghost" data-size="sm" title="Preview post">
-                Preview
-              </a>
-              <a href={`/dash/posts/${item.id}/edit`} class="btn hit-area" data-variant="ghost" data-size="sm">Edit</a>
-              <form method="post" action={`/api/dash/content/${item.id}/publish`}>
-                <button type="submit" class="hit-area" data-variant="secondary" data-size="sm">
-                  {item.status === "public" || item.status === "published" ? "Draft" : "Publish"}
-                </button>
-              </form>
-            </div>
-          </td>
-        </tr>
+  <div class="dash-filters">
+    <nav class="dash-seg" aria-label="Filter by status">
+      {POST_STATUS_FILTERS.map((status) => (
+        <a
+          href={link({ status })}
+          aria-current={params.status === status ? "true" : undefined}
+        >
+          {statusLabel[status]}
+          <span class="dash-seg__count">{counts[status]}</span>
+        </a>
       ))}
-    </tbody>
-  </table>
+    </nav>
+    <span class="dash-filters__spacer"></span>
+    <form method="get" action={BASE} class="dash-filters__form" role="search" data-dash-filter-form>
+      {params.status !== "all" && <input type="hidden" name="status" value={params.status} />}
+      {params.tag && <input type="hidden" name="tag" value={params.tag} />}
+      <label class="dash-field dash-field--search" data-icon>
+        <span class="dash-sr-only">Search posts</span>
+        <DashIcon name="search" size={15} />
+        <input
+          type="search"
+          name="q"
+          value={params.q}
+          placeholder="Search title or text"
+          autocomplete="off"
+          data-dash-search
+          aria-keyshortcuts="/"
+        />
+      </label>
+      <label class="dash-field dash-field--select">
+        <span class="dash-sr-only">Type</span>
+        <select name="type" data-dash-autosubmit data-default="">
+          <option value="" selected={params.type === "all"}>All types</option>
+          {CONTENT_TYPES.map((type) => (
+            <option value={type} selected={params.type === type}>{CONTENT_TYPE_LABEL[type]}</option>
+          ))}
+        </select>
+        <DashIcon name="chevrons-up-down" size={13} />
+      </label>
+      <label class="dash-field dash-field--select">
+        <span class="dash-sr-only">Sort by</span>
+        <select name="sort" data-dash-autosubmit data-default="updated">
+          {sortOptions.map((option) => (
+            <option value={option.value} selected={params.sort === option.value}>{option.label}</option>
+          ))}
+        </select>
+        <DashIcon name="chevrons-up-down" size={13} />
+      </label>
+      <noscript><button type="submit" class="dash-btn" data-variant="secondary">Apply</button></noscript>
+    </form>
+  </div>
 
-  <script>
-    for (const el of document.querySelectorAll<HTMLTimeElement>("time[data-local-datetime]")) {
-      const iso = el.getAttribute("data-local-datetime")
-      if (!iso) continue
-      const parsed = new Date(iso)
-      if (!Number.isNaN(parsed.getTime())) {
-        el.textContent = parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-      }
-    }
-  </script>
+  {narrowed && (
+    <div class="dash-chips">
+      <span>Showing</span>
+      {params.q && (
+        <a class="dash-chip" href={link({ q: "" })} aria-label={`Remove search “${params.q}”`}>
+          “{params.q}”
+          <DashIcon name="close" size={13} />
+        </a>
+      )}
+      {params.tag && (
+        <a class="dash-chip" href={link({ tag: "" })} aria-label={`Remove tag ${params.tag}`}>
+          #{params.tag}
+          <DashIcon name="close" size={13} />
+        </a>
+      )}
+      {params.type !== "all" && (
+        <a class="dash-chip" href={link({ type: "all" })} aria-label="Remove type filter">
+          {CONTENT_TYPE_LABEL[params.type]}
+          <DashIcon name="close" size={13} />
+        </a>
+      )}
+      <a href={link({ q: "", tag: "", type: "all" })}>Clear</a>
+    </div>
+  )}
+
+  {items.length === 0 ? (
+    <div class="dash-card">
+      {filtered ? (
+        <DashEmpty
+          icon="search"
+          title="No posts match"
+          text="Nothing fits this combination of status, type and search."
+        >
+          <a class="dash-btn" data-variant="secondary" href={BASE}>Clear all filters</a>
+        </DashEmpty>
+      ) : (
+        <DashEmpty
+          icon="posts"
+          title="No posts yet"
+          text="Write a short post, a long article, or save a link. Drafts stay private until you publish."
+        >
+          <a class="dash-btn" href="/dash/posts/new">
+            <DashIcon name="plus" />
+            New post
+          </a>
+        </DashEmpty>
+      )}
+    </div>
+  ) : (
+    <div class="dash-table-wrap">
+      <table class="dash-table">
+        <thead>
+          <tr>
+            <th scope="col">Title</th>
+            <th scope="col" class="dash-col-md">Type</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="dash-col-lg">{params.sort === "published" ? "Published" : "Edited"}</th>
+            <th scope="col"><span class="dash-sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr>
+              <td class="dash-table__main">
+                <a class="dash-table__title" href={`/dash/posts/${item.id}/edit`}>
+                  {item.title || "Untitled"}
+                </a>
+                <span class="dash-table__sub">
+                  <span class="dash-only-sm">{CONTENT_TYPE_LABEL[item.type]}</span>
+                  {item.tagNames.length > 0 && <span class="dash-table__sep dash-only-sm">·</span>}
+                  <span class="dash-table__sub-grow posts-tags">
+                    {item.tagNames.slice(0, 4).map((name) => (
+                      <a href={link({ tag: name })} title={`Show posts tagged ${name}`}>#{name}</a>
+                    ))}
+                    {item.tagNames.length > 4 && <span>+{item.tagNames.length - 4}</span>}
+                  </span>
+                </span>
+              </td>
+              <td class="dash-col-md">
+                <span class="dash-type">
+                  <DashIcon name={CONTENT_TYPE_ICON[item.type]} size={14} />
+                  {CONTENT_TYPE_LABEL[item.type]}
+                </span>
+              </td>
+              <td>
+                <span class:list={["badge", contentStatusBadgeClass(item.status)]}>
+                  {contentStatusLabel(item.status)}
+                </span>
+              </td>
+              <td class="dash-col-lg dash-table__muted">
+                {item.status === "scheduled" && item.scheduledAt ? (
+                  <span title="Goes live">
+                    <DashIcon name="clock" size={13} />{" "}
+                    <DashTime date={item.scheduledAt} mode="datetime" now={now} />
+                  </span>
+                ) : params.sort === "published" ? (
+                  item.publishedAt ? <DashTime date={item.publishedAt} mode="date" now={now} /> : "Not published"
+                ) : (
+                  <DashTime date={item.updatedAt} now={now} />
+                )}
+              </td>
+              <td class="dash-table__actions">
+                <div class="dash-table__actions-inner">
+                  {isLive(item.status) ? (
+                    <form
+                      method="post"
+                      action={`/api/dash/content/${item.id}/publish`}
+                      class="dash-col-md"
+                      data-confirm={`“${item.title}” comes off the site and goes back to drafts. Links to it will stop working until you publish it again.`}
+                      data-confirm-title="Unpublish this post?"
+                      data-confirm-label="Unpublish"
+                      data-confirm-tone="danger"
+                    >
+                      <input type="hidden" name="status" value="draft" />
+                      <button type="submit" class="dash-btn" data-variant="ghost" data-size="sm">Unpublish</button>
+                    </form>
+                  ) : item.status === "draft" || item.status === "scheduled" ? (
+                    <form
+                      method="post"
+                      action={`/api/dash/content/${item.id}/publish`}
+                      class="dash-col-md"
+                      data-confirm={`“${item.title}” goes live right away${item.status === "scheduled" ? ", ahead of its schedule" : ""}. Cross-posting runs if it is switched on for this post.`}
+                      data-confirm-title="Publish now?"
+                      data-confirm-label="Publish"
+                    >
+                      <input type="hidden" name="status" value="public" />
+                      <button type="submit" class="dash-btn" data-variant="secondary" data-size="sm">
+                        {item.status === "scheduled" ? "Publish now" : "Publish"}
+                      </button>
+                    </form>
+                  ) : null}
+                  <a
+                    class="dash-btn"
+                    data-variant="ghost"
+                    data-size="sm"
+                    data-icon-only
+                    href={viewHref(item)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={isLive(item.status) ? "View on site" : "Preview"}
+                    aria-label={`${isLive(item.status) ? "View" : "Preview"} ${item.title}`}
+                  >
+                    <DashIcon name="eye" />
+                  </a>
+                  <a
+                    class="dash-btn dash-col-md"
+                    data-variant="ghost"
+                    data-size="sm"
+                    data-icon-only
+                    href={`/dash/posts/${item.id}/edit`}
+                    title="Edit"
+                    aria-label={`Edit ${item.title}`}
+                  >
+                    <DashIcon name="edit" />
+                  </a>
+                  <form
+                    method="post"
+                    action={`/api/dash/content/${item.id}/delete`}
+                    class="dash-col-md"
+                    data-confirm={`“${item.title}” and its translations and comments are deleted for good. This cannot be undone.`}
+                    data-confirm-title="Delete this post?"
+                    data-confirm-label="Delete"
+                    data-confirm-tone="danger"
+                  >
+                    <button
+                      type="submit"
+                      class="dash-btn"
+                      data-variant="ghost"
+                      data-size="sm"
+                      data-icon-only
+                      title="Delete"
+                      aria-label={`Delete ${item.title}`}
+                    >
+                      <DashIcon name="trash" />
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+
+  <DashPager pagination={pagination} noun="post" hrefFor={(page) => link({ page })} />
 </DashLayout>
+
+<style>
+  .posts-tags {
+    display: inline-flex;
+    gap: 8px;
+  }
+
+  .posts-tags a {
+    position: relative;
+    z-index: 2;
+    color: var(--color-secondary);
+  }
+
+  .posts-tags a:hover {
+    color: var(--color-primary);
+  }
+
+  /* On touch screens the tags are labels; the whole row opens the post. */
+  @media (pointer: coarse) {
+    .posts-tags a {
+      z-index: 0;
+      pointer-events: none;
+    }
+  }
+</style>

@@ -1,5 +1,6 @@
 ---
 import ShelfManager from "../../components/ShelfManager.svelte"
+import DashPageHeader from "../../components/dash/DashPageHeader.astro"
 import DashLayout from "../../layouts/DashLayout.astro"
 import { resolveKnowledgeRefsMap } from "../../lib/models/knowledgeLinks"
 import { listShelfItems } from "../../lib/models/shelf"
@@ -15,13 +16,11 @@ for (const [key, val] of resolvedMap) {
 }
 ---
 
-<DashLayout title="Shelf — Dash — anh.pw">
-  <div class="dash-page-header" style="margin-bottom: 20px;">
-    <h1 style="margin: 0 0 6px; font-size: 1.5rem;">📚 Shelf</h1>
-    <p style="margin: 0; color: var(--color-secondary); font-size: 0.9rem;">
-      Track books, papers, videos, podcasts, and courses — linked directly to your notes and quotes.
-    </p>
-  </div>
+<DashLayout title="Shelf — anh.pw">
+  <DashPageHeader
+    title="Shelf"
+    description="Books, papers, videos, podcasts and courses you are working through, each linked to the notes and posts it led to."
+  />
 
   <ShelfManager client:load initialItems={items} initialRefLabels={refLabels} />
 </DashLayout>

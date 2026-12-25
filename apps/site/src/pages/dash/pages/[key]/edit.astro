@@ -1,4 +1,6 @@
 ---
+import DashIcon from "../../../../components/dash/DashIcon.svelte"
+import DashPageHeader from "../../../../components/dash/DashPageHeader.astro"
 import DashLayout from "../../../../layouts/DashLayout.astro"
 import PageLocaleEditor from "../../../../components/PageLocaleEditor.svelte"
 import { isLocale, LOCALES, localeLabel, type Locale } from "../../../../lib/i18n/locale"
@@ -30,13 +32,27 @@ const pagesByLocale = Object.fromEntries(
 const localeLabels = Object.fromEntries(LOCALES.map((l) => [l, localeLabel(l)])) as Record<Locale, string>
 ---
 
-<DashLayout title={`Edit: /${key} — anh.pw`}>
-  <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
-    <div class="row-actions">
-      <a href="/dash/pages" class="btn" data-variant="ghost" data-size="sm">← Pages</a>
-      <a href={`/${key}`} class="btn" data-variant="ghost" data-size="sm" target="_blank">View ↗</a>
-    </div>
-  </div>
+<DashLayout title={`Edit: /${key} — anh.pw`} crumbs={[{ label: `/${key}` }]}>
+  <DashPageHeader
+    title={pagesByLocale[initialLocale].title || `/${key}`}
+    backHref="/dash/pages"
+    backLabel="Pages"
+  >
+    <Fragment slot="description">
+      Shown at <code>/{key}</code>. Each language tab saves on its own.
+    </Fragment>
+    <a
+      slot="actions"
+      class="dash-btn"
+      data-variant="secondary"
+      href={`/${key}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <DashIcon name="eye" />
+      View page
+    </a>
+  </DashPageHeader>
 
   <PageLocaleEditor
     client:load

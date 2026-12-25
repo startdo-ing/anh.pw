@@ -1,0 +1,38 @@
+---
+/**
+ * The one page-header pattern for the console: title, one-line description and the
+ * page's primary action(s) on the right.
+ *
+ *   <DashPageHeader title="Posts" description="…">
+ *     <a slot="actions" class="dash-btn" href="/dash/posts/new">New post</a>
+ *   </DashPageHeader>
+ */
+import DashIcon from "./DashIcon.svelte"
+
+interface Props {
+  title: string
+  description?: string
+  /** Optional "back to parent" link above the title. */
+  backHref?: string
+  backLabel?: string
+}
+const { title, description, backHref, backLabel = "Back" } = Astro.props
+---
+
+<header class="dash-page-header">
+  <div class="dash-page-header__text">
+    {backHref && (
+      <a class="dash-page-header__back" href={backHref}>
+        <DashIcon name="arrow-left" size={14} />
+        {backLabel}
+      </a>
+    )}
+    <h1>{title}</h1>
+    {Astro.slots.has("description") ? (
+      <p class="dash-page-header__desc"><slot name="description" /></p>
+    ) : (
+      description && <p class="dash-page-header__desc">{description}</p>
+    )}
+  </div>
+  <div class="dash-page-header__actions"><slot name="actions" /></div>
+</header>

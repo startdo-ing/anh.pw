@@ -1,0 +1,20 @@
+---
+/** Empty state: what is missing, why, and what to do next. */
+import type { DashIconName } from "../../lib/dash/icons"
+import DashIcon from "./DashIcon.svelte"
+
+interface Props {
+  icon: DashIconName
+  title: string
+  text?: string
+  size?: "sm" | "md"
+}
+const { icon, title, text, size = "md" } = Astro.props
+---
+
+<div class="dash-empty" data-size={size}>
+  <span class="dash-empty__icon"><DashIcon name={icon} size={18} /></span>
+  <p class="dash-empty__title">{title}</p>
+  {text && <p class="dash-empty__text">{text}</p>}
+  <div class="dash-empty__actions"><slot /></div>
+</div>

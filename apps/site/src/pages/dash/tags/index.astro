@@ -1,73 +1,196 @@
 ---
+import DashEmpty from "../../../components/dash/DashEmpty.astro"
+import DashIcon from "../../../components/dash/DashIcon.svelte"
+import DashPageHeader from "../../../components/dash/DashPageHeader.astro"
 import InlineEdit from "../../../components/InlineEdit.svelte"
 import DashLayout from "../../../layouts/DashLayout.astro"
+import { countLabel } from "../../../lib/dash/format"
+import {
+  buildListUrl,
+  parseTagsListParams,
+  TAGS_DEFAULTS,
+  type TagsListParams,
+} from "../../../lib/dash/listParams"
 import { getTagsWithCounts } from "../../../lib/models/tags"
 
-const tags = await getTagsWithCounts()
+const BASE = "/dash/tags"
+const params = parseTagsListParams(Astro.url.searchParams)
+const link = (overrides: Partial<TagsListParams>) =>
+  buildListUrl(BASE, params, TAGS_DEFAULTS, overrides)
+
+const allTags = await getTagsWithCounts()
+const needle = params.q.toLowerCase()
+const tags = allTags
+  .filter((tag) => !needle || tag.name.toLowerCase().includes(needle) || tag.slug.includes(needle))
+  .sort((a, b) =>
+    params.sort === "most"
+      ? b.count - a.count || a.name.localeCompare(b.name)
+      : params.sort === "least"
+        ? a.count - b.count || a.name.localeCompare(b.name)
+        : a.name.localeCompare(b.name),
+  )
+const unused = allTags.filter((tag) => tag.count === 0).length
 ---
 
 <DashLayout title="Tags — anh.pw">
-  <div class="row-actions" style="margin-bottom:var(--spacing-md); justify-content:space-between;">
-    <span class="meta">{tags.length} tag{tags.length !== 1 ? "s" : ""} total</span>
-    <form method="post" action="/api/dash/tags/create" class="row-actions tags-add-form">
-      <input type="text" name="name" placeholder="New tag name..." class="tags-add-form__input" required />
-      <button type="submit">+ Add Tag</button>
+  <DashPageHeader
+    title="Tags"
+    description={`${countLabel(allTags.length, "tag")}${unused > 0 ? `, ${unused} not used by any post` : ""}. Click a name to rename it; the change applies to every post that uses it.`}
+  />
+
+  <div class="dash-filters">
+    <form method="get" action={BASE} class="dash-filters__form" role="search" data-dash-filter-form>
+      <label class="dash-field dash-field--search" data-icon>
+        <span class="dash-sr-only">Search tags</span>
+        <DashIcon name="search" size={15} />
+        <input
+          type="search"
+          name="q"
+          value={params.q}
+          placeholder="Search tags"
+          autocomplete="off"
+          data-dash-search
+          aria-keyshortcuts="/"
+        />
+      </label>
+      <label class="dash-field dash-field--select">
+        <span class="dash-sr-only">Sort by</span>
+        <select name="sort" data-dash-autosubmit data-default="name">
+          <option value="name" selected={params.sort === "name"}>Name A to Z</option>
+          <option value="most" selected={params.sort === "most"}>Most used</option>
+          <option value="least" selected={params.sort === "least"}>Least used</option>
+        </select>
+        <DashIcon name="chevrons-up-down" size={13} />
+      </label>
+      <noscript><button type="submit" class="dash-btn" data-variant="secondary">Apply</button></noscript>
+    </form>
+    <span class="dash-filters__spacer"></span>
+    <form method="post" action="/api/dash/tags/create" class="dash-filters__form tags-add">
+      <label class="dash-field" data-prefix>
+        <span class="dash-sr-only">New tag name</span>
+        <span class="dash-field__prefix" aria-hidden="true">#</span>
+        <input type="text" name="name" placeholder="new-tag" required maxlength="60" autocomplete="off" />
+      </label>
+      <button type="submit" class="dash-btn">
+        <DashIcon name="plus" />
+        Add tag
+      </button>
     </form>
   </div>
 
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Tag</th>
-        <th>Slug</th>
-        <th>Posts</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {tags.length === 0 && (
-        <tr><td colspan="4" class="meta" style="text-align:center; padding:var(--spacing-lg);">No tags yet.</td></tr>
+  {tags.length === 0 ? (
+    <div class="dash-card">
+      {params.q ? (
+        <DashEmpty icon="search" title="No tags match" text={`Nothing is called “${params.q}”.`}>
+          <a class="dash-btn" data-variant="secondary" href={link({ q: "" })}>Clear search</a>
+        </DashEmpty>
+      ) : (
+        <DashEmpty
+          icon="tags"
+          title="No tags yet"
+          text="Tags group posts by topic. Add one here, or type a new tag while writing a post."
+        />
       )}
-      {tags.map((tag) => (
-        <tr>
-          <td>
-            <InlineEdit
-              client:load
-              class="tags-name"
-              value={tag.name}
-              display={`#${tag.name}`}
-              prefix="#"
-              name="name"
-              action={`/api/dash/tags/${tag.id}/update`}
-              required
-              ariaLabel={`Rename tag ${tag.name}`}
-            />
-          </td>
-          <td class="meta">{tag.slug}</td>
-          <td>{tag.count}</td>
-          <td class="table-actions">
-            <div class="table-actions__inner">
-              <form method="post" action={`/api/dash/tags/${tag.id}/delete`} onsubmit="return confirm('Delete this tag? It will be removed from all posts.')">
-                <button type="submit" class="hit-area" data-variant="ghost" data-size="sm">🗑 Delete</button>
-              </form>
-            </div>
-          </td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
+    </div>
+  ) : (
+    <div class="dash-table-wrap">
+      <table class="dash-table">
+        <thead>
+          <tr>
+            <th scope="col">Tag</th>
+            <th scope="col" class="dash-col-md">Slug</th>
+            <th scope="col" data-num>Posts</th>
+            <th scope="col"><span class="dash-sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {tags.map((tag) => (
+            <tr>
+              <td>
+                <InlineEdit
+                  client:load
+                  class="tags-name"
+                  value={tag.name}
+                  display={`#${tag.name}`}
+                  prefix="#"
+                  name="name"
+                  action={`/api/dash/tags/${tag.id}/update`}
+                  required
+                  ariaLabel={`Rename tag ${tag.name}`}
+                />
+              </td>
+              <td class="dash-col-md dash-table__muted"><code>{tag.slug}</code></td>
+              <td data-num>
+                {tag.count > 0 ? (
+                  <a href={`/dash/posts?tag=${encodeURIComponent(tag.slug)}`} title={`Show posts tagged ${tag.name}`}>
+                    {tag.count}
+                  </a>
+                ) : (
+                  <span class="dash-table__muted">Unused</span>
+                )}
+              </td>
+              <td class="dash-table__actions">
+                <div class="dash-table__actions-inner">
+                  <form
+                    method="post"
+                    action={`/api/dash/tags/${tag.id}/delete`}
+                    data-confirm={
+                      tag.count > 0
+                        ? `#${tag.name} is removed from ${countLabel(tag.count, "post")}. The posts themselves stay.`
+                        : `#${tag.name} is not used by any post.`
+                    }
+                    data-confirm-title="Delete this tag?"
+                    data-confirm-label="Delete"
+                    data-confirm-tone="danger"
+                  >
+                    <button
+                      type="submit"
+                      class="dash-btn"
+                      data-variant="ghost"
+                      data-size="sm"
+                      data-icon-only
+                      title="Delete"
+                      aria-label={`Delete tag ${tag.name}`}
+                    >
+                      <DashIcon name="trash" />
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+
+  {tags.length > 0 && (
+    <div class="dash-list-foot">
+      <span>
+        {params.q ? `${tags.length} of ${allTags.length} tags` : countLabel(tags.length, "tag")}
+      </span>
+    </div>
+  )}
 </DashLayout>
 
 <style>
-  .tags-add-form {
-    align-items: stretch;
-  }
-
-  .tags-add-form__input {
+  .tags-add input {
     width: 180px;
   }
 
   :global(.tags-name .inline-edit__label) {
-    font-weight: 600;
+    font-weight: 550;
+  }
+
+  @media (max-width: 640px) {
+    .tags-add {
+      flex-wrap: nowrap;
+    }
+    .tags-add .dash-field {
+      flex: 1;
+    }
+    .tags-add input {
+      width: 100%;
+    }
   }
 </style>

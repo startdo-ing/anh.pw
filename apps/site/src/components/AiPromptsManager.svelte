@@ -177,7 +177,7 @@
   <section class="prompts-card">
     <div class="card-header">
       <div>
-        <h2 class="card-title">⚡ Universal AI Provider Configuration</h2>
+        <h2 class="card-title">AI provider</h2>
         <p class="card-desc">
           Connect to any AI provider (Google Gemini, OpenAI, OpenRouter, Groq, DeepSeek, Ollama) using an endpoint and API key.
         </p>
@@ -191,7 +191,7 @@
           disabled={testingConnection}
           onclick={testConnection}
         >
-          {testingConnection ? "Testing…" : "🔌 Test Connection"}
+          {testingConnection ? "Testing…" : "Test connection"}
         </button>
         <button
           type="button"
@@ -201,7 +201,7 @@
           disabled={configSaving}
           onclick={saveConfig}
         >
-          {configSaving ? "Saving…" : "Save AI Settings"}
+          {configSaving ? "Saving…" : "Save AI settings"}
         </button>
       </div>
     </div>
@@ -243,9 +243,9 @@
               value={config.hasApiKey ? `Configured in ENV (${config.maskedApiKey})` : "Not set (Requires AI_API_KEY in server environment)"}
             />
             {#if config.hasApiKey}
-              <span class="badge badge--public">Active 🟢</span>
+              <span class="badge badge--public">Configured</span>
             {:else}
-              <span class="badge badge--draft">Missing ⚠️</span>
+              <span class="badge badge--pending">Not set</span>
             {/if}
           </div>
           <small class="field-hint">
@@ -260,7 +260,7 @@
   <section class="prompts-card">
     <div class="card-header">
       <div>
-        <h2 class="card-title">📝 AI System Prompts</h2>
+        <h2 class="card-title">System prompts</h2>
         <p class="card-desc">
           Customize the system instructions used by AI for drafting articles and translating content into multiple languages.
         </p>
@@ -275,7 +275,7 @@
           <TabsList class="prompt-tabs" aria-label="AI System Prompts">
             {#each prompts as p (p.key)}
               <TabsTab value={p.key} class="prompt-tab-btn">
-                <span>{p.key === "article_writing" ? "✨" : p.key === "article_improve" ? "🪄" : "🌐"} {p.name}</span>
+                <span>{p.name}</span>
               </TabsTab>
             {/each}
           </TabsList>
@@ -328,7 +328,7 @@
                       disabled={savingPromptKey === p.key}
                       onclick={() => savePrompt(p)}
                     >
-                      {savingPromptKey === p.key ? "Saving…" : "💾 Save Prompt"}
+                      {savingPromptKey === p.key ? "Saving…" : "Save prompt"}
                     </button>
                   </div>
                 </div>
@@ -425,11 +425,18 @@
     display: block;
   }
 
+  /* Selected tab = filled pill, heavier weight. No coloured edge bar. */
   :global(.prompt-tabs) {
     display: flex;
-    gap: var(--spacing-xs);
-    border-bottom: 1px solid var(--color-border);
+    gap: 2px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 3px;
+    border-radius: var(--radius-lg);
+    background: color-mix(in oklab, var(--color-secondary) 8%, transparent);
     margin-bottom: var(--spacing-md);
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   :global(.prompt-tab-btn) {
@@ -439,12 +446,13 @@
     font-weight: 500;
     color: var(--color-secondary);
     border: none;
-    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-md);
     background: transparent;
+    white-space: nowrap;
     cursor: pointer;
     transition:
       color 150ms ease,
-      border-color 150ms ease;
+      background-color 150ms ease;
   }
 
   :global(.prompt-tab-btn:hover) {
@@ -453,8 +461,11 @@
 
   :global(.prompt-tab-btn[data-selected]) {
     color: var(--color-primary);
-    font-weight: 600;
-    border-bottom-color: var(--color-tertiary);
+    font-weight: 650;
+    background: var(--color-surface);
+    box-shadow:
+      0 0 0 1px var(--color-border),
+      0 1px 2px color-mix(in srgb, #191918 8%, transparent);
   }
 
   .prompt-meta-row {

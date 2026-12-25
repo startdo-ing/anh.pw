@@ -22,6 +22,26 @@ export interface AggregatedArticleStats {
   recentTrending: ArticleStatItem[]
 }
 
+function candidateKeyFiles(): string[] {
+  return [
+    process.env.GA_KEY_FILE,
+    process.env.GOOGLE_APPLICATION_CREDENTIALS,
+    "/etc/startdoing/google-analytics.json",
+    path.resolve(process.cwd(), ".credentials/google-analytics.json"),
+    path.resolve(process.cwd(), "../../.credentials/google-analytics.json"),
+    "/home/brian/notes-with-ai/.credentials/google-analytics.json",
+  ].filter((p): p is string => typeof p === "string" && p.trim().length > 0)
+}
+
+/**
+ * True when Google Analytics Data API credentials can be located (env JSON or a key
+ * file). Only checks presence: it never reads, parses or returns the credentials.
+ */
+export function hasArticleAnalyticsCredentials(): boolean {
+  if (process.env.GA_CREDENTIALS_JSON?.trim()) return true
+  return candidateKeyFiles().some((keyPath) => existsSync(keyPath))
+}
+
 function getGaClient(): { client: BetaAnalyticsDataClient | null; propertyId: string } {
   const propertyId =
     process.env.GA_PROPERTY_ID?.trim() ||
@@ -38,16 +58,7 @@ function getGaClient(): { client: BetaAnalyticsDataClient | null; propertyId: st
     }
   }
 
-  const possibleKeyFiles = [
-    process.env.GA_KEY_FILE,
-    process.env.GOOGLE_APPLICATION_CREDENTIALS,
-    "/etc/startdoing/google-analytics.json",
-    path.resolve(process.cwd(), ".credentials/google-analytics.json"),
-    path.resolve(process.cwd(), "../../.credentials/google-analytics.json"),
-    "/home/brian/notes-with-ai/.credentials/google-analytics.json",
-  ].filter((p): p is string => typeof p === "string" && p.trim().length > 0)
-
-  for (const keyPath of possibleKeyFiles) {
+  for (const keyPath of candidateKeyFiles()) {
     if (!existsSync(keyPath)) continue
     try {
       const client = new BetaAnalyticsDataClient({ keyFilename: keyPath })

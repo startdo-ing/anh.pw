@@ -72,7 +72,7 @@ function getStatusBadgeClass(status: string) {
 }
 ---
 
-<DashLayout title={`Edit: ${item.title} — anh.pw`} flush={true}>
+<DashLayout title={`Edit: ${item.title} — anh.pw`} flush={true} crumbs={[{ label: item.title || "Untitled" }]}>
   <PostComposer
     client:load
     mode="edit"
