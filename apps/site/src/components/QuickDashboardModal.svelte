@@ -7,20 +7,32 @@
     DialogDescription,
     DialogTitle,
   } from "@ui-sdk/svelte/dialog"
-  import { createTranslator, localeToDateLocale, type Locale } from "../lib/i18n"
-  import type { MessageKey } from "../lib/i18n/messages"
-  import {
-    DEEPSEEK_MODEL_PRICES,
-    DEEPSEEK_PRICING_URL,
-    formatCountdown,
-    formatUsdPerMillion,
-    getDeepSeekPriceSnapshot,
-    VIETNAM_TIME_ZONE,
-  } from "../lib/deepseek/pricingSchedule"
-  import { getDayLunarAlmanac } from "../lib/lunar/vietnameseLunar"
+  import { tick, untrack } from "svelte"
+  import type { GoalSummaryDto } from "../lib/goals/goalHelpers"
+  import { createTranslator, type Locale } from "../lib/i18n"
   import type { SidebarStats } from "../lib/notes/listing"
+  import {
+    addQuickWidget,
+    defaultQuickLayout,
+    hiddenQuickWidgets,
+    moveQuickWidget,
+    packQuickWidgets,
+    parseQuickLayout,
+    QUICK_LAYOUT_STORAGE_KEY,
+    QUICK_WIDGET_SIZES,
+    type QuickWidget,
+    type QuickWidgetSize,
+    type QuickWidgetType,
+    removeQuickWidget,
+    resizeQuickWidget,
+    resolveQuickDropIndex,
+  } from "../lib/notes/quickWidgets"
   import type { ProjectedScheduleOccurrence } from "../lib/relationships/scheduleResolver"
-  import AnalogClock from "./AnalogClock.svelte"
+  import QuickWidgetContent, {
+    type QuickList,
+    type QuickMemo,
+    type QuickOpenView,
+  } from "./quick/QuickWidgetContent.svelte"
 
   interface Props {
     open: boolean
@@ -28,10 +40,19 @@
     stats: SidebarStats
     upcoming: ProjectedScheduleOccurrence[]
     relationshipsReady: boolean
+    todayDateStr: string
+    goals: GoalSummaryDto[]
+    goalsReady: boolean
+    /** Called each time the board opens, however it was opened (button, key, link). */
+    onOpened: () => void
     onClose: () => void
     onOpenLunar: () => void
     onOpenOccurrence: (occurrence: ProjectedScheduleOccurrence) => void
-    onOpenView: (view: "people" | "tasks" | "timeline" | "trash") => void
+    onOpenView: (view: QuickOpenView) => void
+    onOpenPinned: () => void
+    onOpenSpace: (name: string) => void
+    onOpenNote: (id: string) => void
+    onNoteCaptured: () => void
   }
 
   const {
@@ -40,118 +61,370 @@
     stats,
     upcoming,
     relationshipsReady,
+    todayDateStr,
+    goals,
+    goalsReady,
+    onOpened,
     onClose,
     onOpenLunar,
     onOpenOccurrence,
     onOpenView,
+    onOpenPinned,
+    onOpenSpace,
+    onOpenNote,
+    onNoteCaptured,
   }: Props = $props()
 
-  const translator = $derived(createTranslator(locale))
-  const t = $derived(translator.t)
-  const dateLocale = $derived(localeToDateLocale(locale))
+  const DRAG_THRESHOLD_PX = 4
+  const SETTLE_MS = 260
+  const EDGE_SCROLL_PX = 56
+  /** The sticky title bar covers the top of the scroll area. */
+  const HEADER_PX = 64
+  const LIST_LIMIT = 12
 
-  let nowMs = $state(Date.now())
-  const now = $derived(new Date(nowMs))
-  const snapshot = $derived(getDeepSeekPriceSnapshot(now))
-  const almanac = $derived(getDayLunarAlmanac(snapshot.vietnam.dateStr))
-  const remaining = $derived(formatCountdown(snapshot.msUntilChange))
-  const weekdayLabel = $derived(
-    new Intl.DateTimeFormat(dateLocale, {
-      timeZone: VIETNAM_TIME_ZONE,
-      weekday: "long",
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    }).format(now),
-  )
-  const clockLabel = $derived(
-    new Intl.DateTimeFormat(dateLocale, {
-      timeZone: VIETNAM_TIME_ZONE,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).format(now),
-  )
+  const t = $derived(createTranslator(locale).t)
+  const widgetName = (type: QuickWidgetType) => t(`quick.widget.${type}`)
 
-  const holidayLabel = $derived.by(() => {
-    if (!snapshot.holidayId) return null
-    const key = `quick.holiday.${snapshot.holidayId}` as MessageKey
-    return t(key)
+  // ── Layout ──────────────────────────────────────────────────────────────
+  let layout = $state.raw<QuickWidget[]>(defaultQuickLayout())
+  /** Element order in the DOM. Follows `layout` only once movement has settled,
+      because moving an element cancels the transition it is running. */
+  let domOrder = $state.raw<QuickWidgetType[]>(defaultQuickLayout().map((widget) => widget.type))
+  let customizing = $state(false)
+  let animating = $state(false)
+  let announcement = $state("")
+  let settleTimer: ReturnType<typeof setTimeout> | undefined
+
+  let gridEl = $state<HTMLDivElement | null>(null)
+  let scrollEl = $state<HTMLDivElement | null>(null)
+  let gridWidth = $state(0)
+
+  const columns = $derived(gridWidth < 640 ? 2 : 4)
+  const gap = $derived(gridWidth < 640 ? 10 : 14)
+  const rowHeight = $derived(gridWidth < 640 ? 158 : 172)
+  const colStep = $derived((gridWidth + gap) / columns)
+  const rowStep = $derived(rowHeight + gap)
+
+  // ── Drag ────────────────────────────────────────────────────────────────
+  interface DragState {
+    type: QuickWidgetType
+    pointerId: number
+    /** Where inside the widget it was grabbed. */
+    grabX: number
+    grabY: number
+    startX: number
+    startY: number
+    clientX: number
+    clientY: number
+    /** Top-left corner of the lifted widget, in grid pixels. */
+    x: number
+    y: number
+    lifted: boolean
+    index: number
+  }
+  let drag = $state<DragState | null>(null)
+  let scrollFrame = 0
+
+  /** What the board looks like right now, including the slot a drag would drop into. */
+  const shownLayout = $derived(
+    drag?.lifted ? moveQuickWidget(layout, drag.type, drag.index) : layout,
+  )
+  const cards = $derived.by(() => {
+    const placements = packQuickWidgets(shownLayout, columns)
+    return new Map(
+      shownLayout.map((widget, index) => {
+        const spot = placements[index]
+        return [
+          widget.type,
+          {
+            size: widget.size,
+            index,
+            x: spot.col * colStep,
+            y: spot.row * rowStep,
+            width: spot.cols * colStep - gap,
+            height: spot.rows * rowStep - gap,
+            bottom: spot.row + spot.rows,
+          },
+        ] as const
+      }),
+    )
   })
+  const boardHeight = $derived(
+    Math.max(0, ...[...cards.values()].map((card) => card.bottom)) * rowStep - gap,
+  )
+  const hidden = $derived(hiddenQuickWidgets(layout))
 
-  const reasonLabel = $derived.by(() => {
-    if (snapshot.reason === "peak-window") return t("quick.reasonPeak")
-    if (snapshot.reason === "weekend") return t("quick.reasonWeekend")
-    if (snapshot.reason === "holiday") {
-      return holidayLabel
-        ? t("quick.reasonHoliday", { holiday: holidayLabel })
-        : t("quick.reasonHolidayGeneric")
+  function readStoredLayout(): QuickWidget[] {
+    try {
+      return parseQuickLayout(localStorage.getItem(QUICK_LAYOUT_STORAGE_KEY))
+    } catch {
+      return defaultQuickLayout()
     }
-    return t("quick.reasonOutside")
-  })
+  }
 
-  const visibleUpcoming = $derived(upcoming.slice(0, 4))
-  const hiddenUpcoming = $derived(Math.max(0, upcoming.length - visibleUpcoming.length))
+  function settle() {
+    animating = true
+    clearTimeout(settleTimer)
+    settleTimer = setTimeout(async () => {
+      if (drag) return
+      animating = false
+      const focused = document.activeElement
+      domOrder = layout.map((widget) => widget.type)
+      await tick()
+      if (focused instanceof HTMLElement && document.activeElement !== focused) {
+        if (gridEl?.contains(focused)) focused.focus({ preventScroll: true })
+      }
+    }, SETTLE_MS)
+  }
 
-  const livePrices = $derived.by(() => {
-    const kind = snapshot.kind
-    return [
-      {
-        model: "flash" as const,
-        label: t("quick.flash"),
-        cacheHit: DEEPSEEK_MODEL_PRICES.flash.cacheHit[kind],
-        cacheMiss: DEEPSEEK_MODEL_PRICES.flash.cacheMiss[kind],
-        output: DEEPSEEK_MODEL_PRICES.flash.output[kind],
-      },
-      {
-        model: "pro" as const,
-        label: t("quick.pro"),
-        cacheHit: DEEPSEEK_MODEL_PRICES.pro.cacheHit[kind],
-        cacheMiss: DEEPSEEK_MODEL_PRICES.pro.cacheMiss[kind],
-        output: DEEPSEEK_MODEL_PRICES.pro.output[kind],
-      },
+  function commitLayout(next: QuickWidget[]) {
+    layout = next
+    const types = next.map((widget) => widget.type)
+    domOrder = [
+      ...domOrder.filter((type) => types.includes(type)),
+      ...types.filter((type) => !domOrder.includes(type)),
     ]
-  })
-
-  const dial = $derived.by(() => {
-    const cx = 60
-    const cy = 60
-    const radius = 46
-    const polar = (minutes: number) => {
-      const angle = (minutes / (24 * 60)) * Math.PI * 2 - Math.PI / 2
-      return [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius] as const
+    try {
+      localStorage.setItem(QUICK_LAYOUT_STORAGE_KEY, JSON.stringify(next))
+    } catch {
+      // Storage blocked: the layout still applies until the page is reloaded.
     }
-    const arcs = snapshot.todayPeakWindowsVietnam.map((window) => {
-      const [startHour, startMinute] = window.start.split(":").map(Number)
-      const [endHour, endMinute] = window.end.split(":").map(Number)
-      const start = startHour * 60 + startMinute
-      const end = endHour * 60 + endMinute
-      const [x1, y1] = polar(start)
-      const [x2, y2] = polar(end)
-      return `M ${x1} ${y1} A ${radius} ${radius} 0 0 1 ${x2} ${y2}`
+    settle()
+  }
+
+  function moveTo(type: QuickWidgetType, index: number) {
+    const next = moveQuickWidget(layout, type, index)
+    commitLayout(next)
+    announcement = t("quick.moved", {
+      name: widgetName(type),
+      position: next.findIndex((widget) => widget.type === type) + 1,
+      total: next.length,
     })
-    const nowMinutes =
-      snapshot.vietnam.hour * 60 + snapshot.vietnam.minute + snapshot.vietnam.second / 60
-    const [nx, ny] = polar(nowMinutes)
-    return { arcs, nx, ny }
-  })
+  }
+
+  async function removeWidget(type: QuickWidgetType) {
+    commitLayout(removeQuickWidget(layout, type))
+    await tick()
+    document.querySelector<HTMLElement>(`[data-add-widget="${type}"]`)?.focus()
+  }
+
+  async function addWidget(type: QuickWidgetType) {
+    commitLayout(addQuickWidget(layout, type))
+    await tick()
+    const card = gridEl?.querySelector<HTMLElement>(`[data-widget="${type}"]`)
+    card?.querySelector<HTMLElement>(".quick-grip")?.focus({ preventScroll: true })
+    card?.scrollIntoView({ block: "nearest" })
+  }
+
+  function startDrag(event: PointerEvent, type: QuickWidgetType) {
+    if (event.button !== 0 || drag || !gridEl) return
+    const target = event.target as HTMLElement
+    const onGrip = Boolean(target.closest(".quick-grip"))
+    // The whole card is a handle while customising, but only for a mouse:
+    // on touch that would leave nowhere to scroll from.
+    if (!onGrip) {
+      if (!customizing || event.pointerType !== "mouse" || target.closest("button")) return
+      event.preventDefault()
+    }
+    const card = cards.get(type)
+    if (!card) return
+    const origin = gridEl.getBoundingClientRect()
+    drag = {
+      type,
+      pointerId: event.pointerId,
+      grabX: event.clientX - origin.left - card.x,
+      grabY: event.clientY - origin.top - card.y,
+      startX: event.clientX,
+      startY: event.clientY,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      x: card.x,
+      y: card.y,
+      lifted: false,
+      index: card.index,
+    }
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  }
+
+  function updateDrag() {
+    if (!drag || !gridEl) return
+    const origin = gridEl.getBoundingClientRect()
+    drag.x = drag.clientX - origin.left - drag.grabX
+    drag.y = drag.clientY - origin.top - drag.grabY
+    drag.index = resolveQuickDropIndex(
+      layout,
+      drag.type,
+      { col: drag.x / colStep, row: drag.y / rowStep },
+      columns,
+    )
+  }
+
+  function edgeScroll() {
+    if (!drag?.lifted || !scrollEl) return
+    const box = scrollEl.getBoundingClientRect()
+    const above = box.top + HEADER_PX + EDGE_SCROLL_PX - drag.clientY
+    const below = drag.clientY - (box.bottom - EDGE_SCROLL_PX)
+    const speed = above > 0 ? -above : below > 0 ? below : 0
+    if (speed) {
+      const before = scrollEl.scrollTop
+      scrollEl.scrollTop += Math.max(-14, Math.min(14, speed * 0.25))
+      if (scrollEl.scrollTop !== before) updateDrag()
+    }
+    scrollFrame = requestAnimationFrame(edgeScroll)
+  }
+
+  function handlePointerMove(event: PointerEvent) {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    drag.clientX = event.clientX
+    drag.clientY = event.clientY
+    if (!drag.lifted) {
+      const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY)
+      if (moved < DRAG_THRESHOLD_PX) return
+      drag.lifted = true
+      animating = true
+      clearTimeout(settleTimer)
+      scrollFrame = requestAnimationFrame(edgeScroll)
+    }
+    updateDrag()
+  }
+
+  function endDrag(commit: boolean) {
+    if (!drag) return
+    const { type, lifted, index } = drag
+    cancelAnimationFrame(scrollFrame)
+    drag = null
+    if (!lifted) return
+    if (commit) moveTo(type, index)
+    else settle()
+  }
+
+  function handleGripKeydown(event: KeyboardEvent, type: QuickWidgetType) {
+    const index = layout.findIndex((widget) => widget.type === type)
+    const target = {
+      ArrowLeft: index - 1,
+      ArrowUp: index - 1,
+      ArrowRight: index + 1,
+      ArrowDown: index + 1,
+      Home: 0,
+      End: layout.length - 1,
+    }[event.key]
+    if (target === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (target >= 0 && target < layout.length) moveTo(type, target)
+  }
+
+  /** Escape backs out one step at a time: cancel the drag, leave customising, then close. */
+  function handleEscape(event: KeyboardEvent) {
+    if (!open || event.key !== "Escape" || !(drag || customizing)) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (drag) endDrag(false)
+    else customizing = false
+  }
+
+  // ── Data ────────────────────────────────────────────────────────────────
+  let nowMs = $state(Date.now())
+  let tasks = $state.raw<QuickList>({ status: "idle", memos: [] })
+  let pinned = $state.raw<QuickList>({ status: "idle", memos: [] })
+  let draft = $state("")
+  let captureState = $state<"idle" | "saving" | "saved" | "failed">("idle")
+  let listSeq = 0
+
+  async function fetchList(query: string): Promise<QuickMemo[] | null> {
+    try {
+      const res = await fetch(`/api/notes?${query}&limit=${LIST_LIMIT}`)
+      if (!res.ok) return null
+      const data = (await res.json()) as { memos?: QuickMemo[] }
+      return Array.isArray(data.memos) ? data.memos : null
+    } catch {
+      return null
+    }
+  }
+
+  async function loadLists() {
+    const seq = ++listSeq
+    // Reopening keeps the previous rows on screen while the new ones load.
+    if (tasks.status !== "ready") tasks = { status: "loading", memos: [] }
+    if (pinned.status !== "ready") pinned = { status: "loading", memos: [] }
+    const [taskMemos, pinnedMemos] = await Promise.all([
+      fetchList("filter=tasks&taskScope=agenda"),
+      fetchList("filter=pinned"),
+    ])
+    if (seq !== listSeq) return
+    tasks = taskMemos ? { status: "ready", memos: taskMemos } : { status: "error", memos: [] }
+    pinned = pinnedMemos ? { status: "ready", memos: pinnedMemos } : { status: "error", memos: [] }
+  }
+
+  async function saveCapture() {
+    const content = draft.trim()
+    if (!content || captureState === "saving") return
+    captureState = "saving"
+    try {
+      const res = await fetch("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, visibility: "private" }),
+      })
+      if (!res.ok) throw new Error("Failed to save note")
+      // Keep anything typed while the request was running.
+      if (draft.trim() === content) draft = ""
+      captureState = "saved"
+      onNoteCaptured()
+      void loadLists()
+    } catch {
+      captureState = "failed"
+    }
+  }
 
   $effect(() => {
     if (!open) return
-    nowMs = Date.now()
+    untrack(() => {
+      nowMs = Date.now()
+      layout = readStoredLayout()
+      domOrder = layout.map((widget) => widget.type)
+      captureState = "idle"
+      onOpened()
+      void loadLists()
+    })
     const timer = window.setInterval(() => {
       nowMs = Date.now()
     }, 1000)
-    return () => window.clearInterval(timer)
+    return () => {
+      window.clearInterval(timer)
+      clearTimeout(settleTimer)
+      cancelAnimationFrame(scrollFrame)
+      drag = null
+      animating = false
+      customizing = false
+    }
   })
-
-  function occurrenceGlyph(source: ProjectedScheduleOccurrence["source"]): string {
-    if (source === "birthday") return "🎂"
-    if (source === "mr") return "🤝"
-    return "📅"
-  }
 </script>
+
+<svelte:window
+  onkeydowncapture={handleEscape}
+  onpointermove={handlePointerMove}
+  onpointerup={(event) => {
+    if (event.pointerId === drag?.pointerId) endDrag(true)
+  }}
+  onpointercancel={(event) => {
+    if (event.pointerId === drag?.pointerId) endDrag(false)
+  }}
+/>
+
+{#snippet sizeIcon(size: QuickWidgetSize)}
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <rect x="1" y="1" width="14" height="14" rx="3" fill="currentColor" opacity="0.22" />
+    <rect
+      x="1"
+      y="1"
+      width={size === "wide" || size === "large" ? 14 : 7}
+      height={size === "tall" || size === "large" ? 14 : 7}
+      rx="2.5"
+      fill="currentColor"
+    />
+  </svg>
+{/snippet}
 
 <Dialog
   {open}
@@ -161,144 +434,190 @@
 >
   <DialogBackdrop class="quick-dash-backdrop" />
   <DialogContent class="quick-dash-card" initialFocus="content">
-    <header class="quick-dash-header">
-      <div>
-        <DialogTitle class="quick-dash-title">{t("quick.title")}</DialogTitle>
-        <DialogDescription class="quick-dash-desc">{t("quick.subtitle")}</DialogDescription>
-      </div>
-      <DialogClose class="quick-dash-close" aria-label={t("quick.closeAria")} title={t("quick.closeTitle")}>
-        ✕
-      </DialogClose>
-    </header>
-
-    <div class="quick-dash-body">
-      <section class="quick-block quick-block--clock" aria-label={t("quick.now")}>
-        <p class="quick-kicker">{t("quick.now")}</p>
-        <p class="quick-clock-sr">{clockLabel}</p>
-        <AnalogClock
-          hour={snapshot.vietnam.hour}
-          minute={snapshot.vietnam.minute}
-          second={snapshot.vietnam.second}
-        />
-        <p class="quick-date">{weekdayLabel} · ICT</p>
-        {#if almanac}
-          <button type="button" class="quick-lunar" onclick={onOpenLunar}>
-            <span>{almanac.lunarShortLabel} ÂL</span>
-            <span>{almanac.lunarMonthLabel}</span>
-            <span>{almanac.canChiYear}</span>
-            {#if almanac.lunarHoliday}
-              <span>{almanac.lunarHoliday}</span>
-            {/if}
+    <div class="quick-scroll" bind:this={scrollEl}>
+      <header class="quick-head">
+        <div class="quick-head-text">
+          <DialogTitle class="quick-dash-title">{t("quick.title")}</DialogTitle>
+          <DialogDescription class="quick-dash-desc">{t("quick.subtitle")}</DialogDescription>
+        </div>
+        <div class="quick-head-actions">
+          <button
+            type="button"
+            class={["quick-btn", { "is-primary": customizing }]}
+            aria-pressed={customizing}
+            onclick={() => {
+              customizing = !customizing
+            }}
+          >
+            {customizing ? t("quick.done") : t("quick.customize")}
           </button>
-        {/if}
-      </section>
+          <DialogClose
+            class="quick-dash-close"
+            aria-label={t("quick.closeAria")}
+            title={t("quick.closeTitle")}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </DialogClose>
+        </div>
+      </header>
 
-      <section class="quick-block quick-block--rate" data-rate={snapshot.kind} aria-label={t("quick.deepseek")}>
-        <div class="quick-rate-stage">
-          <svg class="quick-rate-dial" viewBox="0 0 120 120" aria-hidden="true">
-            <circle class="quick-rate-track" cx="60" cy="60" r="46" />
-            {#each dial.arcs as arc (arc)}
-              <path class="quick-rate-peak" d={arc} />
-            {/each}
-            <line class="quick-rate-needle" x1="60" y1="60" x2={dial.nx} y2={dial.ny} />
-            <circle class="quick-rate-hub" cx="60" cy="60" r="4.5" />
-          </svg>
-          <div class="quick-rate-copy">
-            <p class="quick-kicker">{t("quick.deepseek")}</p>
-            <p class="quick-rate-status">
-              {snapshot.kind === "peak" ? t("quick.peak") : t("quick.offpeak")}
-            </p>
-            <p class="quick-rate-remain">
-              {snapshot.kind === "peak"
-                ? t("quick.endsIn", { remaining })
-                : t("quick.startsIn", { remaining })}
-            </p>
-            <p class="quick-muted quick-reason">{reasonLabel}</p>
-            {#if snapshot.todayPeakWindowsVietnam.length > 0}
-              <p class="quick-muted quick-windows">
-                {t("quick.todayWindows", {
-                  windows: snapshot.todayPeakWindowsVietnam
-                    .map((window) => `${window.start}–${window.end}`)
-                    .join(" · "),
-                })}
-              </p>
+      <div class="quick-inner">
+        {#if customizing}
+          <section class="quick-tray" aria-label={t("quick.addWidgets")}>
+            {#if hidden.length === 0}
+              <p>{t("quick.allShown")}</p>
             {:else}
-              <p class="quick-muted quick-windows">{t("quick.noPeakToday")}</p>
-            {/if}
-            <p class="quick-muted quick-beijing">{t("quick.beijingNow", { time: snapshot.beijing.timeStr })}</p>
-            {#if !snapshot.scheduleVerified}
-              <p class="quick-warn">{t("quick.unverified")}</p>
-            {/if}
-          </div>
-        </div>
-
-        <div class="quick-price-row">
-          {#each livePrices as price (price.model)}
-            <div class="quick-price">
-              <strong>{price.label}</strong>
-              <span>{t("quick.cacheHit")} {formatUsdPerMillion(price.cacheHit)}</span>
-              <span>{t("quick.cacheMiss")} {formatUsdPerMillion(price.cacheMiss)}</span>
-              <span>{t("quick.output")} {formatUsdPerMillion(price.output)}</span>
-            </div>
-          {/each}
-        </div>
-        <a class="quick-link" href={DEEPSEEK_PRICING_URL} target="_blank" rel="noreferrer">
-          {t("quick.pricingLink")}
-        </a>
-      </section>
-
-      <section class="quick-block quick-block--coming" aria-label={t("quick.comingUp")}>
-        <div class="quick-block-head">
-          <h3>{t("quick.comingUp")}</h3>
-          <button type="button" class="quick-link" onclick={() => onOpenView("people")}>
-            {t("quick.openPeople")}
-          </button>
-        </div>
-        {#if !relationshipsReady}
-          <p class="quick-muted">{t("quick.comingUpLoading")}</p>
-        {:else if upcoming.length === 0}
-          <p class="quick-muted">{t("quick.comingUpEmpty")}</p>
-        {:else}
-          <ul>
-            {#each visibleUpcoming as occ (occ.occurrenceKey)}
-              <li>
-                <button type="button" onclick={() => onOpenOccurrence(occ)}>
-                  <span aria-hidden="true">{occurrenceGlyph(occ.source)}</span>
-                  <span class="quick-occ-date">
-                    {occ.occurrenceDateStr.slice(5)}{occ.startTime ? ` ${occ.startTime}` : ""}
-                  </span>
-                  <strong>{occ.title}</strong>
+              <p>{t("quick.addWidgets")}</p>
+              {#each hidden as type (type)}
+                <button
+                  type="button"
+                  class="quick-btn"
+                  data-add-widget={type}
+                  onclick={() => addWidget(type)}
+                >
+                  + {widgetName(type)}
                 </button>
-              </li>
-            {/each}
-          </ul>
-          {#if hiddenUpcoming > 0}
-            <p class="quick-muted">{t("quick.moreComing", { count: hiddenUpcoming })}</p>
-          {/if}
+              {/each}
+            {/if}
+            <button
+              type="button"
+              class="quick-btn quick-reset"
+              onclick={() => commitLayout(defaultQuickLayout())}
+            >
+              {t("quick.reset")}
+            </button>
+          </section>
+        {:else if layout.length === 0}
+          <p class="quick-empty">{t("quick.emptyBoard")}</p>
         {/if}
-      </section>
 
-      <section class="quick-block quick-block--stats" aria-label={t("quick.notes")}>
-        <h3>{t("quick.notes")}</h3>
-        <div class="quick-stat-grid">
-          <button type="button" onclick={() => onOpenView("timeline")}>
-            <strong>{stats.total}</strong>
-            <span>{t("quick.notesTotal")}</span>
-          </button>
-          <button type="button" onclick={() => onOpenView("timeline")}>
-            <strong>{stats.pinnedCount}</strong>
-            <span>{t("quick.pinned")}</span>
-          </button>
-          <button type="button" onclick={() => onOpenView("tasks")}>
-            <strong>{stats.tasksCount}</strong>
-            <span>{t("quick.tasks")}</span>
-          </button>
-          <button type="button" onclick={() => onOpenView("trash")}>
-            <strong>{stats.trashCount ?? 0}</strong>
-            <span>{t("quick.trash")}</span>
-          </button>
+        <div
+          class="quick-grid"
+          class:is-animating={animating}
+          class:is-customizing={customizing}
+          bind:this={gridEl}
+          bind:clientWidth={gridWidth}
+          style:height="{Math.max(0, boardHeight)}px"
+        >
+          {#if gridWidth > 0}
+            {#if drag?.lifted}
+              {@const slot = cards.get(drag.type)}
+              {#if slot}
+                <div
+                  class="quick-slot"
+                  style:width="{slot.width}px"
+                  style:height="{slot.height}px"
+                  style:transform="translate({slot.x}px, {slot.y}px)"
+                ></div>
+              {/if}
+            {/if}
+            {#each domOrder as type (type)}
+              {@const card = cards.get(type)}
+              {#if card}
+                {@const lifted = drag?.lifted && drag.type === type}
+                <!-- svelte-ignore a11y_no_static_element_interactions (the grip button is the accessible handle) -->
+                <section
+                  class="quick-card"
+                  class:is-lifted={lifted}
+                  data-widget={type}
+                  data-size={card.size}
+                  aria-label={widgetName(type)}
+                  style:width="{card.width}px"
+                  style:height="{card.height}px"
+                  style:transform={lifted && drag
+                    ? `translate(${drag.x}px, ${drag.y}px)`
+                    : `translate(${card.x}px, ${card.y}px)`}
+                  onpointerdown={(event) => startDrag(event, type)}
+                >
+                  <header class="quick-card-head">
+                    <h3>{widgetName(type)}</h3>
+                    {#if customizing}
+                      <button
+                        type="button"
+                        class="quick-remove"
+                        aria-label={t("quick.removeWidget", { name: widgetName(type) })}
+                        title={t("quick.removeWidget", { name: widgetName(type) })}
+                        onclick={() => removeWidget(type)}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+                          <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                        </svg>
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      class="quick-grip"
+                      aria-label={t("quick.moveWidget", { name: widgetName(type) })}
+                      onkeydown={(event) => handleGripKeydown(event, type)}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        {#each [3, 8, 13] as y (y)}
+                          <circle cx="5.5" cy={y} r="1.35" />
+                          <circle cx="10.5" cy={y} r="1.35" />
+                        {/each}
+                      </svg>
+                    </button>
+                  </header>
+
+                  <div class="quick-card-body" inert={customizing || Boolean(drag?.lifted)}>
+                    <QuickWidgetContent
+                      {type}
+                      size={card.size}
+                      {locale}
+                      {nowMs}
+                      {todayDateStr}
+                      {stats}
+                      {upcoming}
+                      upcomingReady={relationshipsReady}
+                      {goals}
+                      {goalsReady}
+                      {tasks}
+                      {pinned}
+                      {draft}
+                      {captureState}
+                      onDraft={(value) => {
+                        draft = value
+                        if (captureState !== "saving") captureState = "idle"
+                      }}
+                      onCapture={saveCapture}
+                      onRetryLists={loadLists}
+                      {onOpenLunar}
+                      {onOpenOccurrence}
+                      {onOpenView}
+                      {onOpenPinned}
+                      {onOpenSpace}
+                      {onOpenNote}
+                    />
+                  </div>
+
+                  {#if customizing}
+                    <div
+                      class="quick-sizes"
+                      role="group"
+                      aria-label={t("quick.sizeOf", { name: widgetName(type) })}
+                    >
+                      {#each QUICK_WIDGET_SIZES[type] as size (size)}
+                        <button
+                          type="button"
+                          aria-pressed={card.size === size}
+                          aria-label={t(`quick.size.${size}`)}
+                          title={t(`quick.size.${size}`)}
+                          onclick={() => commitLayout(resizeQuickWidget(layout, type, size))}
+                        >
+                          {@render sizeIcon(size)}
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                </section>
+              {/if}
+            {/each}
+          {/if}
         </div>
-      </section>
+        <p class="quick-live" aria-live="polite">{announcement}</p>
+      </div>
     </div>
   </DialogContent>
 </Dialog>
@@ -316,414 +635,325 @@
     max-width: none;
     max-height: none;
     margin: 0;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    background:
-      radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--color-tertiary, #c84b31) 10%, transparent), transparent 42%),
-      var(--color-neutral, #f5f2eb);
-    color: var(--color-primary, #1c1917);
+    padding: 0;
+    overflow: hidden;
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    overflow: hidden;
-    padding: 0;
+    background: var(--color-neutral);
+    color: var(--color-primary);
   }
 
-  .quick-dash-header {
+  .quick-head,
+  .quick-inner {
+    width: 100%;
+    max-width: 1240px;
+    margin-inline: auto;
+    padding-inline: clamp(0.75rem, 2.4vw, 1.5rem);
+  }
+
+  .quick-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--color-neutral);
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.85rem 1.1rem 0.35rem;
+    padding-block: max(0.9rem, env(safe-area-inset-top, 0px)) 0.7rem;
   }
-
+  .quick-head-text {
+    min-width: 0;
+  }
+  .quick-head-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+  }
   :global(.quick-dash-title) {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.25rem;
+    font-weight: 650;
     letter-spacing: -0.02em;
   }
-
   :global(.quick-dash-desc) {
-    margin: 0.15rem 0 0;
-    color: var(--color-secondary, #655d53);
-    font-size: 0.78rem;
+    margin: 0.1rem 0 0;
+    color: var(--color-secondary);
+    font-size: 0.82rem;
   }
 
+  .quick-btn {
+    height: 34px;
+    padding: 0 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: inherit;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 140ms var(--ease-out);
+  }
+  .quick-btn:active {
+    transform: scale(0.97);
+  }
+  .quick-btn.is-primary {
+    border-color: transparent;
+    background: var(--color-tertiary);
+    color: #fff;
+  }
   :global(.quick-dash-close) {
-    width: 40px;
-    height: 40px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
     border: 0;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--color-primary, #1c1917) 6%, transparent);
+    border-radius: var(--radius-md);
+    background: none;
     color: inherit;
     cursor: pointer;
-    font-size: 1rem;
   }
 
-  .quick-dash-body {
-    display: grid;
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
-    grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.9fr);
-    gap: clamp(0.55rem, 1.4vh, 0.9rem);
-    min-height: 0;
-    padding: 0.4rem 1.1rem 1rem;
-    overflow: hidden;
+  .quick-scroll {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .quick-inner {
+    padding-block: 0.3rem max(1.5rem, env(safe-area-inset-bottom, 0px));
   }
 
-  .quick-block {
-    min-height: 0;
-    overflow: hidden;
-    border-radius: 8px;
-    padding: clamp(0.7rem, 1.6vh, 1.05rem);
-    background: var(--color-surface, #fff);
-    box-shadow: 0 1px 0 color-mix(in srgb, #1c1917 6%, transparent);
-  }
-
-  .quick-block--clock {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.15rem;
-    background:
-      linear-gradient(180deg, #1c1917, #2a2420);
-    color: #f5f2eb;
-    --clock-ink: #f3d7b0;
-  }
-
-  .quick-block--clock .quick-kicker,
-  .quick-block--clock .quick-date {
-    color: color-mix(in srgb, #f5f2eb 72%, transparent);
-  }
-
-  .quick-kicker,
-  .quick-block-head h3,
-  .quick-block--stats h3 {
-    margin: 0;
-    font-size: 0.7rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-secondary, #655d53);
-  }
-
-  .quick-clock-sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-
-  .quick-date,
-  .quick-muted,
-  .quick-rate-remain {
-    margin: 0.35rem 0 0;
-    font-size: clamp(0.74rem, 1.5vh, 0.86rem);
-  }
-
-  .quick-lunar {
+  .quick-tray {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem 0.7rem;
-    margin-top: 0.7rem;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: #f3d7b0;
-    font: inherit;
-    font-size: 0.86rem;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .quick-rate-stage {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.85rem;
     align-items: center;
-    min-height: 0;
-  }
-
-  .quick-rate-dial {
-    width: clamp(108px, 18vh, 168px);
-    height: clamp(108px, 18vh, 168px);
-  }
-
-  .quick-rate-track,
-  .quick-rate-peak {
-    fill: none;
-    stroke-width: 10;
-  }
-
-  .quick-rate-track {
-    stroke: color-mix(in srgb, var(--color-secondary, #655d53) 28%, transparent);
-  }
-
-  .quick-rate-peak {
-    stroke: var(--color-tertiary, #c84b31);
-    stroke-linecap: butt;
-  }
-
-  .quick-rate-needle {
-    stroke: var(--color-primary, #1c1917);
-    stroke-width: 2.2;
-    stroke-linecap: round;
-  }
-
-  .quick-rate-hub {
-    fill: var(--color-accent-teal, #0f766e);
-  }
-
-  .quick-block--rate[data-rate="peak"] .quick-rate-hub {
-    fill: var(--color-tertiary, #c84b31);
-  }
-
-  .quick-rate-status {
-    margin: 0.2rem 0 0;
-    font-size: clamp(1.35rem, 3.2vh, 1.9rem);
-    font-weight: 700;
-    letter-spacing: -0.03em;
-  }
-
-  .quick-block--rate[data-rate="peak"] .quick-rate-status {
-    color: var(--color-tertiary, #c84b31);
-  }
-
-  .quick-block--rate[data-rate="offpeak"] .quick-rate-status {
-    color: var(--color-accent-teal, #0f766e);
-  }
-
-  .quick-muted {
-    color: var(--color-secondary, #655d53);
-  }
-
-  .quick-warn {
-    margin: 0.3rem 0 0;
-    color: var(--color-tertiary, #c84b31);
-    font-size: 0.76rem;
-  }
-
-  .quick-price-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem;
-    margin-top: 0.7rem;
-  }
-
-  .quick-price {
-    display: grid;
-    gap: 0.12rem;
-    padding: 0.45rem 0.55rem;
-    border-radius: 8px;
-    background: var(--color-surface-subtle, #faf8f4);
-    font-size: 0.72rem;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-secondary, #655d53);
-  }
-
-  .quick-price strong {
-    color: var(--color-primary, #1c1917);
-    font-size: 0.76rem;
-  }
-
-  .quick-link {
-    display: inline-flex;
-    margin-top: 0.45rem;
-    border: 0;
-    background: transparent;
-    color: var(--color-tertiary, #c84b31);
-    font: inherit;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-    padding: 0;
-    text-decoration: none;
-  }
-
-  .quick-block-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
-  }
-
-  .quick-block--coming ul {
-    list-style: none;
-    margin: 0.45rem 0 0;
-    padding: 0;
-    display: grid;
-    gap: 0.32rem;
-  }
-
-  .quick-block--coming li button {
-    width: 100%;
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
     gap: 0.45rem;
-    align-items: center;
-    text-align: left;
-    border: 0;
-    background: var(--color-surface-subtle, #faf8f4);
-    border-radius: 6px;
-    padding: 0.38rem 0.5rem;
-    cursor: pointer;
-    font: inherit;
-    color: inherit;
+    margin-bottom: 0.9rem;
+    font-size: 0.84rem;
+  }
+  .quick-tray p {
+    margin: 0 0.35rem 0 0;
+    color: var(--color-secondary);
+  }
+  .quick-reset {
+    margin-left: auto;
+    border-color: transparent;
+    background: none;
+    color: var(--color-secondary);
+  }
+  .quick-empty {
+    margin: 18vh 0 0;
+    color: var(--color-secondary);
+    text-align: center;
   }
 
-  .quick-block--coming strong {
+  .quick-grid {
+    position: relative;
+  }
+  .quick-card,
+  .quick-slot {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: var(--radius-lg);
+  }
+  .quick-card {
+    container: quick-card / size;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
+    background: var(--color-surface);
+    box-shadow:
+      0 0 0 1px var(--color-border),
+      var(--shadow-card);
+  }
+  .quick-slot {
+    background: var(--color-surface-active);
+    opacity: 0.6;
+  }
+
+  /* Widgets only glide when something was moved, not when the window resizes. */
+  .is-animating .quick-card:not(.is-lifted) {
+    transition: transform 240ms var(--ease-out);
+  }
+  .quick-card.is-lifted {
+    z-index: 2;
+    cursor: grabbing;
+    box-shadow:
+      0 0 0 1px var(--color-border-strong),
+      0 18px 40px -12px rgb(28 25 23 / 0.35);
+  }
+  .is-customizing .quick-card {
+    cursor: grab;
+    user-select: none;
+  }
+
+  .quick-card-head {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 38px;
+    padding: 0.25rem 0.4rem 0 0.95rem;
+  }
+  .quick-card-head h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
-  .quick-occ-date {
-    color: var(--color-secondary, #655d53);
-    font-variant-numeric: tabular-nums;
-    font-size: 0.76rem;
-  }
-
-  .quick-stat-grid {
+  .quick-grip,
+  .quick-remove {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.45rem;
-    margin-top: 0.55rem;
-  }
-
-  .quick-stat-grid button {
+    flex-shrink: 0;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     border: 0;
-    background: var(--color-surface-subtle, #faf8f4);
-    border-radius: 8px;
-    padding: 0.55rem 0.5rem;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--color-secondary);
     cursor: pointer;
-    font: inherit;
-    color: inherit;
-    text-align: left;
+  }
+  .quick-grip {
+    cursor: grab;
+    opacity: 0.45;
+    touch-action: none;
+    transition: opacity 140ms ease;
+  }
+  .is-lifted .quick-grip {
+    cursor: grabbing;
+  }
+  .quick-grip:focus-visible,
+  .is-customizing .quick-grip,
+  .is-lifted .quick-grip {
+    opacity: 1;
+  }
+  .quick-grip:focus-visible,
+  .quick-remove:focus-visible,
+  .quick-btn:focus-visible,
+  .quick-sizes button:focus-visible {
+    outline: 2px solid var(--color-tertiary);
+    outline-offset: 1px;
   }
 
-  .quick-stat-grid strong {
-    display: block;
-    font-size: 1.25rem;
-    font-variant-numeric: tabular-nums;
+  .quick-card-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+    padding: 0.1rem 0.95rem 0.8rem;
+    transition: opacity 160ms ease;
+  }
+  .is-customizing .quick-card-body {
+    opacity: 0.4;
   }
 
-  .quick-stat-grid span {
-    color: var(--color-secondary, #655d53);
-    font-size: 0.74rem;
+  .quick-sizes {
+    position: absolute;
+    bottom: 0.7rem;
+    left: 50%;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow:
+      0 0 0 1px var(--color-border-strong),
+      var(--shadow-card);
+    transform: translateX(-50%);
+  }
+  .quick-sizes button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--color-secondary);
+    cursor: pointer;
+  }
+  .quick-sizes button[aria-pressed="true"] {
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
   }
 
-  :global(html[data-theme="dark"]) :global(.quick-dash-card),
-  :global(html.dark) :global(.quick-dash-card) {
-    background: #141210;
-    color: #f5f2eb;
+  .quick-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
-  :global(html[data-theme="dark"]) .quick-block,
-  :global(html.dark) .quick-block {
-    background: #1c1917;
+  @media (hover: hover) and (pointer: fine) {
+    .quick-card:hover .quick-grip {
+      opacity: 1;
+    }
+    .quick-grip:hover,
+    .quick-remove:hover,
+    .quick-sizes button:not([aria-pressed="true"]):hover,
+    :global(.quick-dash-close:hover) {
+      background: var(--color-surface-hover);
+    }
+    .quick-btn:not(.is-primary):hover {
+      background: var(--color-surface-hover);
+    }
+    .quick-btn.is-primary:hover {
+      background: var(--color-tertiary-hover);
+    }
   }
 
-  :global(html[data-theme="dark"]) .quick-block--clock,
-  :global(html.dark) .quick-block--clock {
-    background: #0c0b0a;
+  @media (pointer: coarse) {
+    .quick-btn,
+    :global(.quick-dash-close) {
+      height: 40px;
+    }
+    :global(.quick-dash-close) {
+      width: 40px;
+    }
+    .quick-grip,
+    .quick-remove {
+      width: 36px;
+      height: 36px;
+    }
+    .quick-sizes button {
+      width: 38px;
+      height: 36px;
+    }
   }
 
-  :global(html[data-theme="dark"]) .quick-price,
-  :global(html.dark) .quick-price,
-  :global(html[data-theme="dark"]) .quick-block--coming li button,
-  :global(html.dark) .quick-block--coming li button,
-  :global(html[data-theme="dark"]) .quick-stat-grid button,
-  :global(html.dark) .quick-stat-grid button {
-    background: #26211c;
-  }
-
-  @media (max-width: 820px) {
-    .quick-dash-body {
-      grid-template-columns: 1fr;
-      grid-template-rows: auto minmax(0, 1fr) auto auto;
-      padding: 0.25rem 0.7rem 0.7rem;
-    }
-
-    .quick-block--clock {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: center;
-      column-gap: 0.85rem;
-      row-gap: 0.2rem;
-    }
-
-    .quick-block--clock .quick-kicker {
-      grid-column: 1 / -1;
-    }
-
-    .quick-block--clock :global(.analog-clock) {
-      grid-column: 1;
-      grid-row: 2 / span 2;
-    }
-
-    .quick-block--clock .quick-date,
-    .quick-block--clock .quick-lunar {
-      grid-column: 2;
-      margin-top: 0;
-    }
-
-    .quick-rate-stage {
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: start;
-    }
-
-    .quick-rate-dial {
-      width: 92px;
-      height: 92px;
-    }
-
-    .quick-price-row {
-      grid-template-columns: 1fr 1fr;
-    }
-
-    .quick-block--coming {
-      min-height: 4.6rem;
-    }
-
-    .quick-block--coming .quick-muted {
-      white-space: normal;
-    }
-
-    .quick-block--coming li:nth-child(n + 3) {
+  @media (max-width: 639px) {
+    :global(.quick-dash-desc) {
       display: none;
     }
-
-    .quick-stat-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+    .quick-card-head {
+      padding-left: 0.75rem;
     }
-
-    .quick-stat-grid button {
-      padding: 0.4rem 0.3rem;
-    }
-
-    .quick-stat-grid strong {
-      font-size: 1.05rem;
+    .quick-card-body {
+      padding: 0 0.75rem 0.65rem;
     }
   }
 
-  @media (max-height: 720px) {
-    :global(.quick-dash-desc),
-    .quick-reason,
-    .quick-beijing {
-      display: none;
-    }
-
-    .quick-block--clock :global(.analog-clock) {
-      width: 88px;
-      height: 88px;
-    }
-
-    .quick-rate-dial {
-      width: 76px;
-      height: 76px;
-    }
-
-    .quick-price-row {
-      margin-top: 0.4rem;
+  @media (prefers-reduced-motion: reduce) {
+    .is-animating .quick-card:not(.is-lifted),
+    .quick-btn {
+      transition: none;
     }
   }
 </style>

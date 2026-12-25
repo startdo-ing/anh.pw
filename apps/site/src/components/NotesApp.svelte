@@ -848,10 +848,12 @@
   function openQuickDashboard() {
     isLunarModalOpen = false
     isQuickDashboardOpen = true
-    if (!hasLoadedRelationships) {
-      void fetchRelationships({ silent: true })
-    }
     syncUrl()
+  }
+
+  function loadQuickDashboardData() {
+    if (!hasLoadedRelationships) void fetchRelationships({ silent: true })
+    if (!hasLoadedGoals) void fetchGoals({ silent: true })
   }
 
   function closeQuickDashboard() {
@@ -5769,76 +5771,79 @@
         {/if}
       </div>
 
-      <div class="header-quick-tools">
-        <button
-          type="button"
-          class="refresh-header-btn"
-          class:is-refreshing={isRefreshingData}
-          disabled={isRefreshingData}
-          aria-label="Refresh notes data"
-          title="Refresh data"
-          onclick={() => void refreshCurrentViewData({ manual: true })}
-        >
-          <svg
-            class="refresh-header-icon"
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+      <!-- One group for every action button, so phones can give them a row of their own. -->
+      <div class="header-actions">
+        <div class="header-quick-tools">
+          <button
+            type="button"
+            class="refresh-header-btn"
+            class:is-refreshing={isRefreshingData}
+            disabled={isRefreshingData}
+            aria-label="Refresh notes data"
+            title="Refresh data"
+            onclick={() => void refreshCurrentViewData({ manual: true })}
           >
-            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-            <path d="M3 3v5h5" />
-            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-            <path d="M16 16h5v5" />
-          </svg>
-          <span class="refresh-btn-label">{isRefreshingData ? "Refreshing..." : "Refresh"}</span>
-        </button>
-        <button
-          type="button"
-          class="lunar-header-btn"
-          aria-label={messages["lunar.openAria"]}
-          title={messages["lunar.openTitle"]}
-          onclick={() => openLunarLookup()}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-          </svg>
-          <span class="lunar-btn-label">{messages["lunar.navLabel"]}</span>
-        </button>
-        <button
-          type="button"
-          class="clipboard-note-btn"
-          disabled={isReadingClipboard || isSubmitting}
-          aria-label="Create note from clipboard"
-          title="New note from clipboard (Shift+N · Shift+Click to quick-save)"
-          onclick={(e) => void createNoteFromClipboard(e.shiftKey ? "quick" : "modal")}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-          </svg>
-          <span class="clipboard-note-label">{isReadingClipboard ? "Reading..." : "Clipboard"}</span>
-        </button>
-      </div>
+            <svg
+              class="refresh-header-icon"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
+            <span class="refresh-btn-label">{isRefreshingData ? "Refreshing..." : "Refresh"}</span>
+          </button>
+          <button
+            type="button"
+            class="lunar-header-btn"
+            aria-label={messages["lunar.openAria"]}
+            title={messages["lunar.openTitle"]}
+            onclick={() => openLunarLookup()}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <span class="lunar-btn-label">{messages["lunar.navLabel"]}</span>
+          </button>
+          <button
+            type="button"
+            class="clipboard-note-btn"
+            disabled={isReadingClipboard || isSubmitting}
+            aria-label="Create note from clipboard"
+            title="New note from clipboard (Shift+N · Shift+Click to quick-save)"
+            onclick={(e) => void createNoteFromClipboard(e.shiftKey ? "quick" : "modal")}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+            </svg>
+            <span class="clipboard-note-label">{isReadingClipboard ? "Reading..." : "Clipboard"}</span>
+          </button>
+        </div>
 
-      <div class="header-new-group">
-        <button
-          type="button"
-          class="new-note-btn"
-          aria-label={isMobileTasksNew ? "Create new task" : "Create new note"}
-          title={isMobileTasksNew ? "Create new task (N)" : "Create new note (N)"}
-          onclick={openHeaderNewNoteModal}
-        >
-          <span class="plus-icon">+</span>
-          <span class="new-note-label">New</span>
-        </button>
+        <div class="header-new-group">
+          <button
+            type="button"
+            class="new-note-btn"
+            aria-label={isMobileTasksNew ? "Create new task" : "Create new note"}
+            title={isMobileTasksNew ? "Create new task (N)" : "Create new note (N)"}
+            onclick={openHeaderNewNoteModal}
+          >
+            <span class="plus-icon">+</span>
+            <span class="new-note-label">New</span>
+          </button>
 
-        <DeepSeekPriceChip locale={resolvedLocale} onclick={toggleQuickDashboard} />
+          <DeepSeekPriceChip locale={resolvedLocale} onclick={toggleQuickDashboard} />
+        </div>
       </div>
 
       <span class="header-divider header-divider--utilities" aria-hidden="true"></span>
@@ -8161,8 +8166,12 @@
     {stats}
     upcoming={upcoming7DayOccurrences}
     relationshipsReady={hasLoadedRelationships}
+    onOpened={loadQuickDashboardData}
     onClose={closeQuickDashboard}
     onOpenLunar={() => openLunarLookup()}
+    {todayDateStr}
+    goals={goalsList}
+    goalsReady={hasLoadedGoals}
     onOpenOccurrence={(occ) => {
       closeQuickDashboard()
       openScheduleOccurrence(occ)
@@ -8171,6 +8180,21 @@
       closeQuickDashboard()
       void switchPrimaryView(view)
     }}
+    onOpenPinned={() => {
+      closeQuickDashboard()
+      filterOnlyPinned = true
+      void switchPrimaryView("timeline")
+    }}
+    onOpenSpace={(name) => {
+      closeQuickDashboard()
+      activeSpace = name
+      void switchPrimaryView("timeline")
+    }}
+    onOpenNote={(id) => {
+      closeQuickDashboard()
+      void openNoteRightDrawer(id)
+    }}
+    onNoteCaptured={() => applyFilterChange({ skipUrlSync: true })}
   />
 
   <NoteTemplatesModal
@@ -8466,6 +8490,11 @@
     gap: 0.45rem;
     flex-shrink: 0;
     min-width: 0;
+  }
+
+  /* Transparent on wide screens: its children sit directly in the header row. */
+  .header-actions {
+    display: contents;
   }
 
   .header-quick-tools {
@@ -9299,20 +9328,26 @@
     }
   }
 
-  @media (max-width: 679px) {
+  /*
+   * Phones and small tablets: two rows, never three.
+   *   row 1  [sidebar] [search ................] [profile]
+   *   row 2  [Refresh] [Âm lịch] [Clipboard] [+ New]
+   * The profile menu is pinned to the top-right corner; the action buttons get
+   * the second row because they do not fit beside the search field.
+   */
+  @media (max-width: 899px) {
     .notes-header {
       --header-btn-half-gap: 0.2rem;
-      flex-wrap: wrap;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
       align-items: center;
-      align-items: safe center;
       gap: 0.45rem 0.4rem;
       padding: max(0.5rem, env(safe-area-inset-top, 0px)) 0.65rem 0.5rem;
     }
 
     .header-left {
-      flex: 0 0 auto;
-      order: 1;
+      grid-column: 1;
+      grid-row: 1;
       gap: 0.4rem;
     }
 
@@ -9337,89 +9372,12 @@
       display: contents;
     }
 
-    .refresh-header-btn,
-    button.refresh-header-btn,
-    .lunar-header-btn,
-    button.lunar-header-btn,
-    .clipboard-note-btn,
-    button.clipboard-note-btn {
-      order: 2;
-      position: relative !important;
-      flex: 1 1 auto;
-      min-width: 0;
-      height: 34px !important;
-      padding: 0 0.42rem !important;
-      gap: 0.22rem !important;
-      font-size: 0.72rem !important;
-    }
-
-    .refresh-header-btn svg,
-    .lunar-header-btn svg,
-    .clipboard-note-btn svg {
-      width: 13px;
-      height: 13px;
-      flex-shrink: 0;
-    }
-
-    .new-note-btn,
-    button.new-note-btn {
-      order: 3;
-      position: relative !important;
-      flex: 1 1 auto;
-      min-width: 0;
-      height: 34px !important;
-      padding: 0 0.5rem !important;
-      gap: 0.22rem !important;
-      font-size: 0.72rem !important;
-    }
-
-    .notes-header :global(.notes-app-menu__trigger) {
-      order: 5;
-      position: relative;
-      flex-shrink: 0;
-    }
-
-    /* Seamless hit area: expand each top-row button's tap target across the even gap */
-    .sidebar-toggle-btn::before,
-    button.sidebar-toggle-btn::before,
-    .refresh-header-btn::before,
-    button.refresh-header-btn::before,
-    .lunar-header-btn::before,
-    button.lunar-header-btn::before,
-    .clipboard-note-btn::before,
-    button.clipboard-note-btn::before,
-    .notes-header :global(.notes-app-menu__trigger)::before {
-      content: "";
-      position: absolute;
-      inset-block: -9px -6px;
-      inset-inline: calc(-1 * var(--header-btn-half-gap) - 1px);
-      pointer-events: inherit;
-    }
-
-    .sidebar-toggle-btn::before,
-    button.sidebar-toggle-btn::before {
-      left: calc(-0.65rem - 1px);
-    }
-
-    .notes-header :global(.notes-app-menu__trigger)::before {
-      right: calc(-0.65rem - 1px);
-    }
-
-    .new-note-btn::before,
-    button.new-note-btn::before {
-      content: "";
-      position: absolute;
-      inset-block: -8px -5px;
-      inset-inline: calc(-1 * var(--header-btn-half-gap));
-      pointer-events: inherit;
-    }
-
     .search-box {
-      order: 5;
-      flex: 1 0 100%;
+      grid-column: 2;
+      grid-row: 1;
       min-inline-size: 0;
       min-width: 0;
-      width: 100%;
+      width: auto;
     }
 
     .search-box input {
@@ -9436,10 +9394,83 @@
       display: none;
     }
 
+    .notes-header :global(.notes-app-menu__trigger) {
+      grid-column: 3;
+      grid-row: 1;
+      justify-self: end;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .header-actions {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      min-width: 0;
+    }
+
+    .refresh-header-btn,
+    button.refresh-header-btn,
+    .lunar-header-btn,
+    button.lunar-header-btn,
+    .clipboard-note-btn,
+    button.clipboard-note-btn,
+    .new-note-btn,
+    button.new-note-btn {
+      position: relative !important;
+      /* Share the row, but let a longer label ("Clipboard") keep the room it needs. */
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 36px !important;
+      padding: 0 0.45rem !important;
+      gap: 0.25rem !important;
+      font-size: 0.76rem !important;
+    }
+
+    .refresh-header-btn svg,
+    .lunar-header-btn svg,
+    .clipboard-note-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* Seamless hit areas: each control's tap target reaches halfway into the gap around it. */
+    .sidebar-toggle-btn::before,
+    button.sidebar-toggle-btn::before,
+    .refresh-header-btn::before,
+    button.refresh-header-btn::before,
+    .lunar-header-btn::before,
+    button.lunar-header-btn::before,
+    .clipboard-note-btn::before,
+    button.clipboard-note-btn::before,
+    .new-note-btn::before,
+    button.new-note-btn::before,
+    .notes-header :global(.notes-app-menu__trigger)::before {
+      content: "";
+      position: absolute;
+      inset-block: -5px;
+      inset-inline: calc(-1 * var(--header-btn-half-gap) - 1px);
+      pointer-events: inherit;
+    }
+
+    .sidebar-toggle-btn::before,
+    button.sidebar-toggle-btn::before {
+      left: calc(-0.65rem - 1px);
+      top: -9px;
+    }
+
+    .notes-header :global(.notes-app-menu__trigger)::before {
+      right: calc(-0.65rem - 1px);
+      top: -9px;
+    }
+
+    /* Rare extras (app update, install prompt) take a row of their own below. */
     .install-btn,
     .update-btn {
-      order: 6;
-      flex: 0 0 auto;
+      grid-column: 1 / -1;
       height: 34px;
       padding: 0 0.75rem;
     }

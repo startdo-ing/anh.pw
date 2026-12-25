@@ -580,6 +580,47 @@ export interface Messages {
   "quick.openLunar": string
   "quick.openPeople": string
   "quick.moreComing": string
+  "quick.today": string
+  "quick.tomorrow": string
+  "quick.until": string
+  "quick.customize": string
+  "quick.done": string
+  "quick.addWidgets": string
+  "quick.allShown": string
+  "quick.reset": string
+  "quick.emptyBoard": string
+  "quick.removeWidget": string
+  "quick.moveWidget": string
+  "quick.moved": string
+  "quick.sizeOf": string
+  "quick.size.small": string
+  "quick.size.wide": string
+  "quick.size.tall": string
+  "quick.size.large": string
+  "quick.widget.clock": string
+  "quick.widget.lunar": string
+  "quick.widget.deepseek": string
+  "quick.widget.upcoming": string
+  "quick.widget.capture": string
+  "quick.widget.tasks": string
+  "quick.widget.goals": string
+  "quick.widget.pinned": string
+  "quick.widget.stats": string
+  "quick.widget.spaces": string
+  "quick.open": string
+  "quick.capturePlaceholder": string
+  "quick.captureSave": string
+  "quick.captureSaved": string
+  "quick.captureFailed": string
+  "quick.tasksEmpty": string
+  "quick.goalsEmpty": string
+  "quick.pinnedEmpty": string
+  "quick.spacesEmpty": string
+  "quick.loading": string
+  "quick.loadFailed": string
+  "quick.retry": string
+  "quick.goodHours": string
+  "quick.inDays": string
   "quick.holiday.newYear": string
   "quick.holiday.springFestival": string
   "quick.holiday.qingming": string
@@ -1163,7 +1204,7 @@ const en: Messages = {
   "quick.openAria": "Open quick dashboard. DeepSeek is {status}, {remaining} left",
   "quick.openTitle": "{status} · {remaining} left (Q)",
   "quick.title": "Quick",
-  "quick.subtitle": "Clock, lunar date, DeepSeek rate window, reminders, and notes.",
+  "quick.subtitle": "Drag widgets to arrange them, or customise the board.",
   "quick.closeAria": "Close quick dashboard",
   "quick.closeTitle": "Close (Esc)",
   "quick.now": "Now",
@@ -1200,6 +1241,47 @@ const en: Messages = {
   "quick.openLunar": "Open lunar calendar",
   "quick.openPeople": "Open People",
   "quick.moreComing": "+{count} more",
+  "quick.today": "Today",
+  "quick.tomorrow": "Tomorrow",
+  "quick.until": "until {date}",
+  "quick.customize": "Customise",
+  "quick.done": "Done",
+  "quick.addWidgets": "Add a widget",
+  "quick.allShown": "Every widget is already on the board.",
+  "quick.reset": "Reset layout",
+  "quick.emptyBoard": "The board is empty. Customise it to add widgets.",
+  "quick.removeWidget": "Remove {name}",
+  "quick.moveWidget": "Move {name}. Drag, or use the arrow keys.",
+  "quick.moved": "{name}: position {position} of {total}",
+  "quick.sizeOf": "Size of {name}",
+  "quick.size.small": "Small",
+  "quick.size.wide": "Wide",
+  "quick.size.tall": "Tall",
+  "quick.size.large": "Large",
+  "quick.widget.clock": "Clock",
+  "quick.widget.lunar": "Lunar date",
+  "quick.widget.deepseek": "DeepSeek rate",
+  "quick.widget.upcoming": "Next 7 days",
+  "quick.widget.capture": "Quick note",
+  "quick.widget.tasks": "Open tasks",
+  "quick.widget.goals": "Goals",
+  "quick.widget.pinned": "Pinned notes",
+  "quick.widget.stats": "Note counts",
+  "quick.widget.spaces": "Spaces",
+  "quick.open": "Open",
+  "quick.capturePlaceholder": "Write it down before it goes…",
+  "quick.captureSave": "Save note",
+  "quick.captureSaved": "Saved as a private note",
+  "quick.captureFailed": "Could not save. Your text is still here.",
+  "quick.tasksEmpty": "No open tasks.",
+  "quick.goalsEmpty": "No active goals.",
+  "quick.pinnedEmpty": "Pin a note to keep it here.",
+  "quick.spacesEmpty": "No spaces yet.",
+  "quick.loading": "Loading…",
+  "quick.loadFailed": "Could not load this.",
+  "quick.retry": "Try again",
+  "quick.goodHours": "Good hours",
+  "quick.inDays": "in {count}d",
   "quick.holiday.newYear": "New Year",
   "quick.holiday.springFestival": "Spring Festival",
   "quick.holiday.qingming": "Qingming",
@@ -1764,7 +1846,7 @@ const zh: Messages = {
   "quick.openAria": "打开快捷面板。DeepSeek 当前为{status}，剩余 {remaining}",
   "quick.openTitle": "{status} · 剩余 {remaining} (Q)",
   "quick.title": "快捷面板",
-  "quick.subtitle": "时钟、农历、DeepSeek 费率时段、提醒和笔记统计。",
+  "quick.subtitle": "拖动小组件调整位置，或自定义面板。",
   "quick.closeAria": "关闭快捷面板",
   "quick.closeTitle": "关闭 (Esc)",
   "quick.now": "此刻",
@@ -1800,6 +1882,47 @@ const zh: Messages = {
   "quick.openLunar": "打开农历",
   "quick.openPeople": "打开人际",
   "quick.moreComing": "还有 {count} 项",
+  "quick.today": "今天",
+  "quick.tomorrow": "明天",
+  "quick.until": "至 {date}",
+  "quick.customize": "自定义",
+  "quick.done": "完成",
+  "quick.addWidgets": "添加小组件",
+  "quick.allShown": "所有小组件都已在面板上。",
+  "quick.reset": "重置布局",
+  "quick.emptyBoard": "面板为空。点“自定义”添加小组件。",
+  "quick.removeWidget": "移除{name}",
+  "quick.moveWidget": "移动{name}。拖动或使用方向键。",
+  "quick.moved": "{name}：第 {position} 位，共 {total} 位",
+  "quick.sizeOf": "{name}的大小",
+  "quick.size.small": "小",
+  "quick.size.wide": "宽",
+  "quick.size.tall": "高",
+  "quick.size.large": "大",
+  "quick.widget.clock": "时钟",
+  "quick.widget.lunar": "农历",
+  "quick.widget.deepseek": "DeepSeek 费率",
+  "quick.widget.upcoming": "未来 7 天",
+  "quick.widget.capture": "快速笔记",
+  "quick.widget.tasks": "待办任务",
+  "quick.widget.goals": "目标",
+  "quick.widget.pinned": "置顶笔记",
+  "quick.widget.stats": "笔记统计",
+  "quick.widget.spaces": "空间",
+  "quick.open": "打开",
+  "quick.capturePlaceholder": "趁还记得，先写下来…",
+  "quick.captureSave": "保存笔记",
+  "quick.captureSaved": "已保存为私密笔记",
+  "quick.captureFailed": "保存失败，文字仍保留在这里。",
+  "quick.tasksEmpty": "没有待办任务。",
+  "quick.goalsEmpty": "没有进行中的目标。",
+  "quick.pinnedEmpty": "置顶笔记后会显示在这里。",
+  "quick.spacesEmpty": "还没有空间。",
+  "quick.loading": "加载中…",
+  "quick.loadFailed": "无法加载。",
+  "quick.retry": "重试",
+  "quick.goodHours": "吉时",
+  "quick.inDays": "{count} 天后",
   "quick.holiday.newYear": "元旦",
   "quick.holiday.springFestival": "春节",
   "quick.holiday.qingming": "清明节",
@@ -2384,7 +2507,7 @@ const vi: Messages = {
   "quick.openAria": "Mở bảng nhanh. DeepSeek đang {status}, còn {remaining}",
   "quick.openTitle": "{status} · còn {remaining} (Q)",
   "quick.title": "Bảng nhanh",
-  "quick.subtitle": "Đồng hồ, âm lịch, khung giá DeepSeek, nhắc việc và thống kê ghi chú.",
+  "quick.subtitle": "Kéo tiện ích để sắp xếp, hoặc tuỳ chỉnh bảng.",
   "quick.closeAria": "Đóng bảng nhanh",
   "quick.closeTitle": "Đóng (Esc)",
   "quick.now": "Bây giờ",
@@ -2420,6 +2543,47 @@ const vi: Messages = {
   "quick.openLunar": "Mở lịch âm",
   "quick.openPeople": "Mở People",
   "quick.moreComing": "Còn {count} mục",
+  "quick.today": "Hôm nay",
+  "quick.tomorrow": "Ngày mai",
+  "quick.until": "đến {date}",
+  "quick.customize": "Tuỳ chỉnh",
+  "quick.done": "Xong",
+  "quick.addWidgets": "Thêm tiện ích",
+  "quick.allShown": "Mọi tiện ích đều đã có trên bảng.",
+  "quick.reset": "Đặt lại bố cục",
+  "quick.emptyBoard": "Bảng đang trống. Bấm Tuỳ chỉnh để thêm tiện ích.",
+  "quick.removeWidget": "Bỏ {name}",
+  "quick.moveWidget": "Di chuyển {name}. Kéo hoặc dùng phím mũi tên.",
+  "quick.moved": "{name}: vị trí {position} trên {total}",
+  "quick.sizeOf": "Kích thước {name}",
+  "quick.size.small": "Nhỏ",
+  "quick.size.wide": "Rộng",
+  "quick.size.tall": "Cao",
+  "quick.size.large": "Lớn",
+  "quick.widget.clock": "Đồng hồ",
+  "quick.widget.lunar": "Âm lịch",
+  "quick.widget.deepseek": "Giá DeepSeek",
+  "quick.widget.upcoming": "7 ngày tới",
+  "quick.widget.capture": "Ghi nhanh",
+  "quick.widget.tasks": "Việc cần làm",
+  "quick.widget.goals": "Mục tiêu",
+  "quick.widget.pinned": "Ghi chú ghim",
+  "quick.widget.stats": "Thống kê",
+  "quick.widget.spaces": "Không gian",
+  "quick.open": "Mở",
+  "quick.capturePlaceholder": "Ghi lại kẻo quên…",
+  "quick.captureSave": "Lưu ghi chú",
+  "quick.captureSaved": "Đã lưu thành ghi chú riêng tư",
+  "quick.captureFailed": "Chưa lưu được. Nội dung vẫn còn ở đây.",
+  "quick.tasksEmpty": "Không còn việc nào.",
+  "quick.goalsEmpty": "Chưa có mục tiêu nào đang chạy.",
+  "quick.pinnedEmpty": "Ghim một ghi chú để giữ ở đây.",
+  "quick.spacesEmpty": "Chưa có không gian nào.",
+  "quick.loading": "Đang tải…",
+  "quick.loadFailed": "Không tải được.",
+  "quick.retry": "Thử lại",
+  "quick.goodHours": "Giờ tốt",
+  "quick.inDays": "còn {count} ngày",
   "quick.holiday.newYear": "Tết Dương lịch",
   "quick.holiday.springFestival": "Tết Nguyên Đán Trung Quốc",
   "quick.holiday.qingming": "Thanh minh",
