@@ -10,9 +10,10 @@ import {
   scheduleItemPeople,
   scheduleItems,
 } from "@anh-pw/db/schema"
-import { and, asc, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm"
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm"
 import { parseIsoDateParts, solarToLunar } from "../lunar/vietnameseLunar"
 import { ensureAvatarForExistingAsset } from "../media/storage"
+import { pickEventColor, sanitizeEventColor } from "../notes/calendarLayout"
 import { sanitizeLinkImageUrl } from "../notes/linkDetails"
 import {
   inferLegacyCategoryFromTags,
@@ -469,6 +470,7 @@ async function attachAttendeesToScheduleRows(
     outcome: row.outcome ?? "",
     outcomeMemoId: row.outcomeMemoId ?? null,
     reminderDays: Array.isArray(row.reminderDays) ? row.reminderDays : [7, 1, 0],
+    color: sanitizeEventColor(row.color),
     attendees: attendeesByItem.get(row.id) ?? [],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -510,6 +512,8 @@ export async function listScheduleItemsForPerson(personId: string): Promise<Sche
 export interface UpsertScheduleItemInput {
   kind: ScheduleItemKind
   title: string
+  /** Palette index. Omit or pass null to have one picked that differs from nearby events. */
+  color?: number | null
   mrStatus?: MrStatus
   dateStr: string
   endDateStr?: string | null
@@ -564,6 +568,64 @@ async function maybeTouchAttendeesForDoneMr(personIds: string[], dateStr: string
   }
 }
 
+/**
+ * Pick a palette colour for an event on these dates that differs from the
+ * one-off events around it (the server knows all of them; a calendar page only
+ * sees one month). Recurring events are not projected here; if one ever lands on
+ * the same colour next to this event, the calendar separates them on screen.
+ */
+async function pickColorForRange(
+  dateStr: string,
+  endDateStr: string | null | undefined,
+  seed: string,
+  excludeId?: string,
+): Promise<number> {
+  const lastDay = endDateStr && endDateStr > dateStr ? endDateStr : dateStr
+  const windowStart = shiftIsoDate(dateStr, -COLOR_NEIGHBOUR_WINDOW_DAYS)
+  const windowEnd = shiftIsoDate(lastDay, COLOR_NEIGHBOUR_WINDOW_DAYS)
+  const rows = await db
+    .select({
+      id: scheduleItems.id,
+      dateStr: scheduleItems.dateStr,
+      endDateStr: scheduleItems.endDateStr,
+      color: scheduleItems.color,
+    })
+    .from(scheduleItems)
+    .where(
+      and(
+        eq(scheduleItems.recurrence, "none"),
+        lte(scheduleItems.dateStr, windowEnd),
+        gte(
+          sql<string>`coalesce(${scheduleItems.endDateStr}, ${scheduleItems.dateStr})`,
+          windowStart,
+        ),
+      ),
+    )
+
+  return pickEventColor(
+    { startDateStr: dateStr, endDateStr: lastDay },
+    rows
+      .filter((row) => row.id !== excludeId)
+      .map((row) => ({
+        startDateStr: row.dateStr,
+        endDateStr: row.endDateStr && row.endDateStr > row.dateStr ? row.endDateStr : row.dateStr,
+        color: sanitizeEventColor(row.color),
+      })),
+    seed,
+  )
+}
+
+/** A week either side covers the same and the neighbouring week rows of a month grid. */
+const COLOR_NEIGHBOUR_WINDOW_DAYS = 8
+
+function shiftIsoDate(dateStr: string, days: number): string {
+  const parts = parseIsoDateParts(dateStr)
+  if (!parts) return dateStr
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days))
+    .toISOString()
+    .slice(0, 10)
+}
+
 export async function createScheduleItem(input: UpsertScheduleItemInput): Promise<ScheduleItemDto> {
   const kind: ScheduleItemKind = isScheduleItemKind(input.kind) ? input.kind : "mr"
   const title = input.title.trim().slice(0, 180)
@@ -613,14 +675,20 @@ export async function createScheduleItem(input: UpsertScheduleItemInput): Promis
     outcomeMemoId = memo.id
   }
 
+  const endDateStr = sanitizeOptionalDateStr(input.endDateStr)
+  const color =
+    sanitizeEventColor(input.color) ??
+    (await pickColorForRange(dateStr, endDateStr, `${kind}:${title}:${dateStr}`))
+
   const [row] = await db
     .insert(scheduleItems)
     .values({
       kind,
       title,
       mrStatus: status,
+      color,
       dateStr,
-      endDateStr: sanitizeOptionalDateStr(input.endDateStr),
+      endDateStr,
       startTime: sanitizeOptionalTime(input.startTime),
       endTime: sanitizeOptionalTime(input.endTime),
       recurrence,
@@ -690,6 +758,18 @@ export async function updateScheduleItem(
     patch.mrStatus = input.mrStatus
   }
   if (input.endDateStr !== undefined) patch.endDateStr = sanitizeOptionalDateStr(input.endDateStr)
+  if (input.color !== undefined) {
+    // A number sets the colour; null asks for a fresh automatic pick. Moving an
+    // event never changes its colour on its own: it should stay recognisable.
+    patch.color =
+      sanitizeEventColor(input.color) ??
+      (await pickColorForRange(
+        nextDateStr,
+        patch.endDateStr !== undefined ? patch.endDateStr : existing.endDateStr,
+        `${nextKind}:${existing.title}:${nextDateStr}`,
+        id,
+      ))
+  }
   if (input.startTime !== undefined) patch.startTime = sanitizeOptionalTime(input.startTime)
   if (input.endTime !== undefined) patch.endTime = sanitizeOptionalTime(input.endTime)
   if (input.lunarMonth !== undefined) {

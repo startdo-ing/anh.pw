@@ -68,6 +68,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const item = await createScheduleItem({
       kind: body.kind ?? "mr",
       title: body.title,
+      color: body.color,
       mrStatus: body.mrStatus,
       dateStr: body.dateStr,
       endDateStr: body.endDateStr,

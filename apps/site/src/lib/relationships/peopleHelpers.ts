@@ -174,6 +174,8 @@ export interface ScheduleItemDto {
   outcome: string
   outcomeMemoId: string | null
   reminderDays: number[]
+  /** Index into the calendar event palette, or null when none is stored yet. */
+  color: number | null
   attendees: ScheduleAttendeeRef[]
   createdAt: string
   updatedAt: string

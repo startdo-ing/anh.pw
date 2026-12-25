@@ -60,6 +60,7 @@ function makeScheduleItem(overrides: Partial<ScheduleItemDto> = {}): ScheduleIte
     outcome: overrides.outcome ?? "",
     outcomeMemoId: overrides.outcomeMemoId ?? null,
     reminderDays: overrides.reminderDays ?? [7, 1, 0],
+    color: overrides.color ?? null,
     attendees: overrides.attendees ?? [
       { id: "p-1", name: "Lan Nguyen", nickname: null, avatarUrl: null },
     ],

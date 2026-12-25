@@ -14,11 +14,14 @@
   import { createLinkHoverController, type LinkHoverTarget } from "../lib/notes/linkPreview"
   import {
     allDayOccurrencesOnDate,
+    assignEventColors,
     chunkCalendarWeeks,
     collectAllDaySpans,
     dateInRange,
+    eventHueFor,
     layoutWeekAllDayBars,
     normalizeDateRange,
+    scheduleColorIdentity,
     timedOccurrencesByDate,
   } from "../lib/notes/calendarLayout"
   import { getMemoCalendarDateKeys, sortMemos } from "../lib/notes/listing"
@@ -236,6 +239,27 @@
 
   const allDaySpans = $derived(collectAllDaySpans(scheduleOccurrences))
   const timedByDate = $derived(timedOccurrencesByDate(scheduleOccurrences))
+
+  // One colour per event: stable for that event, and never shared by events that
+  // overlap or run back to back (those bars used to be indistinguishable).
+  const eventColors = $derived(assignEventColors(allDaySpans))
+
+  function hueOf(occ: ProjectedScheduleOccurrence): number | null {
+    return eventHueFor(occ, eventColors)
+  }
+
+  // Pointing at one segment of an event marks its other segments on other week rows.
+  let linkedEvent = $state<string | null>(null)
+
+  function spanTooltip(startDateStr: string, endDateStr: string, title: string): string {
+    if (endDateStr === startDateStr) return `${title} · ${startDateStr} · All day`
+    const days =
+      Math.round(
+        (Date.parse(`${endDateStr}T00:00:00Z`) - Date.parse(`${startDateStr}T00:00:00Z`)) /
+          86_400_000,
+      ) + 1
+    return `${title} · ${startDateStr} → ${endDateStr} · ${days} days`
+  }
 
   interface FullCalendarCell {
     day: number
@@ -494,11 +518,12 @@
       {#if onOpenLunarLookup}
         <button
           type="button"
-          class="cal-ctrl-today-btn cal-ctrl-converter-btn"
+          class="cal-ctrl-icon-btn cal-ctrl-converter-btn"
           title={t("lunar.openTitle")}
+          aria-label={t("lunar.openTitle")}
           onclick={() => onOpenLunarLookup(selectedDateStr ?? todayDateStr)}
         >
-          ⇄ {t("lunar.navLabel")}
+          ⇄
         </button>
       {/if}
       <button
@@ -627,6 +652,9 @@
                 ></div>
               {/each}
               {#each layout.bars as bar (bar.key)}
+                {@const occ = bar.span.occurrence}
+                {@const hue = hueOf(occ)}
+                {@const identity = scheduleColorIdentity(occ)}
                 <button
                   type="button"
                   class={[
@@ -634,24 +662,27 @@
                     {
                       "continues-left": bar.continuesLeft,
                       "continues-right": bar.continuesRight,
+                      "is-linked": linkedEvent === identity,
                     },
                   ]}
-                  data-source={bar.span.occurrence.source}
-                  title="{bar.span.occurrence.title} · {bar.span.startDateStr}{bar.span.endDateStr !== bar.span.startDateStr ? ` → ${bar.span.endDateStr}` : ''} · All day"
+                  data-source={occ.source}
+                  data-colored={hue === null ? undefined : ""}
+                  title={spanTooltip(bar.span.startDateStr, bar.span.endDateStr, occ.title)}
+                  style:--event-hue={hue}
                   style:grid-column="{bar.startCol + 1} / {bar.endCol + 2}"
                   style:grid-row={bar.lane + 1}
+                  onpointerenter={() => (linkedEvent = identity)}
+                  onpointerleave={() => (linkedEvent = null)}
+                  onfocus={() => (linkedEvent = identity)}
+                  onblur={() => (linkedEvent = null)}
                   onclick={(e) => {
                     e.stopPropagation()
-                    openScheduleOccurrence(bar.span.occurrence)
+                    openScheduleOccurrence(occ)
                   }}
                 >
                   <span class="cal-span-bar-label">
-                    {bar.span.occurrence.source === "birthday"
-                      ? "🎂"
-                      : bar.span.occurrence.source === "mr"
-                        ? "🤝"
-                        : "📅"}
-                    {bar.span.occurrence.title}
+                    {#if occ.source === "birthday"}🎂{:else if occ.source === "mr"}🤝{/if}
+                    {occ.title}
                   </span>
                 </button>
               {/each}
@@ -690,16 +721,20 @@
                       class="cal-schedule-chip"
                       data-source={occ.source}
                       title="{occ.startTime ? `${occ.startTime} ` : ''}{occ.title}"
+                      style:--event-hue={hueOf(occ)}
                       onclick={(e) => {
                         e.stopPropagation()
                         openScheduleOccurrence(occ)
                       }}
                     >
-                      {occ.source === "mr" ? "🤝" : "📅"}
+                      <span class="cal-schedule-dot" aria-hidden="true"></span>
                       {#if occ.startTime}
                         <span class="cal-schedule-time">{occ.startTime}</span>
                       {/if}
-                      {occ.title}
+                      <span class="cal-schedule-title">
+                        {#if occ.source === "mr"}🤝{/if}
+                        {occ.title}
+                      </span>
                     </button>
                   {/each}
                   {#each cell.notes.slice(0, NOTE_SNIPPET_LIMIT) as memo (memo.id)}
@@ -908,9 +943,17 @@
                     }
                   }}
                 >
-                  <span class="cal-day-schedule-icon" aria-hidden="true">
-                    {occ.source === "birthday" ? "🎂" : occ.source === "mr" ? "🤝" : "📅"}
-                  </span>
+                  <span
+                    class="cal-day-schedule-swatch"
+                    style:--event-hue={hueOf(occ)}
+                    data-source={occ.source}
+                    aria-hidden="true"
+                  ></span>
+                  {#if occ.source !== "event"}
+                    <span class="cal-day-schedule-icon" aria-hidden="true">
+                      {occ.source === "birthday" ? "🎂" : "🤝"}
+                    </span>
+                  {/if}
                   <span class="cal-day-schedule-info">
                     <span class="cal-day-schedule-title">
                       {occ.title}
@@ -1166,8 +1209,7 @@
   }
 
   .cal-ctrl-converter-btn {
-    font-size: 0.78rem;
-    padding: 0 0.6rem;
+    padding: 0;
   }
 
   /* Seamless hit area: extends half the 0.35rem gap beyond the 1px border box */
@@ -1292,9 +1334,11 @@
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
+  /* Lanes are 2px taller than the bars and have no gap or padding, so the day
+     tint behind them (weekend, today, note density) runs unbroken down the column. */
   .cal-week-allday {
-    grid-template-rows: repeat(var(--lanes, 1), 18px);
-    gap: 2px 0;
+    grid-template-rows: repeat(var(--lanes, 1), 22px);
+    gap: 0;
     padding: 0;
     min-width: 0;
     cursor: pointer;
@@ -1353,21 +1397,26 @@
     background: color-mix(in srgb, var(--color-secondary, #64748b) 4%, transparent);
   }
 
+  /* Note-density tint. Neutral on purpose: colour on this grid now means "event". */
   .cal-day-head[data-level="1"],
-  .cal-day-body[data-level="1"] {
-    background: rgba(14, 165, 233, 0.07);
+  .cal-day-body[data-level="1"],
+  .cal-allday-slot[data-level="1"] {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 5%, transparent);
   }
   .cal-day-head[data-level="2"],
-  .cal-day-body[data-level="2"] {
-    background: rgba(14, 165, 233, 0.14);
+  .cal-day-body[data-level="2"],
+  .cal-allday-slot[data-level="2"] {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 9%, transparent);
   }
   .cal-day-head[data-level="3"],
-  .cal-day-body[data-level="3"] {
-    background: rgba(2, 132, 199, 0.22);
+  .cal-day-body[data-level="3"],
+  .cal-allday-slot[data-level="3"] {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 13%, transparent);
   }
   .cal-day-head[data-level="4"],
-  .cal-day-body[data-level="4"] {
-    background: rgba(3, 105, 161, 0.32);
+  .cal-day-body[data-level="4"],
+  .cal-allday-slot[data-level="4"] {
+    background: color-mix(in srgb, var(--color-secondary, #64748b) 18%, transparent);
   }
 
   .cal-day-head.today,
@@ -1389,31 +1438,6 @@
     }
   }
 
-  :global(html[data-theme="dark"]) .cal-day-head[data-level="1"],
-  :global(html[data-theme="dark"]) .cal-day-body[data-level="1"],
-  :global(html.dark) .cal-day-head[data-level="1"],
-  :global(html.dark) .cal-day-body[data-level="1"] {
-    background: rgba(56, 189, 248, 0.08);
-  }
-  :global(html[data-theme="dark"]) .cal-day-head[data-level="2"],
-  :global(html[data-theme="dark"]) .cal-day-body[data-level="2"],
-  :global(html.dark) .cal-day-head[data-level="2"],
-  :global(html.dark) .cal-day-body[data-level="2"] {
-    background: rgba(56, 189, 248, 0.16);
-  }
-  :global(html[data-theme="dark"]) .cal-day-head[data-level="3"],
-  :global(html[data-theme="dark"]) .cal-day-body[data-level="3"],
-  :global(html.dark) .cal-day-head[data-level="3"],
-  :global(html.dark) .cal-day-body[data-level="3"] {
-    background: rgba(14, 165, 233, 0.24);
-  }
-  :global(html[data-theme="dark"]) .cal-day-head[data-level="4"],
-  :global(html[data-theme="dark"]) .cal-day-body[data-level="4"],
-  :global(html.dark) .cal-day-head[data-level="4"],
-  :global(html.dark) .cal-day-body[data-level="4"] {
-    background: rgba(2, 132, 199, 0.34);
-  }
-
   .cal-day-head.other-month,
   .cal-day-body.other-month,
   .cal-allday-slot.other-month {
@@ -1424,40 +1448,85 @@
     display: flex;
     align-items: center;
     min-width: 0;
+    height: 20px;
+    align-self: center;
     margin: 0 3px;
-    padding: 0 0.35rem;
+    padding: 0 0.45rem;
     border: none;
-    border-radius: 4px;
-    background: var(--color-accent-emerald-soft, rgba(21, 128, 61, 0.12));
-    color: var(--color-accent-emerald, #15803d);
-    font-size: 0.68rem;
-    font-weight: 700;
-    line-height: 18px;
+    border-radius: 5px;
+    /* Fallback (birthdays): soft amber, so they read as a different kind of thing. */
+    background: var(--color-accent-amber-soft, rgba(180, 83, 9, 0.12));
+    color: var(--color-accent-amber, #b45309);
+    font-size: 0.7rem;
+    font-weight: 650;
+    line-height: 20px;
     text-align: left;
     cursor: pointer;
     overflow: hidden;
+    transition:
+      background-color var(--duration-ui, 180ms) ease,
+      transform var(--duration-press, 140ms) var(--ease-out, ease-out);
   }
 
-  .cal-span-bar[data-source="mr"] {
-    background: var(--color-accent-cobalt-soft, rgba(37, 99, 235, 0.1));
-    color: var(--color-accent-cobalt, #2563eb);
+  /* Events: a solid fill built from the event's hue. One lightness for all hues,
+     set low enough that the label clears 4.5:1 on the lightest of them (teal). */
+  .cal-span-bar[data-colored] {
+    background: oklch(0.52 0.125 var(--event-hue));
+    color: oklch(0.99 0.012 var(--event-hue));
   }
 
-  .cal-span-bar[data-source="birthday"] {
-    background: var(--color-accent-amber-soft, rgba(180, 83, 9, 0.12));
-    color: var(--color-accent-amber, #b45309);
+  .cal-span-bar[data-colored].is-linked {
+    background: oklch(0.43 0.13 var(--event-hue));
+  }
+
+  :global(html[data-theme="dark"]) .cal-span-bar[data-colored],
+  :global(html.dark) .cal-span-bar[data-colored] {
+    background: oklch(0.46 0.105 var(--event-hue));
+    color: oklch(0.96 0.025 var(--event-hue));
+  }
+
+  :global(html[data-theme="dark"]) .cal-span-bar[data-colored].is-linked,
+  :global(html.dark) .cal-span-bar[data-colored].is-linked {
+    background: oklch(0.56 0.12 var(--event-hue));
+  }
+
+  .cal-span-bar:active {
+    transform: scale(0.985);
+  }
+
+  /* clip-path would cut an outline off, so focus is drawn inside the bar. */
+  .cal-span-bar:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--color-surface, #fff);
+  }
+
+  /* A bar that runs into the next week ends in a point; one that came from the
+     previous week starts with a notch. Segments read as one ribbon. */
+  .cal-span-bar.continues-right {
+    margin-right: 0;
+    padding-right: 0.7rem;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%);
   }
 
   .cal-span-bar.continues-left {
     margin-left: 0;
+    padding-left: 0.8rem;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 7px 50%);
   }
 
-  .cal-span-bar.continues-right {
-    margin-right: 0;
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
+  .cal-span-bar.continues-left.continues-right {
+    clip-path: polygon(
+      0 0,
+      calc(100% - 7px) 0,
+      100% 50%,
+      calc(100% - 7px) 100%,
+      0 100%,
+      7px 50%
+    );
   }
 
   .cal-span-bar-label {
@@ -1479,6 +1548,7 @@
     align-items: center;
     gap: 0.28rem;
     min-width: 0;
+    overflow: hidden;
   }
 
   .cal-cell-lunar {
@@ -1526,37 +1596,63 @@
     text-overflow: ellipsis;
   }
 
+  /* Timed events: a dot in the event's colour, the time, then the title. All-day
+     events own the solid fills, so the two kinds are easy to tell apart. */
   .cal-schedule-chip {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
     width: 100%;
+    min-width: 0;
     text-align: left;
     border: none;
     border-radius: 4px;
-    padding: 0.12rem 0.3rem;
+    padding: 0.12rem 0.25rem;
     font-size: 0.68rem;
     font-weight: 600;
     line-height: 1.25;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     cursor: pointer;
-    background: var(--color-accent-cobalt-soft, rgba(37, 99, 235, 0.1));
-    color: var(--color-accent-cobalt, #2563eb);
+    background: transparent;
+    color: var(--color-primary, #191918);
+    transition: background-color var(--duration-ui, 180ms) ease;
   }
 
-  .cal-schedule-chip[data-source="birthday"] {
-    background: var(--color-accent-amber-soft, rgba(180, 83, 9, 0.12));
-    color: var(--color-accent-amber, #b45309);
-  }
-
-  .cal-schedule-chip[data-source="event"] {
-    background: var(--color-accent-emerald-soft, rgba(21, 128, 61, 0.12));
-    color: var(--color-accent-emerald, #15803d);
+  .cal-schedule-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: oklch(0.6 0.14 var(--event-hue, 250));
   }
 
   .cal-schedule-time {
+    flex: none;
+    color: oklch(0.47 0.13 var(--event-hue, 250));
     font-variant-numeric: tabular-nums;
-    opacity: 0.85;
+    font-weight: 700;
+  }
+
+  .cal-schedule-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(html[data-theme="dark"]) .cal-schedule-dot,
+  :global(html.dark) .cal-schedule-dot {
+    background: oklch(0.7 0.13 var(--event-hue, 250));
+  }
+
+  :global(html[data-theme="dark"]) .cal-schedule-time,
+  :global(html.dark) .cal-schedule-time {
+    color: oklch(0.8 0.11 var(--event-hue, 250));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .cal-schedule-chip:hover {
+      background: oklch(0.56 0.125 var(--event-hue, 250) / 0.14);
+    }
   }
 
   .cal-day-mr-btn {
@@ -1612,6 +1708,23 @@
   :global(html.dark) .cal-day-schedule-row {
     background: #222226;
     border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .cal-day-schedule-swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: oklch(0.52 0.125 var(--event-hue, 250));
+  }
+
+  .cal-day-schedule-swatch[data-source="birthday"] {
+    background: var(--color-accent-amber, #b45309);
+  }
+
+  :global(html[data-theme="dark"]) .cal-day-schedule-swatch:not([data-source="birthday"]),
+  :global(html.dark) .cal-day-schedule-swatch:not([data-source="birthday"]) {
+    background: oklch(0.62 0.12 var(--event-hue, 250));
   }
 
   .cal-day-schedule-icon {
@@ -2256,13 +2369,24 @@
     }
 
     .cal-week-allday {
-      grid-template-rows: repeat(var(--lanes, 1), 15px);
+      grid-template-rows: repeat(var(--lanes, 1), 18px);
     }
 
     .cal-span-bar {
+      height: 16px;
+      margin: 0 2px;
       font-size: 0.6rem;
-      line-height: 15px;
-      padding: 0 0.2rem;
+      line-height: 16px;
+      padding: 0 0.25rem;
+      border-radius: 4px;
+    }
+
+    .cal-span-bar.continues-right {
+      padding-right: 0.5rem;
+    }
+
+    .cal-span-bar.continues-left {
+      padding-left: 0.55rem;
     }
 
     .cal-view-hint {
@@ -2361,6 +2485,27 @@
     }
 
     .cal-ctrl-lunar-label {
+      display: none;
+    }
+
+    /* A day cell is about 50px wide here: dot and time fit, the title does not. */
+    .cal-schedule-title {
+      display: none;
+    }
+
+    .cal-schedule-chip {
+      padding-inline: 0.1rem;
+      gap: 0.2rem;
+      font-size: 0.62rem;
+    }
+
+    /* The note count would spill over the next day's number; the snippets and
+       "+N more" below already say how busy the day is. */
+    .cal-cell-badge {
+      display: none;
+    }
+
+    .cal-view-count {
       display: none;
     }
 

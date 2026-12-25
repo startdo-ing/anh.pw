@@ -40,6 +40,8 @@ export interface ProjectedScheduleOccurrence {
   isAllDay: boolean
   spanStartDateStr: string
   spanEndDateStr: string
+  /** Stored palette index of the schedule item; null for birthdays and legacy rows. */
+  color: number | null
 }
 
 function spanRange(
@@ -140,6 +142,7 @@ export function projectScheduleOccurrences(params: {
           occurrenceKey: `${item.kind}:${item.id}:${occurrenceDateStr}`,
           source: item.kind,
           scheduleItemId: item.id,
+          color: item.color ?? null,
           personId: item.attendees[0]?.id ?? null,
           title: item.title,
           occurrenceDateStr,
@@ -171,6 +174,7 @@ export function projectScheduleOccurrences(params: {
           occurrenceKey: `${item.kind}:${item.id}:${occDateStr}`,
           source: item.kind,
           scheduleItemId: item.id,
+          color: item.color ?? null,
           personId: item.attendees[0]?.id ?? null,
           title: item.title,
           occurrenceDateStr: occDateStr,
@@ -218,6 +222,7 @@ export function projectScheduleOccurrences(params: {
           occurrenceKey: `${item.kind}:${item.id}:${solar.dateStr}`,
           source: item.kind,
           scheduleItemId: item.id,
+          color: item.color ?? null,
           personId: item.attendees[0]?.id ?? null,
           title: item.title,
           occurrenceDateStr: solar.dateStr,
@@ -261,6 +266,7 @@ export function projectScheduleOccurrences(params: {
           occurrenceKey: `${item.kind}:${item.id}:${occDateStr}`,
           source: item.kind,
           scheduleItemId: item.id,
+          color: item.color ?? null,
           personId: item.attendees[0]?.id ?? null,
           title: item.title,
           occurrenceDateStr: occDateStr,
@@ -300,6 +306,7 @@ export function projectScheduleOccurrences(params: {
           occurrenceKey: `birthday:${person.id}:${occDateStr}`,
           source: "birthday",
           scheduleItemId: null,
+          color: null,
           personId: person.id,
           title: `${person.name}'s Birthday`,
           occurrenceDateStr: occDateStr,
@@ -338,6 +345,7 @@ export function projectScheduleOccurrences(params: {
           occurrenceKey: `birthday:${person.id}:${solar.dateStr}`,
           source: "birthday",
           scheduleItemId: null,
+          color: null,
           personId: person.id,
           title: `${person.name}'s Birthday`,
           occurrenceDateStr: solar.dateStr,

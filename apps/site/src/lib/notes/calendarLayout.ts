@@ -187,3 +187,220 @@ export function chunkCalendarWeeks<T>(cells: readonly T[]): T[][] {
   }
   return weeks
 }
+
+// ─── Event colours ────────────────────────────────────────────────────────────
+//
+// Each schedule item stores a colour (an index into the palette below). It is
+// chosen once, when the item is created, by `pickEventColor`: the server knows
+// every neighbouring event, so the choice avoids the events around it and then
+// never changes. That is what keeps "School break" the same colour in December
+// and in January.
+//
+// `assignEventColors` is the safety net at display time. It shows stored colours
+// as they are and only steps in when two events that overlap or run back to back
+// would otherwise look identical (a recurring event landing next to another, a
+// colour picked by hand, rows from before colours were stored).
+
+/**
+ * Hue angles (OKLCH) for event colours. Ordered so consecutive entries are far
+ * apart, and kept clear of amber (60–90), which the calendar uses for birthdays.
+ * The stylesheet derives fill and text colours from the hue for light and dark.
+ */
+export const CALENDAR_EVENT_HUES = [250, 150, 310, 25, 200, 350, 115] as const
+
+/** Names for the palette, in the same order (used as labels in the colour picker). */
+export const CALENDAR_EVENT_COLOR_NAMES = [
+  "Blue",
+  "Green",
+  "Purple",
+  "Red",
+  "Teal",
+  "Pink",
+  "Olive",
+] as const
+
+/** Two touching events closer than this in hue are hard to tell apart. */
+const MIN_COMFORTABLE_HUE_GAP = 60
+
+/** Events this close to each other sit in the same or the next week row. */
+const NEARBY_GAP_DAYS = 6
+
+export interface ColoredDateRange {
+  startDateStr: string
+  endDateStr: string
+  color: number | null
+}
+
+/** A valid palette index, or null. */
+export function sanitizeEventColor(
+  raw: unknown,
+  colorCount: number = CALENDAR_EVENT_HUES.length,
+): number | null {
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw >= colorCount) return null
+  return raw
+}
+
+/**
+ * What makes two bars "the same event": every week segment and every recurrence
+ * of one schedule item share a colour.
+ */
+export function scheduleColorIdentity(occ: ProjectedScheduleOccurrence): string {
+  if (occ.scheduleItemId) return `item:${occ.scheduleItemId}`
+  if (occ.personId) return `person:${occ.personId}`
+  return `title:${occ.title.trim().toLowerCase()}`
+}
+
+/** A stable colour derived from a string; the starting point when nothing constrains the choice. */
+export function preferredEventColorIndex(
+  seed: string,
+  colorCount: number = CALENDAR_EVENT_HUES.length,
+): number {
+  let hash = 2166136261
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i)
+    hash = Math.imul(hash, 16777619) >>> 0
+  }
+  return hash % Math.max(1, colorCount)
+}
+
+function hueDistance(a: number, b: number): number {
+  const diff = Math.abs(a - b) % 360
+  return diff > 180 ? 360 - diff : diff
+}
+
+function shiftDateStr(dateStr: string, days: number): string {
+  const [year, month, day] = dateStr.split("-").map(Number)
+  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + days))
+  return date.toISOString().slice(0, 10)
+}
+
+type DateRange = Pick<ColoredDateRange, "startDateStr" | "endDateStr">
+
+/** True when the two ranges overlap or have at most `gapDays` free days between them. */
+function rangesWithin(a: DateRange, b: DateRange, gapDays: number): boolean {
+  return (
+    a.startDateStr <= shiftDateStr(b.endDateStr, gapDays + 1) &&
+    b.startDateStr <= shiftDateStr(a.endDateStr, gapDays + 1)
+  )
+}
+
+/**
+ * Choose a colour starting from `preferred`:
+ * first one far in hue from every touching colour and unused nearby; else one far
+ * from the touching colours; else whichever is furthest from them.
+ */
+function chooseColor(
+  preferred: number,
+  touching: ReadonlySet<number>,
+  nearby: ReadonlySet<number>,
+  hues: readonly number[],
+): number {
+  const candidates = hues.map((_, step) => (preferred + step) % hues.length)
+  const gapToTouching = (index: number): number =>
+    touching.size === 0
+      ? Number.POSITIVE_INFINITY
+      : Math.min(...[...touching].map((color) => hueDistance(hues[index] ?? 0, hues[color] ?? 0)))
+
+  const clear = candidates.filter((index) => gapToTouching(index) >= MIN_COMFORTABLE_HUE_GAP)
+  return (
+    clear.find((index) => !nearby.has(index)) ??
+    clear[0] ??
+    candidates.reduce((best, index) => (gapToTouching(index) > gapToTouching(best) ? index : best))
+  )
+}
+
+/**
+ * Colour for a new event, given the dated events around it.
+ *
+ * Events that overlap it, or run back to back with it, never get the same colour
+ * and are kept far apart in hue. Events within a week avoid repeating a colour
+ * while a free one exists, so one colour does not take over a busy stretch.
+ * `seed` (for example kind, title and date) makes the pick repeatable.
+ */
+export function pickEventColor(
+  target: DateRange,
+  existing: readonly ColoredDateRange[],
+  seed: string,
+  hues: readonly number[] = CALENDAR_EVENT_HUES,
+): number {
+  if (hues.length === 0) return 0
+  const touching = new Set<number>()
+  const nearby = new Set<number>()
+  for (const other of existing) {
+    const color = sanitizeEventColor(other.color, hues.length)
+    if (color === null) continue
+    if (rangesWithin(target, other, 0)) touching.add(color)
+    else if (rangesWithin(target, other, NEARBY_GAP_DAYS)) nearby.add(color)
+  }
+  return chooseColor(preferredEventColorIndex(seed, hues.length), touching, nearby, hues)
+}
+
+/**
+ * Colours to display for the all-day events in view, by identity.
+ *
+ * An event shows its stored colour (or, for rows without one, a colour derived
+ * from its identity). The only exception: when an event that started earlier and
+ * touches it already shows that exact colour, the later one moves to the colour
+ * furthest in hue from its touching neighbours. Birthdays are skipped; they keep
+ * their own style.
+ */
+export function assignEventColors(
+  spans: readonly CalendarAllDaySpan[],
+  hues: readonly number[] = CALENDAR_EVENT_HUES,
+): Map<string, number> {
+  const assigned = new Map<string, number>()
+  if (hues.length === 0) return assigned
+
+  const spansByIdentity = new Map<string, CalendarAllDaySpan[]>()
+  for (const span of spans) {
+    if (span.occurrence.source === "birthday") continue
+    const identity = scheduleColorIdentity(span.occurrence)
+    const list = spansByIdentity.get(identity)
+    if (list) list.push(span)
+    else spansByIdentity.set(identity, [span])
+  }
+
+  const firstStart = (list: readonly CalendarAllDaySpan[]): string =>
+    list.reduce((min, span) => (span.startDateStr < min ? span.startDateStr : min), "9999")
+  const order = [...spansByIdentity.entries()].sort(([idA, a], [idB, b]) => {
+    const byStart = firstStart(a).localeCompare(firstStart(b))
+    return byStart !== 0 ? byStart : idA.localeCompare(idB)
+  })
+
+  for (const [identity, own] of order) {
+    const stored = own
+      .map((span) => sanitizeEventColor(span.occurrence.color, hues.length))
+      .find((color) => color !== null)
+    const preferred = stored ?? preferredEventColorIndex(identity, hues.length)
+
+    const touching = new Set<number>()
+    for (const [otherIdentity, color] of assigned) {
+      const others = spansByIdentity.get(otherIdentity) ?? []
+      if (own.some((span) => others.some((other) => rangesWithin(span, other, 0)))) {
+        touching.add(color)
+      }
+    }
+
+    assigned.set(
+      identity,
+      touching.has(preferred) ? chooseColor(preferred, touching, new Set(), hues) : preferred,
+    )
+  }
+
+  return assigned
+}
+
+/** Hue for one occurrence: the colour assigned in view, else its stored or derived colour. */
+export function eventHueFor(
+  occ: ProjectedScheduleOccurrence,
+  assigned: ReadonlyMap<string, number>,
+  hues: readonly number[] = CALENDAR_EVENT_HUES,
+): number | null {
+  if (occ.source === "birthday" || hues.length === 0) return null
+  const identity = scheduleColorIdentity(occ)
+  const index =
+    assigned.get(identity) ??
+    sanitizeEventColor(occ.color, hues.length) ??
+    preferredEventColorIndex(identity, hues.length)
+  return hues[index] ?? null
+}

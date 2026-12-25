@@ -657,6 +657,8 @@ export const scheduleItems = pgTable(
     outcome: text("outcome").notNull().default(""),
     outcomeMemoId: uuid("outcome_memo_id").references(() => memos.id, { onDelete: "set null" }),
     reminderDays: jsonb("reminder_days").$type<number[]>().notNull().default([7, 1, 0]),
+    /** Index into the calendar event palette. Picked on create, changeable in the editor. */
+    color: smallint("color"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

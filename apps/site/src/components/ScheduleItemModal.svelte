@@ -25,6 +25,7 @@
     type ScheduleItemKind,
     type ScheduleRecurrence,
   } from "../lib/relationships/peopleHelpers"
+  import { CALENDAR_EVENT_COLOR_NAMES, CALENDAR_EVENT_HUES } from "../lib/notes/calendarLayout"
   import { buildMrInviteText } from "../lib/relationships/scheduleResolver"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
@@ -63,6 +64,8 @@
   let mrStatus = $state<MrStatus>("confirmed")
   let dateStr = $state("")
   let endDateStr = $state("")
+  /** Palette index, or null for "pick one that differs from nearby events". */
+  let color = $state<number | null>(null)
   let isAllDay = $state(false)
   let startTime = $state("")
   let endTime = $state("")
@@ -112,6 +115,7 @@
         : ""
     editingItem = null
     kind = defaults?.kind ?? "mr"
+    color = null
     title = ""
     mrStatus = "confirmed"
     dateStr = initialDate
@@ -140,6 +144,7 @@
   export function openEdit(item: ScheduleItemDto) {
     editingItem = item
     kind = item.kind
+    color = item.color ?? null
     title = item.title
     mrStatus = item.mrStatus
     dateStr = item.dateStr
@@ -393,6 +398,8 @@
     const payload = {
       kind,
       title: cleanTitle,
+      // null lets the server choose a colour that differs from the events around these dates.
+      color,
       mrStatus: kind === "mr" ? mrStatus : "confirmed",
       dateStr,
       endDateStr: recurrence === "none" && endDateStr && endDateStr > dateStr ? endDateStr : null,
@@ -569,6 +576,38 @@
                   : "e.g. Giỗ ông nội, Da Nang Trip, Launch Day"}
               />
             </label>
+
+            <fieldset class="sm-color-field">
+              <legend>Calendar colour</legend>
+              <div class="sm-color-row">
+                <label class="sm-color-auto">
+                  <input
+                    type="radio"
+                    name="schedule-color"
+                    checked={color === null}
+                    onchange={() => (color = null)}
+                  />
+                  <span>Auto</span>
+                </label>
+                {#each CALENDAR_EVENT_HUES as hue, index (hue)}
+                  <label class="sm-color-option" title={CALENDAR_EVENT_COLOR_NAMES[index]}>
+                    <input
+                      type="radio"
+                      name="schedule-color"
+                      aria-label={CALENDAR_EVENT_COLOR_NAMES[index]}
+                      checked={color === index}
+                      onchange={() => (color = index)}
+                    />
+                    <span class="sm-color-swatch" style:--event-hue={hue}></span>
+                  </label>
+                {/each}
+              </div>
+              {#if color === null}
+                <p class="sm-color-hint">
+                  Picks a colour that differs from the events around these dates.
+                </p>
+              {/if}
+            </fieldset>
 
             <!-- Date & Time -->
             <div class={isAllDay ? "sm-grid-1" : "sm-grid-3"}>
@@ -1198,6 +1237,130 @@
     font-weight: 600;
     color: var(--color-secondary);
     min-width: 0;
+  }
+
+  .sm-color-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* Matches the uppercase field labels around it (a legend is not a <label>). */
+  .sm-color-field legend {
+    padding: 0;
+    margin-bottom: 0.3rem;
+    font-size: var(--font-size-label, 0.72rem);
+    font-weight: 500;
+    letter-spacing: var(--letter-spacing-label, 0.02em);
+    text-transform: uppercase;
+    color: var(--color-secondary);
+  }
+
+  .sm-color-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .sm-color-option,
+  .sm-color-auto {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  .sm-color-option {
+    width: 30px;
+    height: 30px;
+  }
+
+  /* The radios stay in the page for keyboard and screen readers; the swatch is what shows. */
+  .sm-color-option input,
+  .sm-color-auto input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .sm-color-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: oklch(0.52 0.125 var(--event-hue));
+    transition:
+      transform var(--duration-press, 140ms) var(--ease-out, ease-out),
+      box-shadow var(--duration-ui, 180ms) ease;
+  }
+
+  .sm-color-option input:checked + .sm-color-swatch {
+    box-shadow:
+      0 0 0 2px var(--color-surface, #fff),
+      0 0 0 4px oklch(0.52 0.125 var(--event-hue));
+  }
+
+  .sm-color-option:active .sm-color-swatch {
+    transform: scale(0.9);
+  }
+
+  .sm-color-option input:focus-visible + .sm-color-swatch,
+  .sm-color-auto input:focus-visible + span {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 5px;
+  }
+
+  .sm-color-auto {
+    margin-right: 0.2rem;
+  }
+
+  .sm-color-auto span {
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    transition: background-color var(--duration-ui, 180ms) ease;
+  }
+
+  .sm-color-auto input:checked + span {
+    border-color: transparent;
+    background: var(--color-surface-active, #e7e0d3);
+    color: var(--color-primary);
+  }
+
+  .sm-color-auto input:focus-visible + span {
+    outline-offset: 2px;
+  }
+
+  .sm-color-hint {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--color-secondary);
+  }
+
+  :global(html[data-theme="dark"]) .sm-color-swatch,
+  :global(html.dark) .sm-color-swatch {
+    background: oklch(0.6 0.12 var(--event-hue));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sm-color-option:active .sm-color-swatch {
+      transform: none;
+    }
   }
 
   .sm-field input,
