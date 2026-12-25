@@ -6656,7 +6656,8 @@
         {/if}
 
         {#if activeSpace && activeView === "timeline"}
-          {#key `${activeSpace}:${activeSpaceView}:${spaceViews.length}`}
+          <!-- Keyed by Space only: the workspace keeps its state (and the sliding view pill) across view switches. -->
+          {#key activeSpace}
             <NotesSpaceWorkspace
               space={activeSpace}
               memos={filterAndSortMemos(memos, getTimelineFilterOptions())}
