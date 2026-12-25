@@ -9,13 +9,18 @@
   } from "@ui-sdk/svelte/dialog"
   import { tick, untrack } from "svelte"
   import type { GoalSummaryDto } from "../lib/goals/goalHelpers"
+  import { fetchHabitsToday, lifeRequest, setCheckinRequest } from "../lib/habits/client"
+  import { dayItemFromSummary, type HabitDayItem } from "../lib/habits/habits"
   import { createTranslator, type Locale } from "../lib/i18n"
+  import { type MoneyItem, nextRenewals } from "../lib/money/spend"
   import type { SidebarStats } from "../lib/notes/listing"
+  import { NOTES_OPEN_VIEW_EVENT, type NotesOpenViewDetail } from "../lib/notes/modules"
   import {
     addQuickWidget,
     collapseQuickOccurrences,
     defaultQuickLayout,
     hiddenQuickWidgets,
+    isQuickLifeWidget,
     moveQuickWidget,
     packQuickWidgets,
     parseQuickLayout,
@@ -31,6 +36,7 @@
   } from "../lib/notes/quickWidgets"
   import type { ProjectedScheduleOccurrence } from "../lib/relationships/scheduleResolver"
   import QuickWidgetContent, {
+    type QuickLife,
     type QuickList,
     type QuickMemo,
     type QuickOpenView,
@@ -85,7 +91,8 @@
   const LIST_LIMIT = 12
 
   const t = $derived(createTranslator(locale).t)
-  const widgetName = (type: QuickWidgetType) => t(`quick.widget.${type}`)
+  const widgetName = (type: QuickWidgetType) =>
+    isQuickLifeWidget(type) ? t(`life.quick.widget.${type}`) : t(`quick.widget.${type}`)
 
   // ── Layout ──────────────────────────────────────────────────────────────
   let layout = $state.raw<QuickWidget[]>(defaultQuickLayout())
@@ -212,6 +219,7 @@
 
   async function addWidget(type: QuickWidgetType) {
     commitLayout(addQuickWidget(layout, type))
+    if (isQuickLifeWidget(type)) void loadLife()
     await tick()
     const card = gridEl?.querySelector<HTMLElement>(`[data-widget="${type}"]`)
     card?.querySelector<HTMLElement>(".quick-grip")?.focus({ preventScroll: true })
@@ -330,8 +338,21 @@
   let tasks = $state.raw<QuickList>({ status: "idle", memos: [] })
   let pinned = $state.raw<QuickList>({ status: "idle", memos: [] })
 
+  /** Today, Habits and Renewals: loaded only while one of them is on the board. */
+  let life = $state.raw<QuickLife>({
+    habits: { status: "idle", enabled: true, items: [] },
+    dueTasks: { status: "idle", memos: [] },
+    renewals: { status: "idle", rows: [] },
+  })
+  let lifeSeq = 0
+  /** Today in the notes timezone as the server reported it with the habits. */
+  let habitsToday = ""
+  /** Latest check-in request per habit: an older answer must not overwrite a newer tap. */
+  const checkinSeq = new Map<string, number>()
+
   /** How many rows a list widget holds, shown beside its name: a list only fits a few of them. */
   const widgetCounts = $derived.by((): Partial<Record<QuickWidgetType, string>> => ({
+    habits: quickCountLabel(life.habits.items.length),
     upcoming: quickCountLabel(collapseQuickOccurrences(upcoming).length),
     tasks: quickCountLabel(tasks.memos.length, LIST_LIMIT),
     pinned: quickCountLabel(pinned.memos.length, LIST_LIMIT),
@@ -368,6 +389,92 @@
     pinned = pinnedMemos ? { status: "ready", memos: pinnedMemos } : { status: "error", memos: [] }
   }
 
+  async function loadLife() {
+    const shown = new Set(layout.map((widget) => widget.type))
+    const wantHabits = shown.has("today") || shown.has("habits")
+    const wantTasks = shown.has("today")
+    const wantRenewals = shown.has("renewals")
+    if (!wantHabits && !wantTasks && !wantRenewals) return
+    const seq = ++lifeSeq
+    // Reopening keeps the previous rows on screen while the new ones load.
+    life = {
+      habits:
+        wantHabits && life.habits.status !== "ready"
+          ? { ...life.habits, status: "loading" }
+          : life.habits,
+      dueTasks:
+        wantTasks && life.dueTasks.status !== "ready"
+          ? { status: "loading", memos: [] }
+          : life.dueTasks,
+      renewals:
+        wantRenewals && life.renewals.status !== "ready"
+          ? { status: "loading", rows: [] }
+          : life.renewals,
+    }
+    const [habits, dueTasks, money] = await Promise.all([
+      wantHabits ? fetchHabitsToday() : null,
+      wantTasks ? fetchList("filter=tasks&taskScope=today") : undefined,
+      wantRenewals
+        ? lifeRequest<{ todayKey: string; items: MoneyItem[] }>("/api/notes/money")
+        : null,
+    ])
+    if (seq !== lifeSeq) return
+    if (habits?.ok) habitsToday = habits.data.todayKey
+    life = {
+      habits: !wantHabits
+        ? life.habits
+        : habits?.ok
+          ? { status: "ready", enabled: habits.data.enabled !== false, items: habits.data.habits }
+          : { status: "error", enabled: true, items: [] },
+      dueTasks: !wantTasks
+        ? life.dueTasks
+        : dueTasks
+          ? { status: "ready", memos: dueTasks }
+          : { status: "error", memos: [] },
+      renewals: !wantRenewals
+        ? life.renewals
+        : money?.ok
+          ? { status: "ready", rows: nextRenewals(money.data.items, money.data.todayKey, 6) }
+          : { status: "error", rows: [] },
+    }
+  }
+
+  function replaceHabit(next: HabitDayItem) {
+    life = {
+      ...life,
+      habits: {
+        ...life.habits,
+        items: life.habits.items.map((item) => (item.id === next.id ? next : item)),
+      },
+    }
+  }
+
+  /** One tap on a habit: shown at once, then replaced by the server's answer (with the new streak). */
+  async function checkHabit(habit: HabitDayItem, count: number) {
+    replaceHabit({ ...habit, count, done: count >= habit.target })
+    const seq = (checkinSeq.get(habit.id) ?? 0) + 1
+    checkinSeq.set(habit.id, seq)
+    const result = await setCheckinRequest(habit.id, habitsToday || todayDateStr, count)
+    if (checkinSeq.get(habit.id) !== seq) return
+    if (result.ok) {
+      replaceHabit(dayItemFromSummary(result.data.habit))
+      announcement = t(count > 0 ? "life.quick.checkedIn" : "life.quick.checkinUndone", {
+        name: habit.name,
+      })
+    } else {
+      replaceHabit(habit)
+      announcement = t("life.habits.checkinFailed")
+    }
+  }
+
+  /** Closes the board and opens a module view (the app listens for this event). */
+  function openModule(view: "habits" | "money", params?: Record<string, string>) {
+    onClose()
+    window.dispatchEvent(
+      new CustomEvent<NotesOpenViewDetail>(NOTES_OPEN_VIEW_EVENT, { detail: { view, params } }),
+    )
+  }
+
   async function saveCapture() {
     const content = draft.trim()
     if (!content || captureState === "saving") return
@@ -398,6 +505,7 @@
       captureState = "idle"
       onOpened()
       void loadLists()
+      void loadLife()
     })
     const timer = window.setInterval(() => {
       nowMs = Date.now()
@@ -496,7 +604,10 @@
             <button
               type="button"
               class="quick-btn quick-reset"
-              onclick={() => commitLayout(defaultQuickLayout())}
+              onclick={() => {
+                commitLayout(defaultQuickLayout())
+                void loadLife()
+              }}
             >
               {t("quick.reset")}
             </button>
@@ -590,6 +701,7 @@
                       {goalsReady}
                       {tasks}
                       {pinned}
+                      {life}
                       {draft}
                       {captureState}
                       onDraft={(value) => {
@@ -604,6 +716,9 @@
                       {onOpenPinned}
                       {onOpenSpace}
                       {onOpenNote}
+                      onCheckHabit={(habit, count) => void checkHabit(habit, count)}
+                      onOpenModule={openModule}
+                      onRetryLife={loadLife}
                     />
                   </div>
 

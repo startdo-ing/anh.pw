@@ -12,6 +12,22 @@
   }
 
   export type QuickOpenView = "people" | "tasks" | "timeline" | "trash" | "goals"
+
+  /** Data of the Today, Habits and Renewals widgets, loaded by the board itself. */
+  export interface QuickLife {
+    habits: {
+      status: QuickList["status"]
+      /** False when Habits is switched off in settings. */
+      enabled: boolean
+      items: import("../../lib/habits/habits").HabitDayItem[]
+    }
+    /** Tasks due today or overdue. */
+    dueTasks: QuickList
+    renewals: {
+      status: QuickList["status"]
+      rows: import("../../lib/money/spend").RenewalRow[]
+    }
+  }
 </script>
 
 <script lang="ts">
@@ -24,6 +40,7 @@
     VIETNAM_TIME_ZONE,
   } from "../../lib/deepseek/pricingSchedule"
   import { computeGoalProgressPercent, type GoalSummaryDto } from "../../lib/goals/goalHelpers"
+  import { habitHue, type HabitDayItem, nextCheckinCount } from "../../lib/habits/habits"
   import { createTranslator, localeToDateLocale, type Locale } from "../../lib/i18n"
   import type { MessageKey } from "../../lib/i18n/messages"
   import { getDayLunarAlmanac, getUpcomingLunarMilestones } from "../../lib/lunar/vietnameseLunar"
@@ -45,6 +62,7 @@
   import { extractTaskTitle } from "../../lib/notes/taskTable"
   import type { ProjectedScheduleOccurrence } from "../../lib/relationships/scheduleResolver"
   import AnalogClock from "../AnalogClock.svelte"
+  import HabitIcon from "../habits/HabitIcon.svelte"
 
   interface Props {
     type: QuickWidgetType
@@ -59,6 +77,7 @@
     goalsReady: boolean
     tasks: QuickList
     pinned: QuickList
+    life: QuickLife
     draft: string
     captureState: "idle" | "saving" | "saved" | "failed"
     onDraft: (value: string) => void
@@ -70,6 +89,11 @@
     onOpenPinned: () => void
     onOpenSpace: (name: string) => void
     onOpenNote: (id: string) => void
+    /** Sets today's count of a habit (0 undoes the check-in). */
+    onCheckHabit: (habit: HabitDayItem, count: number) => void
+    /** Opens the Habits or the Money view, optionally with its own URL parameters. */
+    onOpenModule: (view: "habits" | "money", params?: Record<string, string>) => void
+    onRetryLife: () => void
   }
 
   const {
@@ -85,6 +109,7 @@
     goalsReady,
     tasks,
     pinned,
+    life,
     draft,
     captureState,
     onDraft,
@@ -96,6 +121,9 @@
     onOpenPinned,
     onOpenSpace,
     onOpenNote,
+    onCheckHabit,
+    onOpenModule,
+    onRetryLife,
   }: Props = $props()
 
   const t = $derived(createTranslator(locale).t)
@@ -163,7 +191,9 @@
     })),
   )
 
-  const events = $derived(type === "upcoming" ? collapseQuickOccurrences(upcoming) : [])
+  const events = $derived(
+    type === "upcoming" || type === "today" ? collapseQuickOccurrences(upcoming) : [],
+  )
 
   function dayLabel(dateStr: string): string {
     if (dateStr <= todayDateStr) return t("quick.today")
@@ -196,9 +226,47 @@
     return CALENDAR_EVENT_HUES[index]
   }
 
+  /** Today: habits that still ask for something come first, finished ones after. */
+  const todayHabits = $derived(
+    type === "today"
+      ? [...life.habits.items].sort((a, b) => Number(a.done) - Number(b.done))
+      : [],
+  )
+  const habitsDone = $derived(life.habits.items.filter((habit) => habit.done).length)
+  /** Habits: longest current streak first. */
+  const streakRows = $derived(
+    type === "habits"
+      ? [...life.habits.items].sort((a, b) => b.streak.current - a.streak.current)
+      : [],
+  )
+  const renewalRows = $derived(
+    type === "renewals" ? life.renewals.rows.slice(0, size === "wide" ? 3 : 6) : [],
+  )
+
+  function streakLabel(habit: HabitDayItem): string {
+    return habit.streak.unit === "week"
+      ? t("life.habits.streakWeeks", { count: habit.streak.current })
+      : t("life.habits.streakDays", { count: habit.streak.current })
+  }
+
+  function habitAria(habit: HabitDayItem): string {
+    const state = habit.done
+      ? t("life.quick.habitDone", { name: habit.name })
+      : habit.target > 1
+        ? t("life.quick.habitCount", { name: habit.name, count: habit.count, target: habit.target })
+        : t("life.quick.habitCheck", { name: habit.name })
+    return state
+  }
+
+  function daysLabel(days: number): string {
+    if (days === 0) return t("life.money.today")
+    if (days === 1) return t("life.money.tomorrow")
+    return t("life.money.inDays", { count: days })
+  }
+
   const taskRows = $derived(
-    type === "tasks"
-      ? tasks.memos.map((memo) => {
+    type === "tasks" || type === "today"
+      ? (type === "today" ? life.dueTasks : tasks).memos.map((memo) => {
           const summary = resolveMemoTaskSummary(memo)
           return {
             id: memo.id,
@@ -471,6 +539,205 @@
       {/each}
     </ul>
   {/if}
+{:else if type === "today"}
+  <div class="today">
+    <section class="today-part" data-part="habits">
+      <h4>
+        {t("life.quick.todayHabits")}
+        {#if life.habits.items.length > 0}
+          <span class="muted">{habitsDone}/{life.habits.items.length}</span>
+        {/if}
+      </h4>
+      {#if life.habits.status === "error"}
+        <p class="empty">
+          {t("quick.loadFailed")}
+          <button type="button" class="text-link" onclick={onRetryLife}>{t("quick.retry")}</button>
+        </p>
+      {:else if !life.habits.enabled}
+        {@render message(t("life.quick.habitsOff"))}
+      {:else if life.habits.items.length === 0}
+        {#if life.habits.status === "ready"}
+          <p class="empty">
+            {t("life.quick.habitsEmpty")}
+            <button type="button" class="text-link" onclick={() => onOpenModule("habits")}>
+              {t("life.quick.openHabits")}
+            </button>
+          </p>
+        {:else}
+          {@render message(t("quick.loading"))}
+        {/if}
+      {:else}
+        <ul class="rows">
+          {#each todayHabits as habit (habit.id)}
+            <li>
+              <button
+                type="button"
+                class="row habit-row"
+                data-habit={habit.id}
+                data-done={habit.done ? "" : undefined}
+                style:--habit-hue={habitHue(habit)}
+                aria-pressed={habit.done}
+                aria-label={habitAria(habit)}
+                onclick={() => onCheckHabit(habit, nextCheckinCount(habit.count, habit.target))}
+              >
+                <span class="habit-check" aria-hidden="true">
+                  {#if habit.done}
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+                  {:else if habit.count > 0}
+                    {habit.count}
+                  {/if}
+                </span>
+                <span class="row-title">{habit.name}</span>
+                <span class="row-meta">
+                  {#if habit.target > 1 && !habit.done}
+                    {habit.count}/{habit.target}
+                  {:else if habit.streak.current > 0}
+                    {streakLabel(habit)}
+                  {/if}
+                </span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+
+    <section class="today-part" data-part="tasks">
+      <h4>
+        {t("life.quick.todayTasks")}
+        {#if taskRows.length > 0}<span class="muted">{taskRows.length}</span>{/if}
+      </h4>
+      {#if life.dueTasks.status === "error"}
+        <p class="empty">
+          {t("quick.loadFailed")}
+          <button type="button" class="text-link" onclick={onRetryLife}>{t("quick.retry")}</button>
+        </p>
+      {:else if taskRows.length === 0}
+        {@render message(
+          life.dueTasks.status === "ready" ? t("life.quick.tasksEmpty") : t("quick.loading"),
+        )}
+      {:else}
+        <ul class="rows">
+          {#each taskRows as task (task.id)}
+            <li>
+              <button type="button" class="row" onclick={() => onOpenNote(task.id)}>
+                <span class="row-mark row-box" aria-hidden="true"></span>
+                <span class="row-title">{task.title}</span>
+                <span class={["row-meta", { warn: task.overdue }]}>
+                  {task.overdue && task.due ? shortDate(task.due) : task.progress}
+                </span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+
+    <section class="today-part" data-part="event">
+      <h4>{t("life.quick.todayNext")}</h4>
+      {#if !upcomingReady}
+        {@render message(t("quick.comingUpLoading"))}
+      {:else if events.length === 0}
+        {@render message(t("life.quick.eventEmpty"))}
+      {:else}
+        {@const event = events[0]}
+        <ul class="rows">
+          <li>
+            <button type="button" class="row" onclick={() => onOpenOccurrence(event)}>
+              <span class="row-mark row-dot" style:--event-hue={eventHue(event)} aria-hidden="true"></span>
+              <span class="row-title">{event.title}</span>
+              <span class="row-meta">{eventWhen(event)}</span>
+            </button>
+          </li>
+        </ul>
+      {/if}
+    </section>
+  </div>
+{:else if type === "habits"}
+  {#if life.habits.status === "error"}
+    <p class="empty">
+      {t("quick.loadFailed")}
+      <button type="button" class="text-link" onclick={onRetryLife}>{t("quick.retry")}</button>
+    </p>
+  {:else if !life.habits.enabled}
+    {@render message(t("life.quick.habitsOff"))}
+  {:else if streakRows.length === 0}
+    {#if life.habits.status === "ready"}
+      <p class="empty">
+        {t("life.quick.habitsEmpty")}
+        <button type="button" class="text-link" onclick={() => onOpenModule("habits")}>
+          {t("life.quick.openHabits")}
+        </button>
+      </p>
+    {:else}
+      {@render message(t("quick.loading"))}
+    {/if}
+  {:else}
+    <p class="muted streak-summary">
+      {t("life.habits.todaySummary", { done: habitsDone, total: life.habits.items.length })}
+    </p>
+    <ul class="rows">
+      {#each streakRows as habit (habit.id)}
+        <li>
+          <button
+            type="button"
+            class="row streak-row"
+            data-streak-habit={habit.id}
+            style:--habit-hue={habitHue(habit)}
+            onclick={() => onOpenModule("habits", { habit: habit.id })}
+          >
+            <span class="streak-icon" data-done={habit.done ? "" : undefined} aria-hidden="true">
+              <HabitIcon icon={habit.icon} size={13} />
+            </span>
+            <span class="row-title">{habit.name}</span>
+            <span class="row-meta">
+              {#if habit.streak.current > 0}
+                {streakLabel(habit)}
+              {:else if habit.cadence === "weekly"}
+                {t("life.habits.weekCount", { done: habit.weekDone, target: habit.weekTarget })}
+              {:else if habit.target > 1}
+                {habit.count}/{habit.target}
+              {/if}
+            </span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{:else if type === "renewals"}
+  {#if life.renewals.status === "error"}
+    <p class="empty">
+      {t("quick.loadFailed")}
+      <button type="button" class="text-link" onclick={onRetryLife}>{t("quick.retry")}</button>
+    </p>
+  {:else if renewalRows.length === 0}
+    {@render message(
+      life.renewals.status === "ready" ? t("life.quick.renewalsEmpty") : t("quick.loading"),
+    )}
+  {:else}
+    <ul class="rows">
+      {#each renewalRows as renewal (`${renewal.item.memoId}:${renewal.propertyKey}`)}
+        <li>
+          <button
+            type="button"
+            class="row row--plain"
+            data-renewal={renewal.item.memoId}
+            onclick={() => onOpenNote(renewal.item.memoId)}
+          >
+            <span class="row-title">{renewal.item.title || t("life.money.untitled")}</span>
+            <span class={["row-meta", "renewal-days", { soon: renewal.days <= 7 }]}>
+              {daysLabel(renewal.days)}
+            </span>
+          </button>
+        </li>
+      {/each}
+      <li class="rows-more">
+        <button type="button" class="text-link" onclick={() => onOpenModule("money")}>
+          {t("life.quick.allRenewals")}
+        </button>
+      </li>
+    </ul>
+  {/if}
 {/if}
 
 <style>
@@ -732,6 +999,112 @@
     transform-origin: left;
   }
 
+  /* Today: three short lists under small headings; the body scrolls when it is full. */
+  .today {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-right: -0.4rem;
+    padding-right: 0.4rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .today-part {
+    display: grid;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+  .today-part h4 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    margin: 0;
+    color: var(--color-secondary);
+    font-size: 0.72rem;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+  }
+  .today-part h4 .muted {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .today .rows {
+    overflow: visible;
+  }
+
+  /* Habit colours follow the calendar palette; lighter in dark mode. */
+  .habit-row,
+  .streak-row {
+    --habit-mark: oklch(0.6 0.15 var(--habit-hue));
+    --habit-ink: #fff;
+    grid-template-columns: 1.35rem minmax(0, 1fr) auto;
+  }
+  .habit-check {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--habit-mark);
+    color: var(--color-primary);
+    font-size: 0.66rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    transition:
+      background-color 160ms ease,
+      transform 160ms var(--ease-out);
+  }
+  .habit-row[data-done] .habit-check {
+    background: var(--habit-mark);
+    box-shadow: none;
+    color: var(--habit-ink);
+  }
+  .habit-row[data-done] .row-title {
+    color: var(--color-secondary);
+  }
+  .habit-row:active .habit-check {
+    transform: scale(0.88);
+  }
+  .streak-icon {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--habit-mark) 15%, var(--color-surface));
+    color: var(--habit-mark);
+  }
+  .streak-icon[data-done] {
+    background: var(--habit-mark);
+    color: var(--habit-ink);
+  }
+  .streak-summary {
+    font-size: 0.78rem;
+  }
+  .rows-more {
+    padding: 0.2rem 0.4rem 0;
+  }
+  .renewal-days.soon {
+    color: var(--color-tertiary);
+    font-weight: 600;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .habit-row,
+    :global(:root:not([data-theme="light"])) .streak-row {
+      --habit-mark: oklch(0.72 0.14 var(--habit-hue));
+      --habit-ink: #161513;
+    }
+  }
+  :global(:root[data-theme="dark"]) .habit-row,
+  :global(:root[data-theme="dark"]) .streak-row {
+    --habit-mark: oklch(0.72 0.14 var(--habit-hue));
+    --habit-ink: #161513;
+  }
+
   /* Quick note */
   .capture {
     flex: 1;
@@ -874,6 +1247,10 @@
     .rows .row--goal {
       grid-template-columns: minmax(0, 1fr);
     }
+    .rows .habit-row,
+    .rows .streak-row {
+      grid-template-columns: 1.35rem minmax(0, 1fr);
+    }
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -886,6 +1263,12 @@
     }
     .capture-save:hover:not(:disabled) {
       background: var(--color-tertiary-hover);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .habit-check {
+      transition: none;
     }
   }
 

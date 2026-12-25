@@ -17,7 +17,21 @@ export const QUICK_WIDGET_TYPES = [
   "pinned",
   "stats",
   "spaces",
+  "today",
+  "habits",
+  "renewals",
 ] as const
+
+/**
+ * Widgets added after the first release keep their names in the life module's
+ * catalogue (`life.quick.widget.*`), not in the core `quick.widget.*` keys.
+ */
+export const QUICK_LIFE_WIDGET_TYPES = ["today", "habits", "renewals"] as const
+export type QuickLifeWidgetType = (typeof QUICK_LIFE_WIDGET_TYPES)[number]
+
+export function isQuickLifeWidget(type: QuickWidgetType): type is QuickLifeWidgetType {
+  return (QUICK_LIFE_WIDGET_TYPES as readonly string[]).includes(type)
+}
 
 export type QuickWidgetType = (typeof QUICK_WIDGET_TYPES)[number]
 export type QuickWidgetSize = "small" | "wide" | "tall" | "large"
@@ -55,12 +69,16 @@ export const QUICK_WIDGET_SIZES: Record<QuickWidgetType, readonly QuickWidgetSiz
   pinned: ["wide", "tall", "large"],
   stats: ["small", "wide"],
   spaces: ["wide", "tall", "large"],
+  today: ["wide", "tall", "large"],
+  habits: ["wide", "tall", "large"],
+  renewals: ["wide", "tall", "large"],
 }
 
 export const DEFAULT_QUICK_LAYOUT: readonly QuickWidget[] = [
   { type: "clock", size: "small" },
   { type: "lunar", size: "small" },
   { type: "deepseek", size: "wide" },
+  { type: "today", size: "large" },
   { type: "upcoming", size: "wide" },
   { type: "capture", size: "wide" },
   { type: "tasks", size: "wide" },
@@ -72,6 +90,11 @@ export const DEFAULT_QUICK_LAYOUT: readonly QuickWidget[] = [
 export function defaultQuickLayout(): QuickWidget[] {
   return DEFAULT_QUICK_LAYOUT.map((widget) => ({ ...widget }))
 }
+
+/**
+ * A layout saved before a widget existed does not gain it: `parseQuickLayout`
+ * keeps the saved list as it is, so new widgets show up under "Add widgets".
+ */
 
 /** The size a widget gets when it is added, or when its stored size is not valid. */
 export function defaultQuickWidgetSize(type: QuickWidgetType): QuickWidgetSize {

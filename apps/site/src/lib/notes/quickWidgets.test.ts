@@ -5,6 +5,7 @@ import {
   defaultQuickLayout,
   defaultQuickWidgetSize,
   hiddenQuickWidgets,
+  isQuickLifeWidget,
   moveQuickWidget,
   packQuickWidgets,
   parseQuickLayout,
@@ -46,6 +47,78 @@ describe("parseQuickLayout", () => {
   test("round-trips the default layout, which only uses allowed sizes", () => {
     const layout = defaultQuickLayout()
     expect(parseQuickLayout(JSON.stringify(layout))).toEqual(layout)
+  })
+})
+
+describe("widgets added later (today, habits, renewals)", () => {
+  // What a browser saved before these widgets existed.
+  const SAVED_BEFORE = JSON.stringify([
+    { type: "clock", size: "small" },
+    { type: "lunar", size: "small" },
+    { type: "deepseek", size: "wide" },
+    { type: "upcoming", size: "wide" },
+    { type: "capture", size: "wide" },
+    { type: "tasks", size: "wide" },
+    { type: "pinned", size: "wide" },
+    { type: "goals", size: "wide" },
+    { type: "stats", size: "wide" },
+  ])
+
+  test("a saved layout is kept as it was; the new widgets are offered, not inserted", () => {
+    const layout = parseQuickLayout(SAVED_BEFORE)
+    expect(layout).toEqual(JSON.parse(SAVED_BEFORE))
+    expect(hiddenQuickWidgets(layout)).toEqual(["spaces", "today", "habits", "renewals"])
+  })
+
+  test("Today is in the default layout, as a large widget", () => {
+    const layout = defaultQuickLayout()
+    expect(layout).toContainEqual({ type: "today", size: "large" })
+    expect(hiddenQuickWidgets(layout)).toEqual(["spaces", "habits", "renewals"])
+  })
+
+  test("adding them uses a size they support, and they survive a round trip", () => {
+    let layout = parseQuickLayout(SAVED_BEFORE)
+    for (const type of ["today", "habits", "renewals"] as const) {
+      layout = addQuickWidget(layout, type)
+    }
+    expect(layout.slice(-3)).toEqual([
+      { type: "today", size: "large" },
+      { type: "habits", size: "wide" },
+      { type: "renewals", size: "wide" },
+    ])
+    expect(parseQuickLayout(JSON.stringify(layout))).toEqual(layout)
+    expect(hiddenQuickWidgets(layout)).toEqual(["spaces"])
+    // No overlaps on a phone or a desktop with everything on the board.
+    for (const columns of [2, 4]) {
+      const cells = new Set<string>()
+      for (const spot of packQuickWidgets(addQuickWidget(layout, "spaces"), columns)) {
+        for (let y = spot.row; y < spot.row + spot.rows; y += 1) {
+          for (let x = spot.col; x < spot.col + spot.cols; x += 1) {
+            expect(cells.has(`${x}:${y}`)).toBe(false)
+            cells.add(`${x}:${y}`)
+          }
+        }
+      }
+    }
+  })
+
+  test("a size they do not support is repaired", () => {
+    const raw = JSON.stringify([
+      { type: "today", size: "small" },
+      { type: "renewals", size: "huge" },
+    ])
+    expect(parseQuickLayout(raw)).toEqual([
+      { type: "today", size: "large" },
+      { type: "renewals", size: "wide" },
+    ])
+    expect(resizeQuickWidget([{ type: "habits", size: "wide" }], "habits", "small")).toEqual([
+      { type: "habits", size: "wide" },
+    ])
+  })
+
+  test("their names come from the life catalogue", () => {
+    expect(QUICK_WIDGET_TYPES.filter(isQuickLifeWidget)).toEqual(["today", "habits", "renewals"])
+    expect(isQuickLifeWidget("clock")).toBe(false)
   })
 })
 

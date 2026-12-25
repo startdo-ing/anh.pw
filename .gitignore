@@ -19,3 +19,4 @@ playwright/.cache/
 # Credentials & Local Backups
 .credentials/
 scripts/*.json
+apps/site/data/

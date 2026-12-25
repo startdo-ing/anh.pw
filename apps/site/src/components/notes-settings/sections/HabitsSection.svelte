@@ -1,7 +1,4 @@
-<!--
-  Habits settings. Owned by workstream D: add controls here as the feature lands
-  (new keys go in lib/notes/settings/habits.ts, new copy in the team's i18n module).
--->
+<!-- Habits settings (workstream D). Keys in lib/notes/settings/habits.ts, copy in lib/i18n/modules/life.ts. -->
 <script lang="ts">
   import { SectionDraft } from "../../../lib/notes/settings/draft.svelte"
   import type { NotesSettingsSectionProps } from "../../../lib/notes/settings/ui"
@@ -16,7 +13,7 @@
 <SettingsSection
   title={messages["settings.nav.habits"]}
   description={messages["settings.habits.desc"]}
-  note={messages["settings.moreSoon"]}
+  note={messages["life.settings.habits.note"]}
   {messages}
   {draft}
   onSave={() => void draft.save((habits) => onSave({ habits }))}
