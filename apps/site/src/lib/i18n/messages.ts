@@ -218,6 +218,7 @@ export interface Messages {
   "post.protectedPlaceholder": string
   "post.protectedIncorrect": string
   "post.protectedEmpty": string
+  "post.protectedTooMany": string
   "post.unlock": string
   "post.availableIn": string
   "post.readIn": string
@@ -822,6 +823,7 @@ const en: Messages = {
   "post.protectedPlaceholder": "Enter password…",
   "post.protectedIncorrect": "Incorrect password. Please try again.",
   "post.protectedEmpty": "Please enter the password.",
+  "post.protectedTooMany": "Too many attempts. Please try again in {minutes} min.",
   "post.unlock": "Unlock",
   "post.availableIn": "Available languages",
   "post.readIn": "Read in:",
@@ -1436,6 +1438,7 @@ const zh: Messages = {
   "post.protectedPlaceholder": "输入密码…",
   "post.protectedIncorrect": "密码错误，请重试。",
   "post.protectedEmpty": "请输入密码。",
+  "post.protectedTooMany": "尝试次数过多，请在 {minutes} 分钟后重试。",
   "post.unlock": "解锁",
   "post.availableIn": "可用语言",
   "post.readIn": "阅读语言：",
@@ -2040,6 +2043,7 @@ const vi: Messages = {
   "post.protectedPlaceholder": "Nhập mật khẩu…",
   "post.protectedIncorrect": "Sai mật khẩu. Vui lòng thử lại.",
   "post.protectedEmpty": "Vui lòng nhập mật khẩu.",
+  "post.protectedTooMany": "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau {minutes} phút.",
   "post.unlock": "Mở khóa",
   "post.availableIn": "Ngôn ngữ hiện có",
   "post.readIn": "Đọc bằng:",

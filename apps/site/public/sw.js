@@ -1,4 +1,4 @@
-const CACHE_NAME = "notes-cache-v7"
+const CACHE_NAME = "notes-cache-v8"
 const ASSET_CACHE = "notes-assets-v1"
 const PRECACHE_ASSETS = ["/manifest.webmanifest", "/images/icon-192.png", "/images/icon-512.png"]
 const NOTES_SHELL_PATH = "/notes"
@@ -34,18 +34,42 @@ self.addEventListener("activate", (event) => {
   )
 })
 
+/**
+ * The cached /notes shell is server-rendered WITH private notes inlined, and Cache
+ * Storage ignores the page's `Cache-Control: no-store`. Drop it whenever the
+ * session ends so signed-out browsers do not keep (or instantly re-show) notes.
+ */
+async function purgePrivateShell() {
+  const cache = await caches.open(CACHE_NAME)
+  const keys = await cache.keys()
+  await Promise.all(
+    keys
+      .filter((request) => new URL(request.url).pathname === NOTES_SHELL_PATH)
+      .map((request) => cache.delete(request)),
+  )
+}
+
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting()
   }
+  if (event.data && event.data.type === "PURGE_PRIVATE_CACHE") {
+    event.waitUntil(purgePrivateShell())
+  }
 })
 
 self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url)
+
   if (event.request.method !== "GET") {
+    // Signing out (any logout form posts here): forget the private shell. The
+    // request itself is left to the browser.
+    if (url.origin === self.location.origin && url.pathname === "/auth/logout") {
+      event.waitUntil(purgePrivateShell())
+    }
     return
   }
 
-  const url = new URL(event.request.url)
   // Let the browser handle cross-origin requests (e.g. Google Fonts, analytics) natively
   // so Service Worker fetch() doesn't fail under connect-src CSP.
   if (url.origin !== self.location.origin) {
@@ -81,9 +105,12 @@ self.addEventListener("fetch", (event) => {
         const cache = await caches.open(CACHE_NAME)
         const cached = await cache.match(NOTES_SHELL_PATH)
         const network = fetch(event.request)
-          .then((res) => {
+          .then(async (res) => {
             if (res.ok && !res.redirected && res.type === "basic") {
               void cache.put(NOTES_SHELL_PATH, res.clone())
+            } else if (res.redirected || res.status === 401 || res.status === 403) {
+              // Session expired or signed out elsewhere: the cached copy is stale private data.
+              await purgePrivateShell()
             }
             return res
           })

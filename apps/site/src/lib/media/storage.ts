@@ -122,6 +122,32 @@ function avatarObjectKey(assetId: string) {
   return `media/${assetId}-avatar.${THUMB_EXT}`
 }
 
+/**
+ * Types a browser will execute or render as a document when the CDN URL is opened
+ * directly. Uploads keep their type (an SVG must stay `image/svg+xml` to work in
+ * `<img>`), but are stored with `Content-Disposition: attachment` so a direct
+ * visit downloads the file instead of running script on the assets origin.
+ * Remote link previews can deliver such files without the owner choosing them.
+ */
+const ACTIVE_CONTENT_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/xml",
+  "application/xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+  "application/ecmascript",
+  "text/ecmascript",
+  "application/x-shockwave-flash",
+])
+
+export function isActiveContentType(contentType: string): boolean {
+  const base = contentType.split(";")[0]?.trim().toLowerCase() ?? ""
+  return ACTIVE_CONTENT_TYPES.has(base)
+}
+
 async function putObject(
   config: R2Config,
   key: string,
@@ -129,11 +155,11 @@ async function putObject(
   contentType: string,
 ) {
   const client = r2Client(config)
+  const headers: Record<string, string> = { "Content-Type": contentType }
+  if (isActiveContentType(contentType)) headers["Content-Disposition"] = "attachment"
   const response = await client.fetch(r2ObjectUrl(config, key), {
     method: "PUT",
-    headers: {
-      "Content-Type": contentType,
-    },
+    headers,
     body: body as BodyInit,
   })
   if (!response.ok) {

@@ -1,5 +1,11 @@
 ---
 import CopyButton from "../../components/CopyButton.svelte"
+import {
+  registerUnlockAttempt,
+  retryAfterMinutes,
+  unlockCookieOptions,
+} from "../../lib/auth/unlockThrottle"
+import { safeClientAddress } from "../../lib/http/clientIp"
 import KnowledgeBacklinks from "../../components/KnowledgeBacklinks.svelte"
 import KnowledgeGraphOverlay from "../../components/KnowledgeGraphOverlay.svelte"
 import NoteLinkOverlay from "../../components/NoteLinkOverlay.svelte"
@@ -74,15 +80,20 @@ if (isProtected && !isUnlocked && Astro.request.method === "POST") {
   const formData = await Astro.request.formData().catch(() => null)
   const inputPass = formData?.get("memo_password")?.toString()?.trim()
   if (inputPass && memo.passwordHash) {
-    const ok = await verifyPostPassword(inputPass, memo.passwordHash)
-    if (ok) {
-      const token = createUnlockToken(memo.id)
-      Astro.cookies.set(unlockCookieName, token, {
-        path: "/",
-        httpOnly: true,
-        sameSite: "lax",
-        maxAge: 24 * 60 * 60,
+    // Throttle before hashing: every guess costs an Argon2id run.
+    const attempt = registerUnlockAttempt(
+      Astro.request,
+      memo.id,
+      safeClientAddress(() => Astro.clientAddress),
+    )
+    if (!attempt.allowed) {
+      Astro.response.status = 429
+      passwordError = t("post.protectedTooMany", {
+        minutes: retryAfterMinutes(attempt.retryAfterMs),
       })
+    } else if (await verifyPostPassword(inputPass, memo.passwordHash)) {
+      attempt.succeeded()
+      Astro.cookies.set(unlockCookieName, createUnlockToken(memo.id), unlockCookieOptions())
       return Astro.redirect(`${Astro.url.pathname}${Astro.url.search}`)
     } else {
       passwordError = t("post.protectedIncorrect")

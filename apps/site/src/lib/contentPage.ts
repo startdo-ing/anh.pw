@@ -6,6 +6,11 @@ import {
   verifyUnlockToken,
 } from "./auth/postPassword"
 import { verifyPreviewToken } from "./auth/preview"
+import {
+  registerUnlockAttempt,
+  retryAfterMinutes,
+  unlockCookieOptions,
+} from "./auth/unlockThrottle"
 import { getBodyExcerpt, parseVideoEmbed, type VideoEmbed } from "./contentDisplay"
 import { getQuoteExcerpt } from "./contentExcerpt"
 import {
@@ -155,18 +160,19 @@ export async function loadContentPageData({
     const formData = await request.formData().catch(() => null)
     const inputPass = formData?.get("post_password")?.toString()?.trim()
     if (inputPass && item.passwordHash) {
-      const ok = await verifyPostPassword(inputPass, item.passwordHash)
-      if (ok) {
-        const token = createUnlockToken(item.id)
-        cookies.set(unlockCookieName, token, {
-          path: "/",
-          httpOnly: true,
-          sameSite: "lax",
-          maxAge: 24 * 60 * 60,
+      // Throttle before hashing: every guess costs an Argon2id run.
+      const attempt = registerUnlockAttempt(request, item.id)
+      if (!attempt.allowed) {
+        passwordError = i18n.t("post.protectedTooMany", {
+          minutes: retryAfterMinutes(attempt.retryAfterMs),
         })
+      } else if (await verifyPostPassword(inputPass, item.passwordHash)) {
+        attempt.succeeded()
+        cookies.set(unlockCookieName, createUnlockToken(item.id), unlockCookieOptions())
         return { kind: "redirect", location: `${url.pathname}${url.search}` }
+      } else {
+        passwordError = i18n.t("post.protectedIncorrect")
       }
-      passwordError = i18n.t("post.protectedIncorrect")
     } else if (!inputPass) {
       passwordError = i18n.t("post.protectedEmpty")
     }
