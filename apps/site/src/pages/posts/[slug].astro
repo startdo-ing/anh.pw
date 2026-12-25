@@ -31,7 +31,7 @@ const result = await loadContentPageData({
 })
 
 if (result.kind === "redirect") {
-  return Astro.redirect(result.location, 301)
+  return Astro.redirect(result.location, result.permanent ? 301 : 303)
 }
 if (result.kind === "notFound") {
   return new Response("Not found", { status: 404 })
