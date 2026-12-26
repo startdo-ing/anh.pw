@@ -221,6 +221,8 @@
     projectScheduleOccurrences,
     type ProjectedScheduleOccurrence,
   } from "../lib/relationships/scheduleResolver"
+  import { sanitizeMemoHtml } from "../lib/notes/sanitizeMemoHtml"
+  import { fetchUpcomingExternalOccurrences, mergeOccurrences } from "../lib/sync/client"
   import GoalEditorModal from "./GoalEditorModal.svelte"
   import NotesAttachmentsView from "./NotesAttachmentsView.svelte"
   import NotesCalendarView from "./NotesCalendarView.svelte"
@@ -924,15 +926,29 @@
 
   const todayDateStr = $derived(formatDateKey(calendarNow))
 
+  // Events of followed calendars for the "coming up" lists; empty while sync is off.
+  let externalUpcoming = $state.raw<ProjectedScheduleOccurrence[]>([])
+  $effect(() => {
+    const today = todayDateStr
+    let current = true
+    void fetchUpcomingExternalOccurrences(today, addDaysIso(today, 14) ?? today).then((list) => {
+      if (current) externalUpcoming = list
+    })
+    return () => {
+      current = false
+    }
+  })
+
   const upcoming14DayOccurrences = $derived.by(() => {
-    if (peopleList.length === 0 && scheduleItemsList.length === 0) return []
+    if (peopleList.length === 0 && scheduleItemsList.length === 0) return externalUpcoming
     const endStr = addDaysIso(todayDateStr, 14) ?? todayDateStr
-    return projectScheduleOccurrences({
+    const own = projectScheduleOccurrences({
       items: scheduleItemsList,
       people: peopleList,
       startDateStr: todayDateStr,
       endDateStr: endStr,
     })
+    return mergeOccurrences(own, externalUpcoming)
   })
 
   const upcoming7DayOccurrences = $derived.by(() => {
@@ -2031,9 +2047,10 @@
       html = finishHtml(html, prepared)
       html = restorePersonMentionPlaceholders(html, personSub.tokens)
       html = enrichUnlinkedPersonMentionsHtml(html)
-      return applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList))
+      // Always last: notes hold captured text (pages, mail), so nothing may follow the sanitizer.
+      return sanitizeMemoHtml(applyImageSizesToHtml(enrichRenderedLinksHtml(html, detailsList)))
     } catch {
-      return content
+      return escapeHtml(content)
     }
   }
 

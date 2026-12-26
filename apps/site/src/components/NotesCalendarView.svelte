@@ -2579,14 +2579,20 @@
     }
 
     .cal-day-modal-header {
+      position: relative;
       padding: max(0.65rem, env(safe-area-inset-top, 0px)) 0.85rem 0.65rem;
       gap: 0.5rem;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       flex-shrink: 0;
     }
 
+    /* Title on its own row beside the close button; the actions go below. */
     .cal-day-modal-header > div:first-child {
+      flex: 1 1 100%;
       min-width: 0;
+      min-height: 40px;
+      padding-right: 48px;
+      box-sizing: border-box;
     }
 
     .cal-day-modal-title {
@@ -2597,8 +2603,13 @@
     }
 
     .cal-day-modal-actions {
+      flex: 1 1 100%;
+      flex-wrap: wrap;
       gap: 0.4rem;
-      flex-shrink: 0;
+    }
+
+    .cal-day-modal-actions > button {
+      min-height: 40px;
     }
 
     .cal-day-timeline-btn {
@@ -2608,9 +2619,11 @@
     }
 
     .cal-day-close-btn {
-      width: 34px;
-      height: 34px;
-      flex-shrink: 0;
+      position: absolute;
+      top: max(0.65rem, env(safe-area-inset-top, 0px));
+      right: 0.85rem;
+      width: 40px;
+      height: 40px;
     }
 
     .cal-day-almanac {

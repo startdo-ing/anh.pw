@@ -84,7 +84,7 @@ export function isEmptyCapture(input: Pick<CaptureInput, "title" | "url" | "text
 }
 
 function escapeLinkLabel(label: string): string {
-  return label.replace(/[[\]\\]/g, (char) => `\\${char}`)
+  return label.replace(/[[\]\\<]/g, (char) => `\\${char}`)
 }
 
 function quoteBlock(text: string): string {
