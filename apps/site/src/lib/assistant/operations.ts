@@ -55,6 +55,7 @@ import type { PersonSummaryDto, ScheduleItemDto } from "../relationships/peopleH
 import {
   type AssistantActionUndo,
   PURGED_NOTE_OP,
+  PURGED_NOTE_REFUSAL,
   type RecordActionInput,
   recordAction,
   type UndoHandler,
@@ -824,9 +825,7 @@ function sameInstant(a: unknown, b: unknown): boolean {
 
 export const coreUndoHandlers: Record<string, UndoHandler> = {
   async [PURGED_NOTE_OP]() {
-    return refuse(
-      "The note was deleted permanently. What it said was removed from this log too, so the change cannot be undone.",
-    )
+    return refuse(PURGED_NOTE_REFUSAL)
   },
 
   /** Undo "create note": move it to the trash, unless it was edited since. */

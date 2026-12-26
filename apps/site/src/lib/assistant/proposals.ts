@@ -49,7 +49,7 @@ function alreadyResolved(proposal: ProposalRecord): ProposalOutcome {
         ? "This change was already confirmed."
         : proposal.status === "declined"
           ? "This change was already declined."
-          : "This change could not be made earlier.",
+          : (proposal.error ?? "This change could not be made earlier."),
     proposal: toProposalDto(proposal),
   }
 }

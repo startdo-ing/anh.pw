@@ -7,6 +7,7 @@ import {
   desc,
   eq,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -15,7 +16,8 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm"
-import { redactActionsOfDeletedNotes } from "../assistant/actionLog"
+import { lockActionsOfNotes, redactActionsOfDeletedNotes } from "../assistant/actionLog"
+import { redactConversationsOfDeletedNotes } from "../assistant/purgedNotes"
 import { emitNoteEvent } from "../automations/hook"
 import {
   deriveMemoTitleAndDescription,
@@ -617,6 +619,36 @@ export async function updateMemo(
   return row ?? null
 }
 
+/**
+ * Deletes notes for good, together with what the assistant's log and conversations
+ * keep of them. Only `candidateIds` that still match `condition` go: a note an undo
+ * took out of the trash meanwhile survives, and one trashed meanwhile is left for
+ * next time. Logs first, notes last (see `lockActionsOfNotes` for why).
+ */
+export async function purgeMemos(
+  candidateIds: readonly string[],
+  condition?: SQL,
+): Promise<string[]> {
+  if (candidateIds.length === 0) return []
+  return db.transaction(async (tx) => {
+    await lockActionsOfNotes(candidateIds, tx)
+    const doomed = await tx
+      .select({ id: memos.id })
+      .from(memos)
+      .where(and(inArray(memos.id, [...candidateIds]), condition))
+    const ids = doomed.map((memo) => memo.id)
+    if (ids.length === 0) return []
+    // Conversations before the log: a confirmation this waits for may add an entry to it.
+    await redactConversationsOfDeletedNotes(ids, tx)
+    await redactActionsOfDeletedNotes(ids, tx)
+    const deleted = await tx
+      .delete(memos)
+      .where(and(inArray(memos.id, ids), condition))
+      .returning({ id: memos.id })
+    return deleted.map((memo) => memo.id)
+  })
+}
+
 export interface DeleteMemoOutcome {
   deleted: boolean
   softDeleted: boolean
@@ -657,10 +689,7 @@ export async function deleteMemoWithOutcome(
   // or remove the ones nothing else references.
   if (options.deleteAttachments) await deleteMemoExclusiveAssets(existing)
   else await stampMemoAssetSpace(existing)
-  const result = await db.transaction(async (tx) => {
-    await redactActionsOfDeletedNotes([id], tx)
-    return tx.delete(memos).where(eq(memos.id, id)).returning({ id: memos.id })
-  })
+  const result = await purgeMemos([existing.id])
   if (result.length > 0) {
     await Promise.all([
       markKnowledgeTargetRemoved("memo", id),
@@ -706,17 +735,13 @@ export async function restoreMemo(id: string): Promise<MemoItem | null> {
 }
 
 export async function emptyTrash(): Promise<number> {
-  const trashed = await db.select().from(memos).where(isNotNull(memos.deletedAt))
+  const inTrash = isNotNull(memos.deletedAt)
+  const trashed = await db.select().from(memos).where(inTrash)
   for (const m of trashed) await stampMemoAssetSpace(m)
-  const deletedIds = await db.transaction(async (tx) => {
-    const deleted = await tx
-      .delete(memos)
-      .where(isNotNull(memos.deletedAt))
-      .returning({ id: memos.id })
-    const ids = deleted.map((m) => m.id)
-    await redactActionsOfDeletedNotes(ids, tx)
-    return ids
-  })
+  const deletedIds = await purgeMemos(
+    trashed.map((m) => m.id),
+    inTrash,
+  )
   if (deletedIds.length > 0) {
     await Promise.all([
       markManyKnowledgeTargetsRemoved("memo", deletedIds),
@@ -1087,17 +1112,13 @@ export async function deleteSpace(spaceName: string, deleteNotes = false): Promi
 
   if (deleteNotes) {
     // Delete all notes in this space (assets stay scoped to the space)
-    const spaceMemos = await db.select().from(memos).where(eq(memos.space, trimmed))
+    const inSpace = eq(memos.space, trimmed)
+    const spaceMemos = await db.select().from(memos).where(inSpace)
     for (const m of spaceMemos) await stampMemoAssetSpace(m)
-    const deletedIds = await db.transaction(async (tx) => {
-      const deleted = await tx
-        .delete(memos)
-        .where(eq(memos.space, trimmed))
-        .returning({ id: memos.id })
-      const ids = deleted.map((m) => m.id)
-      await redactActionsOfDeletedNotes(ids, tx)
-      return ids
-    })
+    const deletedIds = await purgeMemos(
+      spaceMemos.map((m) => m.id),
+      inSpace,
+    )
     if (deletedIds.length > 0) {
       await Promise.all([
         markManyKnowledgeTargetsRemoved("memo", deletedIds),

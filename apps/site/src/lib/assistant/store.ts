@@ -14,7 +14,7 @@ import {
   assistantMessages,
   assistantProposals,
 } from "@anh-pw/db/schema"
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm"
 import { singleLine } from "./text"
 import {
   ASSISTANT_LIMITS,
@@ -204,6 +204,24 @@ export async function listMessages(conversationId: string, limit = 2000): Promis
     .orderBy(desc(assistantMessages.seq))
     .limit(limit)
   return rows.reverse().map(serializeMessage)
+}
+
+/**
+ * Every note the stored rows of a conversation mention, with the first row that
+ * does. Reads the whole conversation, also what `listMessages` leaves out.
+ */
+export async function listNoteMentions(conversationId: string): Promise<Map<string, number>> {
+  if (!isUuid(conversationId)) return new Map()
+  const rows = await db.execute<{ id: string; seq: string }>(sql`
+    select entry.source->>'id' as id, min(${assistantMessages.seq}) as seq
+    from ${assistantMessages}, jsonb_array_elements(
+      case when jsonb_typeof(${assistantMessages.meta}->'sources') = 'array'
+        then ${assistantMessages.meta}->'sources' else '[]'::jsonb end
+    ) as entry(source)
+    where ${assistantMessages.conversationId} = ${conversationId}
+      and entry.source->>'type' = 'note'
+    group by 1`)
+  return new Map(rows.map((row) => [row.id, Number(row.seq)]))
 }
 
 /** Replaces the stored result of one tool call (a proposal was confirmed or declined). */

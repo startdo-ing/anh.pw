@@ -203,25 +203,19 @@ export function buildHistoryMessages(
 }
 
 const GONE_ANSWER =
-  "(This part of the conversation used a note that has since been deleted or moved to a locked Space. It is not available any more; look things up again if they are needed.)"
-
-/** Every note the stored tool results and answers of a conversation mention. */
-export function mentionedNoteIds(history: readonly StoredMessage[]): string[] {
-  const ids = new Set<string>()
-  for (const row of history) {
-    for (const source of row.meta.sources ?? []) if (source.type === "note") ids.add(source.id)
-  }
-  return [...ids]
-}
+  "(This part of the conversation may have used a note that has since been deleted or moved to a locked Space. It is not available any more; look things up again if they are needed.)"
 
 /**
- * The history without what came from notes the assistant may no longer read. A
- * turn that touched one keeps only the owner's question: its tool results, the
- * arguments the model wrote and its answer may all repeat the note.
+ * The history without what came from notes the assistant may no longer read. From
+ * the first turn that touched one, only the owner's questions are kept: its tool
+ * results, the arguments the model wrote and its answer may all repeat the note,
+ * and so may any later answer, which names no source when it was given from memory.
+ * `goneBefore`: such a turn lies before the first row of `history`.
  */
 export function withoutUnavailableNotes(
   history: readonly StoredMessage[],
   unavailable: ReadonlySet<string>,
+  goneBefore = false,
 ): StoredMessage[] {
   if (unavailable.size === 0) return [...history]
   const turns: StoredMessage[][] = []
@@ -229,11 +223,12 @@ export function withoutUnavailableNotes(
     if (row.role === "user" || turns.length === 0) turns.push([row])
     else turns[turns.length - 1].push(row)
   }
+  let gone = goneBefore
   return turns.flatMap((rows) => {
-    const touched = rows.some((row) =>
+    gone ||= rows.some((row) =>
       row.meta.sources?.some((source) => source.type === "note" && unavailable.has(source.id)),
     )
-    if (!touched) return rows
+    if (!gone) return rows
     const last = rows[rows.length - 1]
     const untrusted = rows.some((row) => row.meta.untrusted === true)
     return [

@@ -2,6 +2,7 @@ import { db } from "@anh-pw/db"
 import { aiUsage, assistantActions, jobRuns } from "@anh-pw/db/schema"
 import { lt } from "drizzle-orm"
 import { redactOrphanedNoteActions } from "../assistant/actionLog"
+import { redactOrphanedNoteConversations } from "../assistant/purgedNotes"
 import type { JobDefinition } from "./jobs"
 import { dailyPeriodDue } from "./periods"
 
@@ -46,6 +47,7 @@ export const pruneLogsJob: JobDefinition = {
   async run({ now }) {
     const removed = await pruneLogs(now)
     await redactOrphanedNoteActions()
+    await redactOrphanedNoteConversations()
     return `job_runs: ${removed.jobRuns}, ai_usage: ${removed.aiUsage}, actions: ${removed.actions}`
   },
 }

@@ -16,7 +16,6 @@ import { getNotesSettings } from "../notes/settings"
 import {
   type AgentEvent,
   type ModelCaller,
-  mentionedNoteIds,
   runTurn,
   type TurnOutcome,
   withoutUnavailableNotes,
@@ -29,6 +28,7 @@ import {
   createProposal,
   getConversation,
   listMessages,
+  listNoteMentions,
   renameConversation,
   titleFromQuestion,
 } from "./store"
@@ -139,16 +139,20 @@ export async function runAssistantTurn(
   let outcome: TurnOutcome
   try {
     const settings = await getNotesSettings()
-    const [history, memories] = await Promise.all([
+    const [history, mentions, memories] = await Promise.all([
       listMessages(conversation.id),
+      listNoteMentions(conversation.id),
       settings.ai.memoryEnabled ? listMemories({ enabledOnly: true }) : Promise.resolve([]),
     ])
     // Stored results are replayed to the model: a note locked or deleted since must not be.
-    const unavailable = await findUnavailableNotes(mentionedNoteIds(history))
+    const unavailable = await findUnavailableNotes([...mentions.keys()])
+    // `history` is capped: the turn that read the note may lie before its first row.
+    const start = history[0]?.seq ?? 0
+    const goneBefore = [...mentions].some(([id, seq]) => seq < start && unavailable.has(id))
     outcome = await runTurn({
       conversationId: conversation.id,
       userText: text,
-      history: withoutUnavailableNotes(history, unavailable),
+      history: withoutUnavailableNotes(history, unavailable, goneBefore),
       memories: memories.slice(0, ASSISTANT_LIMITS.maxMemories),
       confirmWrites: settings.ai.confirmWrites,
       locale: options.locale,

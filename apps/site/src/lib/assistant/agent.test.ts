@@ -11,7 +11,6 @@ import {
   type AgentEvent,
   buildHistoryMessages,
   type ModelCaller,
-  mentionedNoteIds,
   type RunTurnInput,
   resolveCitations,
   runTurn,
@@ -712,14 +711,45 @@ describe("withoutUnavailableNotes", () => {
     stored({ role: "assistant", content: "From B", meta: { sources: [source(NOTE_B)] } }),
   ]
 
-  test("a turn that used a gone note keeps only its question; other turns are untouched", () => {
-    expect(mentionedNoteIds(history)).toEqual([NOTE_A, NOTE_B])
+  const texts = (rows: ReturnType<typeof stored>[]) =>
+    rows.filter((row) => row.role !== "user").map((row) => row.content)
+
+  test("from the turn that used a gone note only the questions stay", () => {
     const kept = withoutUnavailableNotes(history, new Set([NOTE_A]))
     expect(JSON.stringify(kept)).not.toContain("SECRET")
     expect(JSON.stringify(kept)).not.toContain(NOTE_A)
     expect(kept.map((row) => row.role)).toEqual(["user", "assistant", "user", "assistant"])
-    expect(kept[3].content).toBe("From B")
+    expect(kept.filter((row) => row.role === "user").map((row) => row.content)).toEqual([
+      "q1",
+      "q2",
+    ])
+    for (const text of texts(kept)) expect(text).toContain("not available any more")
     expect(withoutUnavailableNotes(history, new Set())).toEqual(history)
+  })
+
+  test("a later answer given from memory goes too; turns before the note stay", () => {
+    const followUp = [
+      ...history,
+      stored({ role: "user", content: "say that again, shorter" }),
+      stored({ role: "assistant", content: "SECRET, in short" }),
+    ]
+    expect(JSON.stringify(withoutUnavailableNotes(followUp, new Set([NOTE_A])))).not.toContain(
+      "SECRET",
+    )
+    const later = withoutUnavailableNotes(followUp, new Set([NOTE_B]))
+    expect(later.slice(0, 4)).toEqual(history.slice(0, 4))
+    expect(texts(later.slice(4)).join()).not.toMatch(/From B|in short/)
+  })
+
+  test("a gone note read before the loaded rows clears all of them", () => {
+    const tail = [
+      stored({ role: "user", content: "again" }),
+      stored({ role: "assistant", content: "SECRET" }),
+    ]
+    const kept = withoutUnavailableNotes(tail, new Set([NOTE_A]), true)
+    expect(kept.map((row) => row.role)).toEqual(["user", "assistant"])
+    expect(kept[0].content).toBe("again")
+    expect(kept[1].content).toContain("not available any more")
   })
 
   test("the conversation stays gated after the untrusted result is dropped", async () => {

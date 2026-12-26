@@ -10,7 +10,7 @@ import {
   assistantActions,
   memos,
 } from "@anh-pw/db/schema"
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm"
 
 export type { AssistantActionStatus, AssistantActionUndo }
 
@@ -108,11 +108,17 @@ export async function recordAction(input: RecordActionInput): Promise<ActionReco
 /** `undo.op` of an action whose note is gone for good. Its handler only explains why. */
 export const PURGED_NOTE_OP = "memo.purged"
 
+/** Why such an action cannot be undone. Holds nothing of the note, so it may stay in the log. */
+export const PURGED_NOTE_REFUSAL =
+  "The note was deleted permanently. What it said was removed from this log too, so the change cannot be undone."
+
 const PURGED_NOTE_VALUES = {
   summary: "Changed a note that was later deleted permanently",
   before: null,
   after: null,
   undo: { op: PURGED_NOTE_OP },
+  // The reason an earlier undo failed can quote the note.
+  undoError: null,
 }
 
 /** The same for entries whose note went before the log was cleaned with it. Daily housekeeping. */
@@ -123,12 +129,39 @@ export async function redactOrphanedNoteActions(): Promise<number> {
     .where(
       and(
         eq(assistantActions.entityType, "memo"),
-        sql`${assistantActions.undo}->>'op' <> ${PURGED_NOTE_OP}`,
+        or(
+          sql`${assistantActions.undo}->>'op' <> ${PURGED_NOTE_OP}`,
+          ne(assistantActions.undoError, PURGED_NOTE_REFUSAL),
+        ),
         sql`not exists (select 1 from ${memos} where ${memos.id}::text = ${assistantActions.entityId})`,
       ),
     )
     .returning({ id: assistantActions.id })
   return rows.length
+}
+
+/**
+ * Waits for undos of these notes' actions that are running and keeps new ones out
+ * until the transaction ends. Take this before any lock on the notes themselves: an
+ * undo holds its log row while it writes the note on another connection, a wait
+ * Postgres cannot see, so the opposite order would hang both for good.
+ */
+export async function lockActionsOfNotes(
+  memoIds: readonly string[],
+  tx: Pick<typeof db, "select">,
+): Promise<void> {
+  if (memoIds.length === 0) return
+  await tx
+    .select({ id: assistantActions.id })
+    .from(assistantActions)
+    .where(
+      and(
+        eq(assistantActions.entityType, "memo"),
+        inArray(assistantActions.entityId, [...memoIds]),
+      ),
+    )
+    .orderBy(assistantActions.id)
+    .for("update")
 }
 
 /**
