@@ -182,6 +182,13 @@ export async function undoAction(id: string): Promise<UndoOutcome> {
             : { status: "undo_failed", undoError: outcome.error.slice(0, 500) },
         )
         .where(and(eq(assistantActions.id, id)))
+      if (outcome.ok && action.source === "automation") {
+        // The rule must not make the same change again on the restored note.
+        const { settleUndoneRun } = await import("../automations/undo")
+        await settleUndoneRun(id).catch((error) => {
+          console.error(`[ActionLog] could not settle the undone rule run of ${id}:`, error)
+        })
+      }
       return outcome
     })
   } catch (error) {

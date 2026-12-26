@@ -11,6 +11,7 @@ import {
   trashNoteLogged,
   updateNoteLogged,
 } from "../assistant/operations"
+import { emitNoteEvent } from "../automations/hook"
 import { extractPersonMentionIds, formatPersonMentionToken } from "../knowledge/refs"
 import type { MemoItem, MemoMetadata } from "../models/memos"
 import { getPersonById } from "../models/relationships"
@@ -175,6 +176,8 @@ export async function fileInboxItem(id: string, decisionRaw: unknown): Promise<F
     )
     if (!updated.ok) return { ok: false, id, code: updated.code, error: updated.error }
     invalidateInboxCaches()
+    // Automations with the "filed from the Inbox" trigger; queued, never blocks or fails filing.
+    emitNoteEvent("note.filed", updated.memo)
 
     const actionIds = [updated.actionId]
     let warning: string | undefined

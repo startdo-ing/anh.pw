@@ -36,7 +36,7 @@ describe("notes settings parser", () => {
     })
     expect(d.habits).toEqual({ enabled: true })
     expect(d.money).toEqual({ defaultCurrency: "VND" })
-    expect(d.sync).toEqual({ enabled: false })
+    expect(d.sync.enabled).toBe(false)
     expect(d.automations).toEqual({ enabled: false })
     expect(d.offline).toEqual({ enabled: true })
   })
@@ -81,6 +81,8 @@ describe("notes settings parser", () => {
       goals: true,
       people: true,
       birthdays: true,
+      habits: true,
+      documents: true,
     })
     expect(parsed.brief.channels).toEqual({ inapp: true, telegram: false, webpush: true })
     expect(parsed.weeklyReview).toMatchObject({ day: 7, time: "18:00" })

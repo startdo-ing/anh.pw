@@ -8,6 +8,7 @@
  */
 import type { JobDefinition } from "./jobs"
 import { PROACTIVE_JOBS } from "./jobs/proactiveJobs"
+import { SYNC_JOBS } from "./jobs/syncJobs"
 import { pruneLogsJob } from "./pruneLogsJob"
 
-export const JOB_REGISTRY: JobDefinition[] = [pruneLogsJob, ...PROACTIVE_JOBS]
+export const JOB_REGISTRY: JobDefinition[] = [pruneLogsJob, ...PROACTIVE_JOBS, ...SYNC_JOBS]

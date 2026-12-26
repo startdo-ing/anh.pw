@@ -15,6 +15,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm"
+import { emitNoteEvent } from "../automations/hook"
 import {
   deriveMemoTitleAndDescription,
   extractPersonMentionIds,
@@ -492,6 +493,8 @@ export async function createMemo(input: {
     void indexMemoEmbeddings(row.id).catch((err) => {
       console.error("[Embeddings] Failed indexing memo on create:", err)
     })
+    // Automations: queued for after the write; never blocks or fails it.
+    emitNoteEvent("note.created", row)
   }
 
   return row
@@ -600,6 +603,8 @@ export async function updateMemo(
     void indexMemoEmbeddings(row.id).catch((err) => {
       console.error("[Embeddings] Failed indexing memo on update:", err)
     })
+    // Automations: queued for after the write; never blocks or fails it.
+    emitNoteEvent("note.updated", row)
   }
 
   return row ?? null

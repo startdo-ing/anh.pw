@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte"
-  import { createTranslator, type Locale } from "../lib/i18n"
+  import { createTranslator, type Locale, localeToDateLocale } from "../lib/i18n"
   import type { MemoItem } from "../lib/models/memos"
   import {
     type CompactLunarCell,
@@ -15,6 +15,7 @@
   import {
     allDayOccurrencesOnDate,
     assignEventColors,
+    CALENDAR_EVENT_HUES,
     chunkCalendarWeeks,
     collectAllDaySpans,
     dateInRange,
@@ -33,9 +34,17 @@
     type MemoGeoMeta,
     resolveMemoTaskSummary,
   } from "../lib/notes/metadata"
+  import { type ExternalEventsData, fetchExternalEvents, patchSubscription } from "../lib/sync/client"
+  import {
+    type ExternalCalendarRef,
+    type ExternalOccurrence,
+    isExternalOccurrence,
+  } from "../lib/sync/model"
   import { toast } from "../lib/toast"
   import { copyToClipboard } from "../lib/ui/overlay"
   import LinkHoverCard from "./LinkHoverCard.svelte"
+  import CalendarLegend from "./sync/CalendarLegend.svelte"
+  import ExternalEventDialog from "./sync/ExternalEventDialog.svelte"
   import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
@@ -228,24 +237,78 @@
     return `📅 ${dateStr} (${almanac.lunarShortLabel} ÂL · ${almanac.canChiYear}${holidaySuffix})\n`
   }
 
+  // Events from followed calendars (workstream E): read-only, loaded for the
+  // weeks on screen, drawn alongside the owner's own. Empty while sync is off.
+  let externalEvents = $state.raw<ExternalEventsData>({ enabled: false, calendars: [], occurrences: [] })
+  let externalDetail = $state<ExternalOccurrence | null>(null)
+  let externalBusyId = $state<string | null>(null)
+  let externalRequest = 0
+
+  async function loadExternalEvents(y: number, m: number) {
+    const request = ++externalRequest
+    const pad = (value: number) => String(value).padStart(2, "0")
+    const from = new Date(Date.UTC(y, m, 1 - 7))
+    const to = new Date(Date.UTC(y, m, 1 + 42))
+    const key = (date: Date) =>
+      `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+    const data = await fetchExternalEvents(key(from), key(to))
+    if (request === externalRequest) externalEvents = data
+  }
+
+  // Loading is a side effect of the month on screen.
+  $effect(() => {
+    void loadExternalEvents(year, month)
+  })
+
+  async function toggleExternalCalendar(calendar: ExternalCalendarRef) {
+    if (externalBusyId) return
+    externalBusyId = calendar.id
+    const result = await patchSubscription(calendar.id, { showInCalendar: !calendar.showInCalendar })
+    externalBusyId = null
+    if (!result.ok) {
+      toast.error(t("sync.calendar.toggleFailed"))
+      return
+    }
+    await loadExternalEvents(year, month)
+  }
+
+  const allOccurrences = $derived(
+    externalEvents.occurrences.length > 0
+      ? [...scheduleOccurrences, ...externalEvents.occurrences]
+      : scheduleOccurrences,
+  )
+
   const scheduleByDate = $derived.by(() => {
     const grouped: Record<string, ProjectedScheduleOccurrence[]> = {}
-    for (const occ of scheduleOccurrences) {
+    for (const occ of allOccurrences) {
       if (!grouped[occ.occurrenceDateStr]) grouped[occ.occurrenceDateStr] = []
       grouped[occ.occurrenceDateStr]!.push(occ)
     }
     return grouped
   })
 
-  const allDaySpans = $derived(collectAllDaySpans(scheduleOccurrences))
-  const timedByDate = $derived(timedOccurrencesByDate(scheduleOccurrences))
+  const allDaySpans = $derived(collectAllDaySpans(allOccurrences))
+  const timedByDate = $derived(timedOccurrencesByDate(allOccurrences))
 
   // One colour per event: stable for that event, and never shared by events that
   // overlap or run back to back (those bars used to be indistinguishable).
-  const eventColors = $derived(assignEventColors(allDaySpans))
+  // External events keep their calendar's colour and take no part in this.
+  const eventColors = $derived(
+    assignEventColors(allDaySpans.filter((span) => !isExternalOccurrence(span.occurrence))),
+  )
 
   function hueOf(occ: ProjectedScheduleOccurrence): number | null {
+    if (isExternalOccurrence(occ)) return CALENDAR_EVENT_HUES[occ.color ?? 0] ?? null
     return eventHueFor(occ, eventColors)
+  }
+
+  /** Name of the followed calendar an occurrence comes from, else `undefined`. */
+  function externalName(occ: ProjectedScheduleOccurrence): string | undefined {
+    return isExternalOccurrence(occ) ? occ.external.calendarName : undefined
+  }
+
+  function occTitle(occ: ProjectedScheduleOccurrence): string {
+    return occ.title || (isExternalOccurrence(occ) ? t("sync.calendar.untitled") : "")
   }
 
   // Pointing at one segment of an event marks its other segments on other week rows.
@@ -418,6 +481,11 @@
   }
 
   function openScheduleOccurrence(occ: ProjectedScheduleOccurrence) {
+    // External events are read-only: they open their own details, never the editor.
+    if (isExternalOccurrence(occ)) {
+      externalDetail = occ
+      return
+    }
     if (occ.source === "birthday" && occ.personId) {
       onOpenPerson?.(occ.personId)
       return
@@ -555,6 +623,17 @@
     </div>
   </div>
 
+  {#if externalEvents.calendars.length > 0}
+    <CalendarLegend
+      calendars={externalEvents.calendars}
+      label={t("sync.calendar.legend")}
+      showTitle={t("sync.calendar.show")}
+      hideTitle={t("sync.calendar.hide")}
+      busyId={externalBusyId}
+      onToggle={(calendar) => void toggleExternalCalendar(calendar)}
+    />
+  {/if}
+
   <div class="cal-view-board">
     <div class="cal-view-weekdays" aria-hidden="true">
       <span>SUN</span>
@@ -667,7 +746,12 @@
                   ]}
                   data-source={occ.source}
                   data-colored={hue === null ? undefined : ""}
-                  title={spanTooltip(bar.span.startDateStr, bar.span.endDateStr, occ.title)}
+                  data-external={externalName(occ) === undefined ? undefined : ""}
+                  title={spanTooltip(
+                    bar.span.startDateStr,
+                    bar.span.endDateStr,
+                    externalName(occ) ? `${occTitle(occ)} · ${externalName(occ)}` : occ.title,
+                  )}
                   style:--event-hue={hue}
                   style:grid-column="{bar.startCol + 1} / {bar.endCol + 2}"
                   style:grid-row={bar.lane + 1}
@@ -682,7 +766,7 @@
                 >
                   <span class="cal-span-bar-label">
                     {#if occ.source === "birthday"}🎂{:else if occ.source === "mr"}🤝{/if}
-                    {occ.title}
+                    {occTitle(occ)}
                   </span>
                 </button>
               {/each}
@@ -720,7 +804,8 @@
                       type="button"
                       class="cal-schedule-chip"
                       data-source={occ.source}
-                      title="{occ.startTime ? `${occ.startTime} ` : ''}{occ.title}"
+                      data-external={externalName(occ) === undefined ? undefined : ""}
+                      title="{occ.startTime ? `${occ.startTime} ` : ''}{occTitle(occ)}{externalName(occ) ? ` · ${externalName(occ)}` : ''}"
                       style:--event-hue={hueOf(occ)}
                       onclick={(e) => {
                         e.stopPropagation()
@@ -733,7 +818,7 @@
                       {/if}
                       <span class="cal-schedule-title">
                         {#if occ.source === "mr"}🤝{/if}
-                        {occ.title}
+                        {occTitle(occ)}
                       </span>
                     </button>
                   {/each}
@@ -934,8 +1019,11 @@
                   type="button"
                   class="cal-day-schedule-row"
                   data-source={occ.source}
+                  data-external={externalName(occ) === undefined ? undefined : ""}
                   onclick={() => {
-                    if (occ.source === "birthday" && occ.personId) {
+                    if (isExternalOccurrence(occ)) {
+                      externalDetail = occ
+                    } else if (occ.source === "birthday" && occ.personId) {
                       setSelectedDate(null)
                       onOpenPerson?.(occ.personId)
                     } else {
@@ -956,7 +1044,10 @@
                   {/if}
                   <span class="cal-day-schedule-info">
                     <span class="cal-day-schedule-title">
-                      {occ.title}
+                      {occTitle(occ)}
+                      {#if externalName(occ)}
+                        <span class="cal-day-schedule-external">{externalName(occ)}</span>
+                      {/if}
                       {#if occ.yearsCount !== null}
                         <span class="cal-day-schedule-years">({occ.yearsCount})</span>
                       {/if}
