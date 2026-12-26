@@ -6,6 +6,7 @@
     PopoverTitle,
     PopoverTrigger,
   } from "@ui-sdk/svelte/popover"
+  import JournalRewriteModal from "./JournalRewriteModal.svelte"
   import {
     computeGoalProgressPercent,
     GOAL_STATUS_META,
@@ -217,6 +218,31 @@
   let coachError = $state<string | null>(null)
   /** The coach was refused because AI may not read private notes: offer the setting. */
   let coachNeedsConsent = $state(false)
+
+  // AI Rewrite modal state
+  let rewriteModalOpen = $state(false)
+  const canAiRewrite = $derived(Boolean(draftBody.trim() || draftHeadline.trim()))
+
+  function openRewriteModal() {
+    if (!canAiRewrite) return
+    rewriteModalOpen = true
+  }
+
+  async function handleApplyRewrite(
+    rewritten: { headline?: string; body: string },
+    options: { saveImmediately: boolean },
+  ) {
+    draftBody = rewritten.body
+    if (typeof rewritten.headline === "string") {
+      draftHeadline = rewritten.headline
+    }
+    notifyDirtyChange()
+    if (options.saveImmediately) {
+      await saveCurrentEntry()
+    } else if (!isEditing) {
+      enterEditMode()
+    }
+  }
 
   // Live Goal Check-in Widget state (inside Evidence Pane)
   let activeCheckinGoalId = $state<string | null>(null)
@@ -840,7 +866,7 @@
         {#if isLoading && !workspace}
           <div class="j-loading-box">Loading {horizonMeta.label.toLowerCase()}…</div>
         {:else if !isEditing}
-          {#if draftHeadline.trim() || selectedMood}
+          {#if draftHeadline.trim() || selectedMood || draftBody.trim()}
             <div class="j-view-header">
               <div class="j-view-title-group">
                 {#if selectedMood}
@@ -858,13 +884,24 @@
                   <span class="j-view-headline-muted">{horizonMeta.label} Reflection</span>
                 {/if}
               </div>
-              <button
-                type="button"
-                class="j-template-btn"
-                onclick={enterEditMode}
-              >
-                Edit
-              </button>
+              <div class="j-view-header-actions">
+                <button
+                  type="button"
+                  class="j-template-btn j-ai-rewrite-btn"
+                  disabled={!canAiRewrite}
+                  title="Rewrite journal with AI"
+                  onclick={openRewriteModal}
+                >
+                  ✨ AI Rewrite
+                </button>
+                <button
+                  type="button"
+                  class="j-template-btn"
+                  onclick={enterEditMode}
+                >
+                  Edit
+                </button>
+              </div>
             </div>
           {/if}
 
@@ -974,14 +1011,25 @@
 
           <div class="j-editor-toolbar">
             <span class="j-editor-hint">{horizonMeta.label} Reflection</span>
-            <button
-              type="button"
-              class="j-template-btn"
-              title="Insert guided reflection prompts for {horizonMeta.label}"
-              onclick={insertGuidedTemplate}
-            >
-              + Guided Prompts
-            </button>
+            <div class="j-editor-toolbar-actions">
+              <button
+                type="button"
+                class="j-template-btn j-ai-rewrite-btn"
+                disabled={!canAiRewrite}
+                title="Rewrite journal with AI"
+                onclick={openRewriteModal}
+              >
+                ✨ AI Rewrite
+              </button>
+              <button
+                type="button"
+                class="j-template-btn"
+                title="Insert guided reflection prompts for {horizonMeta.label}"
+                onclick={insertGuidedTemplate}
+              >
+                + Guided Prompts
+              </button>
+            </div>
           </div>
 
           {#if EditorComponent}
@@ -1519,6 +1567,20 @@
     </aside>
   </div>
 </section>
+
+{#if rewriteModalOpen}
+  <JournalRewriteModal
+    horizon={activeHorizon}
+    periodKey={activePeriodKey}
+    currentHeadline={draftHeadline}
+    currentBody={draftBody}
+    {isEditing}
+    onclose={() => {
+      rewriteModalOpen = false
+    }}
+    onapply={handleApplyRewrite}
+  />
+{/if}
 
 <style>
   .journal-shell {
@@ -2147,6 +2209,28 @@
 
   .j-template-btn:hover {
     background: var(--color-surface-hover);
+  }
+
+  .j-template-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .j-view-header-actions,
+  .j-editor-toolbar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+  }
+
+  .j-ai-rewrite-btn {
+    border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+    color: var(--color-accent);
+  }
+
+  .j-ai-rewrite-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
   }
 
   .j-markdown-editor-host {

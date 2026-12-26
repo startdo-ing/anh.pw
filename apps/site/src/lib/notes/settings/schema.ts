@@ -6,7 +6,7 @@
  * To extend a section, edit only that section's file. To add a section: create
  * the file, then add it to `NotesSettings` and `SECTIONS` below.
  */
-import { type AiSettings, aiSettings } from "./ai"
+import { type AiSettings, aiSettings, DEFAULT_JOURNAL_REWRITE_PROMPT } from "./ai"
 import { type AutomationSettings, automationSettings } from "./automations"
 import { type BriefSettings, briefSettings } from "./brief"
 import { type CaptureSettings, captureSettings } from "./capture"
@@ -43,6 +43,7 @@ export type {
   SyncSettings,
   WeeklyReviewSettings,
 }
+export { DEFAULT_JOURNAL_REWRITE_PROMPT }
 
 export interface NotesSettings {
   ai: AiSettings

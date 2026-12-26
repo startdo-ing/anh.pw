@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   applyNotesSettingsPatch,
+  DEFAULT_JOURNAL_REWRITE_PROMPT,
   DEFAULT_NOTES_SETTINGS,
   deepMergeSettings,
   enabledChannels,
@@ -11,7 +12,12 @@ import {
 describe("notes settings parser", () => {
   test("defaults are safe: nothing proactive or private is on", () => {
     const d = DEFAULT_NOTES_SETTINGS
-    expect(d.ai).toEqual({ allowPrivate: false, confirmWrites: true, memoryEnabled: true })
+    expect(d.ai).toEqual({
+      allowPrivate: false,
+      confirmWrites: true,
+      memoryEnabled: true,
+      journalRewritePrompt: DEFAULT_JOURNAL_REWRITE_PROMPT,
+    })
     expect(d.notifications.channels).toEqual({ inapp: true, telegram: false, webpush: false })
     expect(d.notifications.quietHours.enabled).toBe(false)
     expect(d.brief).toMatchObject({
@@ -70,7 +76,12 @@ describe("notes settings parser", () => {
       unknownSection: { enabled: true },
     }) as unknown as Record<string, Record<string, unknown>>
 
-    expect(parsed.ai).toEqual({ allowPrivate: false, confirmWrites: false, memoryEnabled: true })
+    expect(parsed.ai).toEqual({
+      allowPrivate: false,
+      confirmWrites: false,
+      memoryEnabled: true,
+      journalRewritePrompt: DEFAULT_JOURNAL_REWRITE_PROMPT,
+    })
     expect(parsed.brief.time).toBe("07:00")
     expect(parsed.brief.days).toEqual([3, 7])
     expect(parsed.brief.graceMinutes).toBe(720)
@@ -97,6 +108,20 @@ describe("notes settings parser", () => {
       parseNotesSettings({ money: { defaultCurrency: "dollars" } }).money.defaultCurrency,
     ).toBe("VND")
     expect(parseNotesSettings({ brief: { days: [] } }).brief.days).toEqual([1, 2, 3, 4, 5, 6, 7])
+  })
+
+  test("journalRewritePrompt trims, clamps, and falls back to default when blank", () => {
+    expect(
+      parseNotesSettings({ ai: { journalRewritePrompt: "  Keep it punchy.  " } }).ai
+        .journalRewritePrompt,
+    ).toBe("Keep it punchy.")
+    expect(
+      parseNotesSettings({ ai: { journalRewritePrompt: "   " } }).ai.journalRewritePrompt,
+    ).toBe(DEFAULT_JOURNAL_REWRITE_PROMPT)
+    expect(
+      parseNotesSettings({ ai: { journalRewritePrompt: "a".repeat(5000) } }).ai.journalRewritePrompt
+        .length,
+    ).toBe(4000)
   })
 })
 

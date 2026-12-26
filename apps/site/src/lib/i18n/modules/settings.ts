@@ -53,6 +53,10 @@ export const en = {
   "settings.ai.providerReady": "An API key is set on the server.",
   "settings.ai.providerMissing":
     "No API key is set on the server. AI features stay off until AI_API_KEY is configured.",
+  "settings.ai.journalRewritePrompt": "Journal AI Rewrite prompt",
+  "settings.ai.journalRewritePrompt.hint":
+    "Instructions used when you click AI Rewrite in Journal. Leave blank or click Reset to restore the default prompt.",
+  "settings.ai.journalRewritePrompt.reset": "Reset to default",
 
   "settings.notifications.desc": "Where notifications are delivered, and when to stay quiet.",
   "settings.notifications.channels": "Channels",
@@ -238,6 +242,10 @@ export const zh: Record<keyof typeof en, string> = {
   "settings.ai.provider": "AI 服务商",
   "settings.ai.providerReady": "服务器上已设置 API 密钥。",
   "settings.ai.providerMissing": "服务器上未设置 API 密钥。配置 AI_API_KEY 之前，AI 功能保持关闭。",
+  "settings.ai.journalRewritePrompt": "日记 AI 润色提示词",
+  "settings.ai.journalRewritePrompt.hint":
+    "在日记中点击 AI Rewrite 时使用的指令。留空或点击重置可恢复默认提示词。",
+  "settings.ai.journalRewritePrompt.reset": "恢复默认",
 
   "settings.notifications.desc": "通知发送到哪里，以及何时保持安静。",
   "settings.notifications.channels": "渠道",
@@ -420,6 +428,10 @@ export const vi: Record<keyof typeof en, string> = {
   "settings.ai.providerReady": "Máy chủ đã có khoá API.",
   "settings.ai.providerMissing":
     "Máy chủ chưa có khoá API. Các tính năng AI sẽ tắt cho đến khi cấu hình AI_API_KEY.",
+  "settings.ai.journalRewritePrompt": "Prompt viết lại nhật ký (AI Rewrite)",
+  "settings.ai.journalRewritePrompt.hint":
+    "Hướng dẫn dùng khi bấm AI Rewrite trong Nhật ký. Để trống hoặc bấm Đặt lại để về mặc định.",
+  "settings.ai.journalRewritePrompt.reset": "Đặt lại mặc định",
 
   "settings.notifications.desc": "Thông báo được gửi đến đâu, và khi nào cần im lặng.",
   "settings.notifications.channels": "Kênh",
