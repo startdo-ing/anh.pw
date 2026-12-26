@@ -1691,7 +1691,7 @@
     border-radius: var(--radius-xl);
     background: var(--color-surface);
     box-shadow: var(--ring-card);
-    animation: panel-in 180ms var(--ease-out) both;
+    animation: panel-in 180ms var(--ease-out) backwards;
   }
 
   @keyframes panel-in {

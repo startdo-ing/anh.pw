@@ -130,14 +130,37 @@
     onDateSelect?.(cell.date)
   }
 
-  const TOOLTIP_OFFSET = 12
+  const TOOLTIP_OFFSET = 8
   const VIEWPORT_PADDING = 8
 
-  function positionTooltip(clientX: number, clientY: number) {
+  const tooltipOpen = $derived(Boolean(hoveredDay && !isScrolling))
+
+  $effect(() => {
     const el = tooltipEl
+    if (!el) return
+    const supportsPopover = typeof el.showPopover === "function"
+    if (!supportsPopover) return
+    if (tooltipOpen) {
+      try {
+        if (!el.matches(":popover-open")) el.showPopover()
+      } catch {
+        // Ignore disconnected / already-open popover errors
+      }
+    } else {
+      try {
+        if (el.matches(":popover-open")) el.hidePopover()
+      } catch {
+        // Ignore already-closed popover errors
+      }
+    }
+  })
+
+  function positionTooltipForRect(anchorRect: DOMRect) {
+    const el = tooltipEl
+    const centerX = anchorRect.left + anchorRect.width / 2
     if (!el) {
-      tooltipX = clientX + TOOLTIP_OFFSET
-      tooltipY = clientY - TOOLTIP_OFFSET
+      tooltipX = centerX
+      tooltipY = anchorRect.top - TOOLTIP_OFFSET
       return
     }
 
@@ -145,34 +168,51 @@
     const maxX = window.innerWidth - VIEWPORT_PADDING
     const maxY = window.innerHeight - VIEWPORT_PADDING
 
-    let x = clientX + TOOLTIP_OFFSET
-    let y = clientY - height - TOOLTIP_OFFSET
+    let x = centerX - width / 2
+    let y = anchorRect.top - height - TOOLTIP_OFFSET
 
     if (x + width > maxX) {
-      x = clientX - width - TOOLTIP_OFFSET
+      x = maxX - width
     }
     if (x < VIEWPORT_PADDING) {
       x = VIEWPORT_PADDING
     }
 
     if (y < VIEWPORT_PADDING) {
-      y = clientY + TOOLTIP_OFFSET
+      y = anchorRect.bottom + TOOLTIP_OFFSET
     }
     if (y + height > maxY) {
-      y = maxY - height
+      y = Math.max(VIEWPORT_PADDING, maxY - height)
     }
 
-    tooltipX = x
-    tooltipY = y
+    tooltipX = Math.round(x)
+    tooltipY = Math.round(y)
   }
 
-  async function onCellMouseEnter(e: MouseEvent, cell: { date: string; count: number } | null) {
-    if (!cell || isScrolling) return
+  async function showTooltipForTarget(
+    target: EventTarget | null,
+    cell: { date: string; count: number } | null,
+  ) {
+    if (!cell || isScrolling || !(target instanceof HTMLElement)) return
+    const anchorRect = target.getBoundingClientRect()
     hoveredDay = cell
-    tooltipX = e.clientX + TOOLTIP_OFFSET
-    tooltipY = e.clientY - TOOLTIP_OFFSET
     await tick()
-    positionTooltip(e.clientX, e.clientY)
+    if (tooltipEl && typeof tooltipEl.showPopover === "function") {
+      try {
+        if (!tooltipEl.matches(":popover-open")) tooltipEl.showPopover()
+      } catch {
+        // Ignore disconnected / already-open popover errors
+      }
+    }
+    positionTooltipForRect(anchorRect)
+  }
+
+  function onCellMouseEnter(e: MouseEvent, cell: { date: string; count: number } | null) {
+    void showTooltipForTarget(e.currentTarget, cell)
+  }
+
+  function onCellFocus(e: FocusEvent, cell: { date: string; count: number } | null) {
+    void showTooltipForTarget(e.currentTarget, cell)
   }
 
   function onCellMouseLeave() {
@@ -332,6 +372,12 @@
   })
 </script>
 
+<svelte:window
+  onscroll={() => {
+    if (hoveredDay) hoveredDay = null
+  }}
+/>
+
 <div class="heatmap-wrapper" class:heatmap-wrapper--embedded={embedded} bind:this={wrapperEl}>
   {#if !embedded}
     <div class="heatmap-header">
@@ -347,7 +393,7 @@
       <div class="heatmap-grid-wrapper">
       <!-- Month + year labels -->
       <div class="month-labels" style="grid-template-columns: repeat({weeks.length}, {WEEK_COL_WIDTH}px);">
-        {#each weeks as _, wi}
+        {#each weeks as _, wi (wi)}
           {@const label = monthLabels.find((m) => m.weekIndex === wi)}
           <div class="month-label">
             {#if label}
@@ -362,9 +408,9 @@
 
       <!-- Grid -->
       <div class="heatmap-grid" style="grid-template-columns: repeat({weeks.length}, {WEEK_COL_WIDTH}px);">
-        {#each weeks as week, wi}
+        {#each weeks as week, wi (wi)}
           <div class="heatmap-col">
-            {#each week as cell}
+            {#each week as cell, ci (cell ? cell.date : `empty-${wi}-${ci}`)}
               {#if cell === null}
                 <div class="heatmap-cell heatmap-cell--empty"></div>
               {:else}
@@ -377,6 +423,8 @@
                   onclick={() => onCellClick(cell)}
                   onmouseenter={(e) => onCellMouseEnter(e, cell)}
                   onmouseleave={onCellMouseLeave}
+                  onfocus={(e) => onCellFocus(e, cell)}
+                  onblur={onCellMouseLeave}
                   aria-label={messages["heatmap.cellAria"]
                     .replace("{date}", cell.date)
                     .replace("{count}", String(cell.count))}
@@ -399,7 +447,7 @@
     <div class="heatmap-footer">
       <div class="heatmap-legend">
         <span class="meta">{messages["heatmap.less"]}</span>
-        {#each [0, 1, 2, 3, 4] as level}
+        {#each [0, 1, 2, 3, 4] as level (level)}
           <div class="heatmap-cell-dot heatmap-cell-dot--legend" data-level={level}></div>
         {/each}
         <span class="meta">{messages["heatmap.more"]}</span>
@@ -416,13 +464,17 @@
     </div>
   </div>
 
-  <!-- Tooltip -->
-  {#if hoveredDay && !isScrolling}
-    <div
-      class="heatmap-tooltip"
-      bind:this={tooltipEl}
-      style="left:{tooltipX}px; top:{tooltipY}px;"
-    >
+  <!-- Tooltip (top-layer popover so ancestor transforms/stacking contexts never misalign or clip it) -->
+  <div
+    class={["heatmap-tooltip", tooltipOpen && "is-open"]}
+    popover="manual"
+    role="tooltip"
+    aria-hidden={tooltipOpen ? undefined : "true"}
+    bind:this={tooltipEl}
+    style:left="{tooltipX}px"
+    style:top="{tooltipY}px"
+  >
+    {#if hoveredDay}
       <strong
         >{hoveredDay.count}
         {hoveredDay.count === 1 ? messages["heatmap.post"] : messages["heatmap.posts"]}</strong
@@ -435,8 +487,8 @@
           day: "numeric",
         })}</span
       >
-    </div>
-  {/if}
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -673,6 +725,9 @@
 
   .heatmap-tooltip {
     position: fixed;
+    inset: auto;
+    margin: 0;
+    border: none;
     z-index: 200;
     background: var(--color-primary);
     color: var(--color-neutral);
@@ -680,10 +735,15 @@
     padding: 6px 10px;
     font-size: 0.75rem;
     pointer-events: none;
-    display: flex;
+    display: none;
     flex-direction: column;
     gap: 2px;
     white-space: nowrap;
     box-shadow: var(--shadow-modal);
+  }
+
+  .heatmap-tooltip.is-open,
+  .heatmap-tooltip:is(:popover-open, :global(.\:popover-open)) {
+    display: flex;
   }
 </style>
