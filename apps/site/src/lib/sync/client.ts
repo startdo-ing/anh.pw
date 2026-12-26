@@ -97,11 +97,13 @@ export interface ExternalEventsData {
   enabled: boolean
   calendars: ExternalCalendarRef[]
   occurrences: ExternalOccurrence[]
+  /** The call failed: an empty list then says nothing about the calendars. */
+  failed?: boolean
 }
 
-const NOTHING: ExternalEventsData = { enabled: false, calendars: [], occurrences: [] }
+const FAILED: ExternalEventsData = { enabled: false, calendars: [], occurrences: [], failed: true }
 
-/** External events between two days (inclusive). Empty when sync is off or the call fails. */
+/** External events between two days (inclusive). Empty when sync is off or the call fails (`failed`). */
 export async function fetchExternalEvents(
   fromDateStr: string,
   toDateStr: string,
@@ -112,7 +114,7 @@ export async function fetchExternalEvents(
       `/api/notes/sync/events?from=${encodeURIComponent(fromDateStr)}&to=${encodeURIComponent(toDateStr)}`,
       { headers: { Accept: "application/json" }, signal },
     )
-    if (!res.ok) return NOTHING
+    if (!res.ok) return FAILED
     const data = (await res.json()) as Partial<ExternalEventsResponse>
     return {
       enabled: data.enabled === true,
@@ -120,7 +122,7 @@ export async function fetchExternalEvents(
       occurrences: Array.isArray(data.occurrences) ? data.occurrences : [],
     }
   } catch {
-    return NOTHING
+    return FAILED
   }
 }
 

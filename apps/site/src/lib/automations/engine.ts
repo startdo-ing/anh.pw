@@ -34,6 +34,7 @@ import { RULE_FAILURE_LIMIT, type RunCaps, runAsAutomation, runCaps } from "./gu
 import { matchesRule, noteFacts, type RuleNote } from "./match"
 import type { AutomationRuleDto, AutomationTrigger, NoteTrigger } from "./model"
 import { type PlannedStep, planRule, type RulePlan } from "./plan"
+import { reasonText } from "./reasons"
 import {
   getEventLinks,
   invalidateRuleCache,
@@ -192,7 +193,10 @@ async function recordFailure(
     {
       kind: "automation",
       title: t("automations.notify.disabled.title", { rule: rule.name }),
-      body: t("automations.notify.disabled.body", { count: row.failureCount, reason: error }),
+      body: t("automations.notify.disabled.body", {
+        count: row.failureCount,
+        reason: reasonText(error, options.settings.brief.language, t),
+      }),
       url: "/notes/settings?section=automations",
       dedupeKey: `automation:disabled:${rule.id}:${options.now.toISOString().slice(0, 13)}`,
     },

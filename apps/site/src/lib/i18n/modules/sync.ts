@@ -17,6 +17,7 @@ export const en = {
   "sync.calendar.hide": "Hide “{name}”",
   "sync.calendar.toggleFailed": "Could not change that calendar. Try again.",
   "sync.calendar.untitled": "Untitled event",
+  "sync.calendar.loadFailed": "Followed calendars could not be loaded.",
   "sync.event.allDay": "All day",
   "sync.event.tentative": "Tentative",
   "sync.event.where": "Where",
@@ -47,6 +48,12 @@ export const en = {
   "automations.retry": "Try again",
   "automations.cancel": "Cancel",
   "automations.saveFailed": "That did not work. Try again.",
+  "automations.reason.locked": "It is in a locked Space, which rules may not touch.",
+  "automations.reason.trash": "The note is in the trash. Restore it first.",
+  "automations.reason.gone": "It no longer exists.",
+  "automations.reason.changed": "It was changed again since, so the newer version was kept.",
+  "automations.reason.unsupported": "This kind of change cannot be undone automatically.",
+  "automations.reason.other": "Something went wrong. Nothing more was changed.",
   "automations.empty.title": "No rules yet",
   "automations.empty.body":
     "A rule watches your notes and does small chores for you: file, tag, set a due date, add a renewal to the calendar.",
@@ -300,6 +307,8 @@ export const en = {
   "sync.feed.onceNote":
     "Copy it now: it is shown only this once. Only a fingerprint of it is stored, so it cannot be shown again.",
   "sync.feed.active": "The feed is on. Its address ends in “{hint}” and was created on {date}.",
+  "sync.feed.paused":
+    "You have a feed address, but it does not answer while calendar sync is off. It ends in “{hint}” and was created on {date}.",
   "sync.feed.lastUsed": "Last fetched {when} ({count} times in all).",
   "sync.feed.neverUsed": "Nothing has fetched it yet.",
   "sync.feed.lostNote": "Lost the address? Create a new one. The old one stops working at once.",
@@ -342,6 +351,7 @@ export const zh: Record<keyof typeof en, string> = {
   "sync.calendar.hide": "隐藏“{name}”",
   "sync.calendar.toggleFailed": "无法更改该日历，请重试。",
   "sync.calendar.untitled": "无标题事件",
+  "sync.calendar.loadFailed": "无法加载关注的日历。",
   "sync.event.allDay": "全天",
   "sync.event.tentative": "暂定",
   "sync.event.where": "地点",
@@ -370,6 +380,12 @@ export const zh: Record<keyof typeof en, string> = {
   "automations.retry": "重试",
   "automations.cancel": "取消",
   "automations.saveFailed": "操作未成功，请重试。",
+  "automations.reason.locked": "它在已锁定的空间中，规则不能改动。",
+  "automations.reason.trash": "笔记在回收站中，请先恢复。",
+  "automations.reason.gone": "它已不存在。",
+  "automations.reason.changed": "之后又有改动，因此保留了较新的版本。",
+  "automations.reason.unsupported": "这类更改无法自动撤销。",
+  "automations.reason.other": "出了点问题，没有再做其他更改。",
   "automations.empty.title": "还没有规则",
   "automations.empty.body":
     "规则会留意你的笔记，替你做些小事：归档、加标签、设定截止日期、把续费日加入日历。",
@@ -604,6 +620,8 @@ export const zh: Record<keyof typeof en, string> = {
   "sync.feed.copyFailed": "无法复制。请选中地址后手动复制。",
   "sync.feed.onceNote": "请现在复制：它只显示这一次。系统只保存它的指纹，无法再次显示。",
   "sync.feed.active": "订阅源已开启。地址以“{hint}”结尾，创建于 {date}。",
+  "sync.feed.paused":
+    "已有订阅源地址，但日历同步关闭时不会响应。地址以“{hint}”结尾，创建于 {date}。",
   "sync.feed.lastUsed": "最近一次读取在{when}（共 {count} 次）。",
   "sync.feed.neverUsed": "还没有被读取过。",
   "sync.feed.lostNote": "地址丢了？创建一个新的。旧地址会立即失效。",
@@ -644,6 +662,7 @@ export const vi: Record<keyof typeof en, string> = {
   "sync.calendar.hide": "Ẩn “{name}”",
   "sync.calendar.toggleFailed": "Chưa đổi được lịch này. Hãy thử lại.",
   "sync.calendar.untitled": "Sự kiện không tên",
+  "sync.calendar.loadFailed": "Không tải được lịch đang theo dõi.",
   "sync.event.allDay": "Cả ngày",
   "sync.event.tentative": "Chưa chắc chắn",
   "sync.event.where": "Địa điểm",
@@ -673,6 +692,13 @@ export const vi: Record<keyof typeof en, string> = {
   "automations.retry": "Thử lại",
   "automations.cancel": "Huỷ",
   "automations.saveFailed": "Chưa thực hiện được. Hãy thử lại.",
+  "automations.reason.locked":
+    "Nội dung nằm trong Không gian đã khoá, quy tắc không được động vào.",
+  "automations.reason.trash": "Ghi chú đang ở thùng rác. Hãy khôi phục trước.",
+  "automations.reason.gone": "Nội dung này không còn nữa.",
+  "automations.reason.changed": "Nội dung đã được sửa sau đó nên bản mới hơn được giữ lại.",
+  "automations.reason.unsupported": "Loại thay đổi này không thể tự hoàn tác.",
+  "automations.reason.other": "Đã có lỗi. Không có gì khác bị thay đổi.",
   "automations.empty.title": "Chưa có quy tắc nào",
   "automations.empty.body":
     "Quy tắc để ý các ghi chú và làm giúp bạn việc vặt: xếp vào Không gian, gắn thẻ, đặt hạn, thêm ngày gia hạn vào lịch.",
@@ -926,6 +952,8 @@ export const vi: Record<keyof typeof en, string> = {
   "sync.feed.onceNote":
     "Hãy sao chép ngay: địa chỉ chỉ hiện một lần này. Hệ thống chỉ lưu dấu vân tay của nó nên không thể hiện lại.",
   "sync.feed.active": "Nguồn đang bật. Địa chỉ kết thúc bằng “{hint}”, tạo ngày {date}.",
+  "sync.feed.paused":
+    "Đã có địa chỉ nguồn, nhưng địa chỉ không trả lời khi đồng bộ lịch đang tắt. Địa chỉ kết thúc bằng “{hint}”, tạo ngày {date}.",
   "sync.feed.lastUsed": "Lần đọc gần nhất {when} (tổng cộng {count} lần).",
   "sync.feed.neverUsed": "Chưa có nơi nào đọc nguồn này.",
   "sync.feed.lostNote": "Quên địa chỉ? Hãy tạo địa chỉ mới. Địa chỉ cũ ngừng hoạt động ngay.",

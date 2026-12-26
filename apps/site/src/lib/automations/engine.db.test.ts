@@ -448,7 +448,7 @@ describe("automation engine (db)", () => {
       .where(like(notifications.title, `%${RUN} failing%`))
     expect(told).toHaveLength(1)
     expect(told[0]?.kind).toBe("automation")
-    expect(told[0]?.body).toContain("locked")
+    expect(told[0]?.body).toContain("Không gian đã khoá")
 
     // Switching it on again clears the failure state.
     const reenabled = await setRuleEnabled(r.id, true)

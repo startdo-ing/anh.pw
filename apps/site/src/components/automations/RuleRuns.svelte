@@ -7,6 +7,7 @@
     undoActionRequest,
   } from "../../lib/automations/client"
   import type { AutomationRuleDto } from "../../lib/automations/model"
+  import { reasonText } from "../../lib/automations/reasons"
   import { type Locale, localeToDateLocale, type Messages } from "../../lib/i18n"
   import { fill } from "../../lib/sync/format"
 
@@ -86,6 +87,8 @@
     }))
   }
 
+  const explain = (reason: string) => reasonText(reason, locale, (key) => messages[key])
+
   async function undo(action: RunActionState) {
     if (undoingId) return
     undoingId = action.id
@@ -96,7 +99,7 @@
       refused = rest
       setAction(action.id, "undone")
     } else {
-      refused = { ...refused, [action.id]: result.error || messages["automations.saveFailed"] }
+      refused = { ...refused, [action.id]: result.error }
       setAction(action.id, "undo_failed")
     }
   }
@@ -147,7 +150,7 @@
             {run.noteTitle || messages["automations.preview.untitled"]}
           </a>
           {#if run.summary}<p class="run__summary">{run.summary}</p>{/if}
-          {#if run.error}<p class="auto-notice" data-tone="error">{run.error}</p>{/if}
+          {#if run.error}<p class="auto-notice" data-tone="error">{explain(run.error)}</p>{/if}
           {#each run.actions as action (action.id)}
             {@const reason = refused[action.id] ?? (action.status === "undo_failed" ? action.undoError : null)}
             {#if canUndo(action)}
@@ -159,9 +162,9 @@
                 </button>
               </div>
             {/if}
-            {#if reason}
+            {#if reason !== null}
               <p class="auto-notice" data-tone="error" role="alert">
-                {fill(messages["automations.runs.undoFailed"], { reason })}
+                {fill(messages["automations.runs.undoFailed"], { reason: explain(reason) })}
               </p>
             {/if}
           {/each}

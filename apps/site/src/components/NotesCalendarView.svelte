@@ -243,6 +243,7 @@
   let externalDetail = $state<ExternalOccurrence | null>(null)
   let externalBusyId = $state<string | null>(null)
   let externalRequest = 0
+  let externalFailed = $state(false)
 
   async function loadExternalEvents(y: number, m: number) {
     const request = ++externalRequest
@@ -252,7 +253,10 @@
     const key = (date: Date) =>
       `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
     const data = await fetchExternalEvents(key(from), key(to))
-    if (request === externalRequest) externalEvents = data
+    if (request !== externalRequest) return
+    externalFailed = data.failed === true
+    // Keep the calendar list on failure; the old month's events do not belong here.
+    externalEvents = data.failed ? { ...externalEvents, occurrences: [] } : data
   }
 
   // Loading is a side effect of the month on screen.
@@ -634,6 +638,13 @@
       busyId={externalBusyId}
       onToggle={(calendar) => void toggleExternalCalendar(calendar)}
     />
+  {/if}
+
+  {#if externalFailed}
+    <p class="cal-external-failed" role="status">
+      {t("sync.calendar.loadFailed")}
+      <button type="button" onclick={() => void loadExternalEvents(year, month)}>{t("sync.retry")}</button>
+    </p>
   {/if}
 
   <div class="cal-view-board">
@@ -1207,6 +1218,29 @@
 />
 
 <style>
+  .cal-external-failed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.5rem 0.85rem;
+    font-size: 0.82rem;
+    color: var(--color-secondary);
+  }
+
+  .cal-external-failed button {
+    min-height: 40px;
+    padding: 0 0.8rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md, 6px);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
   .cal-view-shell {
     display: flex;
     flex-direction: column;

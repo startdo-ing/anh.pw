@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
   import type { Component } from "svelte"
-  import { tick } from "svelte"
+  import { onMount, tick } from "svelte"
   import { getMessages, type Locale } from "../../lib/i18n"
   import type { NotesSettings, NotesSettingsPatch } from "../../lib/notes/settings/schema"
   import {
@@ -89,13 +89,25 @@
 
   const ActiveSection = $derived(SECTION_COMPONENTS[section])
 
+  /** Position among this page's history entries, so a refused Back or Forward can be reversed. */
+  let historyIndex = 0
+  let reversing = false
+
+  onMount(() => {
+    const known = window.history.state?.settingsIndex
+    if (typeof known === "number") historyIndex = known
+    else window.history.replaceState({ ...window.history.state, settingsIndex: 0 }, "")
+  })
+
   function writeAddress(replace: boolean) {
     const next = buildSettingsHref(section, sectionParams)
     const lang = new URLSearchParams(window.location.search).get("lang")
     const href = lang ? `${next}${next.includes("?") ? "&" : "?"}lang=${encodeURIComponent(lang)}` : next
     if (href === `${window.location.pathname}${window.location.search}`) return
-    if (replace) window.history.replaceState(null, "", href)
-    else window.history.pushState(null, "", href)
+    if (!replace) historyIndex += 1
+    const state = { ...window.history.state, settingsIndex: historyIndex }
+    if (replace) window.history.replaceState(state, "", href)
+    else window.history.pushState(state, "", href)
   }
 
   async function selectSection(event: MouseEvent, next: SettingsSectionId) {
@@ -126,7 +138,20 @@
     writeAddress(Boolean(options?.replace))
   }
 
-  function handlePopState() {
+  function handlePopState(event: PopStateEvent) {
+    if (reversing) {
+      reversing = false
+      return
+    }
+    const index = event.state?.settingsIndex
+    if (typeof index === "number" && index !== historyIndex) {
+      if (hasUnsavedChanges() && !window.confirm(messages["settings.leaveUnsaved"])) {
+        reversing = true
+        window.history.go(historyIndex - index)
+        return
+      }
+      historyIndex = index
+    }
     const search = window.location.search
     section = parseSettingsSection(new URLSearchParams(search).get("section"))
     sectionParams = parseSectionParams(search)

@@ -130,9 +130,9 @@
       </div>
     {:else if feed.active}
       <p class="feed__status" data-feed-status>
-        <span class="feed__dot" aria-hidden="true"></span>
+        <span class="feed__dot" data-paused={syncEnabled ? undefined : ""} aria-hidden="true"></span>
         <span>
-          {fill(messages["sync.feed.active"], {
+          {fill(messages[syncEnabled ? "sync.feed.active" : "sync.feed.paused"], {
             hint: feed.hint,
             date: feed.createdAt ? dateFormat.format(new Date(feed.createdAt)) : "",
           })}
@@ -236,6 +236,12 @@
     margin-top: 0.42rem;
     border-radius: 50%;
     background: var(--color-accent-emerald);
+  }
+
+  .feed__dot[data-paused] {
+    background: transparent;
+    border: 1.5px solid var(--color-secondary);
+    box-sizing: border-box;
   }
 
   .feed__label {
