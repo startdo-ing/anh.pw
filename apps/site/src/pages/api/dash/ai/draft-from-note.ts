@@ -27,7 +27,7 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     const memo = await getMemoById(memoId)
-    if (!memo) {
+    if (!memo || memo.deletedAt) {
       return Response.json({ ok: false, error: "Note not found." }, { status: 404 })
     }
     if (await isLockedSpace(memo.space)) {

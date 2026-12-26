@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
 import { journalEntries, memos } from "@anh-pw/db/schema"
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, lte, or } from "drizzle-orm"
 import type { GoalSummaryDto } from "../goals/goalHelpers"
 import {
   getPastEchoTargets,
@@ -14,7 +14,7 @@ import { isTaskMemo, resolveMemoTaskSummary } from "../notes/metadata"
 import type { MrStatus, ScheduleAttendeeRef } from "../relationships/peopleHelpers"
 import { projectScheduleOccurrences } from "../relationships/scheduleResolver"
 import { listGoals } from "./goals"
-import { getLockedSpaceNames } from "./memos"
+import { activeMemoConditions, getLockedSpaceNames } from "./memos"
 import { listPeople, listScheduleItemsWithPeople, syncJournalEntryPeople } from "./relationships"
 
 export interface JournalEntryDto {
@@ -370,13 +370,13 @@ export async function getJournalPeriodWorkspace(
     // `null`: the lock list could not be read, so no note that has a Space is shown or used.
     getLockedSpaceNames().catch(() => null),
 
-    // Non-deleted memos created or updated inside the period window
+    // Active (non-deleted, non-archived, non-inbox) memos created or updated inside the period window
     db
       .select()
       .from(memos)
       .where(
         and(
-          isNull(memos.deletedAt),
+          ...activeMemoConditions(),
           or(
             and(gte(memos.createdAt, rangeStart), lte(memos.createdAt, rangeEnd)),
             and(gte(memos.updatedAt, rangeStart), lte(memos.updatedAt, rangeEnd)),

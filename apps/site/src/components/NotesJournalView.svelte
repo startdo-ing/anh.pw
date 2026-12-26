@@ -55,6 +55,7 @@
     people?: PersonSummaryDto[]
     initialWorkspace?: JournalWorkspaceDto | null
     initialRecentEntries?: JournalEntryDto[]
+    refreshOnMount?: boolean
     onNavigate: (nextHorizon: JournalHorizon, nextPeriodKey: string) => void
     onOpenMemo: (memoId: string) => void
     onOpenPerson: (personId: string) => void
@@ -76,6 +77,7 @@
     people = [],
     initialWorkspace = null,
     initialRecentEntries = [],
+    refreshOnMount = false,
     onNavigate,
     onOpenMemo,
     onOpenPerson,
@@ -291,12 +293,19 @@
     onDirtyChange?.(false)
   }
 
-  async function loadWorkspace(targetHorizon: JournalHorizon, targetPeriodKey: string) {
+  async function loadWorkspace(
+    targetHorizon: JournalHorizon,
+    targetPeriodKey: string,
+    options: { silent?: boolean } = {},
+  ) {
     const seq = ++loadSeq
-    isLoading = true
-    coachPatterns = []
-    coachQuestions = []
-    coachError = null
+    const silent = Boolean(options.silent)
+    if (!silent) {
+      isLoading = true
+      coachPatterns = []
+      coachQuestions = []
+      coachError = null
+    }
 
     try {
       const qs = new URLSearchParams({ horizon: targetHorizon, period: targetPeriodKey })
@@ -311,25 +320,29 @@
       }
       if (seq !== loadSeq) return
       if (!res.ok || !data.ok || !data.workspace) {
-        toast.error(data.message ?? data.error ?? "Failed to load journal entry")
+        if (!silent) {
+          toast.error(data.message ?? data.error ?? "Failed to load journal entry")
+        }
         return
       }
       activeHorizon = data.workspace.period.horizon
       activePeriodKey = data.workspace.period.periodKey
       workspace = data.workspace
       recentEntries = data.recentEntries ?? []
-      applyLoadedEntry(data.workspace.entry)
+      if (!silent || !isDirty) {
+        applyLoadedEntry(data.workspace.entry)
+      }
       onWorkspaceSynced?.({
         workspace: data.workspace,
         recentEntries: data.recentEntries ?? [],
         dailyEntryDates: Array.isArray(data.dailyEntryDates) ? data.dailyEntryDates : undefined,
       })
     } catch {
-      if (seq === loadSeq) {
+      if (seq === loadSeq && !silent) {
         toast.error("Failed to load journal workspace")
       }
     } finally {
-      if (seq === loadSeq) {
+      if (seq === loadSeq && !silent) {
         isLoading = false
       }
     }
@@ -412,6 +425,34 @@
     return saveCurrentEntry({ silent: true })
   }
 
+  export async function reload(options: { silent?: boolean } = {}): Promise<void> {
+    await loadWorkspace(activeHorizon, activePeriodKey, options)
+  }
+
+  export function removeMemoFromEvidence(memoId: string): void {
+    if (!workspace) return
+    const prevSummary = workspace.notesSummary
+    const nextCaptured = prevSummary.capturedNotes.filter((n) => n.id !== memoId)
+    const nextCompleted = prevSummary.completedTasks.filter((t) => t.id !== memoId)
+    const removedCaptured = prevSummary.capturedNotes.length - nextCaptured.length
+    const removedCompleted = prevSummary.completedTasks.length - nextCompleted.length
+    if (removedCaptured === 0 && removedCompleted === 0) {
+      return
+    }
+    const nextWorkspace: JournalWorkspaceDto = {
+      ...workspace,
+      notesSummary: {
+        ...prevSummary,
+        totalCount: Math.max(0, prevSummary.totalCount - removedCaptured - removedCompleted),
+        completedTasksCount: Math.max(0, prevSummary.completedTasksCount - removedCompleted),
+        capturedNotes: nextCaptured,
+        completedTasks: nextCompleted,
+      },
+    }
+    workspace = nextWorkspace
+    onWorkspaceSynced?.({ workspace: nextWorkspace, recentEntries })
+  }
+
   /** Imperative navigation entry point used both internally and from parent NotesApp (popstate / Calendar). */
   export async function navigateTo(
     targetHorizon: JournalHorizon,
@@ -468,6 +509,8 @@
       workspace.period.periodKey === activePeriodKey
     if (!matchesInitial) {
       void loadWorkspace(activeHorizon, activePeriodKey)
+    } else if (refreshOnMount) {
+      void loadWorkspace(activeHorizon, activePeriodKey, { silent: true })
     }
   })
 

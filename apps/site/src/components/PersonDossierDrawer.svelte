@@ -442,6 +442,17 @@
     }
   }
 
+  export function removeDeletedMemo(memoId: string) {
+    if (dossierMemos.some((m) => m.id === memoId)) {
+      dossierMemos = dossierMemos.filter((m) => m.id !== memoId)
+    }
+    if (dossierScheduleItems.some((item) => item.outcomeMemoId === memoId)) {
+      dossierScheduleItems = dossierScheduleItems.map((item) =>
+        item.outcomeMemoId === memoId ? { ...item, outcomeMemoId: null } : item,
+      )
+    }
+  }
+
   async function toggleMemoStreamScope(memo: MemoItem) {
     const previousMemo = memo
     const nextScope = memo.streamScope === "contact" ? "main" : "contact"

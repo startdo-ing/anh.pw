@@ -107,7 +107,15 @@ export interface ListMemosOptions {
 }
 
 /** True for a note that is still waiting in the Inbox. Safe on NULL metadata. */
-const MEMO_IN_INBOX_SQL = sql`COALESCE(${memos.metadata} @> '{"inbox": true}'::jsonb, false)`
+export const MEMO_IN_INBOX_SQL = sql`COALESCE(${memos.metadata} @> '{"inbox": true}'::jsonb, false)`
+
+/** True for a note that is NOT waiting in the Inbox. Safe on NULL metadata. */
+export const MEMO_NOT_IN_INBOX_SQL = sql`${MEMO_IN_INBOX_SQL} = false`
+
+/** Standard active-note filter: not soft-deleted, not archived, not waiting in Inbox. */
+export function activeMemoConditions(): SQL[] {
+  return [isNull(memos.deletedAt), eq(memos.isArchived, false), MEMO_NOT_IN_INBOX_SQL]
+}
 
 const TASK_CHECKLIST_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[[ xX]\\][ \\t\\r\\n]"
 const TASK_CHECKED_SQL_REGEX = "(^|\\n)[ \\t]*[-*+][ \\t]+\\[[xX]\\]([ \\t\\r\\n]|$)"
@@ -155,7 +163,7 @@ export function buildMemosWhereClause(options: ListMemosOptions) {
     conditions.push(isNull(memos.deletedAt))
   }
 
-  if (!includeArchived) {
+  if (!includeArchived && !onlyDeleted) {
     conditions.push(eq(memos.isArchived, false))
   }
 
@@ -525,7 +533,7 @@ export async function updateMemo(
   },
 ): Promise<MemoItem | null> {
   const existing = await getMemoById(id)
-  if (!existing) return null
+  if (!existing || existing.deletedAt) return null
 
   const newContent = input.content !== undefined ? input.content : existing.content
   const existingMeta = (existing.metadata || {}) as MemoMetadata
@@ -641,12 +649,121 @@ export async function purgeMemos(
     // Conversations before the log: a confirmation this waits for may add an entry to it.
     await redactConversationsOfDeletedNotes(ids, tx)
     await redactActionsOfDeletedNotes(ids, tx)
+    // Prune JSONB references from shelf_items that have no foreign key to memos.
+    const idList = sql.join(
+      ids.map((id) => sql`${id}`),
+      sql`, `,
+    )
+    await tx.execute(sql`
+      UPDATE shelf_items
+      SET linked_refs = COALESCE(
+        (
+          SELECT jsonb_agg(elem)
+          FROM jsonb_array_elements(linked_refs) AS elem
+          WHERE NOT (elem->>'type' = 'memo' AND (elem->>'id') IN (${idList}))
+        ),
+        '[]'::jsonb
+      ),
+      updated_at = NOW()
+      WHERE EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(linked_refs) AS elem
+        WHERE elem->>'type' = 'memo' AND (elem->>'id') IN (${idList})
+      )
+    `)
     const deleted = await tx
       .delete(memos)
       .where(and(inArray(memos.id, ids), condition))
       .returning({ id: memos.id })
     return deleted.map((memo) => memo.id)
   })
+}
+
+/**
+ * Daily housekeeping cleanup for any orphaned references left behind by purged or deleted memos
+ * (JSONB `shelf_items.linked_refs`, `knowledge_links`, and `knowledge_embeddings`).
+ */
+export async function cleanupOrphanedMemoReferences(): Promise<{
+  shelfItemsUpdated: number
+  orphanSourceLinksDeleted: number
+  staleTargetLinksMarked: number
+  orphanEmbeddingsDeleted: number
+}> {
+  const [shelfRes, sourceLinksRes, targetLinksRes, embeddingsRes] = await Promise.all([
+    db.execute(sql`
+      WITH updated AS (
+        UPDATE shelf_items
+        SET linked_refs = COALESCE(
+          (
+            SELECT jsonb_agg(elem)
+            FROM jsonb_array_elements(linked_refs) AS elem
+            WHERE elem->>'type' != 'memo'
+               OR EXISTS (SELECT 1 FROM memos m WHERE m.id::text = elem->>'id')
+          ),
+          '[]'::jsonb
+        ),
+        updated_at = NOW()
+        WHERE EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(linked_refs) AS elem
+          WHERE elem->>'type' = 'memo'
+            AND NOT EXISTS (SELECT 1 FROM memos m WHERE m.id::text = elem->>'id')
+        )
+        RETURNING id
+      )
+      SELECT count(*)::int AS count FROM updated
+    `),
+    db.execute(sql`
+      WITH deleted AS (
+        DELETE FROM knowledge_links kl
+        WHERE kl.source_type = 'memo'
+          AND NOT EXISTS (SELECT 1 FROM memos m WHERE m.id = kl.source_id)
+        RETURNING id
+      )
+      SELECT count(*)::int AS count FROM deleted
+    `),
+    db.execute(sql`
+      WITH marked AS (
+        UPDATE knowledge_links kl
+        SET is_target_removed = true, updated_at = NOW()
+        WHERE kl.target_type = 'memo'
+          AND kl.is_target_removed = false
+          AND NOT EXISTS (
+            SELECT 1 FROM memos m WHERE m.id = kl.target_id AND m.deleted_at IS NULL
+          )
+        RETURNING id
+      )
+      SELECT count(*)::int AS count FROM marked
+    `),
+    db.execute(sql`
+      WITH deleted AS (
+        DELETE FROM knowledge_embeddings ke
+        WHERE ke.entity_type = 'memo'
+          AND NOT EXISTS (
+            SELECT 1
+            FROM memos m
+            WHERE m.id = ke.entity_id
+              AND m.deleted_at IS NULL
+              AND m.is_archived = false
+              AND m.visibility = 'public'
+          )
+        RETURNING id
+      )
+      SELECT count(*)::int AS count FROM deleted
+    `),
+  ])
+
+  const readCount = (res: unknown): number => {
+    const rows = Array.isArray(res) ? res : (res as { rows?: Array<{ count?: unknown }> })?.rows
+    return Number(rows?.[0]?.count ?? 0)
+  }
+
+  return {
+    shelfItemsUpdated: readCount(shelfRes),
+    orphanSourceLinksDeleted: readCount(sourceLinksRes),
+    staleTargetLinksMarked: readCount(targetLinksRes),
+    orphanEmbeddingsDeleted: readCount(embeddingsRes),
+  }
 }
 
 export interface DeleteMemoOutcome {
@@ -761,7 +878,7 @@ export async function toggleMemoTask(
   completed: boolean,
 ): Promise<MemoItem | null> {
   const memo = await getMemoById(id)
-  if (!memo) return null
+  if (!memo || memo.deletedAt) return null
 
   const lines = memo.content.split("\n")
   let currentTaskIdx = 0
@@ -793,7 +910,7 @@ export async function reorderMemoTask(
   position: TaskDropPosition,
 ): Promise<MemoItem | null> {
   const memo = await getMemoById(id)
-  if (!memo) return null
+  if (!memo || memo.deletedAt) return null
 
   const nextContent = reorderMemoTaskContent(memo.content, fromIndex, targetIndex, position)
   if (nextContent === null) return memo
@@ -819,14 +936,14 @@ export async function getMemosStats(): Promise<MemosStats> {
         createdAt: memos.createdAt,
       })
       .from(memos)
-      .where(and(eq(memos.isArchived, false), isNull(memos.deletedAt))),
+      .where(and(...activeMemoConditions())),
     db
       .select({
         id: memos.id,
         space: memos.space,
       })
       .from(memos)
-      .where(and(eq(memos.isArchived, false), isNotNull(memos.deletedAt))),
+      .where(isNotNull(memos.deletedAt)),
     getRegisteredSpaces(),
   ])
 
@@ -884,7 +1001,7 @@ async function getScopedSidebarStats(
     db
       .selectDistinct({ space: memos.space })
       .from(memos)
-      .where(and(eq(memos.isArchived, false), isNull(memos.deletedAt), isNotNull(memos.space))),
+      .where(and(...activeMemoConditions(), isNotNull(memos.space))),
   ])
 
   const entries = rows.map((m) => {

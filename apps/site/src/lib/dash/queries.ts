@@ -25,12 +25,12 @@ import {
   ilike,
   inArray,
   isNotNull,
-  isNull,
   or,
   type SQL,
   sql,
 } from "drizzle-orm"
 import type { ContentStatus, ContentType } from "../models/content"
+import { activeMemoConditions } from "../models/memos"
 import type { CommentSort, CommentStatusFilter, PostSort, PostStatusFilter } from "./listParams"
 
 // ── Content ─────────────────────────────────────────────────────────────────
@@ -402,12 +402,12 @@ export async function countPendingComments(): Promise<number> {
 
 // ── Notes and media ─────────────────────────────────────────────────────────
 
-/** Notes in the main stream that are not in the trash. */
+/** Notes in the main stream that are active (not in the trash, archived, or inbox). */
 export async function countActiveNotes(): Promise<number> {
   const rows = await db
     .select({ value: count() })
     .from(memos)
-    .where(and(isNull(memos.deletedAt), eq(memos.streamScope, "main")))
+    .where(and(...activeMemoConditions(), eq(memos.streamScope, "main")))
   return Number(rows[0]?.value ?? 0)
 }
 

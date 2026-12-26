@@ -590,8 +590,8 @@ export async function getBacklinksForEntity(
     (item) => viewerIsAdmin || isContentPubliclyVisible(item.status),
   )
   const visibleMemos = foundMemos.filter((memo) => {
-    if (memo.deletedAt) return false
-    const isPublic = memo.visibility === "public" && !memo.isArchived
+    if (memo.deletedAt || memo.isArchived) return false
+    const isPublic = memo.visibility === "public"
     return viewerIsAdmin || isPublic
   })
 
@@ -682,6 +682,7 @@ export async function searchKnowledgeTargets(
   const memoWhere = [
     isNull(memos.deletedAt),
     eq(memos.isArchived, false),
+    sql`COALESCE(${memos.metadata} @> '{"inbox": true}'::jsonb, false) = false`,
     safeExcludeId ? ne(memos.id, safeExcludeId) : undefined,
     escaped ? ilike(memos.content, escaped) : undefined,
   ].filter(Boolean)

@@ -8,7 +8,7 @@ import {
   memos,
   people,
 } from "@anh-pw/db/schema"
-import { and, asc, desc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm"
 import {
   isLifeChapterColor,
   isLifeDefaultZoom,
@@ -26,7 +26,7 @@ import {
   type LifePersonSnapshot,
   type LifeProfileDto,
 } from "../life/types"
-import { getLockedSpaceNames } from "./memos"
+import { activeMemoConditions, getLockedSpaceNames } from "./memos"
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DEFAULT_PROFILE_ID = "default"
@@ -265,7 +265,28 @@ export async function listLifeMilestones(): Promise<LifeMilestoneDto[]> {
     .select()
     .from(lifeMilestones)
     .orderBy(asc(lifeMilestones.dateStr), desc(lifeMilestones.createdAt))
-  return rows.map(serializeMilestone)
+
+  const linkedIds = Array.from(
+    new Set(rows.map((r) => r.linkedMemoId).filter((id): id is string => Boolean(id))),
+  )
+  let activeLinkedIds = new Set<string>()
+  if (linkedIds.length > 0) {
+    const liveMemos = await db
+      .select({ id: memos.id })
+      .from(memos)
+      .where(
+        and(inArray(memos.id, linkedIds), isNull(memos.deletedAt), eq(memos.isArchived, false)),
+      )
+    activeLinkedIds = new Set(liveMemos.map((m) => m.id))
+  }
+
+  return rows.map((row) => {
+    const dto = serializeMilestone(row)
+    if (dto.linkedMemoId && !activeLinkedIds.has(dto.linkedMemoId)) {
+      dto.linkedMemoId = null
+    }
+    return dto
+  })
 }
 
 export interface UpsertLifeMilestoneInput {
@@ -416,10 +437,12 @@ export async function deleteLifeMilestone(id: string): Promise<boolean> {
 async function getLifeActivitySummary(): Promise<LifeActivitySummary> {
   const lockedSpaces = await getLockedSpaceNames()
 
-  const memoWhere =
-    lockedSpaces.length > 0
-      ? and(isNull(memos.deletedAt), notInArray(memos.space, lockedSpaces))
-      : isNull(memos.deletedAt)
+  const memoConditions = [...activeMemoConditions()]
+  if (lockedSpaces.length > 0) {
+    const unlockedSpaceCond = or(isNull(memos.space), notInArray(memos.space, lockedSpaces))
+    if (unlockedSpaceCond) memoConditions.push(unlockedSpaceCond)
+  }
+  const memoWhere = and(...memoConditions)
 
   const dayExpr = sql<string>`to_char(${memos.createdAt} AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')`
 

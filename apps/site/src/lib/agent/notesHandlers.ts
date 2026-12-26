@@ -194,7 +194,7 @@ export async function handleGetNote(
 
   if (!id) return jsonError(400, "id is required")
   const memo = await getMemoById(id)
-  if (!memo) return jsonError(404, "Note not found")
+  if (!memo || memo.deletedAt) return jsonError(404, "Note not found")
 
   return jsonOk({ memo: serializeMemo(memo, resolveOrigin(url)) })
 }
@@ -209,7 +209,7 @@ export async function handleUpdateNote(
 
   if (!id) return jsonError(400, "id is required")
   const existing = await getMemoById(id)
-  if (!existing) return jsonError(404, "Note not found")
+  if (!existing || existing.deletedAt) return jsonError(404, "Note not found")
 
   const body = await readJsonBody<{
     content?: unknown
@@ -359,7 +359,7 @@ export async function handlePromoteNote(
 
   if (!id) return jsonError(400, "id is required")
   const memo = await getMemoById(id)
-  if (!memo) return jsonError(404, "Note not found")
+  if (!memo || memo.deletedAt) return jsonError(404, "Note not found")
 
   const body = await readJsonBody<{
     type?: string

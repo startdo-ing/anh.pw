@@ -23,7 +23,7 @@ let memoSource: { id: string } | null = null
 
 if (memoSourceId) {
   const memo = await getMemoById(memoSourceId)
-  if (memo) {
+  if (memo && !memo.deletedAt) {
     memoSource = { id: memo.id }
     const parsed = parseAndStripLinkDetails(memo.content)
     initialBody = parsed.cleanedMarkdown || memo.content

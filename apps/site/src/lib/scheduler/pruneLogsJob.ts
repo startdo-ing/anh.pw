@@ -3,6 +3,7 @@ import { aiUsage, assistantActions, jobRuns } from "@anh-pw/db/schema"
 import { lt } from "drizzle-orm"
 import { redactOrphanedNoteActions } from "../assistant/actionLog"
 import { redactOrphanedNoteConversations } from "../assistant/purgedNotes"
+import { cleanupOrphanedMemoReferences } from "../models/memos"
 import type { JobDefinition } from "./jobs"
 import { dailyPeriodDue } from "./periods"
 
@@ -48,6 +49,7 @@ export const pruneLogsJob: JobDefinition = {
     const removed = await pruneLogs(now)
     await redactOrphanedNoteActions()
     await redactOrphanedNoteConversations()
-    return `job_runs: ${removed.jobRuns}, ai_usage: ${removed.aiUsage}, actions: ${removed.actions}`
+    const orphans = await cleanupOrphanedMemoReferences()
+    return `job_runs: ${removed.jobRuns}, ai_usage: ${removed.aiUsage}, actions: ${removed.actions}, orphan_shelf: ${orphans.shelfItemsUpdated}, orphan_links: ${orphans.orphanSourceLinksDeleted}, orphan_embeddings: ${orphans.orphanEmbeddingsDeleted}`
   },
 }

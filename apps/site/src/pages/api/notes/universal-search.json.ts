@@ -10,9 +10,9 @@ import {
   scheduleItems,
 } from "@anh-pw/db/schema"
 import type { APIRoute } from "astro"
-import { and, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm"
+import { and, desc, eq, ilike, inArray, or } from "drizzle-orm"
 import { jsonError } from "../../../lib/api/jsonResponse"
-import { getLockedSpaceNames } from "../../../lib/models/memos"
+import { activeMemoConditions, getLockedSpaceNames } from "../../../lib/models/memos"
 import { isValidRelationshipUuid } from "../../../lib/models/relationships"
 import { stripMarkdownForPreview } from "../../../lib/notes/attachments"
 import { isTaskMemo, resolveMemoTaskSummary } from "../../../lib/notes/metadata"
@@ -116,7 +116,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
             .from(memos)
             .where(
               and(
-                isNull(memos.deletedAt),
+                ...activeMemoConditions(),
                 personId && scopedMemoIds ? inArray(memos.id, scopedMemoIds) : undefined,
                 pattern ? ilike(memos.content, pattern) : undefined,
               ),

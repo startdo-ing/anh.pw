@@ -729,10 +729,12 @@
     workspace: JournalWorkspaceDto
     recentEntries: JournalEntryDto[]
   } | null>(untrack(() => initialJournal ?? null))
+  let journalInitialSsrFresh = $state(Boolean(untrack(() => initialJournal)))
   let journalDailyDateSet = $state<Set<string>>(new Set())
   let isJournalDirty = $state(false)
   let journalViewRef = $state<ReturnType<typeof NotesJournalView> | null>(null)
   let peopleViewRef = $state<ReturnType<typeof NotesPeopleView> | null>(null)
+  let personDossierRef = $state<ReturnType<typeof PersonDossierDrawer> | null>(null)
   let goalsViewRef = $state<ReturnType<typeof NotesGoalsView> | null>(null)
 
   // Personal Goals Compass
@@ -2633,9 +2635,12 @@
   })
 
   async function switchPrimaryView(view: NotesPrimaryView, nextModuleParams?: NotesModuleParams) {
-    if (activeView === "journal" && view !== "journal" && journalViewRef?.hasUnsavedChanges()) {
-      await journalViewRef.flushPendingSave()
-      isJournalDirty = false
+    if (activeView === "journal" && view !== "journal") {
+      journalInitialSsrFresh = false
+      if (journalViewRef?.hasUnsavedChanges()) {
+        await journalViewRef.flushPendingSave()
+        isJournalDirty = false
+      }
     }
     // Module params belong to one view: kept when it is re-selected, cleared on leaving it.
     moduleParams = isNotesModuleView(view)
@@ -4088,11 +4093,50 @@
     await performDelete(target.id, choice === "note-and-attachments", true)
   }
 
+  function pruneDeletedMemoFromDerivedViews(id: string) {
+    if (cachedJournalData) {
+      const prevSummary = cachedJournalData.workspace.notesSummary
+      const nextCaptured = prevSummary.capturedNotes.filter((n) => n.id !== id)
+      const nextCompleted = prevSummary.completedTasks.filter((t) => t.id !== id)
+      const removedCaptured = prevSummary.capturedNotes.length - nextCaptured.length
+      const removedCompleted = prevSummary.completedTasks.length - nextCompleted.length
+      if (removedCaptured > 0 || removedCompleted > 0) {
+        cachedJournalData = {
+          ...cachedJournalData,
+          workspace: {
+            ...cachedJournalData.workspace,
+            notesSummary: {
+              ...prevSummary,
+              totalCount: Math.max(0, prevSummary.totalCount - removedCaptured - removedCompleted),
+              completedTasksCount: Math.max(0, prevSummary.completedTasksCount - removedCompleted),
+              capturedNotes: nextCaptured,
+              completedTasks: nextCompleted,
+            },
+          },
+        }
+      }
+    }
+    journalViewRef?.removeMemoFromEvidence(id)
+    goalsViewRef?.removeDeletedMemo(id)
+    personDossierRef?.removeDeletedMemo(id)
+    if (scheduleItemsList.some((item) => item.outcomeMemoId === id)) {
+      scheduleItemsList = scheduleItemsList.map((item) =>
+        item.outcomeMemoId === id ? { ...item, outcomeMemoId: null } : item,
+      )
+    }
+    if (attachmentItems.some((item) => item.memoId === id)) {
+      attachmentItems = attachmentItems.filter((item) => item.memoId !== id)
+    }
+  }
+
   async function performDelete(id: string, deleteAttachments: boolean, permanent: boolean) {
     const previousMemos = memos
     const previousTasksMemos = tasksMemos
     const previousCalendarMemos = calendarMemos
     const previousTrashMemos = trashMemos
+    const previousCachedJournalData = cachedJournalData
+    const previousScheduleItems = scheduleItemsList
+    const previousAttachmentItems = attachmentItems
     const previousStats = stats
     const previousFilteredTotal = filteredTotal
     const targetMemo = findMemoCandidate(id)
@@ -4125,6 +4169,7 @@
       }
     }
     calendarMemos = calendarMemos.filter((m) => m.id !== id)
+    pruneDeletedMemoFromDerivedViews(id)
     if (drawerOpen && (drawerMemoId === id || drawerMemo?.id === id)) {
       closeNoteRightDrawer()
     }
@@ -4163,8 +4208,14 @@
       tasksMemos = previousTasksMemos
       calendarMemos = previousCalendarMemos
       trashMemos = previousTrashMemos
+      cachedJournalData = previousCachedJournalData
+      scheduleItemsList = previousScheduleItems
+      attachmentItems = previousAttachmentItems
       stats = previousStats
       filteredTotal = previousFilteredTotal
+      if (activeView === "journal") {
+        void journalViewRef?.reload({ silent: true })
+      }
       toast.dismiss(RECYCLE_BIN_TOAST_ID)
       toast.error("Failed to delete note")
     }
@@ -4246,6 +4297,7 @@
   }
 
   function fetchStats() {
+    journalInitialSsrFresh = false
     void fetchMemos({ silent: true })
     if (activeView === "tasks") {
       void fetchTasksMemos()
@@ -4255,6 +4307,13 @@
       void fetchAttachments()
     } else if (activeView === "trash") {
       void fetchTrashMemos()
+    } else if (activeView === "journal") {
+      void journalViewRef?.reload({ silent: true })
+    } else if (activeView === "life") {
+      void fetchLifeWorkspace({ silent: true })
+    }
+    if (activeView !== "journal") {
+      cachedJournalData = null
     }
   }
 
@@ -4288,6 +4347,10 @@
         tasks.push(fetchRelationships({ silent: !isManual }))
       } else if (activeView === "goals") {
         tasks.push(fetchGoals({ silent: !isManual }))
+      } else if (activeView === "journal") {
+        tasks.push(journalViewRef?.reload({ silent: !isManual }) ?? Promise.resolve())
+      } else if (activeView === "life") {
+        tasks.push(fetchLifeWorkspace({ silent: !isManual }))
       } else if (isNotesModuleView(activeView) && isManual) {
         // A module owns its data: a manual refresh remounts it so it loads again.
         moduleRefreshKey += 1
@@ -6770,6 +6833,7 @@
           initialRecentEntries={cachedJournalData?.workspace.period.horizon === journalHorizon
             ? cachedJournalData.recentEntries
             : []}
+          refreshOnMount={!journalInitialSsrFresh}
           onNavigate={handleJournalNavigate}
           onOpenMemo={(id) => void openNoteRightDrawer(id)}
           onOpenPerson={(id) => void openPersonFromAnywhere(id)}
@@ -8400,6 +8464,7 @@
   />
 
   <PersonDossierDrawer
+    bind:this={personDossierRef}
     person={selectedPerson}
     allPeople={peopleList}
     scheduleItems={scheduleItemsList}

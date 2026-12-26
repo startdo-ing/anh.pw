@@ -204,6 +204,14 @@
     }
   }
 
+  export function removeDeletedMemo(memoId: string) {
+    if (!drawerDetail) return
+    const nextLinked = drawerDetail.linkedMemos.filter((m) => m.id !== memoId)
+    if (nextLinked.length !== drawerDetail.linkedMemos.length) {
+      drawerDetail = { ...drawerDetail, linkedMemos: nextLinked }
+    }
+  }
+
   function openGoalDrawer(goal: GoalSummaryDto) {
     drawerCheckinValue = goal.currentValue
     drawerCheckinStatus = goal.status

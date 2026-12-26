@@ -38,7 +38,7 @@ import {
   type ScheduleRecurrence,
   toSaigonDateKey,
 } from "../relationships/peopleHelpers"
-import { createMemo, getLockedSpaceNames, type MemoItem } from "./memos"
+import { activeMemoConditions, createMemo, getLockedSpaceNames, type MemoItem } from "./memos"
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TIME_HM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -428,17 +428,36 @@ async function attachAttendeesToScheduleRows(
 ): Promise<ScheduleItemDto[]> {
   if (rows.length === 0) return []
   const ids = rows.map((r) => r.id)
-  const linkRows = await db
-    .select({
-      scheduleItemId: scheduleItemPeople.scheduleItemId,
-      personId: people.id,
-      name: people.name,
-      nickname: people.nickname,
-      avatarUrl: people.avatarUrl,
-    })
-    .from(scheduleItemPeople)
-    .innerJoin(people, eq(scheduleItemPeople.personId, people.id))
-    .where(inArray(scheduleItemPeople.scheduleItemId, ids))
+  const outcomeMemoIds = Array.from(
+    new Set(rows.map((r) => r.outcomeMemoId).filter((id): id is string => Boolean(id))),
+  )
+  const [linkRows, activeOutcomeMemos] = await Promise.all([
+    db
+      .select({
+        scheduleItemId: scheduleItemPeople.scheduleItemId,
+        personId: people.id,
+        name: people.name,
+        nickname: people.nickname,
+        avatarUrl: people.avatarUrl,
+      })
+      .from(scheduleItemPeople)
+      .innerJoin(people, eq(scheduleItemPeople.personId, people.id))
+      .where(inArray(scheduleItemPeople.scheduleItemId, ids)),
+    outcomeMemoIds.length > 0
+      ? db
+          .select({ id: memos.id })
+          .from(memos)
+          .where(
+            and(
+              inArray(memos.id, outcomeMemoIds),
+              isNull(memos.deletedAt),
+              eq(memos.isArchived, false),
+            ),
+          )
+      : Promise.resolve([]),
+  ])
+
+  const activeOutcomeMemoIdSet = new Set(activeOutcomeMemos.map((m) => m.id))
 
   const attendeesByItem = new Map<string, ScheduleAttendeeRef[]>()
   for (const link of linkRows) {
@@ -468,7 +487,8 @@ async function attachAttendeesToScheduleRows(
     location: row.location ?? null,
     agenda: row.agenda ?? "",
     outcome: row.outcome ?? "",
-    outcomeMemoId: row.outcomeMemoId ?? null,
+    outcomeMemoId:
+      row.outcomeMemoId && activeOutcomeMemoIdSet.has(row.outcomeMemoId) ? row.outcomeMemoId : null,
     reminderDays: Array.isArray(row.reminderDays) ? row.reminderDays : [7, 1, 0],
     color: sanitizeEventColor(row.color),
     attendees: attendeesByItem.get(row.id) ?? [],
@@ -1276,7 +1296,7 @@ export async function listPersonRelatedMemos(
   const rows = await db
     .select()
     .from(memos)
-    .where(and(isNull(memos.deletedAt), or(...matchClauses)))
+    .where(and(...activeMemoConditions(), or(...matchClauses)))
     .orderBy(desc(memos.createdAt))
     .limit(80)
 

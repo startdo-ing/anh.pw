@@ -1,6 +1,6 @@
 import { db } from "@anh-pw/db"
 import { goalCheckins, goals, journalEntries, memos } from "@anh-pw/db/schema"
-import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, ne } from "drizzle-orm"
+import { and, asc, desc, eq, gte, ilike, inArray, lte, ne } from "drizzle-orm"
 import {
   buildGoalSlugKey,
   extractGoalMentionSlugs,
@@ -18,7 +18,7 @@ import {
 } from "../goals/goalHelpers"
 import { resolveJournalPeriod } from "../journal/periods"
 import { stripMarkdownForPreview } from "../notes/attachments"
-import { getLockedSpaceNames, type MemoItem } from "./memos"
+import { activeMemoConditions, getLockedSpaceNames, type MemoItem } from "./memos"
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -183,7 +183,7 @@ export async function getGoalDetailById(id: string): Promise<GoalDetailDto | nul
     db
       .select()
       .from(memos)
-      .where(and(isNull(memos.deletedAt), ilike(memos.content, tokenPattern)))
+      .where(and(...activeMemoConditions(), ilike(memos.content, tokenPattern)))
       .orderBy(desc(memos.createdAt))
       .limit(60),
     db

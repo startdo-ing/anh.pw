@@ -23,7 +23,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
   if (!id) return jsonError("Memo ID is required.", { status: 400 })
 
   const memo = await getMemoById(id)
-  if (!memo) return jsonError("Memo not found.", { status: 404 })
+  if (!memo || memo.deletedAt) return jsonError("Memo not found.", { status: 404 })
 
   return Response.json({ ok: true, memo })
 }
@@ -69,7 +69,9 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
           if (typeof taskText === "string") {
             // Ticked on an offline copy: the list may have changed since.
             const memo = await getMemoById(id)
-            if (!memo) return { response: jsonError("Memo not found.", { status: 404 }) }
+            if (!memo || memo.deletedAt) {
+              return { response: jsonError("Memo not found.", { status: 404 }) }
+            }
             index = locateTask(memo.content, taskIndex, taskText)
             if (index === null) {
               return {
@@ -95,7 +97,9 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
         scope: "task.status",
         async run() {
           const memo = await getMemoById(id)
-          if (!memo) return { response: jsonError("Memo not found.", { status: 404 }) }
+          if (!memo || memo.deletedAt) {
+            return { response: jsonError("Memo not found.", { status: 404 }) }
+          }
           const task = (memo.metadata as { task?: Record<string, unknown> } | null)?.task ?? {}
           const updated = await updateMemo(id, {
             metadata: mergeIncomingMemoMetadata(memo.metadata, {
