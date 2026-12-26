@@ -24,6 +24,8 @@ export interface ExpandWindow {
 }
 
 export interface ExpandOptions {
+  /** Shared by every event of one request; a fresh one when left out. */
+  budget?: ExpandBudget
   /** Zone for all-day events and clock readings that name none. */
   defaultZone: string
   /** Occurrences kept per event and window (default 1 000). */
@@ -85,6 +87,17 @@ function applySetPos(days: number[], positions: readonly number[]): number[] {
   return picked.sort((a, b) => a - b)
 }
 
+/**
+ * Work left for one expansion, shared by all its events. A normal calendar uses
+ * a tiny part of it; a hostile one runs out instead of holding up the server.
+ */
+export interface ExpandBudget {
+  periods: number
+}
+export function createExpandBudget(): ExpandBudget {
+  return { periods: 1_000_000 }
+}
+
 interface RuleRun {
   /** Wall values of the occurrences, ascending. */
   walls: number[]
@@ -101,6 +114,7 @@ function runRule(
   untilWall: number,
   passesUntil: (wall: number) => boolean,
   limit: number,
+  budget: ExpandBudget,
 ): RuleRun {
   const start = wallParts(startWall)
   const startDay = dayOf(startWall)
@@ -140,7 +154,8 @@ function runRule(
 
   // DTSTART is always the first occurrence, whether or not it matches the rule.
   let startEmitted = period > 0
-  for (let step = 0; step < MAX_PERIODS; step += 1, period += 1) {
+  for (let step = 0; step < MAX_PERIODS && budget.periods > 0; step += 1, period += 1) {
+    budget.periods -= 1
     let days: number[] = []
     let periodFirstDay: number
 
@@ -271,15 +286,26 @@ export function expandEvent(
       }
       return wall <= until.wall
     }
-    walls = runRule(startWall, rule, fromWall, untilWall, passesUntil, limit * 2).walls
+    walls = runRule(
+      startWall,
+      rule,
+      fromWall,
+      untilWall,
+      passesUntil,
+      limit * 2,
+      options.budget ?? createExpandBudget(),
+    ).walls
   }
+  const known = new Set(walls)
   for (const extra of event.rdates) {
     // An extra date is written on its own clock: bring it onto the event's.
     const wall =
       event.allDay || extra.kind === "date" || extra.kind === event.start.kind
         ? extra.wall
         : instantToWall(toInstant(extra, options.defaultZone), zone)
-    if (!walls.includes(wall)) walls.push(wall)
+    if (known.has(wall)) continue
+    known.add(wall)
+    walls.push(wall)
   }
 
   const excludedInstants = new Set<number>()
@@ -309,8 +335,9 @@ export function expandEvent(
 export function expandCalendar(
   events: readonly IcsEvent[],
   window: ExpandWindow,
-  options: ExpandOptions,
+  given: ExpandOptions,
 ): IcsOccurrence[] {
+  const options = { ...given, budget: given.budget ?? createExpandBudget() }
   const overridesByUid = new Map<string, IcsEvent[]>()
   for (const event of events) {
     if (!event.recurrenceId) continue

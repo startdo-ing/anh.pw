@@ -7,7 +7,7 @@ import { db } from "@anh-pw/db"
 import { calendarSubscriptions, externalEvents } from "@anh-pw/db/schema"
 import { and, asc, eq, gt, inArray, isNull, lt, ne, or } from "drizzle-orm"
 import { DEFAULT_NOTES_TIMEZONE } from "../notes/metadata"
-import { expandCalendar } from "./ics/recurrence"
+import { createExpandBudget, expandCalendar } from "./ics/recurrence"
 import {
   DAY_MS,
   dateKeyToWall,
@@ -216,10 +216,11 @@ export async function listExternalOccurrences(
   }
 
   const occurrences: ExternalOccurrence[] = []
+  const budget = createExpandBudget()
   for (const calendar of visible) {
     const events = eventsBySubscription.get(calendar.id)
     if (!events) continue
-    for (const occurrence of expandCalendar(events, { from, to }, { defaultZone: zone })) {
+    for (const occurrence of expandCalendar(events, { from, to }, { defaultZone: zone, budget })) {
       const mapped = toExternalOccurrence(occurrence, calendar, window, zone)
       if (mapped) occurrences.push(mapped)
       if (occurrences.length >= EXTERNAL_MAX_OCCURRENCES) break

@@ -593,3 +593,38 @@ describe("bad input", () => {
     expect(calendar.events.map((event) => event.summary)).toEqual(["New"])
   })
 })
+
+describe("hostile input stays cheap", () => {
+  const event = (uid: string, extra = "") =>
+    `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:20200101T010000Z\r\n${extra}SUMMARY:x\r\nEND:VEVENT\r\n`
+  const calendar = (body: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${body}END:VCALENDAR\r\n`
+
+  test("thousands of repeats of late events do not multiply", () => {
+    const unique = Array.from({ length: 5_000 }, (_, i) => event(`u${i}`)).join("")
+    const text = calendar(unique + event("u4999").repeat(30_000)).slice(0, 3_900_000)
+    const began = performance.now()
+    const parsed = parseIcs(text, { defaultZone: VN })
+    expect(performance.now() - began).toBeLessThan(5_000)
+    expect(parsed.events).toHaveLength(5_000)
+  })
+
+  test("long counted series share one budget, and ordinary ones still expand", () => {
+    const window = vnWindow("2026-12-01", "2027-01-01")
+    const hostile = parseIcs(
+      calendar(
+        Array.from({ length: 1_000 }, (_, i) =>
+          event(`h${i}`, "RRULE:FREQ=DAILY;COUNT=100000;BYMONTH=2\r\n"),
+        ).join(""),
+      ),
+      { defaultZone: VN },
+    )
+    const began = performance.now()
+    expandCalendar(hostile.events, window, { defaultZone: VN })
+    expect(performance.now() - began).toBeLessThan(1_500)
+
+    const normal = parseIcs(calendar(event("n", "RRULE:FREQ=DAILY;COUNT=4000\r\n")), {
+      defaultZone: VN,
+    })
+    expect(expandCalendar(normal.events, window, { defaultZone: VN })).toHaveLength(31)
+  })
+})

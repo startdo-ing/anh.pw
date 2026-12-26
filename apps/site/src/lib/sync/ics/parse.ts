@@ -413,7 +413,7 @@ export function parseIcs(text: string, options: ParseIcsOptions = {}): IcsCalend
 
   const zones = collectFileZones(lines)
   const calendar: IcsCalendar = { name: "", events: [], skipped: 0, truncated: false }
-  const seen = new Set<string>()
+  const seen = new Map<string, number>()
 
   let current: RawComponent | null = null
   /** Depth of components nested inside the VEVENT (alarms): their lines are ignored. */
@@ -447,17 +447,13 @@ export function parseIcs(text: string, options: ParseIcsOptions = {}): IcsCalend
         }
         // The same UID and instance twice: the later one (higher SEQUENCE, else last) wins.
         const key = `${event.uid}\u0000${event.recurrenceId ? `${event.recurrenceId.kind}:${event.recurrenceId.wall}:${event.recurrenceId.tz ?? ""}` : ""}`
-        if (seen.has(key)) {
-          const index = calendar.events.findIndex(
-            (existing) =>
-              existing.uid === event.uid &&
-              JSON.stringify(existing.recurrenceId) === JSON.stringify(event.recurrenceId),
-          )
+        const index = seen.get(key)
+        if (index !== undefined) {
           const existing = calendar.events[index]
           if (existing && event.sequence >= existing.sequence) calendar.events[index] = event
           continue
         }
-        seen.add(key)
+        seen.set(key, calendar.events.length)
         calendar.events.push(event)
       }
       continue
