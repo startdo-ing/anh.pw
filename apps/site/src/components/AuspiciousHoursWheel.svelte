@@ -206,7 +206,7 @@
   <div class="hd-wheel-panel">
     <svg
       {@attach attachSvg}
-      class="hd-dial-svg"
+      class={["hd-dial-svg", { "has-active": activeChi !== null }]}
       viewBox={`0 0 ${DIAL_SIZE} ${DIAL_SIZE}`}
       role="group"
       aria-label={copy.dialAria}
@@ -275,8 +275,32 @@
         </g>
       {/each}
 
+      <!-- Top-layer active outline so stroke/glow is never clipped by adjacent wedges -->
+      {#if activeSegment}
+        <path
+          class={[
+            "hd-active-outline",
+            `hd-ring-${activeSegment.ring}`,
+            { auspicious: activeSegment.isAuspicious },
+          ]}
+          d={activeSegment.path}
+          aria-hidden="true"
+        />
+      {/if}
+
       <!-- Center dial hub -->
-      <circle class="hd-hub" cx={DIAL_CENTER} cy={DIAL_CENTER} r={HUB_RADIUS} />
+      <circle
+        class={[
+          "hd-hub",
+          {
+            "has-active": activeSegment !== null,
+            auspicious: activeSegment?.isAuspicious ?? false,
+          },
+        ]}
+        cx={DIAL_CENTER}
+        cy={DIAL_CENTER}
+        r={HUB_RADIUS}
+      />
       {#if activeSegment}
         <text
           class="hd-hub-primary"
@@ -508,6 +532,11 @@
   .hd-segment {
     cursor: pointer;
     outline: none;
+    transition: opacity 150ms ease;
+  }
+
+  .hd-dial-svg.has-active .hd-segment:not(.active) {
+    opacity: 0.3;
   }
 
   .hd-wedge {
@@ -536,30 +565,53 @@
   .hd-segment:hover .hd-wedge,
   .hd-segment.active .hd-wedge,
   .hd-segment:focus-visible .hd-wedge {
+    fill: #dfd8ca;
     stroke: var(--color-primary, #1c1917);
-    stroke-width: 2;
-    filter: brightness(0.97);
+    stroke-width: 2.2;
+    filter: none;
   }
 
   .hd-segment.auspicious:hover .hd-wedge,
   .hd-segment.auspicious.active .hd-wedge,
   .hd-segment.auspicious:focus-visible .hd-wedge {
-    fill: #fbd996;
-    stroke: var(--color-tertiary, #c84b31);
-    stroke-width: 2.1;
+    fill: #f7c966;
+    stroke: #b45309;
+    stroke-width: 2.4;
     filter: none;
   }
 
   .hd-segment.auspicious.hd-ring-night:hover .hd-wedge,
   .hd-segment.auspicious.hd-ring-night.active .hd-wedge,
   .hd-segment.auspicious.hd-ring-night:focus-visible .hd-wedge {
-    fill: #f8cca6;
+    fill: #f4ad74;
+    stroke: #b93815;
+  }
+
+  .hd-active-outline {
+    fill: none;
+    stroke: var(--color-primary, #1c1917);
+    stroke-width: 2.8;
+    stroke-linejoin: round;
+    pointer-events: none;
+    filter: drop-shadow(0 0 4px rgba(28, 25, 23, 0.25));
+  }
+
+  .hd-active-outline.auspicious.hd-ring-day {
+    stroke: #b45309;
+    filter: drop-shadow(0 0 5px rgba(200, 122, 25, 0.55));
+  }
+
+  .hd-active-outline.auspicious.hd-ring-night {
+    stroke: #b93815;
+    filter: drop-shadow(0 0 5px rgba(200, 75, 49, 0.55));
   }
 
   .hd-seg-icon {
     pointer-events: none;
     opacity: 0.48;
     filter: grayscale(0.45);
+    transform-box: fill-box;
+    transform-origin: center;
     transition: opacity 140ms ease, filter 140ms ease, transform 140ms ease;
   }
 
@@ -579,6 +631,12 @@
     filter: none;
   }
 
+  .hd-segment.active .hd-seg-icon,
+  .hd-segment:hover .hd-seg-icon,
+  .hd-segment:focus-visible .hd-seg-icon {
+    transform: scale(1.18);
+  }
+
   .hd-now-dot {
     fill: var(--color-tertiary, #c84b31);
     stroke: var(--color-surface, #ffffff);
@@ -590,6 +648,17 @@
     fill: var(--color-surface, #ffffff);
     stroke: var(--color-border-strong, rgba(101, 93, 83, 0.3));
     stroke-width: 1.2;
+    transition: stroke 140ms ease, stroke-width 140ms ease;
+  }
+
+  .hd-hub.has-active {
+    stroke: var(--color-primary, #1c1917);
+    stroke-width: 1.5;
+  }
+
+  .hd-hub.has-active.auspicious {
+    stroke: var(--color-tertiary, #c84b31);
+    stroke-width: 1.6;
   }
 
   .hd-hub-primary {
@@ -928,8 +997,9 @@
   :global(html.dark) .hd-segment.active .hd-wedge,
   :global(html[data-theme="dark"]) .hd-segment:focus-visible .hd-wedge,
   :global(html.dark) .hd-segment:focus-visible .hd-wedge {
+    fill: rgba(255, 255, 255, 0.18);
     stroke: #f8fafc;
-    filter: brightness(1.15);
+    filter: none;
   }
 
   :global(html[data-theme="dark"]) .hd-segment.auspicious:hover .hd-wedge,
@@ -938,15 +1008,53 @@
   :global(html.dark) .hd-segment.auspicious.active .hd-wedge,
   :global(html[data-theme="dark"]) .hd-segment.auspicious:focus-visible .hd-wedge,
   :global(html.dark) .hd-segment.auspicious:focus-visible .hd-wedge {
-    fill: rgba(245, 158, 11, 0.38);
-    stroke: #fbbf24;
+    fill: rgba(245, 158, 11, 0.56);
+    stroke: #fde68a;
     filter: none;
+  }
+
+  :global(html[data-theme="dark"]) .hd-segment.auspicious.hd-ring-night:hover .hd-wedge,
+  :global(html.dark) .hd-segment.auspicious.hd-ring-night:hover .hd-wedge,
+  :global(html[data-theme="dark"]) .hd-segment.auspicious.hd-ring-night.active .hd-wedge,
+  :global(html.dark) .hd-segment.auspicious.hd-ring-night.active .hd-wedge,
+  :global(html[data-theme="dark"]) .hd-segment.auspicious.hd-ring-night:focus-visible .hd-wedge,
+  :global(html.dark) .hd-segment.auspicious.hd-ring-night:focus-visible .hd-wedge {
+    fill: rgba(234, 88, 12, 0.58);
+    stroke: #fdba74;
+  }
+
+  :global(html[data-theme="dark"]) .hd-active-outline,
+  :global(html.dark) .hd-active-outline {
+    stroke: #f8fafc;
+    filter: drop-shadow(0 0 5px rgba(248, 250, 252, 0.45));
+  }
+
+  :global(html[data-theme="dark"]) .hd-active-outline.auspicious.hd-ring-day,
+  :global(html.dark) .hd-active-outline.auspicious.hd-ring-day {
+    stroke: #fde68a;
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.65));
+  }
+
+  :global(html[data-theme="dark"]) .hd-active-outline.auspicious.hd-ring-night,
+  :global(html.dark) .hd-active-outline.auspicious.hd-ring-night {
+    stroke: #fdba74;
+    filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.65));
   }
 
   :global(html[data-theme="dark"]) .hd-hub,
   :global(html.dark) .hd-hub {
     fill: #18181b;
     stroke: rgba(255, 255, 255, 0.16);
+  }
+
+  :global(html[data-theme="dark"]) .hd-hub.has-active,
+  :global(html.dark) .hd-hub.has-active {
+    stroke: #f8fafc;
+  }
+
+  :global(html[data-theme="dark"]) .hd-hub.has-active.auspicious,
+  :global(html.dark) .hd-hub.has-active.auspicious {
+    stroke: #fbbf24;
   }
 
   :global(html[data-theme="dark"]) .hd-hub-primary,
@@ -1051,8 +1159,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .hd-segment,
     .hd-wedge,
     .hd-seg-icon,
+    .hd-hub,
     .hd-badge,
     :global(.hd-tooltip-popover) {
       transition: none;
