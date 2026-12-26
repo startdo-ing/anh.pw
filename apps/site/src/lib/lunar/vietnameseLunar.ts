@@ -84,6 +84,21 @@ export const TIET_KHI_24 = [
 
 const HOANG_DAO_OFFSETS = [0, 1, 4, 5, 7, 10] as const
 
+const TWELVE_HOUR_STARS = [
+  { vi: "Thanh Long", zh: "青龙", en: "Azure Dragon", auspicious: true },
+  { vi: "Minh Đường", zh: "明堂", en: "Bright Hall", auspicious: true },
+  { vi: "Thiên Hình", zh: "天刑", en: "Heavenly Punishment", auspicious: false },
+  { vi: "Chu Tước", zh: "朱雀", en: "Vermilion Bird", auspicious: false },
+  { vi: "Kim Quỹ", zh: "金匮", en: "Golden Coffer", auspicious: true },
+  { vi: "Bảo Quang", zh: "宝光", en: "Precious Light", auspicious: true },
+  { vi: "Bạch Hổ", zh: "白虎", en: "White Tiger", auspicious: false },
+  { vi: "Ngọc Đường", zh: "玉堂", en: "Jade Hall", auspicious: true },
+  { vi: "Thiên Lao", zh: "天牢", en: "Heavenly Prison", auspicious: false },
+  { vi: "Nguyên Vũ", zh: "玄武", en: "Black Tortoise", auspicious: false },
+  { vi: "Tư Mệnh", zh: "司命", en: "Life Governor", auspicious: true },
+  { vi: "Câu Trận", zh: "勾陈", en: "Hook Array", auspicious: false },
+] as const
+
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 export interface SolarDateParts {
@@ -112,6 +127,18 @@ export interface LunarDateInfo {
 export interface HoangDaoHour {
   chi: (typeof DIA_CHI)[number]
   timeRange: (typeof DIA_CHI_HOURS)[number]
+}
+
+export interface DayChiHourSlot extends HoangDaoHour {
+  chiIndex: number
+  startHour: number
+  endHour: number
+  /** Outer big ring = Day (05:00–17:00, Mão..Thân), inner small ring = Night (17:00–05:00, Dậu..Dần). */
+  ring: "day" | "night"
+  isAuspicious: boolean
+  starVi: string
+  starZh: string
+  starEn: string
 }
 
 export interface DayLunarAlmanac extends LunarDateInfo {
@@ -562,6 +589,27 @@ export function getTietKhiForJd(
   const longitude = getSunLongitudeRadians(jd + 1, timeZone)
   const index = Math.floor((longitude / Math.PI) * 12) % 24
   return TIET_KHI_24[index]
+}
+
+export function getDayChiHoursForJd(jd: number): DayChiHourSlot[] {
+  const dayChiIndex = (((jd + 1) % 12) + 12) % 12
+  const base = (((dayChiIndex % 6) + 4) % 6) * 2
+  return DIA_CHI.map((chi, chiIndex) => {
+    const starOffset = (((chiIndex - base) % 12) + 12) % 12
+    const star = TWELVE_HOUR_STARS[starOffset]
+    return {
+      chi,
+      chiIndex,
+      timeRange: DIA_CHI_HOURS[chiIndex],
+      startHour: (chiIndex * 2 + 23) % 24,
+      endHour: (chiIndex * 2 + 1) % 24,
+      ring: chiIndex >= 3 && chiIndex <= 8 ? "day" : "night",
+      isAuspicious: star.auspicious,
+      starVi: star.vi,
+      starZh: star.zh,
+      starEn: star.en,
+    }
+  })
 }
 
 export function getHoangDaoHoursForJd(jd: number): HoangDaoHour[] {

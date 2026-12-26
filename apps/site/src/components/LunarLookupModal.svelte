@@ -29,6 +29,7 @@
     TIET_KHI_24,
   } from "../lib/lunar/vietnameseLunar"
   import { getHoChiMinhSunTimes } from "../lib/lunar/sunTimes"
+  import AuspiciousHoursWheel from "./AuspiciousHoursWheel.svelte"
 
   interface Props {
     open: boolean
@@ -331,12 +332,6 @@
     const chi = parts[1] ? (CHI_EN[parts[1] as keyof typeof CHI_EN] ?? parts[1]) : ""
     const stemBranch = [can, chi].filter(Boolean).join(" ")
     return leap ? `${stemBranch} (${t("lunar.leapTag")})` : stemBranch
-  }
-
-  function localizeChi(chi: string): string {
-    if (locale === "zh") return CHI_ZH[chi as keyof typeof CHI_ZH] ?? chi
-    if (locale === "en") return CHI_EN[chi as keyof typeof CHI_EN] ?? chi
-    return chi
   }
 
   function localizeTietKhi(name: (typeof TIET_KHI_24)[number]): string {
@@ -1083,13 +1078,11 @@
                   <span>{t("lunar.hoangDao")}</span>
                 </button>
                 {#if showHoangDao}
-                  <div class="hoang-dao-grid">
-                    {#each almanac.hoangDaoHours as slot (slot.chi)}
-                      <span class="hoang-dao-chip">
-                        <strong>{localizeChi(slot.chi)}</strong> {slot.timeRange}
-                      </span>
-                    {/each}
-                  </div>
+                  <AuspiciousHoursWheel
+                    jd={almanac.jd}
+                    {locale}
+                    isToday={activeSolarDateStr === todayDateStr}
+                  />
                 {/if}
               </div>
             </div>
@@ -1821,7 +1814,7 @@
     font-size: 0.79rem;
     color: var(--color-secondary, #706a60);
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 1;
     padding-left: 0.85rem;
     border-left: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
   }
@@ -1860,7 +1853,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
-    grid-column: 1;
+    grid-column: 1 / -1;
   }
 
   .hoang-dao-toggle {
@@ -1888,38 +1881,6 @@
 
   .hoang-dao-chevron.open {
     transform: rotate(90deg);
-  }
-
-  .hoang-dao-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-
-  .hoang-dao-chip {
-    font-size: 0.73rem;
-    padding: 0.18rem 0.5rem;
-    border-radius: 6px;
-    border: 1px solid var(--color-border, rgba(101, 93, 83, 0.18));
-    background: var(--color-surface, #ffffff);
-    color: var(--color-secondary, #706a60);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .hoang-dao-chip strong {
-    color: var(--color-primary, #191918);
-  }
-
-  :global(html[data-theme="dark"]) .hoang-dao-chip,
-  :global(html.dark) .hoang-dao-chip {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.1);
-    color: #d4d4d8;
-  }
-
-  :global(html[data-theme="dark"]) .hoang-dao-chip strong,
-  :global(html.dark) .hoang-dao-chip strong {
-    color: #f8fafc;
   }
 
   /* Two-Column Reference Panels */

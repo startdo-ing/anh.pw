@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte"
   import { createTranslator, type Locale, localeToDateLocale } from "../lib/i18n"
+  import AuspiciousHoursWheel from "./AuspiciousHoursWheel.svelte"
   import type { MemoItem } from "../lib/models/memos"
   import {
     type CompactLunarCell,
@@ -1023,12 +1024,13 @@
           </div>
 
           {#if showDayHoangDao}
-            <div class="cal-day-hoang-dao-chips">
-              {#each selectedDayAlmanac.hoangDaoHours as slot (slot.chi)}
-                <span class="cal-day-hd-chip">
-                  <strong>{slot.chi}</strong> {slot.timeRange}
-                </span>
-              {/each}
+            <div class="cal-day-hoang-dao-wheel">
+              <AuspiciousHoursWheel
+                jd={selectedDayAlmanac.jd}
+                {locale}
+                isToday={selectedDateStr === todayDateStr}
+                compact
+              />
             </div>
           {/if}
         </div>
@@ -2238,37 +2240,8 @@
     cursor: pointer;
   }
 
-  .cal-day-hoang-dao-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    padding-top: 0.15rem;
-  }
-
-  .cal-day-hd-chip {
-    font-size: 0.71rem;
-    padding: 0.14rem 0.45rem;
-    border-radius: 5px;
-    border: 1px solid var(--color-border, #e2e8f0);
-    background: var(--color-surface, #ffffff);
-    color: var(--color-secondary, #706a60);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .cal-day-hd-chip strong {
-    color: var(--color-primary, #191918);
-  }
-
-  :global(html[data-theme="dark"]) .cal-day-hd-chip,
-  :global(html.dark) .cal-day-hd-chip {
-    background: #18181b;
-    border-color: rgba(255, 255, 255, 0.1);
-    color: #d4d4d8;
-  }
-
-  :global(html[data-theme="dark"]) .cal-day-hd-chip strong,
-  :global(html.dark) .cal-day-hd-chip strong {
-    color: #f8fafc;
+  .cal-day-hoang-dao-wheel {
+    padding-top: 0.25rem;
   }
 
   .cal-day-close-btn {
