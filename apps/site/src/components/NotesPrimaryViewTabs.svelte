@@ -266,33 +266,33 @@
   </div>
 
   {#if visibleViews.length > 0}
-    {#key overflowActive ? "overflow" : "main"}
-      <SegmentedControl
-        class="primary-view-main"
-        aria-label={listLabel}
-        value={mainValue}
-        onValueChange={(next: NotesPrimaryView | null) => {
+    <SegmentedControl
+      class="primary-view-main"
+      aria-label={listLabel}
+      bind:value={
+        () => mainValue,
+        (next: NotesPrimaryView | null) => {
           if (next) void selectView(next)
-        }}
-      >
-        {#each visibleViews as view (view)}
-          <SegmentedControlItem
-            class="primary-view-tab"
-            value={view}
-            data-view={view}
-            title={viewTitle(view)}
-          >
-            {@render viewIcon(view)}
-            <span class="primary-view-label">
-              {viewLabel(view)}
-              {#if viewCount(view)}
-                <span class="primary-view-count" data-count-for={view}>{viewCount(view)}</span>
-              {/if}
-            </span>
-          </SegmentedControlItem>
-        {/each}
-      </SegmentedControl>
-    {/key}
+        }
+      }
+    >
+      {#each visibleViews as view (view)}
+        <SegmentedControlItem
+          class="primary-view-tab"
+          value={view}
+          data-view={view}
+          title={viewTitle(view)}
+        >
+          {@render viewIcon(view)}
+          <span class="primary-view-label">
+            {viewLabel(view)}
+            {#if viewCount(view)}
+              <span class="primary-view-count" data-count-for={view}>{viewCount(view)}</span>
+            {/if}
+          </span>
+        </SegmentedControlItem>
+      {/each}
+    </SegmentedControl>
   {/if}
 
   {#if hiddenViews.length > 0}

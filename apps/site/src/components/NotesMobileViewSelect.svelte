@@ -133,10 +133,12 @@
 <div class="mobile-view-select">
   <Select
     items={selectItems}
-    value={selectedValue}
-    onValueChange={(next) => {
-      if (next) void onSelect(next as NotesPrimaryView)
-    }}
+    bind:value={
+      () => selectedValue,
+      (next) => {
+        if (next) void onSelect(next as NotesPrimaryView)
+      }
+    }
   >
     <SelectLabel class="sr-only">{listLabel}</SelectLabel>
     <SelectTrigger
