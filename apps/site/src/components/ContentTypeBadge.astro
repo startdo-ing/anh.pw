@@ -1,0 +1,39 @@
+---
+/**
+ * The type of a content item ("Article", "Link", …) as a badge with a stroke icon.
+ * `tinted` uses the per-type colour from global.css (`.badge[data-type]`).
+ */
+import SiteIcon from "./SiteIcon.svelte"
+
+interface Props {
+  type: string
+  label: string
+  tinted?: boolean
+}
+
+const ICONS = {
+  post: "post",
+  article: "article",
+  image: "image",
+  link: "link",
+  code: "code",
+  video: "video",
+  quote: "quote",
+  note: "note",
+} as const
+
+const { type, label, tinted = false } = Astro.props
+const icon = type in ICONS ? ICONS[type as keyof typeof ICONS] : null
+---
+
+<span class="badge type-badge" data-type={tinted ? type : undefined}>
+  {icon && <SiteIcon name={icon} size={13} />}
+  {label}
+</span>
+
+<style>
+  .type-badge {
+    gap: 5px;
+    padding: 3px 8px;
+  }
+</style>

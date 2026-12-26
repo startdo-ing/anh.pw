@@ -4,6 +4,7 @@
   import type { Messages } from "../lib/i18n"
   import { toast } from "../lib/toast"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
+  import SiteIcon from "./SiteIcon.svelte"
 
   interface Props {
     film: AiFilmItem | null
@@ -61,8 +62,8 @@
     <div class="cinema-modal__inner">
       <div class="cinema-modal__header">
         <div class="cinema-modal__title-group">
-          <span class="cinema-badge">🎬 {film.platform}</span>
-          <h1 id="cinema-modal-title" class="cinema-modal__title">{film.title}</h1>
+          <span class="cinema-badge"><SiteIcon name="film" size={13} /> {film.platform}</span>
+          <h2 id="cinema-modal-title" class="cinema-modal__title">{film.title}</h2>
         </div>
         <div class="cinema-modal__actions">
           <button
@@ -72,7 +73,8 @@
             aria-label={messages["home.shareLink"]}
             title={messages["home.shareLink"]}
           >
-            {linkCopied ? "✓" : "🔗"} <span class="cinema-btn__label">{messages["home.shareLink"]}</span>
+            <SiteIcon name={linkCopied ? "check" : "link"} size={15} />
+            <span class="cinema-btn__label">{messages["home.shareLink"]}</span>
           </button>
           <a
             href={film.watchUrl}
@@ -80,15 +82,16 @@
             rel="noopener noreferrer"
             class="cinema-btn cinema-btn--primary"
           >
-            {film.platform} ↗
+            {film.platform}
+            <SiteIcon name="external" size={14} />
           </a>
           <button
             type="button"
-            class="cinema-close"
+            class="site-icon-btn"
             onclick={requestClose}
             aria-label={messages["home.closeDrawer"]}
           >
-            ✕
+            <SiteIcon name="close" size={18} />
           </button>
         </div>
       </div>
@@ -111,7 +114,11 @@
             class="cinema-poster-link"
           >
             <img src={film.thumbnailUrl} alt={film.title} />
-            <span class="cinema-poster-cta">▶ {messages["home.watchFilm"]} ({film.platform} ↗)</span>
+            <span class="cinema-poster-cta">
+              <SiteIcon name="play" size={15} />
+              {messages["home.watchFilm"]} ({film.platform})
+              <SiteIcon name="external" size={14} />
+            </span>
           </a>
         {/if}
 
@@ -132,25 +139,28 @@
             rel="noopener noreferrer"
             class="cinema-source-link"
           >
-            <span class="cinema-source-link__domain">🔗 {film.sourceDomain}</span>
+            <span class="cinema-source-link__domain"><SiteIcon name="link" size={14} /> {film.sourceDomain}</span>
             <span class="cinema-source-link__url">{film.watchUrl}</span>
-            <span class="cinema-source-link__arrow">↗</span>
+            <span class="cinema-source-link__arrow"><SiteIcon name="external" size={14} /></span>
           </a>
         </div>
       </div>
 
       <div class="cinema-modal__footer">
         <div class="cinema-nav">
-          <button type="button" data-variant="secondary" data-size="sm" disabled={!hasPrev} onclick={onPrev}>
-            ← {messages["home.prevItem"]}
+          <button type="button" class="site-btn site-btn--sm" disabled={!hasPrev} onclick={onPrev}>
+            <SiteIcon name="arrow-left" size={15} />
+            {messages["home.prevItem"]}
           </button>
-          <button type="button" data-variant="secondary" data-size="sm" disabled={!hasNext} onclick={onNext}>
-            {messages["home.nextItem"]} →
+          <button type="button" class="site-btn site-btn--sm" disabled={!hasNext} onclick={onNext}>
+            {messages["home.nextItem"]}
+            <SiteIcon name="arrow-right" size={15} />
           </button>
         </div>
         {#if film.postSlug}
           <a href={`/posts/${film.postSlug}`} class="cinema-post-link">
-            {messages["home.openFullPage"]} →
+            {messages["home.openFullPage"]}
+            <SiteIcon name="arrow-right" size={15} />
           </a>
         {/if}
       </div>
@@ -506,5 +516,21 @@
       flex-wrap: wrap;
       gap: 8px;
     }
+  }
+
+  /* Icons sit on the text baseline line of their label. */
+  .cinema-badge,
+  .cinema-poster-cta,
+  .cinema-source-link__domain,
+  .cinema-source-link__arrow,
+  .cinema-post-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .cinema-nav :global(.site-btn:disabled) {
+    opacity: 0.45;
+    pointer-events: none;
   }
 </style>

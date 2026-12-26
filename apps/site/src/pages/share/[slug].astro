@@ -1,7 +1,9 @@
 ---
 import ArticleContent from "../../components/ArticleContent.svelte"
+import ContentTypeBadge from "../../components/ContentTypeBadge.astro"
 import ImageGallery from "../../components/ImageGallery.svelte"
 import ShareButton from "../../components/ShareButton.svelte"
+import SiteIcon from "../../components/SiteIcon.svelte"
 import ThemeToggle from "../../components/ThemeToggle.svelte"
 import BaseLayout from "../../layouts/BaseLayout.astro"
 import { loadContentPageData } from "../../lib/contentPage"
@@ -60,14 +62,6 @@ const {
 } = result
 
 const bodyHtml = activeContent.bodyHtml
-const TYPE_ICONS: Record<string, string> = {
-  post: "✏️",
-  article: "📰",
-  image: "📸",
-  link: "🔗",
-  code: "💻",
-  video: "🎥",
-}
 ---
 
 <BaseLayout
@@ -94,7 +88,7 @@ const TYPE_ICONS: Record<string, string> = {
 
     {isProtected && !isUnlocked ? (
       <article class="shared-solo-card shared-solo-card--locked">
-        <div style="font-size:2.2rem; margin-bottom:8px;" aria-hidden="true">🔒</div>
+        <span class="shared-solo-lock-icon"><SiteIcon name="lock" size={22} /></span>
         <h1 class="shared-solo-lock-title">{t("post.protectedTitle")}</h1>
         <p class="meta">{t("post.protectedDesc")}</p>
         {passwordError && <p class="shared-solo-lock-error">{passwordError}</p>}
@@ -106,15 +100,17 @@ const TYPE_ICONS: Record<string, string> = {
             required
             autofocus
           />
-          <button type="submit" data-variant="primary">{t("post.unlock")}</button>
+          <button type="submit" class="site-btn site-btn--solid">{t("post.unlock")}</button>
         </form>
       </article>
     ) : (
       <article class="shared-solo-card" data-type={item.type} lang={localeToHtmlLang(activeLocale as Locale)}>
         <div class="shared-solo-meta">
-          <span class="badge" data-type={item.type}>
-            {TYPE_ICONS[item.type] ?? ""} {messages[`type.${item.type}` as keyof typeof messages] || item.type}
-          </span>
+          <ContentTypeBadge
+            type={item.type}
+            label={messages[`type.${item.type}` as keyof typeof messages] || item.type}
+            tinted
+          />
           <div class="shared-solo-meta__right">
             {item.type !== "article" && item.type !== "post" && availableLocales.length > 1 && (
               <nav class="shared-solo-langs" aria-label={t("post.availableIn")}>
@@ -199,8 +195,9 @@ const TYPE_ICONS: Record<string, string> = {
             rel="noopener noreferrer"
             class="shared-solo-link-card"
           >
-            <span class="shared-solo-link-url">🔗 {item.externalUrl}</span>
-            <span aria-hidden="true">↗</span>
+            <SiteIcon name="link" size={16} />
+            <span class="shared-solo-link-url">{item.externalUrl}</span>
+            <SiteIcon name="external" size={15} />
           </a>
         )}
 
@@ -223,8 +220,9 @@ const TYPE_ICONS: Record<string, string> = {
               rel="noopener noreferrer"
               class="shared-solo-link-card"
             >
-              <span class="shared-solo-link-url">🎬 {videoEmbed.watchUrl}</span>
-              <span aria-hidden="true">↗</span>
+              <SiteIcon name="video" size={16} />
+              <span class="shared-solo-link-url">{videoEmbed.watchUrl}</span>
+              <SiteIcon name="external" size={15} />
             </a>
           </div>
         )}
@@ -259,7 +257,7 @@ const TYPE_ICONS: Record<string, string> = {
         <footer class="shared-solo-footer">
           <a href={`/posts/${canonicalSlug}`} class="shared-solo-origin">
             <span>anh.pw</span>
-            <span aria-hidden="true">↗</span>
+            <SiteIcon name="external" size={13} />
           </a>
         </footer>
       </article>
@@ -416,11 +414,12 @@ const TYPE_ICONS: Record<string, string> = {
   }
 
   .shared-solo-link-card:hover {
-    border-color: var(--color-tertiary);
-    color: var(--color-tertiary);
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-hover);
   }
 
   .shared-solo-link-url {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -488,6 +487,17 @@ const TYPE_ICONS: Record<string, string> = {
     text-align: center;
   }
 
+  .shared-solo-lock-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 10px;
+    border-radius: 50%;
+    background: var(--color-surface-active);
+    color: var(--color-primary);
+  }
+
   .shared-solo-lock-title {
     margin: 0 0 6px;
     font-size: 1.25rem;
@@ -508,5 +518,8 @@ const TYPE_ICONS: Record<string, string> = {
 
   .shared-solo-lock-form input {
     max-width: 220px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
   }
 </style>

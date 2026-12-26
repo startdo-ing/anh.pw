@@ -8,6 +8,7 @@
     DrawerTrigger,
   } from "@ui-sdk/svelte/drawer"
   import { DASH_NAV, isDashNavActive } from "../lib/dash/nav"
+  import { LOCALES, type Locale, withLangParam } from "../lib/i18n"
   import DashIcon from "./dash/DashIcon.svelte"
 
   interface Props {
@@ -15,9 +16,25 @@
     title: string
     email?: string
     pendingComments?: number
+    /** Current interface language and query string, for the language choice. */
+    locale?: Locale
+    search?: string
+    /** Label of the language choice, already translated. */
+    languageLabel?: string
   }
 
-  const { path, title, email = "", pendingComments = 0 }: Props = $props()
+  const {
+    path,
+    title,
+    email = "",
+    pendingComments = 0,
+    locale,
+    search = "",
+    languageLabel = "Language",
+  }: Props = $props()
+
+  /** Each language in its own name, so it can be found by someone who cannot read the current one. */
+  const LOCALE_NAMES: Record<Locale, string> = { vi: "Tiếng Việt", en: "English", zh: "中文" }
 
   let menuOpen = $state(false)
 </script>
@@ -68,6 +85,33 @@
       </nav>
 
       <div class="dash-nav-panel__footer">
+        {#if locale}
+          <div class="dash-nav-panel__lang">
+            <span class="dash-nav-panel__lang-label" id="dash-nav-lang">
+              <DashIcon name="globe" size={15} />
+              {languageLabel}
+            </span>
+            <div class="dash-seg" role="group" aria-labelledby="dash-nav-lang">
+              {#each LOCALES as code (code)}
+                <a
+                  href={withLangParam(path, search, code)}
+                  lang={code}
+                  aria-current={code === locale ? "true" : undefined}
+                  onclick={(event) => {
+                    // The address may have changed since the page was rendered (filters, selection).
+                    event.currentTarget.href = withLangParam(
+                      window.location.pathname,
+                      window.location.search,
+                      code,
+                    )
+                  }}
+                >
+                  {LOCALE_NAMES[code]}
+                </a>
+              {/each}
+            </div>
+          </div>
+        {/if}
         {#if email}
           <p class="dash-nav-panel__account">
             <span>Signed in as</span>
@@ -222,6 +266,28 @@
     padding: 12px 16px 14px;
     border-top: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
+  }
+
+  .dash-nav-panel__lang {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .dash-nav-panel__lang-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-secondary);
+    font-size: 0.75rem;
+  }
+
+  .dash-nav-panel__lang :global(.dash-seg a) {
+    flex: 1;
+    justify-content: center;
+    height: 40px;
+    padding: 0 6px;
   }
 
   .dash-nav-panel__account {

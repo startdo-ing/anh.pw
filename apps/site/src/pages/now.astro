@@ -1,6 +1,7 @@
 ---
 import KnowledgeGraphOverlay from "../components/KnowledgeGraphOverlay.svelte"
 import PageIntro from "../components/PageIntro.astro"
+import SiteIcon from "../components/SiteIcon.svelte"
 import BaseLayout from "../layouts/BaseLayout.astro"
 import { serveSitePageMarkdownIfRequested } from "../lib/agent/markdownNegotiation"
 import { createTranslator, localeToDateLocale } from "../lib/i18n"
@@ -43,6 +44,14 @@ const timestamps: number[] = []
 if (page.updatedAt && page.updatedAt.getTime() > 0) timestamps.push(page.updatedAt.getTime())
 for (const n of nowNotes) timestamps.push(new Date(n.updatedAt).getTime())
 for (const s of consumingShelf) timestamps.push(new Date(s.updatedAt).getTime())
+const SHELF_KIND_ICON = {
+  book: "book",
+  paper: "article",
+  video: "video",
+  podcast: "headphones",
+  course: "cap",
+} as const
+
 const lastUpdatedDate = timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null
 const formattedLastUpdated = lastUpdatedDate
   ? new Intl.DateTimeFormat(dateLocale, { dateStyle: "long" }).format(lastUpdatedDate)
@@ -66,11 +75,18 @@ const formattedLastUpdated = lastUpdatedDate
         {formattedLastUpdated && (
           <span class="now-updated">Updated {formattedLastUpdated}</span>
         )}
-        <a href="/shelf" class="now-meta-link">📚 Shelf →</a>
-        <a href="/ask" class="now-meta-link">✨ Ask anh.pw →</a>
+        <a href="/shelf" class="site-btn site-btn--sm">
+          <SiteIcon name="book" size={15} />
+          {t("nav.shelf")}
+        </a>
+        <a href="/ask" class="site-btn site-btn--sm">
+          <SiteIcon name="sparkles" size={15} />
+          {t("nav.ask")}
+        </a>
         {isAdmin && (
-          <a href="/dash/pages/now/edit" class="now-meta-link now-meta-link--edit">
-            ✏️ Edit /now
+          <a href="/dash/pages/now/edit" class="site-btn site-btn--sm site-btn--quiet">
+            <SiteIcon name="post" size={15} />
+            Edit /now
           </a>
         )}
       </div>
@@ -100,7 +116,7 @@ const formattedLastUpdated = lastUpdatedDate
               data-ref-maturity={note.maturity}
             >
               <div class="now-card__meta">
-                <span>{note.maturityInfo.icon} {note.maturityInfo.label}</span>
+                <span>{note.maturityInfo.label}</span>
                 <time datetime={new Date(note.updatedAt).toISOString()}>
                   {new Intl.DateTimeFormat(dateLocale, { dateStyle: "medium" }).format(new Date(note.updatedAt))}
                 </time>
@@ -119,7 +135,10 @@ const formattedLastUpdated = lastUpdatedDate
       <section class="now-section" aria-label="Currently reading and watching">
         <header class="now-section__header">
           <h2 class="now-section__title">Currently on the Shelf</h2>
-          <a href="/shelf" class="now-section__more">View all →</a>
+          <a href="/shelf" class="now-section__more">
+            View all
+            <SiteIcon name="arrow-right" size={14} />
+          </a>
         </header>
         <div class="now-cards">
           {consumingShelf.map((item) => {
@@ -128,13 +147,17 @@ const formattedLastUpdated = lastUpdatedDate
             return (
               <article class="now-card">
                 <div class="now-card__meta">
-                  <span>{meta.icon} {meta.label}</span>
+                  <span class="now-card__kind">
+                    <SiteIcon name={SHELF_KIND_ICON[item.kind]} size={13} />
+                    {meta.label}
+                  </span>
                   {item.creator && <span>{item.creator}</span>}
                 </div>
                 <div class="now-card__title">
                   {safeUrl ? (
                     <a href={safeUrl} target="_blank" rel="noopener noreferrer">
-                      {item.title} ↗
+                      {item.title}
+                      <SiteIcon name="external" size={13} class="now-card__external" />
                     </a>
                   ) : (
                     item.title
@@ -152,7 +175,10 @@ const formattedLastUpdated = lastUpdatedDate
       <section class="now-section" aria-label="Recent daily highlights">
         <header class="now-section__header">
           <h2 class="now-section__title">Recent Daily Highlights</h2>
-          <a href="/?view=notes&tag=daily" class="now-section__more">All #daily notes →</a>
+          <a href="/?view=notes&tag=daily" class="now-section__more">
+            All #daily notes
+            <SiteIcon name="arrow-right" size={14} />
+          </a>
         </header>
         <ul class="now-daily-list">
           {dailyNotes.map((note) => (
@@ -190,30 +216,16 @@ const formattedLastUpdated = lastUpdatedDate
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    margin-top: -12px;
+    gap: 8px;
+    margin-top: 14px;
     margin-bottom: 24px;
-    font-size: 0.82rem;
-    color: var(--color-secondary, #706a60);
+    font-size: 0.84rem;
+    color: var(--color-secondary);
   }
 
   .now-updated {
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: var(--color-neutral, #f7f6f3);
-    border: 1px solid var(--color-border, #e5e2dc);
+    margin-right: 4px;
     font-weight: 500;
-  }
-
-  .now-meta-link {
-    color: var(--color-secondary, #706a60);
-    text-decoration: none;
-    font-weight: 500;
-  }
-
-  .now-meta-link:hover,
-  .now-meta-link--edit {
-    color: var(--color-tertiary, #b55c4d);
   }
 
   .now-section {
@@ -250,10 +262,26 @@ const formattedLastUpdated = lastUpdatedDate
   }
 
   .now-section__more {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--color-tertiary, #b55c4d);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--color-primary);
     text-decoration: none;
+  }
+
+  .now-card__kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .now-card__title :global(.now-card__external) {
+    display: inline-block;
+    margin-left: 2px;
+    vertical-align: -1px;
+    color: var(--color-secondary);
   }
 
   .now-cards {
@@ -276,7 +304,8 @@ const formattedLastUpdated = lastUpdatedDate
   }
 
   .now-card:hover {
-    border-color: var(--color-tertiary, #b55c4d);
+    border-color: var(--color-border-strong);
+    text-decoration: none;
   }
 
   .now-card__meta {
@@ -337,7 +366,8 @@ const formattedLastUpdated = lastUpdatedDate
   }
 
   .now-daily-item:hover {
-    border-color: var(--color-tertiary, #b55c4d);
+    border-color: var(--color-border-strong);
+    text-decoration: none;
   }
 
   .now-daily-date {

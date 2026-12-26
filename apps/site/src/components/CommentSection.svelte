@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SiteIcon from "./SiteIcon.svelte"
   import SocialLoginButtons from "./SocialLoginButtons.svelte"
   import VirtualWindow from "./VirtualWindow.svelte"
   import MarkdownEditor from "./MarkdownEditor.svelte"
@@ -167,7 +168,10 @@
               {/if}
               <span class="comment__name">{comment.commentor.displayName}</span>
               {#if comment.commentor.isTrusted}
-                <span class="badge badge--approved" style="font-size:0.6rem;">✓ {messages["comments.trusted"]}</span>
+                <span class="badge badge--approved" style="font-size:0.68rem;">
+                  <SiteIcon name="check" size={11} stroke={2.2} />
+                  {messages["comments.trusted"]}
+                </span>
               {/if}
             </div>
             <time class="meta" datetime={comment.createdAt}>

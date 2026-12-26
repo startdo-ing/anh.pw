@@ -2,6 +2,7 @@
 import KnowledgeGraphOverlay from "../components/KnowledgeGraphOverlay.svelte"
 import PageIntro from "../components/PageIntro.astro"
 import ShelfGallery, { type PublicShelfItem } from "../components/ShelfGallery.svelte"
+import SiteIcon from "../components/SiteIcon.svelte"
 import BaseLayout from "../layouts/BaseLayout.astro"
 import { createTranslator } from "../lib/i18n"
 import { resolveKnowledgeRefsMap } from "../lib/models/knowledgeLinks"
@@ -62,10 +63,19 @@ const items: PublicShelfItem[] = rawItems.map((item) => {
     />
 
     <div class="shelf-top-links">
-      <a href="/now" class="shelf-top-link">⏱️ /now →</a>
-      <a href="/ask" class="shelf-top-link">✨ Ask anh.pw →</a>
+      <a href="/now" class="site-btn site-btn--sm">
+        <SiteIcon name="clock" size={15} />
+        {t("nav.now")}
+      </a>
+      <a href="/ask" class="site-btn site-btn--sm">
+        <SiteIcon name="sparkles" size={15} />
+        {t("nav.ask")}
+      </a>
       {isAdmin && (
-        <a href="/dash/shelf" class="shelf-top-link shelf-top-link--edit">✏️ Manage Shelf</a>
+        <a href="/dash/shelf" class="site-btn site-btn--sm site-btn--quiet">
+          <SiteIcon name="post" size={15} />
+          Manage shelf
+        </a>
       )}
     </div>
 
@@ -83,20 +93,8 @@ const items: PublicShelfItem[] = rawItems.map((item) => {
   .shelf-top-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 14px;
-    margin-top: -12px;
+    gap: 8px;
+    margin-top: 14px;
     margin-bottom: 24px;
-    font-size: 0.82rem;
-  }
-
-  .shelf-top-link {
-    color: var(--color-secondary, #706a60);
-    text-decoration: none;
-    font-weight: 500;
-  }
-
-  .shelf-top-link:hover,
-  .shelf-top-link--edit {
-    color: var(--color-tertiary, #b55c4d);
   }
 </style>

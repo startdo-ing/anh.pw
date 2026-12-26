@@ -53,23 +53,6 @@ const previewUrl = !isPublic
       Astro.url,
     ).toString()
   : null
-
-function getStatusBadgeClass(status: string) {
-  switch (status) {
-    case "public":
-    case "published":
-      return "badge--public"
-    case "unlisted":
-      return "badge--unlisted"
-    case "protected":
-      return "badge--protected"
-    case "scheduled":
-      return "badge--scheduled"
-    case "draft":
-    default:
-      return "badge--draft"
-  }
-}
 ---
 
 <DashLayout title={`Edit: ${item.title} — anh.pw`} flush={true} crumbs={[{ label: item.title || "Untitled" }]}>
@@ -78,11 +61,9 @@ function getStatusBadgeClass(status: string) {
     mode="edit"
     action={`/api/dash/content/${item.id}/update`}
     backHref="/dash/posts"
-    statusBadge={item.status === "published" ? "public" : item.status}
-    statusBadgeClass={getStatusBadgeClass(item.status)}
     viewUrl={viewUrl}
-    isPublic={isPublic}
     previewUrl={previewUrl}
+    savedAt={item.updatedAt.toISOString()}
     deleteAction={`/api/dash/content/${item.id}/delete`}
     initialTab={requestedTab ?? undefined}
     initialType={item.type}

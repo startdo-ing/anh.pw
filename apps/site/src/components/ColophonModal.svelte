@@ -2,6 +2,7 @@
   import { onMount } from "svelte"
   import type { Messages } from "../lib/i18n"
   import { closeDialogSmoothly, wireDialogDismiss } from "../lib/ui/overlay"
+  import SiteIcon from "./SiteIcon.svelte"
 
   interface Props {
     open: boolean
@@ -53,14 +54,14 @@
 >
   <div class="colophon-card">
     <div class="colophon-header">
-      <h1 id="colophon-modal-title" class="colophon-title">✨ {messages["home.colophon"]}</h1>
+      <h2 id="colophon-modal-title" class="colophon-title">{messages["home.colophon"]}</h2>
       <button
         type="button"
-        class="colophon-close"
+        class="site-icon-btn"
         onclick={requestClose}
         aria-label={messages["home.closeDrawer"]}
       >
-        ✕
+        <SiteIcon name="close" size={18} />
       </button>
     </div>
 
@@ -82,7 +83,10 @@
         </div>
       </div>
 
-      <h2 class="colophon-sub">⌨️ {messages["home.shortcuts"]}</h2>
+      <h3 class="colophon-sub">
+        <SiteIcon name="keyboard" size={16} />
+        {messages["home.shortcuts"]}
+      </h3>
       <ul class="shortcut-list">
         <li><kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> <span>{messages["search.label"]}</span></li>
         <li><kbd>[</kbd> <span>{messages["home.sidebarToggle"]}</span></li>
@@ -163,29 +167,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px;
+    gap: 12px;
+    padding: 10px 10px 10px 18px;
     border-bottom: 1px solid var(--color-border);
   }
 
   .colophon-title {
     margin: 0;
     font-size: 1rem;
-    font-weight: 700;
-  }
-
-  .colophon-close {
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    justify-content: center;
-    background: transparent;
-    border: 1px solid var(--color-border);
-    color: var(--color-secondary);
-  }
-
-  .colophon-close:hover {
-    color: var(--color-primary);
-    transform: none;
+    font-weight: 650;
+    letter-spacing: -0.01em;
   }
 
   .colophon-body {
@@ -224,10 +215,12 @@
   }
 
   .colophon-sub {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     margin: 4px 0 0;
-    font-size: 0.82rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-size: 0.84rem;
+    font-weight: 600;
     color: var(--color-secondary);
   }
 

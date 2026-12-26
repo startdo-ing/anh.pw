@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { getMemoMaturityInfo, type KnowledgeEntityType } from "../lib/knowledge/refs"
+  import type { KnowledgeEntityType } from "../lib/knowledge/refs"
   import type { ShelfKind, ShelfStatus } from "../lib/models/shelf"
   import { sanitizeHttpUrl } from "../lib/notes/linkDetails"
+  import SiteIcon, { type IconName } from "./SiteIcon.svelte"
   import VirtualWindow from "./VirtualWindow.svelte"
 
   export interface ResolvedShelfLink {
@@ -33,12 +34,12 @@
 
   const { items }: Props = $props()
 
-  const KIND_LABELS: Record<ShelfKind, { icon: string; label: string }> = {
-    book: { icon: "📚", label: "Book" },
-    paper: { icon: "📄", label: "Paper" },
-    video: { icon: "🎥", label: "Video" },
-    podcast: { icon: "🎧", label: "Podcast" },
-    course: { icon: "🎓", label: "Course" },
+  const KIND_LABELS: Record<ShelfKind, { icon: IconName; label: string }> = {
+    book: { icon: "book", label: "Book" },
+    paper: { icon: "article", label: "Paper" },
+    video: { icon: "video", label: "Video" },
+    podcast: { icon: "headphones", label: "Podcast" },
+    course: { icon: "cap", label: "Course" },
   }
 
   const STATUS_TABS: Array<{ value: "all" | ShelfStatus; label: string }> = [
@@ -92,7 +93,8 @@
           class={["shelf-pill", activeKind === k && "is-active"]}
           onclick={() => (activeKind = k as ShelfKind)}
         >
-          {meta.icon} {meta.label}
+          <SiteIcon name={meta.icon} size={14} />
+          {meta.label}
         </button>
       {/each}
     </div>
@@ -115,7 +117,10 @@
         {@const safeUrl = sanitizeHttpUrl(item.url)}
         <article class="shelf-card">
           <div class="shelf-card__top">
-            <span class="shelf-card__kind">{kindMeta.icon} {kindMeta.label}</span>
+            <span class="shelf-card__kind">
+              <SiteIcon name={kindMeta.icon} size={14} />
+              {kindMeta.label}
+            </span>
             <span class="shelf-card__status" data-status={item.status}>
               {STATUS_TABS.find((t) => t.value === item.status)?.label ?? item.status}
             </span>
@@ -124,7 +129,8 @@
           <h2 class="shelf-card__title">
             {#if safeUrl}
               <a href={safeUrl} target="_blank" rel="noopener noreferrer">
-                {item.title} ↗
+                {item.title}
+                <SiteIcon name="external" size={14} class="shelf-card__external" />
               </a>
             {:else}
               {item.title}
@@ -137,8 +143,14 @@
                 <span>{item.creator}</span>
               {/if}
               {#if item.rating}
-                <span class="shelf-card__rating" aria-label={`Rated ${item.rating} out of 5`}>
-                  {"★".repeat(item.rating)}<span class="shelf-card__rating-dim">{"★".repeat(5 - item.rating)}</span>
+                <span class="shelf-card__rating" role="img" aria-label={`Rated ${item.rating} out of 5`}>
+                  {#each [1, 2, 3, 4, 5] as star (star)}
+                    <SiteIcon
+                      name="star"
+                      size={13}
+                      class={star <= item.rating ? "shelf-card__star is-on" : "shelf-card__star"}
+                    />
+                  {/each}
                 </span>
               {/if}
             </div>
@@ -151,7 +163,6 @@
           {#if item.links.length > 0}
             <div class="shelf-card__links">
               {#each item.links as ref (`${ref.type}:${ref.id}`)}
-                {@const icon = ref.type === "memo" ? getMemoMaturityInfo(ref.maturity).icon : "📰"}
                 <a
                   href={ref.href}
                   class="knowledge-ref"
@@ -164,7 +175,7 @@
                   data-ref-maturity={ref.maturity ?? undefined}
                   data-ref-content-type={ref.contentType ?? undefined}
                 >
-                  <span class="knowledge-ref__icon" aria-hidden="true">{icon}</span>
+                  <SiteIcon name={ref.type === "memo" ? "note" : "article"} size={13} />
                   <span class="knowledge-ref__title">{ref.title}</span>
                 </a>
               {/each}
@@ -195,27 +206,57 @@
     gap: 6px;
   }
 
+  /* Same pills as the home feed filter: the chosen one is filled and heavier. */
   .shelf-pill {
-    font-size: 0.78rem;
-    font-weight: 500;
-    padding: 5px 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 12px;
+    border: none;
     border-radius: 999px;
-    border: 1px solid var(--color-border, #e5e2dc);
-    background: var(--color-surface, #ffffff);
-    color: var(--color-secondary, #706a60);
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: 0.84rem;
+    font-weight: 500;
     cursor: pointer;
-    transition: border-color 120ms ease, color 120ms ease;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
   }
 
-  .shelf-pill:hover {
-    border-color: var(--color-tertiary, #b55c4d);
-    color: var(--color-primary, #191918);
+  @media (hover: hover) and (pointer: fine) {
+    .shelf-pill:hover {
+      opacity: 1;
+      background: var(--color-surface-active);
+      color: var(--color-primary);
+    }
   }
 
-  .shelf-pill.is-active {
-    background: var(--color-tertiary, #b55c4d);
-    border-color: var(--color-tertiary, #b55c4d);
-    color: var(--color-on-primary, #ffffff);
+  .shelf-pill.is-active,
+  .shelf-pill.is-active:hover {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 600;
+  }
+
+  @media (pointer: coarse) {
+    .shelf-pill {
+      min-height: 40px;
+    }
+  }
+
+  .shelf-card__kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .shelf-card__title :global(.shelf-card__external) {
+    display: inline-block;
+    margin-left: 2px;
+    vertical-align: -1px;
+    color: var(--color-secondary);
   }
 
   .shelf-empty {
@@ -289,12 +330,14 @@
   }
 
   .shelf-card__rating {
-    color: var(--color-tertiary, #b55c4d);
-    letter-spacing: 0.04em;
+    display: inline-flex;
+    gap: 1px;
+    color: var(--color-border-strong);
   }
 
-  .shelf-card__rating-dim {
-    opacity: 0.25;
+  .shelf-card__rating :global(.shelf-card__star.is-on) {
+    color: var(--color-accent-amber);
+    fill: currentColor;
   }
 
   .shelf-card__takeaway {

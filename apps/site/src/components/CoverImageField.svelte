@@ -120,10 +120,11 @@
 
 <div class="cover-field">
   <div class="cover-field__header">
-    <span class="cover-field__label">Cover (optional)</span>
+    <span class="cover-field__label">Cover image</span>
     <div class="cover-field__actions">
       <button
         type="button"
+        class="dash-btn"
         data-variant="secondary"
         data-size="sm"
         disabled={uploading}
@@ -134,11 +135,11 @@
       >
         {uploadButtonLabel}
       </button>
-      <button type="button" data-variant="secondary" data-size="sm" onclick={openLibraryPicker}>
+      <button type="button" class="dash-btn" data-variant="secondary" data-size="sm" onclick={openLibraryPicker}>
         Library
       </button>
       {#if item}
-        <button type="button" data-variant="danger" data-size="sm" onclick={clear}>Remove</button>
+        <button type="button" class="dash-btn" data-variant="ghost" data-size="sm" onclick={clear}>Remove</button>
       {/if}
       <input
         type="file"
@@ -164,7 +165,7 @@
       <input type="hidden" {name} value={item.id} />
     </div>
   {:else}
-    <p class="cover-field__empty meta">No cover image</p>
+    <p class="cover-field__empty meta">None yet. The cover shows on cards and when the post is shared.</p>
   {/if}
 
   {#if uploadError}
@@ -216,16 +217,16 @@
 
   .cover-field__preview {
     display: grid;
-    grid-template-columns: 56px 1fr;
-    gap: 8px;
+    grid-template-columns: 72px 1fr;
+    gap: 10px;
     align-items: center;
   }
 
   .cover-field__thumb {
-    width: 56px;
-    height: 56px;
+    width: 72px;
+    height: 48px;
     object-fit: cover;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     background: var(--color-neutral);
     border: 1px solid var(--color-border);
   }
@@ -241,7 +242,7 @@
 
   .cover-field__empty {
     margin: 0;
-    padding: 6px 0;
+    line-height: 1.5;
   }
 
   .cover-field__error {

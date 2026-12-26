@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import DashIcon from "./dash/DashIcon.svelte"
   import {
     armMediaPicker,
     disarmMediaPicker,
@@ -271,7 +272,7 @@
               aria-label="Move up"
               onclick={() => move(index, -1)}
             >
-              ↑
+              <DashIcon name="arrow-up" size={14} />
             </button>
             <button
               type="button"
@@ -281,7 +282,7 @@
               aria-label="Move down"
               onclick={() => move(index, 1)}
             >
-              ↓
+              <DashIcon name="arrow-down" size={14} />
             </button>
             <button
               type="button"

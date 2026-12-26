@@ -9,13 +9,47 @@ const { t } = createTranslator(Astro.locals.locale)
   title={t("error500.title")}
   description={t("error500.description")}
 >
-  <div class="shell content-page">
+  <div class="shell content-page error-page">
+    <p class="error-page__code">500</p>
     <h1>{t("error500.heading")}</h1>
-    <p style="color: var(--color-secondary); margin: 0 0 var(--spacing-lg);">
-      {t("error500.body")}
-    </p>
-    <p>
-      <a href="/">{t("error500.back")}</a>
-    </p>
+    <p class="error-page__body">{t("error500.body")}</p>
+    <a href="/" class="site-btn site-btn--solid">{t("error500.back").replace(/^←\s*/, "")}</a>
   </div>
 </BaseLayout>
+
+<style>
+  .error-page {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding-top: clamp(48px, 12vh, 120px);
+    padding-bottom: clamp(48px, 12vh, 120px);
+  }
+
+  .error-page__code {
+    margin: 0;
+    color: var(--color-secondary);
+    font-family: var(--font-family-mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.04em;
+  }
+
+  .error-page h1 {
+    margin: 0;
+    font-size: clamp(1.9rem, 5vw, 2.75rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  .error-page__body {
+    max-width: 52ch;
+    margin: 0 0 12px;
+    color: var(--color-secondary);
+    font-size: 1.05rem;
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+</style>

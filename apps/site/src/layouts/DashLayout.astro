@@ -215,6 +215,9 @@ const accountItems: DashMenuItem[] = [
             title={trail[trail.length - 1]?.label ?? pageTitle}
             email={email}
             pendingComments={pendingComments}
+            locale={i18n.locale}
+            search={search}
+            languageLabel={i18n.messages["lang.switcher"]}
           />
           <nav aria-label="Breadcrumb" style="display:contents;">
             <ol class="dash-crumbs">

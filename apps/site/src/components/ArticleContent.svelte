@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte"
-  import { localeFlag, localeLabel, type Locale, type Messages } from "../lib/i18n"
+  import { localeLabel, type Locale, type Messages } from "../lib/i18n"
   import ShareButton from "./ShareButton.svelte"
+  import SiteIcon from "./SiteIcon.svelte"
 
   export interface ArticleTranslationData {
     title: string
@@ -135,7 +136,7 @@
 <div class="article-multilingual-wrapper">
   {#if availableLocales.length > 1}
     <div class="article-lang-switcher" aria-label={articleLangLabel}>
-      <span class="switcher-icon" aria-hidden="true">🌐</span>
+      <span class="switcher-icon"><SiteIcon name="globe" size={15} /></span>
       <span class="switcher-label">{readInLabel}</span>
       <div class="switcher-pills" role="tablist">
         {#each availableLocales as loc (loc)}
@@ -146,7 +147,6 @@
             class={["lang-pill", loc === currentLocale && "lang-pill--active"]}
             onclick={() => switchLanguage(loc)}
           >
-            <span class="pill-flag" aria-hidden="true">{localeFlag(loc as Locale) || "🌐"}</span>
             <span class="pill-name">{localeLabel(loc as Locale) || loc.toUpperCase()}</span>
           </button>
         {/each}
@@ -198,8 +198,8 @@
   }
 
   .switcher-icon {
-    font-size: 0.95rem;
-    line-height: 1;
+    display: inline-flex;
+    color: var(--color-secondary);
   }
 
   .switcher-label {

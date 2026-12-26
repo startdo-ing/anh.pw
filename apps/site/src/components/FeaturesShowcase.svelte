@@ -10,6 +10,7 @@
   import { Switch, SwitchThumb } from "@ui-sdk/svelte/switch"
   import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs"
   import { onMount } from "svelte"
+  import SiteIcon, { type IconName } from "./SiteIcon.svelte"
   import {
     buildPossePreview,
     CAPABILITIES,
@@ -129,6 +130,17 @@
   const filteredCapabilities = $derived(
     filterCapabilities(CAPABILITIES, activeCategory, searchQuery, locale),
   )
+
+  /** Stroke icons for the format tabs (the catalog's own `icon` field is kept for the Markdown export). */
+  const FORMAT_ICONS: Record<string, IconName> = {
+    article: "article",
+    post: "post",
+    quote: "quote",
+    link: "link",
+    image: "image",
+    code: "code",
+    video: "video",
+  }
 
   const ui = $derived.by(() => {
     if (locale === "vi") {
@@ -552,7 +564,7 @@
                     <SegmentedControlIndicator class="seg-indicator" />
                     {#each FORMAT_DEMOS as fmt (fmt.id)}
                       <SegmentedControlItem value={fmt.id} class="seg-item">
-                        <span aria-hidden="true">{fmt.icon}</span>
+                        <SiteIcon name={FORMAT_ICONS[fmt.id] ?? "article"} size={15} />
                         <span>{pickText(fmt.label, locale)}</span>
                       </SegmentedControlItem>
                     {/each}
@@ -579,7 +591,7 @@
                 >
                   <div class="preview-card__top">
                     <span class="format-badge" data-accent={selectedFormat.accent}>
-                      <span aria-hidden="true">{selectedFormat.icon}</span>
+                      <SiteIcon name={FORMAT_ICONS[selectedFormat.id] ?? "article"} size={15} />
                       {pickText(selectedFormat.label, locale)}
                     </span>
                     <div class="preview-card__badges">
@@ -594,7 +606,7 @@
 
                   {#if selectedVisibility.id === "protected"}
                     <div class="lock-gate">
-                      <span class="lock-gate__icon" aria-hidden="true">🔒</span>
+                      <span class="lock-gate__icon"><SiteIcon name="lock" size={18} /></span>
                       <p class="lock-gate__text">{ui.lockedNotice}</p>
                     </div>
                   {:else}
@@ -632,9 +644,9 @@
                     class="seg-strip"
                   >
                     <SegmentedControlIndicator class="seg-indicator" />
-                    <SegmentedControlItem value="seedling" class="seg-item">🌱 Seedling</SegmentedControlItem>
-                    <SegmentedControlItem value="budding" class="seg-item">🌿 Budding</SegmentedControlItem>
-                    <SegmentedControlItem value="evergreen" class="seg-item">🌳 Evergreen</SegmentedControlItem>
+                    <SegmentedControlItem value="seedling" class="seg-item">Seedling</SegmentedControlItem>
+                    <SegmentedControlItem value="budding" class="seg-item">Budding</SegmentedControlItem>
+                    <SegmentedControlItem value="evergreen" class="seg-item">Evergreen</SegmentedControlItem>
                   </SegmentedControl>
 
                   <label class="switch-row">
@@ -649,10 +661,10 @@
                   <div class="garden-card__head">
                     <span class="mono-pill">
                       {activeMaturity === "seedling"
-                        ? "🌱 SEEDLING"
+                        ? "SEEDLING"
                         : activeMaturity === "budding"
-                          ? "🌿 BUDDING"
-                          : "🌳 EVERGREEN"}
+                          ? "BUDDING"
+                          : "EVERGREEN"}
                     </span>
                     <span class="mono-meta">
                       {taskProgress.completed}/{taskProgress.total} ({taskProgress.percent}%)
@@ -1585,8 +1597,8 @@
   }
 
   .preview-card__body--quote {
-    padding-left: 12px;
-    border-left: 2px solid var(--color-tertiary);
+    font-family: var(--font-family-serif);
+    font-size: 1rem;
     font-style: italic;
     color: var(--color-primary);
   }
@@ -1614,7 +1626,14 @@
   }
 
   .lock-gate__icon {
-    font-size: 1.15rem;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--color-surface-active);
+    color: var(--color-primary);
   }
 
   .lock-gate__text,

@@ -5,7 +5,8 @@ import DashPageHeader from "../../../components/dash/DashPageHeader.astro"
 import DashPager from "../../../components/dash/DashPager.astro"
 import DashTime from "../../../components/dash/DashTime.astro"
 import DashLayout from "../../../layouts/DashLayout.astro"
-import { truncate } from "../../../lib/dash/format"
+import { parseCommentSelection } from "../../../lib/dash/commentBulk"
+import { countLabel, truncate } from "../../../lib/dash/format"
 import {
   buildListUrl,
   COMMENT_STATUS_FILTERS,
@@ -32,6 +33,13 @@ const comments = await listCommentsForDash({
   limit: pagination.pageSize,
   offset: pagination.offset,
 })
+
+// The selection lives in the address (`?sel=id,id`); only ids on this page are ticked.
+const requested = new Set(parseCommentSelection(Astro.url.searchParams.get("sel")))
+const selected = new Set(comments.filter((c) => requested.has(c.id)).map((c) => c.id))
+const allSelected = comments.length > 0 && selected.size === comments.length
+// "Approve all pending" is offered on the unfiltered pending list only.
+const canApproveAll = params.status === "pending" && !params.q && counts.pending > 0
 
 const statusLabel: Record<CommentsListParams["status"], string> = {
   pending: "Pending",
@@ -125,10 +133,79 @@ const empty: Record<CommentsListParams["status"], { title: string; text: string 
         />
       )
     ) : (
+      <div class="dash-card__head bulk" data-bulk>
+        <label class="bulk__all">
+          <input
+            type="checkbox"
+            data-bulk-all
+            checked={allSelected}
+            aria-label="Select every comment on this page"
+          />
+          <span data-bulk-count data-total={comments.length} aria-live="polite">
+            {selected.size > 0
+              ? `${selected.size} selected`
+              : `${countLabel(comments.length, "comment")} on this page`}
+          </span>
+        </label>
+        <form
+          id="comments-bulk"
+          method="post"
+          action="/api/dash/comments/bulk"
+          class="bulk__actions"
+          data-bulk-actions
+          hidden={selected.size === 0}
+        >
+          {params.status !== "approved" && (
+            <button type="submit" name="action" value="approve" class="dash-btn" data-variant="secondary" data-size="sm">
+              <DashIcon name="check" size={14} />
+              Approve
+            </button>
+          )}
+          {params.status !== "spam" && (
+            <button type="submit" name="action" value="spam" class="dash-btn" data-variant="ghost" data-size="sm">
+              <DashIcon name="reserved" size={14} />
+              Spam
+            </button>
+          )}
+          <button type="submit" name="action" value="delete" class="dash-btn" data-variant="ghost" data-size="sm">
+            <DashIcon name="trash" size={14} />
+            Delete
+          </button>
+        </form>
+        {canApproveAll && (
+          <form
+            method="post"
+            action="/api/dash/comments/approve-pending"
+            class="bulk__actions"
+            data-bulk-idle
+            hidden={selected.size > 0}
+            data-confirm={`${countLabel(counts.pending, "comment")} ${counts.pending === 1 ? "becomes" : "become"} visible under ${counts.pending === 1 ? "its post" : "their posts"} straight away. Readers with three approvals are trusted from then on.`}
+            data-confirm-title={counts.pending === 1 ? "Approve the pending comment?" : `Approve all ${counts.pending} pending comments?`}
+            data-confirm-label={counts.pending === 1 ? "Approve" : "Approve all"}
+          >
+            <input type="hidden" name="before" value={now.toISOString()} />
+            <button type="submit" class="dash-btn" data-variant="secondary" data-size="sm">
+              <DashIcon name="circle-check" size={14} />
+              Approve all {counts.pending} pending
+            </button>
+          </form>
+        )}
+      </div>
       <ul class="dash-list">
         {comments.map((c) => (
           <li class="comment">
             <div class="dash-comment__head">
+              <label class="comment__pick">
+                <input
+                  type="checkbox"
+                  name="ids"
+                  value={c.id}
+                  form="comments-bulk"
+                  checked={selected.has(c.id)}
+                  data-bulk-item
+                  aria-label={`Select the comment by ${c.author.displayName}`}
+                />
+              </label>
               {c.author.avatarUrl ? (
                 <img
                   class="dash-comment__avatar"
@@ -222,7 +299,148 @@ const empty: Record<CommentsListParams["status"], { title: string; text: string 
   <DashPager pagination={pagination} noun="comment" hrefFor={(page) => link({ page })} />
 </DashLayout>
 
+<script>
+  // Selection: tick boxes, keep the choice in the address, confirm before deleting.
+  const bulk = document.querySelector<HTMLElement>("[data-bulk]")
+  const form = document.querySelector<HTMLFormElement>("#comments-bulk")
+  if (bulk && form) {
+    const items = [...document.querySelectorAll<HTMLInputElement>("[data-bulk-item]")]
+    const all = bulk.querySelector<HTMLInputElement>("[data-bulk-all]")
+    const count = bulk.querySelector<HTMLElement>("[data-bulk-count]")
+    const idle = bulk.querySelector<HTMLElement>("[data-bulk-idle]")
+    const picked = () => items.filter((item) => item.checked)
+
+    const sync = (writeAddress: boolean) => {
+      const chosen = picked()
+      if (all) {
+        all.checked = chosen.length > 0 && chosen.length === items.length
+        all.indeterminate = chosen.length > 0 && chosen.length < items.length
+      }
+      if (count) {
+        const total = Number(count.dataset.total ?? items.length)
+        count.textContent =
+          chosen.length > 0
+            ? `${chosen.length} selected`
+            : `${total} ${total === 1 ? "comment" : "comments"} on this page`
+      }
+      form.hidden = chosen.length === 0
+      if (idle) idle.hidden = chosen.length > 0
+      if (!writeAddress) return
+      const url = new URL(window.location.href)
+      if (chosen.length > 0) url.searchParams.set("sel", chosen.map((item) => item.value).join(","))
+      else url.searchParams.delete("sel")
+      // Commas read better unescaped and are valid in a query string.
+      history.replaceState(history.state, "", url.href.replaceAll("%2C", ","))
+    }
+
+    for (const item of items) item.addEventListener("change", () => sync(true))
+    all?.addEventListener("change", () => {
+      for (const item of items) item.checked = all.checked
+      sync(true)
+    })
+    // The browser may restore ticks on back/forward: bring the toolbar in line.
+    window.addEventListener("pageshow", () => sync(false))
+    sync(false)
+
+    // Deleting asks first, through the console's confirm dialog (layout script).
+    form.addEventListener("submit", (event) => {
+      if (form.dataset.confirmed === "true") return
+      const n = picked().length
+      const submitter = event.submitter
+      if (submitter instanceof HTMLButtonElement && submitter.value === "delete") {
+        form.dataset.confirm =
+          n === 1
+            ? "The selected comment is deleted for good. This cannot be undone."
+            : `The ${n} selected comments are deleted for good. This cannot be undone.`
+        form.dataset.confirmTitle = n === 1 ? "Delete this comment?" : `Delete ${n} comments?`
+        form.dataset.confirmLabel = "Delete"
+        form.dataset.confirmTone = "danger"
+      } else {
+        delete form.dataset.confirm
+      }
+    })
+  }
+</script>
+
 <style>
+  .bulk {
+    flex-wrap: wrap;
+    padding: 6px 12px 6px 16px;
+    background: var(--color-surface-subtle);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .bulk__all {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    margin: 0;
+    color: var(--color-secondary);
+    font-size: var(--dash-text-sm);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+
+  .bulk__actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 0;
+  }
+
+  .bulk__actions[hidden] {
+    display: none;
+  }
+
+  .bulk input[type="checkbox"],
+  .comment__pick input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--color-tertiary);
+    cursor: pointer;
+  }
+
+  /* The tick box is small; its label is the 40px target. */
+  .comment__pick {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: 0 0 0 -4px;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .bulk__all {
+      min-height: 40px;
+    }
+
+    .bulk input[type="checkbox"],
+    .comment__pick input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+    }
+
+    .comment__pick {
+      width: 40px;
+      height: 40px;
+      margin: -8px -4px -8px -10px;
+    }
+  }
+
+  /* A selected row is filled, not edged. */
+  .comment:has(.comment__pick input:checked) {
+    background: var(--dash-fill-hover);
+  }
+
   .comment {
     padding-top: 14px;
     padding-bottom: 12px;

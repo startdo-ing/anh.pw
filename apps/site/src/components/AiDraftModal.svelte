@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DashIcon from "./dash/DashIcon.svelte"
   import {
     Dialog,
     DialogBackdrop,
@@ -72,8 +73,8 @@
   <DialogBackdrop class="ai-modal-backdrop" />
   <DialogContent class="ai-modal-card">
     <div class="ai-modal-header">
-      <DialogTitle class="ai-modal-title">✨ AI Article Draft Generator</DialogTitle>
-      <DialogClose class="btn-close" disabled={loading} aria-label="Close">✕</DialogClose>
+      <DialogTitle class="ai-modal-title"><DashIcon name="ai" size={17} /> Draft with AI</DialogTitle>
+      <DialogClose class="btn-close" disabled={loading} aria-label="Close"><DashIcon name="close" size={16} /></DialogClose>
     </div>
 
     <div class="ai-modal-body">
@@ -92,9 +93,9 @@
         <div class="form-row">
           <label for="ai-language">Output Language</label>
           <select id="ai-language" bind:value={language} disabled={loading}>
-            <option value="Vietnamese">🇻🇳 Vietnamese</option>
-            <option value="English">🇺🇸 English</option>
-            <option value="Chinese">🇨🇳 Chinese</option>
+            <option value="Vietnamese">Vietnamese</option>
+            <option value="English">English</option>
+            <option value="Chinese">Chinese</option>
           </select>
         </div>
 
@@ -136,7 +137,7 @@
         onclick={onGenerate}
         disabled={loading || !topic.trim()}
       >
-        {loading ? "Generating Draft…" : "✨ Generate Draft"}
+        {loading ? "Generating…" : "Generate draft"}
       </button>
     </div>
   </DialogContent>
@@ -199,9 +200,13 @@
   }
 
   :global(.ai-modal-title) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
-    font-size: 1.15rem;
-    font-weight: 600;
+    font-size: 1.05rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
   }
 
   :global(.ai-modal-card .btn-close) {

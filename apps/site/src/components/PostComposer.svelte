@@ -1,15 +1,19 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte"
+  import { onMount, tick, untrack } from "svelte"
   import type { ContentType } from "../lib/models/content"
   import { CONTENT_TYPE_META, getContentTypeMeta } from "../lib/contentTypes"
   import { getQuoteExcerpt } from "../lib/contentExcerpt"
-  import { LOCALES, localeFlag, localeLabel, type Locale } from "../lib/i18n"
+  import { CONTENT_STATUS_LABEL, CONTENT_TYPE_ICON } from "../lib/dash/contentLabels"
+  import { formatRelativeTime } from "../lib/dash/format"
+  import type { DashIconName } from "../lib/dash/icons"
+  import { LOCALES } from "../lib/i18n"
   import { toast, toastAction } from "../lib/toast"
   import { fetchAiAction, type AiStreamStage } from "../lib/ai/streamClient"
   import type { ImprovedArticleResult } from "../lib/ai/types"
   import AiDraftModal from "./AiDraftModal.svelte"
   import AiImproveModal from "./AiImproveModal.svelte"
   import CoverImageField from "./CoverImageField.svelte"
+  import DashIcon from "./dash/DashIcon.svelte"
   import ImageGalleryField, { type GalleryItem } from "./ImageGalleryField.svelte"
   import KnowledgeRefEditorOverlay from "./KnowledgeRefEditorOverlay.svelte"
   import KnowledgeRefPickerModal from "./KnowledgeRefPickerModal.svelte"
@@ -91,11 +95,10 @@
       seoDescription?: string | null
     }>
     backHref?: string
-    statusBadge?: string
-    statusBadgeClass?: string
     viewUrl?: string
-    isPublic?: boolean
     previewUrl?: string | null
+    /** Edit mode: when the post was last saved (ISO string). */
+    savedAt?: string | null
     deleteAction?: string
     memoSource?: { id: string } | null
   }
@@ -138,12 +141,10 @@
     initialAllowedLanguages = ["vi", "en", "zh"],
     initialLanguageFallbacks = {},
     initialTranslations = [],
-    backHref,
-    statusBadge,
-    statusBadgeClass,
+    backHref = "/dash/posts",
     viewUrl,
-    isPublic = false,
     previewUrl = null,
+    savedAt: initialSavedAt = null,
     deleteAction,
     memoSource = null,
   }: Props = $props()
@@ -319,7 +320,7 @@
     if (activeTab === localeCode) {
       selectTab("primary")
     }
-    toast.success(`Removed ${localeCode.toUpperCase()} translation.`)
+    toast.success(`Removed the ${languageName(localeCode)} translation.`)
   }
 
   async function onAiTranslate(targetLocale: string) {
@@ -359,7 +360,7 @@
         if (data.translation.seoDescription) {
           translations[idx].seoDescription = data.translation.seoDescription
         }
-        toast.success(`Translated to ${targetLocale.toUpperCase()} with AI!`)
+        toast.success(`Translated to ${languageName(targetLocale)}.`)
       }
     } catch (err: any) {
       toast.error(err?.message || String(err))
@@ -506,7 +507,7 @@
     options?: { applyCover: boolean },
   ) {
     applySmartResult(improved, { applyCover: options?.applyCover ?? !cover })
-    toast.success("Applied AI improvements & metadata to post!")
+    toast.success("Applied the AI improvements and metadata.")
   }
 
   function summarizeLilyDraft(draft: ImprovedArticleResult): string {
@@ -575,7 +576,7 @@
       } else {
         applySmartResult(draft, { applyCover: !cover, syncLanguage: true })
         lilyDraftState = "ready"
-        toast.success("Lily drafted your article!")
+        toast.success("Lily drafted your article.")
       }
     } catch (err: unknown) {
       if (controller.signal.aborted) return
@@ -595,7 +596,7 @@
     applySmartResult(lilyPendingDraft, { applyCover: !cover, syncLanguage: true })
     lilyPendingDraft = null
     lilyDraftState = "ready"
-    toast.success("Applied Lily's article draft!")
+    toast.success("Applied Lily's draft.")
   }
 
   const canLoadUrl = $derived(looksLikeHttpUrl(externalUrl.trim()))
@@ -711,6 +712,148 @@
     }
   }
 
+  // ── Language names (the site's three locales by name, any other code in capitals) ──
+  const LANGUAGE_NAMES: Record<string, string> = { vi: "Tiếng Việt", en: "English", zh: "中文" }
+
+  function languageName(code: string): string {
+    return LANGUAGE_NAMES[code] ?? code.toUpperCase()
+  }
+
+  // ── Save state: saved / unsaved / saving / failed ──
+  type SavedStatus = "draft" | "scheduled" | "public" | "unlisted" | "protected"
+
+  /** Everything the form sends that this component holds in state. */
+  const snapshot = $derived(
+    JSON.stringify([
+      type,
+      status,
+      password,
+      scheduledLocal,
+      title,
+      body,
+      summary,
+      seoTitle,
+      seoDescription,
+      externalUrl,
+      tags,
+      mediaItems.map((item) => item.id),
+      cover?.id ?? null,
+      primaryLanguage,
+      effectiveAllowed,
+      languageFallbacks,
+      translations,
+    ]),
+  )
+  /** The snapshot at the last save (or at load). Null until the page has mounted. */
+  let baseline = $state<string | null>(null)
+  /** Fields owned by child components or plain inputs (slug, cross-post boxes). */
+  let untrackedEdit = $state(false)
+  let saveError = $state<{ message: string; at: string } | null>(null)
+  let lastSavedAt = $state<Date | null>(
+    untrack(() => {
+      if (!initialSavedAt) return null
+      const parsed = new Date(initialSavedAt)
+      return Number.isNaN(parsed.getTime()) ? null : parsed
+    }),
+  )
+  /** The status the server holds, which the badge and the View link describe. */
+  let savedStatus = $state<SavedStatus>(
+    untrack(() => (initialStatus === "published" ? "public" : initialStatus) ?? "draft"),
+  )
+  let clock = $state<number | null>(null)
+  let leaving = false
+  let saveButton = $state<HTMLButtonElement | null>(null)
+
+  const dirty = $derived(baseline !== null && (untrackedEdit || snapshot !== baseline))
+  /** A failure stays on screen until the content changes or the next attempt. */
+  const failure = $derived(saveError && saveError.at === snapshot ? saveError.message : null)
+  const saveState = $derived<"saving" | "failed" | "dirty" | "saved" | "new">(
+    saving ? "saving" : failure ? "failed" : dirty ? "dirty" : lastSavedAt ? "saved" : "new",
+  )
+  const savedAgo = $derived(
+    lastSavedAt && clock !== null ? formatRelativeTime(lastSavedAt, new Date(clock)) : "",
+  )
+  const savedIsPublic = $derived(savedStatus === "public")
+
+  /** `short` is what fits next to the other bar controls on a phone. */
+  const saveLabel = $derived.by((): { long: string; short: string } => {
+    if (status === "scheduled") {
+      return mode === "create"
+        ? { long: "Schedule", short: "Schedule" }
+        : { long: "Update schedule", short: "Update" }
+    }
+    if (status === "public" && (mode === "create" || !savedIsPublic)) {
+      return { long: "Publish", short: "Publish" }
+    }
+    if (mode === "edit") return { long: "Save changes", short: "Save" }
+    return status === "draft"
+      ? { long: "Save draft", short: "Save" }
+      : { long: "Save post", short: "Save" }
+  })
+  const saveIcon = $derived<DashIconName>(
+    saveLabel.long === "Publish" ? "publish" : status === "scheduled" ? "calendar" : "check",
+  )
+
+  const POSSE_CHANNELS: Array<[PosseChannelKey, string]> = [
+    ["x", "X (Twitter)"],
+    ["facebook", "Facebook"],
+    ["zalo", "Zalo OA"],
+    ["linkedin", "LinkedIn"],
+  ]
+
+  function markSaved() {
+    baseline = snapshot
+    untrackedEdit = false
+    saveError = null
+    lastSavedAt = new Date()
+    clock = Date.now()
+    savedStatus = status
+  }
+
+  function onFormEdit(event: Event) {
+    const target = event.target
+    if (!(target instanceof HTMLInputElement)) return
+    if (
+      target.name === "slug" ||
+      target.name === "keep_previous_slug" ||
+      target.name.startsWith("posse_")
+    ) {
+      untrackedEdit = true
+    }
+  }
+
+  function onBeforeUnload(event: BeforeUnloadEvent) {
+    if (!dirty || leaving) return
+    event.preventDefault()
+  }
+
+  function onWindowKeydown(event: KeyboardEvent) {
+    if (event.key.toLowerCase() !== "s" || !(event.metaKey || event.ctrlKey)) return
+    if (event.altKey || event.shiftKey) return
+    event.preventDefault()
+    if (!saving && saveButton) composerEl?.requestSubmit(saveButton)
+  }
+
+  let previewCopied = $state(false)
+
+  async function copyPreviewUrl() {
+    if (!previewUrl) return
+    try {
+      await navigator.clipboard.writeText(previewUrl)
+      previewCopied = true
+      setTimeout(() => (previewCopied = false), 2000)
+    } catch {
+      toast.error("Could not copy the link. Select it and copy by hand.")
+    }
+  }
+
+  async function addOtherLanguage() {
+    const custom = prompt("Language code, for example ja, ko, fr or de:")?.trim().toLowerCase()
+    if (!custom || !/^[a-z]{2,5}$/.test(custom)) return
+    if (custom === primaryLanguage) selectTab("primary")
+    else addTranslation(custom)
+  }
+
   const RIGHT_SIDEBAR_STORAGE_KEY = "dash_right_sidebar_width"
   const RIGHT_SIDEBAR_DEFAULT = 300
   const RIGHT_SIDEBAR_MIN = 240
@@ -821,6 +964,10 @@
       scheduledLocal = toLocalDateTimeInput(defaultScheduleDate())
     }
     void loadPosseStatus()
+    clock = Date.now()
+    const clockTimer = setInterval(() => (clock = Date.now()), 30_000)
+    // Children have mounted and normalised their values: from here on a change is an edit.
+    void tick().then(() => (baseline = snapshot))
     if (typeof window !== "undefined" && activeTab === "primary") {
       const params = new URLSearchParams(window.location.search)
       const tabParam = params.get("lang") || params.get("tab")
@@ -830,15 +977,17 @@
         }
       }
     }
-    if (mode !== "create") return
+    if (mode !== "create") return () => clearInterval(clockTimer)
     if (memoSource?.id) {
       void runLilyDraftFromNote(memoSource.id)
       return () => {
+        clearInterval(clockTimer)
         lilyAbortController?.abort()
       }
     }
     const focusId = usesExternalUrl ? "external_url" : "title"
     document.getElementById(focusId)?.focus()
+    return () => clearInterval(clockTimer)
   })
 
   function setType(next: ContentType) {
@@ -1121,9 +1270,11 @@
 
     const error = validateBeforeSubmit()
     if (error) {
+      saveError = { message: error, at: snapshot }
       toast.error(error)
       return
     }
+    saveError = null
 
     const form = event.currentTarget
     if (!(form instanceof HTMLFormElement)) return
@@ -1188,22 +1339,134 @@
         { loading: loadingMessage(actionValue) },
       )
 
+      markSaved()
       if (data.redirectTo) {
+        leaving = true
         // Let the success toast paint before full navigation.
         await new Promise((resolve) => setTimeout(resolve, 500))
         window.location.assign(data.redirectTo)
       }
-    } catch {
-      // toast.promise already surfaced the error
+    } catch (err) {
+      // toast.promise already surfaced the error; the bar keeps it on screen.
+      saveError = {
+        message: err instanceof Error ? err.message : "Something went wrong.",
+        at: snapshot,
+      }
     } finally {
       saving = false
     }
   }
 </script>
 
-<svelte:window onmessage={handleWindowMediaPick} />
+<svelte:window
+  onmessage={handleWindowMediaPick}
+  onbeforeunload={onBeforeUnload}
+  onkeydown={onWindowKeydown}
+/>
 
-<form method="post" {action} class="composer" onsubmit={onSubmit} bind:this={composerEl}>
+{#snippet optional()}
+  <span class="composer__optional">Optional</span>
+{/snippet}
+
+{#snippet linkNoteButton(target: string)}
+  <button
+    type="button"
+    class="dash-btn composer__editor-tool"
+    data-variant="ghost"
+    data-size="sm"
+    onclick={() => openKnowledgePicker(target)}
+    title="Insert a link to another note or article that survives renames"
+  >
+    <DashIcon name="link" size={15} />
+    Link a note or article
+  </button>
+{/snippet}
+
+{#snippet languageChip(code: string)}
+  <span class="composer__lang-code" aria-hidden="true">{code}</span>
+{/snippet}
+
+{#snippet visibilityButton(
+  value: SavedStatus,
+  icon: DashIconName,
+  label: string,
+  description: string,
+  onselect: () => void,
+)}
+  <button
+    type="button"
+    class="composer__vis-btn"
+    aria-pressed={status === value}
+    onclick={onselect}
+  >
+    <span class="composer__vis-icon"><DashIcon name={icon} size={16} /></span>
+    <span class="composer__vis-text">
+      <span class="composer__vis-title">{label}</span>
+      <span class="composer__vis-desc">{description}</span>
+    </span>
+    <span class="composer__vis-mark" aria-hidden="true">
+      {#if status === value}<DashIcon name="check" size={15} stroke={2} />{/if}
+    </span>
+  </button>
+{/snippet}
+
+{#snippet seoFields(
+  idPrefix: string,
+  code: string,
+  titleValue: string,
+  descriptionValue: string,
+  setTitle: (value: string) => void,
+  setDescription: (value: string) => void,
+)}
+  <details class="composer__seo">
+    <summary class="composer__seo-summary">
+      <DashIcon name="chevron-right" size={15} class="composer__seo-chevron" />
+      <span>Search engine listing</span>
+      {@render languageChip(code)}
+      <span class="composer__seo-state">
+        {titleValue.trim() || descriptionValue.trim() ? "Customised" : "Uses the title and summary"}
+      </span>
+    </summary>
+    <div class="composer__seo-body">
+      <div class="composer__field">
+        <label for={`${idPrefix}_title`} class="composer__label">
+          Search title {@render optional()}
+        </label>
+        <input
+          type="text"
+          id={`${idPrefix}_title`}
+          value={titleValue}
+          oninput={(e) => setTitle(e.currentTarget.value)}
+          placeholder="Defaults to the post title"
+        />
+        <p class="composer__help">Shown as the headline in search results. About 60 characters fit.</p>
+      </div>
+      <div class="composer__field">
+        <label for={`${idPrefix}_desc`} class="composer__label">
+          Search description {@render optional()}
+        </label>
+        <textarea
+          id={`${idPrefix}_desc`}
+          rows="2"
+          value={descriptionValue}
+          oninput={(e) => setDescription(e.currentTarget.value)}
+          placeholder="Defaults to the summary, then the first lines of the body"
+        ></textarea>
+        <p class="composer__help">The grey text under the headline. About 155 characters fit.</p>
+      </div>
+    </div>
+  </details>
+{/snippet}
+
+<form
+  method="post"
+  {action}
+  class="composer"
+  onsubmit={onSubmit}
+  oninput={onFormEdit}
+  onchange={onFormEdit}
+  bind:this={composerEl}
+>
   <input type="hidden" name="type" value={type} />
   <input type="hidden" name="primary_language" value={primaryLanguage} />
   <input type="hidden" name="allowed_languages" value={JSON.stringify(effectiveAllowed)} />
@@ -1213,618 +1476,663 @@
   <input type="hidden" name="seo_description" value={seoDescription} />
   <input type="hidden" name="scheduled_at" value={scheduledUtcIso} />
 
-  {#snippet summaryField()}
-    <div class="form-row">
-      <label for="summary">{summaryRequired ? "Summary *" : "Summary (optional)"}</label>
-      <input
-        type="text"
-        id="summary"
-        name="summary"
-        bind:value={summary}
-        placeholder="Short description…"
-        required={summaryRequired}
-      />
+  <div class="composer__bar">
+    <div class="composer__bar-lead">
+      <a
+        href={backHref}
+        class="dash-btn composer__back"
+        data-variant="ghost"
+        data-size="sm"
+        aria-label="Back to posts"
+      >
+        <DashIcon name="arrow-left" />
+        <span class="composer__bar-wide">Posts</span>
+      </a>
+      {#if mode === "edit"}
+        <span class={["badge", `badge--${savedStatus}`, "composer__bar-badge"]}>
+          {CONTENT_STATUS_LABEL[savedStatus]}
+        </span>
+      {:else}
+        <span class="composer__bar-title">New {meta.label.toLowerCase()}</span>
+      {/if}
+      <span
+        class="composer__state"
+        data-state={saveState}
+        data-composer-state
+        role="status"
+        aria-live="polite"
+        title={failure ?? undefined}
+      >
+        {#if saveState === "saving"}
+          <span class="composer__spinner" aria-hidden="true"></span>
+          <span class="composer__state-text">Saving…</span>
+        {:else if saveState === "failed"}
+          <DashIcon name="alert" size={15} />
+          <span class="composer__state-text">Not saved: {failure}</span>
+        {:else if saveState === "dirty"}
+          <span class="composer__dot" aria-hidden="true"></span>
+          <span class="composer__state-text">Unsaved changes</span>
+        {:else if saveState === "saved"}
+          <DashIcon name="circle-check" size={15} />
+          <span class="composer__state-text">Saved{savedAgo ? ` ${savedAgo}` : ""}</span>
+        {:else}
+          <span class="composer__state-text">Not saved yet</span>
+        {/if}
+      </span>
     </div>
-  {/snippet}
+    <div class="composer__bar-actions">
+      {#if mode === "edit" && viewUrl}
+        <a
+          href={viewUrl}
+          class="dash-btn composer__bar-link"
+          data-variant="ghost"
+          data-size="sm"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={savedIsPublic ? "View on the site, new tab" : "Preview, new tab"}
+          title={savedIsPublic ? "View on the site" : "Preview as a reader"}
+        >
+          <DashIcon name="eye" />
+          <span class="composer__bar-wide">{savedIsPublic ? "View" : "Preview"}</span>
+        </a>
+      {/if}
+      {#if deleteAction}
+        <button
+          type="submit"
+          form={deleteFormId}
+          class="dash-btn"
+          data-variant="ghost"
+          data-size="sm"
+          data-icon-only
+          title="Delete this post"
+          aria-label="Delete this post"
+        >
+          <DashIcon name="trash" />
+        </button>
+      {/if}
+      <button
+        type="submit"
+        name="action"
+        value="save"
+        class="dash-btn composer__save"
+        disabled={saving}
+        title="Save (Ctrl+S or ⌘S)"
+        aria-label={saveLabel.long}
+        aria-keyshortcuts="Control+S Meta+S"
+        bind:this={saveButton}
+      >
+        <DashIcon name={saveIcon} />
+        <span class="composer__bar-wide">{saveLabel.long}</span>
+        <span class="composer__bar-narrow" aria-hidden="true">{saveLabel.short}</span>
+      </button>
+    </div>
+  </div>
 
   <div class="composer__grid">
     <div class="composer__main">
-      {#if mode === "edit" && (backHref || viewUrl || deleteAction)}
-        <div class="composer__edit-bar row-actions">
-          <div class="row-actions">
-            {#if backHref}
-              <a href={backHref} class="btn" data-variant="ghost" data-size="sm">← Posts</a>
-            {/if}
-            {#if statusBadge}
-              <span class={["badge", statusBadgeClass]}>{statusBadge}</span>
-            {/if}
-          </div>
-          <div class="row-actions">
-            {#if viewUrl}
-              <a href={viewUrl} class="btn" data-variant="ghost" data-size="sm" target="_blank" rel="noopener noreferrer">
-                {isPublic ? "View ↗" : "Preview ↗"}
-              </a>
-            {/if}
-            {#if deleteAction}
-              <button
-                type="submit"
-                form={deleteFormId}
-                data-variant="danger"
-                data-size="sm"
-                onclick={(e) => {
-                  if (!confirm("Delete this post permanently?")) e.preventDefault()
-                }}
-              >
-                🗑 Delete
-              </button>
-            {/if}
-          </div>
-        </div>
-      {/if}
-
-      {#if previewUrl}
-        <div class="composer__preview-bar row-actions">
-          <span class="composer__preview-label">Shareable Preview:</span>
-          <input
-            type="text"
-            readonly
-            value={previewUrl}
-            onclick={(e) => e.currentTarget.select()}
-            class="composer__preview-input"
-          />
-          <a href={previewUrl} target="_blank" rel="noopener noreferrer" class="btn" data-variant="secondary" data-size="sm">
-            🔗 Open Preview
-          </a>
-        </div>
-      {/if}
-
-      {#if lilyDraftState !== "idle"}
-        <div class="composer__lily-bar" data-state={lilyDraftState}>
-          <div class="composer__lily-content">
-            {#if lilyDraftState === "loading"}
-              <span class="composer__lily-spinner" aria-hidden="true"></span>
-              <span>
-                <strong>🌸 Lily is drafting your article…</strong>
-                <span class="meta">
-                  {#if lilyDraftStage === "researching"}
-                    Fetching linked pages, extracting context &amp; media…
-                  {:else if lilyDraftStage === "generating"}
-                    Writing title, summary, SEO metadata &amp; article body with AI…
-                  {:else}
-                    Reading note, fetching linked pages &amp; media, and generating title, summary &amp; content.
-                  {/if}
-                </span>
-              </span>
-            {:else if lilyDraftState === "ready"}
-              <span>
-                <strong>🌸 Lily drafted this article from your note.</strong>
-                {#if lilyDraftSummary}
-                  <span class="meta">{lilyDraftSummary}</span>
-                {/if}
-              </span>
-            {:else if lilyDraftState === "pending_apply"}
-              <span>
-                <strong>🌸 Lily's draft is ready</strong>
-                <span class="meta">You edited the fields while Lily was working. {lilyDraftSummary}</span>
-              </span>
-            {:else if lilyDraftState === "error"}
-              <span>
-                <strong>⚠️ Lily couldn't auto-draft:</strong>
-                <span class="meta">{lilyDraftError}</span>
-              </span>
-            {/if}
-          </div>
-          <div class="composer__lily-actions">
-            {#if lilyDraftState === "loading"}
-              <button type="button" class="btn" data-variant="ghost" data-size="sm" onclick={cancelLilyDraft}>
-                Cancel
-              </button>
-            {:else if lilyDraftState === "pending_apply"}
-              <button type="button" class="btn" data-variant="primary" data-size="sm" onclick={applyLilyPendingDraft}>
-                Apply Lily's Draft
-              </button>
-              <button type="button" class="btn" data-variant="ghost" data-size="sm" onclick={() => (lilyDraftState = "idle")}>
-                Dismiss
-              </button>
-            {:else if lilyDraftState === "ready" || lilyDraftState === "error"}
-              {#if memoSource?.id}
-                <button
-                  type="button"
-                  class="btn"
-                  data-variant="secondary"
-                  data-size="sm"
-                  onclick={() => memoSource && runLilyDraftFromNote(memoSource.id, true)}
-                >
-                  ↻ {lilyDraftState === "error" ? "Retry" : "Re-draft"}
-                </button>
-              {/if}
-              <button type="button" class="btn" data-variant="ghost" data-size="sm" onclick={() => (lilyDraftState = "idle")}>
-                Dismiss
-              </button>
-            {/if}
-          </div>
-        </div>
-      {/if}
-
-      <div class="composer__type">
-        <div class="composer__type-chips" role="group" aria-label="Content type">
-          {#each CONTENT_TYPE_META as ct (ct.value)}
-            <button
-              type="button"
-              class={["composer__type-chip", type === ct.value && "composer__type-chip--active"]}
-              aria-pressed={type === ct.value}
-              title={ct.blurb}
-              disabled={saving}
-              onclick={() => setType(ct.value)}
-            >
-              <span aria-hidden="true">{ct.icon}</span>
-              <span>{ct.label}</span>
-            </button>
-          {/each}
-        </div>
-        <p class="composer__type-hint meta">{meta.outcome}</p>
-      </div>
-
-      <!-- Translation / Language Tabs -->
-      <div class="composer__trans-bar">
-        <div class="trans-tabs-list" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "primary"}
-            class={["trans-tab-btn", activeTab === "primary" && "trans-tab-btn--active"]}
-            onclick={() => selectTab("primary")}
-          >
-            <span class="tab-flag">{localeFlag(primaryLanguage as Locale) || "🌐"}</span>
-            <span class="tab-name">{localeLabel(primaryLanguage as Locale) || primaryLanguage.toUpperCase()} (Primary)</span>
-          </button>
-
-          {#each translations as tr (tr.locale)}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tr.locale}
-              class={["trans-tab-btn", activeTab === tr.locale && "trans-tab-btn--active"]}
-              onclick={() => selectTab(tr.locale)}
-            >
-              <span class="tab-flag">{localeFlag(tr.locale as Locale) || "🌐"}</span>
-              <span class="tab-name">{localeLabel(tr.locale as Locale) || tr.locale.toUpperCase()}</span>
-              {#if tr.title}
-                <span class="tab-dot" title="Has content"></span>
-              {/if}
-            </button>
-          {/each}
-
-          <div class="trans-add-dropdown">
-            <select
-              class="trans-add-select"
-              value=""
-              onchange={(e) => {
-                const val = e.currentTarget.value
-                if (val === "custom") {
-                  const custom = prompt("Enter language code (e.g. ja, ko, fr, de):")?.trim().toLowerCase()
-                  if (custom && /^[a-z]{2,5}$/.test(custom)) {
-                    if (custom === primaryLanguage) {
-                      selectTab("primary")
-                    } else {
-                      addTranslation(custom)
-                    }
-                  }
-                } else if (val) {
-                  addTranslation(val)
-                }
-                e.currentTarget.value = ""
-              }}
-            >
-              <option value="" disabled selected>+ Add Translation…</option>
-              {#each LOCALES as loc}
-                {#if loc !== primaryLanguage && !translations.some((t) => t.locale === loc)}
-                  <option value={loc}>{localeFlag(loc)} {localeLabel(loc)} ({loc})</option>
-                {/if}
-              {/each}
-              <option value="custom">Other language…</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="trans-bar-actions">
-          {#if activeTab === "primary"}
-            <button
-              type="button"
-              class="btn"
-              data-variant="ghost"
-              data-size="sm"
-              onclick={() => (showAiDraftModal = true)}
-              title="Use AI to generate draft title, summary, content, and tags"
-            >
-              ✨ AI Draft
-            </button>
-            <button
-              type="button"
-              class="btn"
-              data-variant="secondary"
-              data-size="sm"
-              onclick={() => (showAiImproveModal = true)}
-              disabled={!body.trim() && !title.trim() && !externalUrl.trim()}
-              title="Fetch links/media, turn rough notes or URLs into a complete article, and auto-fill SEO & cover"
-            >
-              🪄 AI Improve
-            </button>
-          {:else}
-            <button
-              type="button"
-              class="btn"
-              data-variant="secondary"
-              data-size="sm"
-              disabled={aiTranslating}
-              onclick={() => onAiTranslate(activeTab)}
-              title="Translate title, summary, and body from primary language using AI"
-            >
-              {aiTranslating ? "Translating…" : "🌐 AI Translate"}
-            </button>
-            <button
-              type="button"
-              class="btn"
-              data-variant="ghost"
-              data-size="sm"
-              onclick={() => removeTranslation(activeTab)}
-              title="Remove this translation"
-            >
-              🗑 Remove
-            </button>
-          {/if}
-        </div>
-      </div>
-
-      {#if activeTab === "primary"}
-        {#if usesExternalUrl}
-          <div class="form-row">
-            <label for="external_url">{urlLabel} *</label>
-            <div class="composer__url-row">
-              <input
-                type="url"
-                id="external_url"
-                name="external_url"
-                bind:value={externalUrl}
-                placeholder="https://..."
-                required
-                onblur={onUrlBlur}
-              />
-              <button
-                type="button"
-                data-variant="secondary"
-                disabled={saving || loadingUrl || !canLoadUrl}
-                onclick={onLoadUrl}
-              >
-                {loadingUrl ? "Loading…" : "Load"}
-              </button>
+      <div class="composer__column">
+        {#if previewUrl && !savedIsPublic}
+          <div class="composer__notice">
+            <span class="composer__notice-icon"><DashIcon name="eye" size={16} /></span>
+            <div class="composer__notice-text">
+              <label for="composer-preview-url" class="composer__notice-title">Private preview link</label>
+              <span class="composer__notice-detail">Anyone with this link can read the post before it is public.</span>
             </div>
-          </div>
-        {/if}
-
-        {#if type === "quote"}
-          <div class="form-row" bind:this={primaryEditorHost}>
-            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
-              <button
-                type="button"
-                class="btn"
-                data-variant="secondary"
-                data-size="sm"
-                onclick={() => openKnowledgePicker("primary")}
-                title="Insert a stable ID link to another note or article"
-              >
-                🔗 Link note / article
-              </button>
-            </div>
-            <MarkdownEditor
-              bind:this={primaryEditor}
-              bind:value={body}
-              name="body"
-              label={meta.bodyLabel}
-              placeholder={meta.bodyPlaceholder}
-              minHeight="160px"
-              required={bodyRequired}
-              features={FULL_EDITOR_FEATURES}
-              adapter={editorAttachmentAdapter}
-              render={primaryPreviewRenderer}
-              sanitize={fullEditorSanitizer}
-              embedProviders={SITE_EMBED_PROVIDERS}
-              onNotice={notifyEditorNotice}
-            />
-            <KnowledgeRefEditorOverlay
-              container={primaryEditorHost}
-              value={body}
-              locale={primaryLanguage}
-              onChange={(next) => (body = next)}
-              onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "body")}
-              onNotice={notifyEditorNotice}
-            />
-          </div>
-
-          <div class="form-row">
-            <label for="title">{titleLabel} (optional)</label>
-            <input
-              type="text"
-              id="title"
-              name="title"
-              bind:value={title}
-              oninput={onTitleInput}
-              placeholder="Author or speaker…"
-            />
-          </div>
-
-          <div class="form-row" bind:this={primarySummaryEditorHost}>
-            <MarkdownEditor
-              bind:value={summary}
-              name="summary"
-              label="Quote description (optional, Markdown)"
-              placeholder="Context, source/book, or your commentary in Markdown…"
-              minHeight="150px"
-              required={false}
-              features={FULL_EDITOR_FEATURES}
-              adapter={editorAttachmentAdapter}
-              render={primaryPreviewRenderer}
-              sanitize={fullEditorSanitizer}
-              embedProviders={SITE_EMBED_PROVIDERS}
-              onNotice={notifyEditorNotice}
-            />
-            <KnowledgeRefEditorOverlay
-              container={primarySummaryEditorHost}
-              value={summary}
-              locale={primaryLanguage}
-              onChange={(next) => (summary = next)}
-              onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "summary")}
-              onNotice={notifyEditorNotice}
-            />
-          </div>
-        {:else}
-          <div class="form-row">
-            <label for="title">{titleLabel}{type === "link" ? "" : " *"}</label>
-            <input
-              type="text"
-              id="title"
-              name="title"
-              bind:value={title}
-              oninput={onTitleInput}
-              placeholder="Post title…"
-              required={type !== "link"}
-            />
-          </div>
-
-          {#if showSummary}
-            {@render summaryField()}
-          {/if}
-
-          {#if usesGallery}
-            <div class="form-row">
-              <ImageGalleryField
-                bind:items={mediaItems}
-                forceEmptyHint={galleryEmptyHint && mediaItems.length === 0}
-              />
-            </div>
-          {/if}
-
-          <div class="form-row" bind:this={primaryEditorHost}>
-            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
-              <button
-                type="button"
-                class="btn"
-                data-variant="secondary"
-                data-size="sm"
-                onclick={() => openKnowledgePicker("primary")}
-                title="Insert a stable ID link to another note or article"
-              >
-                🔗 Link note / article
-              </button>
-            </div>
-            <MarkdownEditor
-              bind:this={primaryEditor}
-              bind:value={body}
-              name="body"
-              label={meta.bodyLabel}
-              placeholder={meta.bodyPlaceholder}
-              minHeight={bodyMinHeight}
-              required={bodyRequired}
-              features={FULL_EDITOR_FEATURES}
-              adapter={editorAttachmentAdapter}
-              render={primaryPreviewRenderer}
-              sanitize={fullEditorSanitizer}
-              embedProviders={SITE_EMBED_PROVIDERS}
-              onNotice={notifyEditorNotice}
-            />
-            <KnowledgeRefEditorOverlay
-              container={primaryEditorHost}
-              value={body}
-              locale={primaryLanguage}
-              onChange={(next) => (body = next)}
-              onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "body")}
-              onNotice={notifyEditorNotice}
-            />
-          </div>
-        {/if}
-
-        <details class="trans-seo-card">
-          <summary class="trans-seo-heading">🔍 SEO Metadata ({primaryLanguage.toUpperCase()})</summary>
-          <div class="trans-seo-body">
-            <div class="form-row">
-              <label for="primary_seo_title">SEO Title</label>
+            <div class="composer__notice-link">
               <input
                 type="text"
-                id="primary_seo_title"
-                bind:value={seoTitle}
-                placeholder="Custom meta title for search engines (defaults to Post title)…"
+                id="composer-preview-url"
+                readonly
+                value={previewUrl}
+                onclick={(e) => e.currentTarget.select()}
               />
-            </div>
-            <div class="form-row">
-              <label for="primary_seo_desc">SEO Description</label>
-              <textarea
-                id="primary_seo_desc"
-                bind:value={seoDescription}
-                rows="2"
-                placeholder="Custom meta description snippet (defaults to Summary or body excerpt)…"
-              ></textarea>
+              <button
+                type="button"
+                class="dash-btn"
+                data-variant="secondary"
+                data-size="sm"
+                onclick={copyPreviewUrl}
+              >
+                <DashIcon name={previewCopied ? "check" : "copy"} size={15} />
+                {previewCopied ? "Copied" : "Copy"}
+              </button>
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="dash-btn"
+                data-variant="ghost"
+                data-size="sm"
+                data-icon-only
+                title="Open the preview in a new tab"
+                aria-label="Open the preview in a new tab"
+              >
+                <DashIcon name="external" />
+              </a>
             </div>
           </div>
-        </details>
-      {:else}
-        {#each translations as tr (tr.locale)}
-          {#if tr.locale === activeTab}
-            {#if type === "quote"}
-              <div class="form-row" bind:this={translationEditorHosts[tr.locale]}>
-                <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+        {/if}
+
+        {#if lilyDraftState !== "idle"}
+          <div class="composer__notice" data-tone={lilyDraftState === "error" ? "error" : "ai"}>
+            <span class="composer__notice-icon">
+              {#if lilyDraftState === "loading"}
+                <span class="composer__spinner" aria-hidden="true"></span>
+              {:else}
+                <DashIcon name={lilyDraftState === "error" ? "alert" : "ai"} size={16} />
+              {/if}
+            </span>
+            <div class="composer__notice-text" role="status">
+              {#if lilyDraftState === "loading"}
+                <span class="composer__notice-title">Lily is drafting your article</span>
+                <span class="composer__notice-detail">
+                  {#if lilyDraftStage === "researching"}
+                    Fetching the linked pages and their media.
+                  {:else if lilyDraftStage === "generating"}
+                    Writing the title, summary, search listing and body.
+                  {:else}
+                    Reading the note and what it links to.
+                  {/if}
+                </span>
+              {:else if lilyDraftState === "ready"}
+                <span class="composer__notice-title">Lily drafted this article from your note</span>
+                {#if lilyDraftSummary}
+                  <span class="composer__notice-detail">{lilyDraftSummary}</span>
+                {/if}
+              {:else if lilyDraftState === "pending_apply"}
+                <span class="composer__notice-title">Lily's draft is ready</span>
+                <span class="composer__notice-detail">
+                  You edited the fields while Lily was working. Applying replaces them. {lilyDraftSummary}
+                </span>
+              {:else if lilyDraftState === "error"}
+                <span class="composer__notice-title">Lily could not draft this article</span>
+                <span class="composer__notice-detail">{lilyDraftError}</span>
+              {/if}
+            </div>
+            <div class="composer__notice-actions">
+              {#if lilyDraftState === "loading"}
+                <button type="button" class="dash-btn" data-variant="ghost" data-size="sm" onclick={cancelLilyDraft}>
+                  Cancel
+                </button>
+              {:else if lilyDraftState === "pending_apply"}
+                <button type="button" class="dash-btn" data-size="sm" onclick={applyLilyPendingDraft}>
+                  Apply the draft
+                </button>
+                <button type="button" class="dash-btn" data-variant="ghost" data-size="sm" onclick={() => (lilyDraftState = "idle")}>
+                  Dismiss
+                </button>
+              {:else if lilyDraftState === "ready" || lilyDraftState === "error"}
+                {#if memoSource?.id}
                   <button
                     type="button"
-                    class="btn"
+                    class="dash-btn"
                     data-variant="secondary"
                     data-size="sm"
-                    onclick={() => openKnowledgePicker(tr.locale)}
-                    title="Insert a stable ID link to another note or article"
+                    onclick={() => memoSource && runLilyDraftFromNote(memoSource.id, true)}
                   >
-                    🔗 Link note / article
+                    <DashIcon name="refresh" size={15} />
+                    {lilyDraftState === "error" ? "Try again" : "Draft again"}
                   </button>
+                {/if}
+                <button type="button" class="dash-btn" data-variant="ghost" data-size="sm" onclick={() => (lilyDraftState = "idle")}>
+                  Dismiss
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/if}
+
+        <div class="composer__type">
+          <div class="dash-seg composer__type-seg" role="group" aria-label="Content type">
+            {#each CONTENT_TYPE_META as ct (ct.value)}
+              <button
+                type="button"
+                aria-pressed={type === ct.value}
+                data-active={type === ct.value ? "true" : undefined}
+                title={ct.blurb}
+                disabled={saving}
+                onclick={() => setType(ct.value)}
+              >
+                <DashIcon name={CONTENT_TYPE_ICON[ct.value]} size={15} />
+                {ct.label}
+              </button>
+            {/each}
+          </div>
+          <p class="composer__help">{meta.outcome}</p>
+        </div>
+
+        <section class="dash-card composer__card" aria-label="Content">
+          <div class="composer__card-head">
+            <div class="composer__tabs-wrap">
+            <div class="composer__tabs" role="tablist" aria-label="Language versions">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "primary"}
+                class="composer__tab"
+                onclick={() => selectTab("primary")}
+              >
+                {@render languageChip(primaryLanguage)}
+                <span>{languageName(primaryLanguage)}</span>
+                <span class="composer__tab-note">Primary</span>
+              </button>
+
+              {#each translations as tr (tr.locale)}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tr.locale}
+                  class="composer__tab"
+                  onclick={() => selectTab(tr.locale)}
+                >
+                  {@render languageChip(tr.locale)}
+                  <span>{languageName(tr.locale)}</span>
+                  {#if !tr.title}
+                    <span class="composer__tab-note">Empty</span>
+                  {/if}
+                </button>
+              {/each}
+            </div>
+
+              <label class="composer__add-lang">
+                <DashIcon name="plus" size={15} />
+                <span class="dash-sr-only">Add a translation</span>
+                <select
+                  value=""
+                  onchange={(e) => {
+                    const val = e.currentTarget.value
+                    e.currentTarget.value = ""
+                    if (val === "custom") void addOtherLanguage()
+                    else if (val) addTranslation(val)
+                  }}
+                >
+                  <option value="" disabled selected>Add translation</option>
+                  {#each LOCALES as loc}
+                    {#if loc !== primaryLanguage && !translations.some((t) => t.locale === loc)}
+                      <option value={loc}>{languageName(loc)} ({loc})</option>
+                    {/if}
+                  {/each}
+                  <option value="custom">Other language…</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="composer__card-actions">
+              {#if activeTab === "primary"}
+                <button
+                  type="button"
+                  class="dash-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  onclick={() => (showAiDraftModal = true)}
+                  title="Describe a topic and let AI write the title, summary, body and tags"
+                >
+                  <DashIcon name="ai" size={15} />
+                  Draft with AI
+                </button>
+                <button
+                  type="button"
+                  class="dash-btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  onclick={() => (showAiImproveModal = true)}
+                  disabled={!body.trim() && !title.trim() && !externalUrl.trim()}
+                  title="Turn rough notes or links into a finished article and fill in the search listing and cover"
+                >
+                  <DashIcon name="wand" size={15} />
+                  Improve
+                </button>
+              {:else}
+                <button
+                  type="button"
+                  class="dash-btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  disabled={aiTranslating}
+                  onclick={() => onAiTranslate(activeTab)}
+                  title="Translate the title, summary and body from the primary language"
+                >
+                  {#if aiTranslating}
+                    <span class="composer__spinner" aria-hidden="true"></span>
+                    Translating…
+                  {:else}
+                    <DashIcon name="languages" size={15} />
+                    Translate with AI
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="dash-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  onclick={() => removeTranslation(activeTab)}
+                  title="Remove this translation"
+                >
+                  <DashIcon name="trash" size={15} />
+                  Remove
+                </button>
+              {/if}
+            </div>
+          </div>
+
+          {#if activeTab === "primary"}
+            <div class="composer__fields">
+              {#if usesExternalUrl}
+                <div class="composer__field">
+                  <label for="external_url" class="composer__label">{urlLabel}</label>
+                  <div class="composer__url-row">
+                    <input
+                      type="url"
+                      id="external_url"
+                      name="external_url"
+                      bind:value={externalUrl}
+                      placeholder="https://"
+                      required
+                      onblur={onUrlBlur}
+                    />
+                    <button
+                      type="button"
+                      class="dash-btn"
+                      data-variant="secondary"
+                      disabled={saving || loadingUrl || !canLoadUrl}
+                      onclick={onLoadUrl}
+                    >
+                      {#if loadingUrl}
+                        <span class="composer__spinner" aria-hidden="true"></span>
+                        Fetching…
+                      {:else}
+                        Fetch details
+                      {/if}
+                    </button>
+                  </div>
+                  <p class="composer__help">
+                    Fetching fills in the title, summary and cover from the page where they are still empty.
+                  </p>
                 </div>
-                <MarkdownEditor
-                  bind:this={translationEditors[tr.locale]}
-                  bind:value={tr.body}
-                  name={`trans_body_${tr.locale}`}
-                  label={`Quote content (${tr.locale.toUpperCase()}) *`}
-                  placeholder={`Quoted text in ${tr.locale.toUpperCase()}…`}
-                  minHeight="160px"
-                  features={FULL_EDITOR_FEATURES}
-                  adapter={editorAttachmentAdapter}
-                  render={translationPreviewRenderer}
-                  sanitize={fullEditorSanitizer}
-                  embedProviders={SITE_EMBED_PROVIDERS}
-                  onNotice={notifyEditorNotice}
-                />
-                <KnowledgeRefEditorOverlay
-                  container={translationEditorHosts[tr.locale] ?? null}
-                  value={tr.body}
-                  locale={tr.locale}
-                  onChange={(next) => (tr.body = next)}
-                  onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "body")}
-                  onNotice={notifyEditorNotice}
-                />
-              </div>
+              {/if}
 
-              <div class="form-row">
-                <label for={`trans_title_${tr.locale}`}>Quote author ({tr.locale.toUpperCase()})</label>
-                <input
-                  type="text"
-                  id={`trans_title_${tr.locale}`}
-                  bind:value={tr.title}
-                  placeholder={`Author in ${tr.locale.toUpperCase()} (optional)…`}
-                />
-              </div>
-
-              <div class="form-row" bind:this={translationSummaryEditorHosts[tr.locale]}>
-                <MarkdownEditor
-                  bind:value={tr.summary}
-                  name={`trans_summary_${tr.locale}`}
-                  label={`Quote description (${tr.locale.toUpperCase()}, Markdown)`}
-                  placeholder={`Context or commentary in ${tr.locale.toUpperCase()}…`}
-                  minHeight="140px"
-                  features={FULL_EDITOR_FEATURES}
-                  adapter={editorAttachmentAdapter}
-                  render={translationPreviewRenderer}
-                  sanitize={fullEditorSanitizer}
-                  embedProviders={SITE_EMBED_PROVIDERS}
-                  onNotice={notifyEditorNotice}
-                />
-                <KnowledgeRefEditorOverlay
-                  container={translationSummaryEditorHosts[tr.locale] ?? null}
-                  value={tr.summary}
-                  locale={tr.locale}
-                  onChange={(next) => (tr.summary = next)}
-                  onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "summary")}
-                  onNotice={notifyEditorNotice}
-                />
-              </div>
-            {:else}
-              <div class="form-row">
-                <label for={`trans_title_${tr.locale}`}>Title ({tr.locale.toUpperCase()}) *</label>
-                <input
-                  type="text"
-                  id={`trans_title_${tr.locale}`}
-                  bind:value={tr.title}
-                  placeholder={`Title in ${tr.locale.toUpperCase()}…`}
-                />
-              </div>
-
-              <div class="form-row">
-                <label for={`trans_summary_${tr.locale}`}>Summary ({tr.locale.toUpperCase()})</label>
-                <input
-                  type="text"
-                  id={`trans_summary_${tr.locale}`}
-                  bind:value={tr.summary}
-                  placeholder={`Short description in ${tr.locale.toUpperCase()}…`}
-                />
-              </div>
-
-              <div class="form-row" bind:this={translationEditorHosts[tr.locale]}>
-                <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
-                  <button
-                    type="button"
-                    class="btn"
-                    data-variant="secondary"
-                    data-size="sm"
-                    onclick={() => openKnowledgePicker(tr.locale)}
-                    title="Insert a stable ID link to another note or article"
-                  >
-                    🔗 Link note / article
-                  </button>
-                </div>
-                <MarkdownEditor
-                  bind:this={translationEditors[tr.locale]}
-                  bind:value={tr.body}
-                  name={`trans_body_${tr.locale}`}
-                  label={`Content (${tr.locale.toUpperCase()})`}
-                  placeholder={`Markdown content in ${tr.locale.toUpperCase()}…`}
-                  minHeight={bodyMinHeight}
-                  features={FULL_EDITOR_FEATURES}
-                  adapter={editorAttachmentAdapter}
-                  render={translationPreviewRenderer}
-                  sanitize={fullEditorSanitizer}
-                  embedProviders={SITE_EMBED_PROVIDERS}
-                  onNotice={notifyEditorNotice}
-                />
-                <KnowledgeRefEditorOverlay
-                  container={translationEditorHosts[tr.locale] ?? null}
-                  value={tr.body}
-                  locale={tr.locale}
-                  onChange={(next) => (tr.body = next)}
-                  onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "body")}
-                  onNotice={notifyEditorNotice}
-                />
-              </div>
-            {/if}
-
-            <details class="trans-seo-card">
-              <summary class="trans-seo-heading">🔍 SEO Metadata ({tr.locale.toUpperCase()})</summary>
-              <div class="trans-seo-body">
-                <div class="form-row">
-                  <label for={`trans_seo_title_${tr.locale}`}>SEO Title</label>
-                  <input
-                    type="text"
-                    id={`trans_seo_title_${tr.locale}`}
-                    bind:value={tr.seoTitle}
-                    placeholder="Custom meta title for search engines…"
+              {#if type === "quote"}
+                <div class="composer__field composer__editor" bind:this={primaryEditorHost}>
+                  {@render linkNoteButton("primary")}
+                  <MarkdownEditor
+                    bind:this={primaryEditor}
+                    bind:value={body}
+                    name="body"
+                    label={meta.bodyLabel}
+                    placeholder={meta.bodyPlaceholder}
+                    minHeight="160px"
+                    required={bodyRequired}
+                    features={FULL_EDITOR_FEATURES}
+                    adapter={editorAttachmentAdapter}
+                    render={primaryPreviewRenderer}
+                    sanitize={fullEditorSanitizer}
+                    embedProviders={SITE_EMBED_PROVIDERS}
+                    onNotice={notifyEditorNotice}
+                  />
+                  <KnowledgeRefEditorOverlay
+                    container={primaryEditorHost}
+                    value={body}
+                    locale={primaryLanguage}
+                    onChange={(next) => (body = next)}
+                    onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "body")}
+                    onNotice={notifyEditorNotice}
                   />
                 </div>
-                <div class="form-row">
-                  <label for={`trans_seo_desc_${tr.locale}`}>SEO Description</label>
-                  <textarea
-                    id={`trans_seo_desc_${tr.locale}`}
-                    bind:value={tr.seoDescription}
-                    rows="2"
-                    placeholder="Meta description snippet…"
-                  ></textarea>
+
+                <div class="composer__field">
+                  <label for="title" class="composer__label">{titleLabel} {@render optional()}</label>
+                  <input
+                    type="text"
+                    id="title"
+                    name="title"
+                    bind:value={title}
+                    oninput={onTitleInput}
+                    placeholder="Who said or wrote it"
+                  />
                 </div>
-              </div>
-            </details>
+
+                <div class="composer__field composer__editor" bind:this={primarySummaryEditorHost}>
+                  <MarkdownEditor
+                    bind:value={summary}
+                    name="summary"
+                    label="Context (optional)"
+                    placeholder="Where it comes from, or what you make of it…"
+                    minHeight="150px"
+                    required={false}
+                    features={FULL_EDITOR_FEATURES}
+                    adapter={editorAttachmentAdapter}
+                    render={primaryPreviewRenderer}
+                    sanitize={fullEditorSanitizer}
+                    embedProviders={SITE_EMBED_PROVIDERS}
+                    onNotice={notifyEditorNotice}
+                  />
+                  <KnowledgeRefEditorOverlay
+                    container={primarySummaryEditorHost}
+                    value={summary}
+                    locale={primaryLanguage}
+                    onChange={(next) => (summary = next)}
+                    onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "summary")}
+                    onNotice={notifyEditorNotice}
+                  />
+                </div>
+              {:else}
+                <div class="composer__field">
+                  <label for="title" class="composer__label">
+                    {titleLabel}
+                    {#if type === "link"}{@render optional()}{/if}
+                  </label>
+                  <input
+                    type="text"
+                    id="title"
+                    name="title"
+                    class="composer__title-input"
+                    bind:value={title}
+                    oninput={onTitleInput}
+                    placeholder={type === "link" ? "Defaults to the site's name" : "Give it a title"}
+                    required={type !== "link"}
+                  />
+                </div>
+
+                {#if showSummary}
+                  <div class="composer__field">
+                    <label for="summary" class="composer__label">
+                      Summary
+                      {#if !summaryRequired}{@render optional()}{/if}
+                    </label>
+                    <input
+                      type="text"
+                      id="summary"
+                      name="summary"
+                      bind:value={summary}
+                      placeholder="One or two sentences"
+                      required={summaryRequired}
+                    />
+                    <p class="composer__help">
+                      {summaryRequired
+                        ? "Links need one: it is what readers see on the card before they click through."
+                        : "Shown on cards, in feeds and in search results."}
+                    </p>
+                  </div>
+                {/if}
+
+                {#if usesGallery}
+                  <div class="composer__field">
+                    <ImageGalleryField
+                      bind:items={mediaItems}
+                      forceEmptyHint={galleryEmptyHint && mediaItems.length === 0}
+                    />
+                  </div>
+                {/if}
+
+                <div class="composer__field composer__editor" bind:this={primaryEditorHost}>
+                  {@render linkNoteButton("primary")}
+                  <MarkdownEditor
+                    bind:this={primaryEditor}
+                    bind:value={body}
+                    name="body"
+                    label={meta.bodyLabel}
+                    placeholder={meta.bodyPlaceholder}
+                    minHeight={bodyMinHeight}
+                    required={bodyRequired}
+                    features={FULL_EDITOR_FEATURES}
+                    adapter={editorAttachmentAdapter}
+                    render={primaryPreviewRenderer}
+                    sanitize={fullEditorSanitizer}
+                    embedProviders={SITE_EMBED_PROVIDERS}
+                    onNotice={notifyEditorNotice}
+                  />
+                  <KnowledgeRefEditorOverlay
+                    container={primaryEditorHost}
+                    value={body}
+                    locale={primaryLanguage}
+                    onChange={(next) => (body = next)}
+                    onRequestReplace={(ref) => openKnowledgePicker("primary", ref, "body")}
+                    onNotice={notifyEditorNotice}
+                  />
+                </div>
+              {/if}
+            </div>
+
+            {@render seoFields(
+              "primary_seo",
+              primaryLanguage,
+              seoTitle,
+              seoDescription,
+              (value) => (seoTitle = value),
+              (value) => (seoDescription = value),
+            )}
+          {:else}
+            {#each translations as tr (tr.locale)}
+              {#if tr.locale === activeTab}
+                <div class="composer__fields">
+                  {#if type === "quote"}
+                    <div class="composer__field composer__editor" bind:this={translationEditorHosts[tr.locale]}>
+                      {@render linkNoteButton(tr.locale)}
+                      <MarkdownEditor
+                        bind:this={translationEditors[tr.locale]}
+                        bind:value={tr.body}
+                        name={`trans_body_${tr.locale}`}
+                        label={`Quote content in ${languageName(tr.locale)}`}
+                        placeholder={`The quoted text in ${languageName(tr.locale)}…`}
+                        minHeight="160px"
+                        features={FULL_EDITOR_FEATURES}
+                        adapter={editorAttachmentAdapter}
+                        render={translationPreviewRenderer}
+                        sanitize={fullEditorSanitizer}
+                        embedProviders={SITE_EMBED_PROVIDERS}
+                        onNotice={notifyEditorNotice}
+                      />
+                      <KnowledgeRefEditorOverlay
+                        container={translationEditorHosts[tr.locale] ?? null}
+                        value={tr.body}
+                        locale={tr.locale}
+                        onChange={(next) => (tr.body = next)}
+                        onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "body")}
+                        onNotice={notifyEditorNotice}
+                      />
+                    </div>
+
+                    <div class="composer__field">
+                      <label for={`trans_title_${tr.locale}`} class="composer__label">
+                        Quote author {@render optional()}
+                      </label>
+                      <input
+                        type="text"
+                        id={`trans_title_${tr.locale}`}
+                        bind:value={tr.title}
+                        placeholder={`The author's name in ${languageName(tr.locale)}`}
+                      />
+                    </div>
+
+                    <div class="composer__field composer__editor" bind:this={translationSummaryEditorHosts[tr.locale]}>
+                      <MarkdownEditor
+                        bind:value={tr.summary}
+                        name={`trans_summary_${tr.locale}`}
+                        label="Context (optional)"
+                        placeholder={`Context or commentary in ${languageName(tr.locale)}…`}
+                        minHeight="140px"
+                        features={FULL_EDITOR_FEATURES}
+                        adapter={editorAttachmentAdapter}
+                        render={translationPreviewRenderer}
+                        sanitize={fullEditorSanitizer}
+                        embedProviders={SITE_EMBED_PROVIDERS}
+                        onNotice={notifyEditorNotice}
+                      />
+                      <KnowledgeRefEditorOverlay
+                        container={translationSummaryEditorHosts[tr.locale] ?? null}
+                        value={tr.summary}
+                        locale={tr.locale}
+                        onChange={(next) => (tr.summary = next)}
+                        onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "summary")}
+                        onNotice={notifyEditorNotice}
+                      />
+                    </div>
+                  {:else}
+                    <div class="composer__field">
+                      <label for={`trans_title_${tr.locale}`} class="composer__label">Title</label>
+                      <input
+                        type="text"
+                        id={`trans_title_${tr.locale}`}
+                        class="composer__title-input"
+                        bind:value={tr.title}
+                        placeholder={`The title in ${languageName(tr.locale)}`}
+                      />
+                      <p class="composer__help">A translation is saved once it has a title.</p>
+                    </div>
+
+                    <div class="composer__field">
+                      <label for={`trans_summary_${tr.locale}`} class="composer__label">
+                        Summary {@render optional()}
+                      </label>
+                      <input
+                        type="text"
+                        id={`trans_summary_${tr.locale}`}
+                        bind:value={tr.summary}
+                        placeholder="One or two sentences"
+                      />
+                    </div>
+
+                    <div class="composer__field composer__editor" bind:this={translationEditorHosts[tr.locale]}>
+                      {@render linkNoteButton(tr.locale)}
+                      <MarkdownEditor
+                        bind:this={translationEditors[tr.locale]}
+                        bind:value={tr.body}
+                        name={`trans_body_${tr.locale}`}
+                        label={`${meta.bodyLabel.replace(/ \(optional\)$/, "")} in ${languageName(tr.locale)}`}
+                        placeholder={`Markdown in ${languageName(tr.locale)}…`}
+                        minHeight={bodyMinHeight}
+                        features={FULL_EDITOR_FEATURES}
+                        adapter={editorAttachmentAdapter}
+                        render={translationPreviewRenderer}
+                        sanitize={fullEditorSanitizer}
+                        embedProviders={SITE_EMBED_PROVIDERS}
+                        onNotice={notifyEditorNotice}
+                      />
+                      <KnowledgeRefEditorOverlay
+                        container={translationEditorHosts[tr.locale] ?? null}
+                        value={tr.body}
+                        locale={tr.locale}
+                        onChange={(next) => (tr.body = next)}
+                        onRequestReplace={(ref) => openKnowledgePicker(tr.locale, ref, "body")}
+                        onNotice={notifyEditorNotice}
+                      />
+                    </div>
+                  {/if}
+                </div>
+
+                {@render seoFields(
+                  `trans_seo_${tr.locale}`,
+                  tr.locale,
+                  tr.seoTitle,
+                  tr.seoDescription,
+                  (value) => (tr.seoTitle = value),
+                  (value) => (tr.seoDescription = value),
+                )}
+              {/if}
+            {/each}
           {/if}
-        {/each}
-      {/if}
+        </section>
+      </div>
     </div>
 
     <aside class="composer__meta" aria-label="Post settings" bind:this={rightSidebarEl}>
@@ -1847,352 +2155,252 @@
         onkeydown={onRightResizerKeyDown}
       ></div>
       <div class="composer__meta-body">
-        <div class="form-row">
-        <CoverImageField bind:item={cover} />
-      </div>
-
-      <div class="form-row">
-        <div class="composer__sidebar-label" id="visibility-heading">Visibility</div>
-        <input type="hidden" name="status" value={status} />
-        <div class="composer__status-group" role="radiogroup" aria-labelledby="visibility-heading">
-          <button
-            type="button"
-            class="composer__status-option"
-            data-active={status === "public" ? "true" : undefined}
-            onclick={() => (status = "public")}
-          >
-            <span class="status-option__radio" data-checked={status === "public" ? "true" : undefined}></span>
-            <span class="status-option__content">
-              <span class="status-option__title">🌐 Public</span>
-              <span class="status-option__desc">Visible in feeds & search</span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            class="composer__status-option"
-            data-active={status === "unlisted" ? "true" : undefined}
-            onclick={() => (status = "unlisted")}
-          >
-            <span class="status-option__radio" data-checked={status === "unlisted" ? "true" : undefined}></span>
-            <span class="status-option__content">
-              <span class="status-option__title">🔗 Unlisted</span>
-              <span class="status-option__desc">Only via direct link</span>
-            </span>
-          </button>
-
-          <div
-            class="composer__status-option composer__status-option--protected"
-            data-active={status === "protected" ? "true" : undefined}
-          >
-            <button
-              type="button"
-              class="composer__status-option-btn"
-              onclick={() => (status = "protected")}
-            >
-              <span class="status-option__radio" data-checked={status === "protected" ? "true" : undefined}></span>
-              <span class="status-option__content">
-                <span class="status-option__title">🔒 Protected</span>
-                <span class="status-option__desc">Password required to view</span>
-              </span>
-            </button>
-
-            {#if status === "protected"}
-              <div class="status-option__password-box">
-                <label for="post-password" class="status-option__password-label">
-                  {hasPassword ? "Password (already set)" : "Password *"}
-                </label>
-                <input
-                  type="password"
-                  id="post-password"
-                  name="password"
-                  bind:value={password}
-                  placeholder={hasPassword ? "Leave blank to keep password" : "Enter password for post…"}
-                  autocomplete="new-password"
-                  required={!hasPassword}
-                  class="status-option__password-input"
-                />
-                {#if hasPassword}
-                  <span class="meta" style="font-size:0.7rem;">Password set. Enter new one only to change.</span>
-                {/if}
-              </div>
-            {/if}
-          </div>
-
-          <div
-            class="composer__status-option composer__status-option--protected"
-            data-active={status === "scheduled" ? "true" : undefined}
-          >
-            <button
-              type="button"
-              class="composer__status-option-btn"
-              onclick={selectScheduledStatus}
-            >
-              <span class="status-option__radio" data-checked={status === "scheduled" ? "true" : undefined}></span>
-              <span class="status-option__content">
-                <span class="status-option__title">🗓️ Scheduled</span>
-                <span class="status-option__desc">Publish automatically at a date & time</span>
-              </span>
-            </button>
-
-            {#if status === "scheduled"}
-              <div class="status-option__password-box status-option__schedule-box">
-                <label for="post-scheduled-at" class="status-option__password-label">
-                  Publish date & time *
-                </label>
-                <input
-                  type="datetime-local"
-                  id="post-scheduled-at"
-                  bind:value={scheduledLocal}
-                  required
-                  class="status-option__password-input"
-                />
-                <div class="schedule-presets" role="group" aria-label="Quick schedule presets">
-                  <button
-                    type="button"
-                    class="schedule-preset-btn"
-                    onclick={() => applySchedulePreset("1h")}
-                  >
-                    +1 hour
-                  </button>
-                  <button
-                    type="button"
-                    class="schedule-preset-btn"
-                    onclick={() => applySchedulePreset("tomorrow")}
-                  >
-                    Tomorrow 09:00
-                  </button>
-                  <button
-                    type="button"
-                    class="schedule-preset-btn"
-                    onclick={() => applySchedulePreset("7d")}
-                  >
-                    +7 days
-                  </button>
-                </div>
-                {#if scheduledPreview}
-                  <span class="meta schedule-hint">
-                    Publishes {scheduledPreview}{localTimeZone ? ` (${localTimeZone})` : ""}
-                  </span>
-                {/if}
-              </div>
-            {/if}
-          </div>
-
-          <button
-            type="button"
-            class="composer__status-option"
-            data-active={status === "draft" ? "true" : undefined}
-            onclick={() => (status = "draft")}
-          >
-            <span class="status-option__radio" data-checked={status === "draft" ? "true" : undefined}></span>
-            <span class="status-option__content">
-              <span class="status-option__title">📝 Draft</span>
-              <span class="status-option__desc">Only you (previewable)</span>
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="composer__sidebar-label">Language & Fallbacks</div>
-        <div class="composer__lang-card">
-          <label for="primary_lang_select" class="sidebar-sublabel">Primary Language</label>
-          <select id="primary_lang_select" bind:value={primaryLanguage} class="lang-select">
-            {#each LOCALES as loc}
-              <option value={loc}>{localeFlag(loc)} {localeLabel(loc)} ({loc})</option>
-            {/each}
-          </select>
-
-          <!-- Covered (Native) Languages -->
-          <span class="sidebar-sublabel" style="margin-top: var(--spacing-sm); display: block;">Native Content</span>
-          <div class="lang-status-list">
-            {#each contentLocales as loc}
-              <div class="lang-status-row lang-status-row--covered">
-                <span class="lang-status-title">
-                  <span class="lang-flag">{localeFlag(loc as Locale) || "🌐"}</span>
-                  <span>{localeLabel(loc as Locale) || loc.toUpperCase()}</span>
-                </span>
-                <span class="lang-badge lang-badge--covered">
-                  {loc === primaryLanguage ? "Primary" : "Native"}
-                </span>
-              </div>
-            {/each}
-          </div>
-
-          <!-- Missing Translations & Fallback Setup -->
-          {#if allLocalesCovered}
-            <div class="lang-all-covered-box">
-              <span aria-hidden="true">✨</span>
-              <span>All website languages have native content. No fallbacks needed.</span>
+        <section class="composer__section" aria-labelledby="visibility-heading">
+          <h2 class="composer__section-title" id="visibility-heading">Visibility</h2>
+          <input type="hidden" name="status" value={status} />
+          <div class="composer__vis" role="group" aria-labelledby="visibility-heading">
+            <div class="composer__vis-item" data-active={status === "public" ? "true" : undefined}>
+              {@render visibilityButton("public", "globe", "Public", "On the site and in feeds.", () => (status = "public"))}
             </div>
+
+            <div class="composer__vis-item" data-active={status === "unlisted" ? "true" : undefined}>
+              {@render visibilityButton("unlisted", "link", "Unlisted", "Only people with the link.", () => (status = "unlisted"))}
+            </div>
+
+            <div class="composer__vis-item" data-active={status === "protected" ? "true" : undefined}>
+              {@render visibilityButton("protected", "lock", "Protected", "Readers need a password.", () => (status = "protected"))}
+              {#if status === "protected"}
+                <div class="composer__vis-panel">
+                  <label for="post-password" class="composer__label">
+                    {hasPassword ? "New password" : "Password"}
+                    {#if hasPassword}{@render optional()}{/if}
+                  </label>
+                  <input
+                    type="password"
+                    id="post-password"
+                    name="password"
+                    bind:value={password}
+                    placeholder={hasPassword ? "Leave empty to keep the current one" : "Choose a password"}
+                    autocomplete="new-password"
+                    required={!hasPassword}
+                  />
+                  {#if hasPassword}
+                    <p class="composer__help">A password is already set. Type a new one only to change it.</p>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+
+            <div class="composer__vis-item" data-active={status === "scheduled" ? "true" : undefined}>
+              {@render visibilityButton("scheduled", "calendar", "Scheduled", "Goes public at a set time.", selectScheduledStatus)}
+              {#if status === "scheduled"}
+                <div class="composer__vis-panel">
+                  <label for="post-scheduled-at" class="composer__label">Publish on</label>
+                  <input
+                    type="datetime-local"
+                    id="post-scheduled-at"
+                    bind:value={scheduledLocal}
+                    required
+                  />
+                  <div class="composer__presets" role="group" aria-label="Quick times">
+                    <button type="button" class="dash-btn" data-variant="secondary" data-size="sm" onclick={() => applySchedulePreset("1h")}>
+                      In 1 hour
+                    </button>
+                    <button type="button" class="dash-btn" data-variant="secondary" data-size="sm" onclick={() => applySchedulePreset("tomorrow")}>
+                      Tomorrow 09:00
+                    </button>
+                    <button type="button" class="dash-btn" data-variant="secondary" data-size="sm" onclick={() => applySchedulePreset("7d")}>
+                      In a week
+                    </button>
+                  </div>
+                  {#if scheduledPreview}
+                    <p class="composer__help">
+                      Goes public {scheduledPreview}{localTimeZone ? ` (${localTimeZone})` : ""}.
+                    </p>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+
+            <div class="composer__vis-item" data-active={status === "draft" ? "true" : undefined}>
+              {@render visibilityButton("draft", "edit", "Draft", "Only you can see it.", () => (status = "draft"))}
+            </div>
+          </div>
+        </section>
+
+        <section class="composer__section">
+          <SlugField
+            initialSlug={initialSlug}
+            {originalSlug}
+            {excludeId}
+            title={mode === "create" ? title : undefined}
+            initialConflict={liveSlugConflict}
+            {aliases}
+            autoFromTitle={mode === "create"}
+          />
+        </section>
+
+        <section class="composer__section">
+          <div class="composer__field">
+            <label for="tags" class="composer__label">Tags {@render optional()}</label>
+            <input
+              type="text"
+              id="tags"
+              name="tags"
+              bind:value={tags}
+              placeholder="astro, vietnam, life"
+              list="tag-suggestions"
+              autocomplete="off"
+            />
+            <datalist id="tag-suggestions">
+              {#each tagSuggestions as suggestion (suggestion)}
+                <option value={suggestion}></option>
+              {/each}
+            </datalist>
+            <p class="composer__help">Separate tags with commas.</p>
+          </div>
+        </section>
+
+        <section class="composer__section">
+          <CoverImageField bind:item={cover} />
+        </section>
+
+        <section class="composer__section" aria-labelledby="languages-heading">
+          <h2 class="composer__section-title" id="languages-heading">Languages</h2>
+          <div class="composer__field">
+            <label for="primary_lang_select" class="composer__label">Written in</label>
+            <span class="composer__select">
+              <select id="primary_lang_select" bind:value={primaryLanguage}>
+                {#each LOCALES as loc}
+                  <option value={loc}>{languageName(loc)} ({loc})</option>
+                {/each}
+              </select>
+              <DashIcon name="chevrons-up-down" size={14} />
+            </span>
+          </div>
+
+          <div class="composer__lang-list" role="list" aria-label="Languages this post is written in">
+            {#each contentLocales as loc}
+              <div class="composer__lang-row" role="listitem">
+                {@render languageChip(loc)}
+                <span class="composer__lang-name">{languageName(loc)}</span>
+                <span class="badge badge--public">{loc === primaryLanguage ? "Primary" : "Translated"}</span>
+              </div>
+            {/each}
+          </div>
+
+          {#if allLocalesCovered}
+            <p class="composer__state composer__lang-done" data-state="saved">
+              <DashIcon name="circle-check" size={15} />
+              <span>Written in every site language. No fallbacks needed.</span>
+            </p>
           {:else}
-            <span class="sidebar-sublabel" style="margin-top: var(--spacing-sm); display: block;">Missing Translations</span>
-            <div class="lang-missing-list">
+            <h3 class="composer__sub-title">Not translated yet</h3>
+            <p class="composer__help composer__help--tight">
+              Ticked languages show the post in a fallback language. Unticked ones hide it from readers in that language.
+            </p>
+            <div class="composer__lang-list">
               {#each missingLocales as loc}
                 {@const isAllowed = allowedLanguages.includes(loc)}
-                <div class="lang-missing-item" data-allowed={isAllowed ? "true" : "false"}>
-                  <div class="lang-missing-header">
-                    <label class="lang-missing-toggle">
-                      <input
-                        type="checkbox"
-                        checked={isAllowed}
-                        onchange={() => toggleMissingLangAllowed(loc)}
-                      />
-                      <span class="lang-status-title">
-                        <span class="lang-flag">{localeFlag(loc as Locale) || "🌐"}</span>
-                        <span>{localeLabel(loc as Locale) || loc.toUpperCase()}</span>
-                      </span>
-                    </label>
+                <div class="composer__lang-missing" data-allowed={isAllowed ? "true" : "false"}>
+                  <label class="composer__check">
+                    <input
+                      type="checkbox"
+                      checked={isAllowed}
+                      onchange={() => toggleMissingLangAllowed(loc)}
+                    />
+                    {@render languageChip(loc)}
+                    <span class="composer__lang-name">{languageName(loc)}</span>
                     {#if !isAllowed}
-                      <span class="lang-badge lang-badge--hidden">Hidden</span>
+                      <span class="badge">Hidden</span>
                     {/if}
-                  </div>
+                  </label>
 
                   {#if isAllowed}
-                    <div class="lang-fallback-row">
-                      <span class="lang-fallback-label">Fallback:</span>
-                      <select
-                        class="lang-fallback-select"
-                        value={getEffectiveFallback(loc)}
-                        onchange={(e) => onFallbackChange(loc, e.currentTarget.value)}
-                      >
-                        {#each contentLocales as cloc}
-                          <option value={cloc}>
-                            {localeFlag(cloc as Locale)} {localeLabel(cloc as Locale)} {cloc === primaryLanguage ? "(Primary)" : ""}
-                          </option>
-                        {/each}
-                      </select>
-                    </div>
+                    <label class="composer__fallback">
+                      <span>Shows</span>
+                      <span class="composer__select composer__select--sm">
+                        <select
+                          value={getEffectiveFallback(loc)}
+                          onchange={(e) => onFallbackChange(loc, e.currentTarget.value)}
+                        >
+                          {#each contentLocales as cloc}
+                            <option value={cloc}>
+                              {languageName(cloc)}{cloc === primaryLanguage ? " (primary)" : ""}
+                            </option>
+                          {/each}
+                        </select>
+                        <DashIcon name="chevrons-up-down" size={14} />
+                      </span>
+                    </label>
                   {/if}
                 </div>
               {/each}
             </div>
           {/if}
-        </div>
-      </div>
+        </section>
 
-      <div class="form-row">
-        <SlugField
-          initialSlug={initialSlug}
-          {originalSlug}
-          {excludeId}
-          title={mode === "create" ? title : undefined}
-          initialConflict={liveSlugConflict}
-          {aliases}
-          autoFromTitle={mode === "create"}
-        />
-      </div>
-
-      <div class="form-row">
-        <label for="tags">Tags (comma-separated)</label>
-        <input
-          type="text"
-          id="tags"
-          name="tags"
-          bind:value={tags}
-          placeholder="astro, vietnam, life…"
-          list="tag-suggestions"
-        />
-        <datalist id="tag-suggestions">
-          {#each tagSuggestions as suggestion (suggestion)}
-            <option value={suggestion}></option>
-          {/each}
-        </datalist>
-      </div>
-
-      <div class="form-row">
-        <div class="composer__sidebar-label" id="posse-heading">POSSE — Cross-post to</div>
-        <div class="posse-checks" role="group" aria-labelledby="posse-heading">
-          <label class="check-label">
-            <input type="checkbox" name="posse_x" value="1" checked={!!initialPosse.x} />
-            <span>𝕏 (Twitter)</span>
-            {#if posseConfigured.x != null}
-              <span class="posse-status">{posseConfigured.x ? "ready" : "not configured"}</span>
-            {/if}
-          </label>
-          <label class="check-label">
-            <input type="checkbox" name="posse_facebook" value="1" checked={!!initialPosse.facebook} />
-            <span>Facebook</span>
-            {#if posseConfigured.facebook != null}
-              <span class="posse-status">{posseConfigured.facebook ? "ready" : "not configured"}</span>
-            {/if}
-          </label>
-          <label class="check-label">
-            <input type="checkbox" name="posse_zalo" value="1" checked={!!initialPosse.zalo} />
-            <span>Zalo OA</span>
-            {#if posseConfigured.zalo != null}
-              <span class="posse-status">{posseConfigured.zalo ? "ready" : "not configured"}</span>
-            {/if}
-          </label>
-          <label class="check-label">
-            <input type="checkbox" name="posse_linkedin" value="1" checked={!!initialPosse.linkedin} />
-            <span>LinkedIn</span>
-            {#if posseConfigured.linkedin != null}
-              <span class="posse-status">{posseConfigured.linkedin ? "ready" : "not configured"}</span>
-            {/if}
-          </label>
-        </div>
-        {#if status === "scheduled"}
-          <p class="posse-dry-run meta">
-            Selected channels will cross-post automatically when scheduled time arrives.
+        <section class="composer__section" aria-labelledby="posse-heading">
+          <h2 class="composer__section-title" id="posse-heading">Cross-post</h2>
+          <p class="composer__help composer__help--tight">
+            {status === "scheduled"
+              ? "Ticked channels get the post when the scheduled time arrives."
+              : "Ticked channels get the post when it becomes public."}
           </p>
-        {/if}
-        {#if posseDryRun}
-          <p class="posse-dry-run meta">
-            POSSE dry-run is on — posts will not leave this server.
-          </p>
-        {/if}
-        <div class="posse-test">
+          <div class="composer__checks" role="group" aria-labelledby="posse-heading">
+            {#each POSSE_CHANNELS as [channel, channelLabel] (channel)}
+              <label class="composer__check">
+                <input type="checkbox" name={`posse_${channel}`} value="1" checked={!!initialPosse[channel]} />
+                <span class="composer__check-label">{channelLabel}</span>
+                {#if posseConfigured[channel] != null}
+                  <span class="dash-state" data-state={posseConfigured[channel] ? "ok" : undefined}>
+                    <DashIcon name={posseConfigured[channel] ? "circle-check" : "circle-minus"} size={14} />
+                    {posseConfigured[channel] ? "Ready" : "Not set up"}
+                  </span>
+                {/if}
+              </label>
+            {/each}
+          </div>
+          {#if posseDryRun}
+            <p class="composer__help">Dry run is on: nothing leaves this server.</p>
+          {/if}
           <button
             type="button"
+            class="dash-btn composer__posse-test"
             data-variant="secondary"
             data-size="sm"
             disabled={saving || posseVerifying}
             onclick={onTestPosseCredentials}
           >
-            {posseVerifying ? "Testing…" : "Test credentials"}
+            {#if posseVerifying}
+              <span class="composer__spinner" aria-hidden="true"></span>
+              Testing…
+            {:else}
+              <DashIcon name="plug" size={15} />
+              Test connections
+            {/if}
           </button>
-        </div>
-      </div>
-      </div>
-
-      <div class="composer__submit row-actions">
-        {#if mode === "create"}
-          <button type="submit" name="action" value="save" disabled={saving} style="width:100%;">
-            {status === "draft"
-              ? "📝 Save Draft"
-              : status === "scheduled"
-                ? "🗓️ Schedule Post"
-                : status === "public"
-                  ? "🚀 Save & Publish"
-                  : "💾 Save Post"}
-          </button>
-        {:else}
-          <button type="submit" name="action" value="save" disabled={saving} style="width:100%;">
-            {status === "scheduled" ? "🗓️ Update Schedule" : "💾 Save Changes"}
-          </button>
-          {#if initialSlug}
-            <a
-              href={`/posts/${initialSlug}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="btn"
-              data-variant="ghost"
-              data-size="sm"
-              style="width:100%; text-align:center;"
-            >
-              👁️ Preview Post
-            </a>
-          {/if}
-        {/if}
+        </section>
       </div>
     </aside>
   </div>
 </form>
 
 {#if deleteAction}
-  <form id={deleteFormId} method="post" action={deleteAction} hidden></form>
+  <form
+    id={deleteFormId}
+    method="post"
+    action={deleteAction}
+    hidden
+    data-confirm={`“${title || "Untitled"}” and its translations and comments are deleted for good. This cannot be undone.`}
+    data-confirm-title="Delete this post?"
+    data-confirm-label="Delete"
+    data-confirm-tone="danger"
+    onsubmit={(e) => {
+      // Second pass, after the confirm dialog: the page is going away on purpose.
+      if (e.currentTarget.dataset.confirmed === "true") leaving = true
+    }}
+  ></form>
 {/if}
 
 <KnowledgeRefPickerModal
@@ -2229,152 +2437,138 @@
 />
 
 <style>
+  /*
+   * Post editor. Built on the console tokens in styles/dash.css: selection is a fill and a
+   * heavier weight (never a coloured edge), controls are 40px on touch, motion is short.
+   */
   .composer {
+    --composer-bar-h: 52px;
+    --composer-tool-h: 30px;
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
     container: composer / inline-size;
+    font-size: var(--dash-text);
   }
 
-  .composer__edit-bar {
-    margin-bottom: var(--spacing-md);
-    justify-content: space-between;
+  @media (pointer: coarse) {
+    .composer {
+      --composer-bar-h: 56px;
+      --composer-tool-h: 40px;
+    }
   }
 
-  .composer__preview-bar {
-    margin-bottom: var(--spacing-md);
-    background: var(--color-surface);
-    padding: var(--spacing-sm) var(--spacing-md);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--color-border);
-    align-items: center;
-  }
-
-  .composer__preview-label {
-    font-size: 0.8rem;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-
-  .composer__preview-input {
-    flex: 1;
-    min-width: 0;
-    font-size: 0.8rem;
-  }
-
-  .composer__lily-bar {
+  /* ── Sticky save bar ── */
+  .composer__bar {
+    position: sticky;
+    top: var(--dash-topbar-height, 56px);
+    z-index: 15;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--spacing-md);
-    flex-wrap: wrap;
-    margin-bottom: var(--spacing-md);
-    padding: var(--spacing-sm) var(--spacing-md);
-    border-radius: var(--radius-md);
-    border: 1px solid color-mix(in srgb, var(--color-tertiary) 35%, var(--color-border));
-    background: color-mix(in srgb, var(--color-tertiary) 7%, var(--color-surface));
-    font-size: 0.86rem;
+    gap: 12px;
+    min-height: var(--composer-bar-h);
+    padding: 0 28px 0 20px;
+    background: color-mix(in oklab, var(--color-surface) 92%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px);
+    -webkit-backdrop-filter: saturate(1.4) blur(10px);
+    border-bottom: 1px solid var(--color-border);
   }
 
-  .composer__lily-bar[data-state="error"] {
-    border-color: color-mix(in srgb, #ef4444 45%, var(--color-border));
-    background: color-mix(in srgb, #ef4444 7%, var(--color-surface));
-  }
-
-  .composer__lily-content {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-sm);
-    min-width: 0;
-    flex: 1;
-  }
-
-  .composer__lily-content > span:last-child {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .composer__lily-actions {
+  .composer__bar-lead,
+  .composer__bar-actions {
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .composer__bar-lead {
+    flex: 1;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .composer__bar-actions {
     flex-shrink: 0;
   }
 
-  .composer__lily-spinner {
-    width: 16px;
-    height: 16px;
-    border: 2px solid color-mix(in srgb, var(--color-tertiary) 25%, transparent);
-    border-top-color: var(--color-tertiary);
+  .composer__bar-title {
+    flex-shrink: 0;
+    color: var(--color-primary);
+    font-size: var(--dash-text);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .composer__bar-narrow {
+    display: none;
+  }
+
+  .composer__save {
+    min-width: 96px;
+    margin-left: 4px;
+  }
+
+  .composer__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    color: var(--color-secondary);
+    font-size: var(--dash-text-sm);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .composer__state-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .composer__state[data-state="saved"] :global(.dash-icon) {
+    color: var(--dash-good);
+  }
+
+  .composer__state[data-state="dirty"] {
+    color: var(--color-primary);
+  }
+
+  .composer__state[data-state="failed"] {
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    background: var(--dash-urgent-soft);
+    color: var(--dash-urgent);
+    font-weight: 550;
+  }
+
+  .composer__dot {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
     border-radius: 50%;
-    animation: lily-spin 0.8s linear infinite;
-    flex-shrink: 0;
+    background: var(--dash-soon);
   }
 
-  @keyframes lily-spin {
+  .composer__spinner {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    border: 2px solid color-mix(in oklab, currentColor 25%, transparent);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: composer-spin 0.8s linear infinite;
+  }
+
+  @keyframes composer-spin {
     to {
       transform: rotate(360deg);
     }
   }
 
-  .composer__type {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-bottom: var(--spacing-sm);
-  }
-
-  .composer__type-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .composer__type-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    font-size: 0.85rem;
-    font-weight: 500;
-    color: var(--color-primary);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-
-  .composer__type-chip:hover {
-    border-color: color-mix(in srgb, var(--color-tertiary) 50%, var(--color-border));
-  }
-
-  .composer__type-chip--active {
-    border-color: var(--color-tertiary);
-    background: color-mix(in srgb, var(--color-tertiary) 14%, var(--color-surface));
-  }
-
-  .composer__type-hint {
-    margin: 0;
-  }
-
-  .composer__url-row {
-    display: flex;
-    gap: 8px;
-    align-items: stretch;
-  }
-
-  .composer__url-row input {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .composer__url-row button {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-
+  /* ── Layout ── */
   .composer__grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--dash-right-sidebar-width, 300px);
@@ -2385,23 +2579,502 @@
   }
 
   .composer__main {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
     min-width: 0;
-    padding: var(--spacing-lg);
+    padding: 24px 28px 64px;
   }
 
-  .composer__meta {
-    background: var(--color-surface);
-    border-left: 1px solid var(--color-border);
+  .composer__column {
     display: flex;
     flex-direction: column;
-    position: sticky;
-    top: var(--dash-topbar-height, 52px);
-    height: calc(100dvh - var(--dash-topbar-height, 52px));
-    overflow: visible;
+    gap: 16px;
+    width: 100%;
+    max-width: 920px;
+    margin: 0 auto;
+  }
+
+  /* ── Labels, help text and inputs ── */
+  .composer :global(label),
+  .composer :global(.cover-field__label) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--color-primary);
+    font-size: var(--dash-text-sm);
+    font-weight: 550;
+    letter-spacing: 0;
+    line-height: 1.4;
+    text-transform: none;
+  }
+
+  .composer__optional {
+    color: var(--color-secondary);
+    font-size: var(--dash-text-xs);
+    font-weight: 450;
+  }
+
+  .composer__field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     min-width: 0;
+  }
+
+  .composer__help {
+    max-width: 68ch;
+    margin: 0;
+    color: var(--color-secondary);
+    font-size: var(--dash-text-xs);
+    line-height: 1.5;
+    letter-spacing: 0;
+    text-wrap: pretty;
+  }
+
+  .composer__help--tight {
+    margin-top: -4px;
+  }
+
+  .composer__field > input,
+  .composer__field > textarea,
+  .composer__url-row > input,
+  .composer__vis-panel > input,
+  .composer__select > select,
+  .composer :global(.slug-field__input-wrap input) {
+    min-height: 40px;
+    padding: 8px 12px;
+    border-color: var(--color-border-strong);
+    font-size: 0.9375rem;
+  }
+
+  .composer__field > textarea {
+    min-height: 4.5rem;
+    line-height: 1.5;
+  }
+
+  .composer__vis-panel > input[type="datetime-local"] {
+    width: 100%;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-family: inherit;
+  }
+
+  .composer .composer__title-input {
+    padding: 10px 12px;
+    font-size: 1.1875rem;
+    font-weight: 650;
+    letter-spacing: -0.012em;
+  }
+
+  .composer__title-input::placeholder {
+    font-weight: 500;
+  }
+
+  @media (pointer: coarse) {
+    .composer__field > input,
+    .composer__field > textarea,
+    .composer__url-row > input,
+    .composer__vis-panel > input,
+    .composer__select > select,
+    .composer :global(.slug-field__input-wrap input) {
+      font-size: 16px;
+    }
+
+    .composer .composer__title-input {
+      font-size: 1.1875rem;
+    }
+  }
+
+  .composer__url-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .composer__url-row > input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .composer__url-row > :global(.dash-btn) {
+    height: auto;
+    min-height: 40px;
+    flex-shrink: 0;
+  }
+
+  .composer__select {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .composer__select > select {
+    padding-right: 32px;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+  }
+
+  .composer__select > :global(.dash-icon) {
+    position: absolute;
+    right: 10px;
+    color: var(--color-secondary);
+    pointer-events: none;
+  }
+
+  .composer__select--sm {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .composer__select--sm > select {
+    min-height: 32px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: var(--dash-text-sm);
+  }
+
+  @media (pointer: coarse) {
+    .composer__select--sm > select {
+      min-height: 40px;
+      font-size: 16px;
+    }
+  }
+
+  /* ── Notices (preview link, Lily) ── */
+  .composer__notice {
+    display: flex;
+    align-items: center;
+    gap: 10px 12px;
+    flex-wrap: wrap;
+    padding: 10px 12px 10px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .composer__notice-icon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: var(--radius-md);
+    background: var(--dash-setup-soft);
+    color: var(--dash-setup);
+  }
+
+  .composer__notice[data-tone="ai"] .composer__notice-icon {
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+  }
+
+  .composer__notice[data-tone="error"] .composer__notice-icon {
+    background: var(--dash-urgent-soft);
+    color: var(--dash-urgent);
+  }
+
+  .composer__notice-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .composer .composer__notice-title {
+    color: var(--color-primary);
+    font-size: var(--dash-text-sm);
+    font-weight: 600;
+  }
+
+  .composer__notice-detail {
+    color: var(--color-secondary);
+    font-size: var(--dash-text-xs);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .composer__notice-link,
+  .composer__notice-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .composer__notice-link {
+    flex: 1 1 300px;
+    min-width: 0;
+  }
+
+  .composer__notice-link > input {
+    flex: 1;
+    min-width: 0;
+    height: var(--dash-control-h);
+    padding: 0 10px;
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-subtle);
+    color: var(--color-secondary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: var(--dash-text-xs);
+    text-overflow: ellipsis;
+  }
+
+  /* ── Type picker ── */
+  .composer__type {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .composer__type-seg {
+    width: fit-content;
+  }
+
+  /* ── Content card ── */
+  .composer__card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .composer__tabs-wrap,
+  .composer__tabs,
+  .composer__card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .composer__card-actions {
+    gap: 6px;
+  }
+
+  .composer__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 10px 0 8px;
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-secondary);
+    font-size: var(--dash-text-sm);
+    font-weight: 500;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .composer__tab:hover {
+    opacity: 1;
+    background: var(--dash-fill-hover);
+    color: var(--color-primary);
+  }
+
+  .composer__tab:active {
+    transform: none;
+    filter: none;
+  }
+
+  .composer__tab[aria-selected="true"] {
+    background: var(--dash-fill-active);
+    color: var(--color-primary);
+    font-weight: 650;
+  }
+
+  .composer__tab-note {
+    color: var(--color-secondary);
+    font-size: 0.6875rem;
+    font-weight: 500;
+  }
+
+  .composer__lang-code {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 18px;
+    padding: 0 4px;
+    flex-shrink: 0;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-secondary);
+    font-size: 0.625rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  .composer .composer__add-lang {
+    position: relative;
+    gap: 4px;
+    height: 32px;
+    padding-left: 8px;
+    border-radius: var(--radius-md);
+    color: var(--color-secondary);
+    font-weight: 500;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .composer .composer__add-lang:hover,
+  .composer .composer__add-lang:focus-within {
+    background: var(--dash-fill-hover);
+    color: var(--color-primary);
+  }
+
+  .composer__add-lang > select {
+    width: auto;
+    height: 100%;
+    padding: 0 10px 0 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: var(--dash-text-sm);
+    font-weight: 500;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .composer__tab,
+    .composer .composer__add-lang {
+      height: 40px;
+    }
+
+    .composer__add-lang > select {
+      font-size: 16px;
+    }
+  }
+
+  .composer__fields {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 18px 16px 20px;
+  }
+
+  /* The "link a note" tool shares a line with the editor's own label. */
+  .composer__editor {
+    position: relative;
+  }
+
+  .composer__editor-tool {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+  }
+
+  .composer__editor :global(.markdown-editor__label) {
+    min-height: var(--composer-tool-h);
+  }
+
+  /* The editor's selected tab is the lighter, heavier one: no accent line on top of it. */
+  .composer :global(.markdown-editor__tab[aria-selected="true"]::after) {
+    display: none;
+  }
+
+  /* On touch screens the editor's own toolbar gets 40px targets too. */
+  @media (pointer: coarse) {
+    .composer :global(.markdown-editor .carta-theme__github .carta-toolbar) {
+      height: 44px !important;
+      min-height: 44px !important;
+      max-height: 44px !important;
+    }
+
+    .composer :global(.markdown-editor .carta-theme__github button.carta-icon) {
+      width: 40px;
+      min-width: 40px;
+      height: 40px;
+      margin-left: 0;
+    }
+  }
+
+  /* ── Search engine listing ── */
+  .composer__seo {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .composer__seo-summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 0 16px 0 12px;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    color: var(--color-primary);
+    font-size: var(--dash-text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .composer__seo-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .composer__seo[open] > .composer__seo-summary {
+    border-radius: 0;
+  }
+
+  .composer__seo-summary :global(.composer__seo-chevron) {
+    color: var(--color-secondary);
+    transition: transform 160ms var(--ease-out);
+  }
+
+  .composer__seo[open] > .composer__seo-summary :global(.composer__seo-chevron) {
+    transform: rotate(90deg);
+  }
+
+  .composer__seo-state {
+    margin-left: auto;
+    overflow: hidden;
+    color: var(--color-secondary);
+    font-size: var(--dash-text-xs);
+    font-weight: 450;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .composer__seo-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 6px 16px 20px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .composer__seo-summary:hover {
+      background: var(--color-surface-subtle);
+    }
+  }
+
+  /* ── Settings sidebar ── */
+  .composer__meta {
+    position: sticky;
+    top: calc(var(--dash-topbar-height, 56px) + var(--composer-bar-h));
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--dash-topbar-height, 56px) - var(--composer-bar-h));
+    min-width: 0;
+    overflow: visible;
+    border-left: 1px solid var(--color-border);
+    background: var(--color-surface);
   }
 
   .composer__meta-resizer {
@@ -2425,7 +3098,12 @@
     transition: background-color 0.15s ease;
   }
 
-  .composer__meta-resizer:hover::after,
+  @media (hover: hover) and (pointer: fine) {
+    .composer__meta-resizer:hover::after {
+      background: var(--color-border-strong);
+    }
+  }
+
   .composer__meta-resizer:focus-visible::after,
   .composer__meta-resizer[data-resizing="true"]::after {
     background: var(--color-tertiary);
@@ -2437,497 +3115,285 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
-    padding: var(--spacing-md);
+  }
+
+  .composer__section {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-  }
-
-  .composer__sidebar-label {
-    font-size: var(--font-size-label, 0.75rem);
-    color: var(--color-secondary);
-    text-transform: uppercase;
-    letter-spacing: var(--letter-spacing-label, 0.04em);
-    font-weight: 500;
-    margin-bottom: 4px;
-  }
-
-  .composer__status-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .composer__status-option {
-    display: flex;
-    align-items: flex-start;
     gap: 10px;
-    padding: 8px 10px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    background: var(--color-surface);
-    transition:
-      border-color var(--press-dur) var(--press-ease),
-      background-color var(--press-dur) var(--press-ease);
-    text-align: left;
-    width: 100%;
-    color: inherit;
-    font-family: inherit;
+    padding: 16px;
+    border-top: 1px solid var(--color-border);
   }
 
-  .composer__status-option--protected {
-    display: flex;
-    flex-direction: column;
-    padding: 0;
+  .composer__section:first-child {
+    border-top: none;
+  }
+
+  .composer__section-title,
+  .composer__sub-title {
+    margin: 0;
+    color: var(--color-primary);
+    font-size: var(--dash-text-sm);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+
+  .composer__sub-title {
+    margin-top: 6px;
+    font-weight: 550;
+  }
+
+  /* Visibility: one list, the chosen row is filled and heavier. */
+  .composer__vis {
     overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
   }
 
-  .composer__status-option-btn {
+  .composer__vis-item + .composer__vis-item {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .composer__vis-item[data-active="true"] {
+    background: var(--dash-fill-hover);
+  }
+
+  .composer__vis-btn {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 10px;
+    width: 100%;
+    min-height: 52px;
     padding: 8px 10px;
     border: none;
+    border-radius: 0;
     background: transparent;
-    cursor: pointer;
-    text-align: left;
-    width: 100%;
     color: inherit;
-    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    text-align: left;
+    white-space: normal;
+    transition: background-color 120ms ease;
   }
 
-  .status-option__radio {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    border: 2px solid var(--color-border);
-    margin-top: 2px;
+  .composer__vis-btn:hover {
+    opacity: 1;
+  }
+
+  .composer__vis-btn:active {
+    transform: none;
+    filter: none;
+    background: var(--dash-fill-active);
+  }
+
+  .composer__vis-btn:focus-visible {
+    outline-offset: -2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .composer__vis-btn:hover {
+      background: var(--dash-fill-hover);
+    }
+  }
+
+  .composer__vis-icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
     flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    border-radius: var(--radius-md);
+    background: var(--dash-fill-hover);
+    color: var(--color-secondary);
     transition:
-      border-color 150ms ease,
-      background-color 150ms ease,
-      box-shadow 150ms ease;
+      background-color 120ms ease,
+      color 120ms ease;
   }
 
-  .status-option__radio[data-checked="true"] {
-    border-color: var(--color-tertiary);
-    background: var(--color-tertiary);
-    box-shadow: inset 0 0 0 3px var(--color-surface);
+  .composer__vis-btn[aria-pressed="true"] .composer__vis-icon {
+    background: var(--color-primary);
+    color: var(--color-surface);
   }
 
-  .composer__status-option:hover,
-  .composer__status-option-btn:hover {
-    border-color: color-mix(in srgb, var(--color-tertiary) 40%, var(--color-border));
-  }
-
-  .composer__status-option[data-active="true"],
-  .composer__status-option--protected[data-active="true"] {
-    border-color: var(--color-tertiary);
-    background: color-mix(in srgb, var(--color-tertiary) 8%, var(--color-surface));
-  }
-
-  .status-option__content {
+  .composer__vis-text {
     display: flex;
     flex-direction: column;
     gap: 1px;
     flex: 1;
+    min-width: 0;
   }
 
-  .status-option__title {
-    font-size: 0.85rem;
-    font-weight: 600;
+  .composer__vis-title {
     color: var(--color-primary);
-  }
-
-  .status-option__desc {
-    font-size: 0.72rem;
-    color: var(--color-secondary);
-    line-height: 1.25;
-  }
-
-  .status-option__password-box {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 8px 10px 10px 10px;
-    border-top: 1px dashed color-mix(in srgb, var(--color-tertiary) 40%, var(--color-border));
-    background: color-mix(in srgb, var(--color-tertiary) 5%, var(--color-surface));
-  }
-
-  .status-option__password-label {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--color-primary);
-  }
-
-  .status-option__password-input {
-    width: 100%;
-    font-size: 0.82rem;
-    padding: 6px 8px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-  }
-
-  .status-option__schedule-box {
-    gap: 6px;
-  }
-
-  .schedule-presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  .schedule-preset-btn {
-    padding: 2px 7px;
-    font-size: 0.7rem;
+    font-size: var(--dash-text-sm);
     font-weight: 500;
-    color: var(--color-secondary);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-  }
-
-  .schedule-preset-btn:hover {
-    color: var(--color-primary);
-    border-color: var(--color-tertiary);
-  }
-
-  .schedule-hint {
-    font-size: 0.7rem;
-    line-height: 1.3;
-  }
-
-  .posse-checks {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .check-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.875rem;
-    color: var(--color-primary);
-    text-transform: none;
-    letter-spacing: 0;
-    font-weight: 400;
-    cursor: pointer;
-  }
-
-  .check-label input[type="checkbox"] {
-    width: auto;
-    padding: 0;
-    border: none;
-    accent-color: var(--color-tertiary);
-  }
-
-  .posse-status {
-    margin-left: auto;
-    font-size: 0.75rem;
-    color: var(--color-secondary);
-    text-transform: none;
-    letter-spacing: 0;
-    font-weight: 400;
-  }
-
-  .posse-dry-run {
-    margin: 8px 0 0;
     line-height: 1.35;
   }
 
-  .posse-test {
-    margin-top: 8px;
+  .composer__vis-btn[aria-pressed="true"] .composer__vis-title {
+    font-weight: 650;
   }
 
-  .composer__submit {
+  .composer__vis-desc {
+    color: var(--color-secondary);
+    font-size: var(--dash-text-xs);
+    line-height: 1.35;
+  }
+
+  .composer__vis-mark {
+    display: grid;
+    place-items: center;
+    width: 18px;
     flex-shrink: 0;
-    padding: var(--spacing-sm) var(--spacing-md);
+    color: var(--color-tertiary);
+  }
+
+  .composer__vis-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 4px 10px 12px 50px;
+  }
+
+  .composer__presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Languages */
+  .composer__lang-list {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .composer__lang-row,
+  .composer__lang-missing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 10px;
+  }
+
+  .composer__lang-row + .composer__lang-row,
+  .composer__lang-missing + .composer__lang-missing {
     border-top: 1px solid var(--color-border);
-    background: var(--color-surface);
+  }
+
+  .composer__lang-missing {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
-  }
-
-  .composer__trans-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-sm);
-    padding: 6px 8px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    margin-bottom: var(--spacing-sm);
-    flex-wrap: wrap;
-  }
-
-  .trans-tabs-list {
-    display: flex;
-    align-items: center;
     gap: 4px;
-    flex-wrap: wrap;
   }
 
-  .trans-tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-    background: transparent;
-    font-size: 0.82rem;
+  .composer__lang-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-primary);
+    font-size: var(--dash-text-sm);
     font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .composer__lang-missing[data-allowed="false"] .composer__lang-name {
     color: var(--color-secondary);
-    cursor: pointer;
-    transition:
-      color 150ms ease,
-      background-color 150ms ease;
   }
 
-  .trans-tab-btn:hover {
-    color: var(--color-primary);
-    background: var(--color-bg-subtle, rgba(0,0,0,0.03));
+  .composer__lang-done {
+    align-items: flex-start;
+    line-height: 1.45;
   }
 
-  .trans-tab-btn--active {
-    color: var(--color-primary);
-    background: var(--color-bg);
-    border-color: var(--color-border);
-    font-weight: 600;
-    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05));
+  .composer__lang-done :global(.dash-icon) {
+    margin-top: 2px;
   }
 
-  .tab-flag {
-    font-size: 0.95rem;
-  }
-
-  .tab-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #10b981;
-    display: inline-block;
-  }
-
-  .trans-add-dropdown {
-    position: relative;
-    display: inline-block;
-  }
-
-  .trans-add-select {
-    padding: 4px 8px;
-    font-size: 0.78rem;
+  .composer .composer__fallback {
+    gap: 8px;
+    padding-left: 24px;
     color: var(--color-secondary);
-    background: transparent;
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius-sm);
+    font-size: var(--dash-text-xs);
+    font-weight: 450;
+  }
+
+  /* Checkbox rows */
+  .composer__checks {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .composer .composer__check {
+    gap: 8px;
+    min-height: 32px;
+    font-weight: 450;
     cursor: pointer;
   }
 
-  .trans-bar-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .composer__lang-card {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-  }
-
-  .sidebar-sublabel {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--color-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .lang-select {
-    font-size: 0.85rem;
-    padding: 6px 8px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    background: var(--color-bg);
-    color: var(--color-primary);
-  }
-
-  .lang-status-list,
-  .lang-missing-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .lang-status-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 6px 8px;
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    font-size: 0.82rem;
-  }
-
-  .lang-status-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 500;
-  }
-
-  .lang-flag {
-    font-size: 1rem;
-    line-height: 1;
-  }
-
-  .lang-badge {
-    font-size: 0.68rem;
-    font-weight: 600;
-    padding: 2px 6px;
-    border-radius: var(--radius-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-  }
-
-  .lang-badge--covered {
-    background: rgba(16, 185, 129, 0.12);
-    color: #10b981;
-    border: 1px solid rgba(16, 185, 129, 0.25);
-  }
-
-  .lang-badge--hidden {
-    font-size: 0.68rem;
-    color: var(--color-secondary);
-    background: var(--color-bg-subtle, rgba(0, 0, 0, 0.05));
-    border: 1px solid var(--color-border);
-  }
-
-  .lang-all-covered-box {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 10px;
-    background: rgba(16, 185, 129, 0.08);
-    border: 1px solid rgba(16, 185, 129, 0.2);
-    border-radius: var(--radius-sm);
-    font-size: 0.78rem;
-    color: #059669;
-    line-height: 1.35;
-    margin-top: 4px;
-  }
-
-  .lang-missing-item {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px;
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    transition: opacity 0.15s ease;
-  }
-
-  .lang-missing-item[data-allowed="false"] {
-    opacity: 0.75;
-  }
-
-  .lang-missing-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .lang-missing-toggle {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    font-size: 0.82rem;
-  }
-
-  .lang-missing-toggle input {
+  .composer__check input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    margin: 0;
     accent-color: var(--color-tertiary);
   }
 
-  .lang-fallback-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: 20px;
-    font-size: 0.78rem;
-  }
-
-  .lang-fallback-label {
-    color: var(--color-secondary);
-    white-space: nowrap;
-    font-size: 0.74rem;
-  }
-
-  .lang-fallback-select {
+  .composer__check-label {
     flex: 1;
-    font-size: 0.78rem;
-    padding: 3px 6px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    color: var(--color-primary);
-    cursor: pointer;
+    min-width: 0;
   }
 
-  .trans-seo-card {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    margin-top: var(--spacing-sm);
-    overflow: hidden;
+  @media (pointer: coarse) {
+    .composer .composer__check {
+      min-height: 40px;
+    }
+
+    .composer__check input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+    }
+
+    .composer .composer__fallback {
+      padding-left: 28px;
+    }
   }
 
-  .trans-seo-heading {
-    padding: 10px 14px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-    user-select: none;
-    background: var(--color-bg-subtle, transparent);
+  .composer__posse-test {
+    align-self: flex-start;
   }
 
-  .trans-seo-body {
-    padding: var(--spacing-sm) 14px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-sm);
+  /* Child fields (slug, cover) follow the same field rhythm. */
+  .composer :global(.slug-field__prefix) {
+    padding: 8px 10px;
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-subtle);
+    font-size: var(--dash-text-sm);
   }
 
+  .composer :global(.slug-field .meta),
+  .composer :global(.cover-field .meta) {
+    font-size: var(--dash-text-xs);
+    letter-spacing: 0;
+  }
+
+  /* ── Narrow: one column, settings under the content ── */
   @container composer (inline-size < 820px) {
     .composer__grid {
       grid-template-columns: 1fr;
     }
 
     .composer__main {
-      padding: var(--spacing-md);
+      padding: 16px 12px 24px;
     }
 
     .composer__meta {
       position: static;
       height: auto;
-      overflow: visible;
       border-left: none;
       border-top: 1px solid var(--color-border);
     }
@@ -2938,6 +3404,63 @@
 
     .composer__meta-body {
       overflow-y: visible;
+      padding-bottom: 32px;
+    }
+
+    .composer__type-seg {
+      width: auto;
+    }
+  }
+
+  @container composer (inline-size < 620px) {
+    .composer__bar {
+      gap: 6px;
+      padding: 0 8px 0 4px;
+    }
+
+    .composer__bar-lead {
+      gap: 6px;
+    }
+
+    .composer__bar-wide,
+    .composer__bar-badge {
+      display: none;
+    }
+
+    .composer__bar-narrow {
+      display: inline;
+    }
+
+    .composer__back,
+    .composer__bar-link {
+      width: var(--dash-control-h);
+      padding: 0;
+    }
+
+    .composer__save {
+      min-width: 0;
+    }
+
+    .composer__fields {
+      padding: 14px 12px 16px;
+    }
+
+    .composer__seo-state {
+      display: none;
+    }
+
+    .composer__editor-tool {
+      padding: 0 8px;
+    }
+
+    .composer__vis-panel {
+      padding-left: 10px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .composer__spinner {
+      animation: none;
     }
   }
 </style>

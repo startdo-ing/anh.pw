@@ -153,7 +153,7 @@
       {errorMessage(conflict)}
       {#if conflict.reason === "duplicate" && conflict.conflictSlug}
         <a href="/{conflict.conflictSlug}" target="_blank" rel="noopener noreferrer" class="slug-field__link">
-          View “{conflict.conflictTitle ?? conflict.conflictSlug}” ↗
+          View “{conflict.conflictTitle ?? conflict.conflictSlug}” (new tab)
         </a>
       {/if}
     </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DashIcon from "./dash/DashIcon.svelte"
   import {
     Dialog,
     DialogBackdrop,
@@ -109,15 +110,15 @@
   )
 
   const smartStrategyLabel = $derived.by(() => {
-    if (focusPreset === "seo_only") return "🔍 Metadata & SEO Only"
-    if (focusPreset === "polish") return "✍️ Prose Polish"
+    if (focusPreset === "seo_only") return "Metadata and SEO only"
+    if (focusPreset === "polish") return "Prose polish"
     if (detectedUrls.length > 0 && proseWordCount < 35) {
-      return "🔗 Link → Complete Article"
+      return "Link to complete article"
     }
     if (proseWordCount < 100 || focusPreset === "expand") {
-      return "📝 Notes → Complete Article"
+      return "Notes to complete article"
     }
-    return "✨ Polish & Optimize"
+    return "Polish and optimise"
   })
 
   const hasContent = $derived(
@@ -217,8 +218,8 @@
   <DialogBackdrop class="ai-modal-backdrop" />
   <DialogContent class="ai-modal-card ai-modal-card--lg">
     <div class="ai-modal-header">
-      <DialogTitle class="ai-modal-title">🪄 Smart AI Improve</DialogTitle>
-      <DialogClose class="btn-close" disabled={loading} aria-label="Close">✕</DialogClose>
+      <DialogTitle class="ai-modal-title"><DashIcon name="wand" size={17} /> Improve with AI</DialogTitle>
+      <DialogClose class="btn-close" disabled={loading} aria-label="Close"><DashIcon name="close" size={16} /></DialogClose>
     </div>
 
     <div class="ai-modal-body">
@@ -255,11 +256,11 @@
           <div class="form-row">
             <label for="ai-focus">Improvement Mode</label>
             <select id="ai-focus" bind:value={focusPreset} disabled={loading}>
-              <option value="smart">🌟 Smart Auto (Links / Notes → Full Article, or Polish)</option>
-              <option value="expand">📝 Expand Notes / Links into Full Article</option>
-              <option value="polish">✍️ Prose Polish (Refine Flow, Grammar & Metadata)</option>
-              <option value="seo_only">🔍 Metadata & SEO Only (Keep Body Untouched)</option>
-              <option value="custom">🎯 Custom Instructions…</option>
+              <option value="smart">Smart: turn links or notes into a full article, or polish</option>
+              <option value="expand">Expand notes or links into a full article</option>
+              <option value="polish">Prose polish: flow, grammar and metadata</option>
+              <option value="seo_only">Metadata and SEO only: the body stays as it is</option>
+              <option value="custom">Custom instructions…</option>
             </select>
           </div>
 
@@ -267,9 +268,9 @@
             <label for="ai-lang">Output Language</label>
             <select id="ai-lang" bind:value={targetLanguage} disabled={loading}>
               <option value="auto">Auto (Match prose, else {primaryLanguageLabel})</option>
-              <option value="Vietnamese">🇻🇳 Vietnamese</option>
-              <option value="English">🇺🇸 English</option>
-              <option value="Chinese">🇨🇳 Chinese</option>
+              <option value="Vietnamese">Vietnamese</option>
+              <option value="English">English</option>
+              <option value="Chinese">Chinese</option>
             </select>
           </div>
         </div>
@@ -277,7 +278,7 @@
         {#if detectedUrls.length > 0}
           <div class="links-detected-card">
             <div class="links-detected-header">
-              <strong>🔗 Detected {detectedUrls.length === 1 ? "Link" : `${detectedUrls.length} Links`}</strong>
+              <strong>Detected {detectedUrls.length === 1 ? "link" : `${detectedUrls.length} links`}</strong>
               <label class="inline-check">
                 <input type="checkbox" bind:checked={fetchLinks} disabled={loading} />
                 <span>Fetch page content & images</span>
@@ -329,7 +330,7 @@
         <!-- Post-run Review & Diff/Metadata view -->
         {#if result.sources?.length}
           <div class="sources-box">
-            <div class="sources-title">🔎 Researched Sources:</div>
+            <div class="sources-title">Researched sources</div>
             <div class="sources-list">
               {#each result.sources as src (src.url)}
                 <div class="source-chip">
@@ -338,10 +339,10 @@
                   </span>
                   <span class="source-name" title={src.url}>{src.title || src.siteName || src.url}</span>
                   {#if src.imageCount > 0}
-                    <span class="source-meta">🖼 {src.imageCount}</span>
+                    <span class="source-meta"><DashIcon name="media" size={12} /> {src.imageCount}</span>
                   {/if}
                   {#if src.screenshotUsed}
-                    <span class="source-meta">📸 Screenshot</span>
+                    <span class="source-meta">Screenshot</span>
                   {/if}
                 </div>
               {/each}
@@ -351,7 +352,7 @@
 
         {#if result.notes?.length}
           <div class="ai-notes-box">
-            <h4 class="ai-notes-title">💡 AI Editorial Notes:</h4>
+            <h4 class="ai-notes-title">Editorial notes</h4>
             <ul class="ai-notes-list">
               {#each result.notes as note, index (index)}
                 <li>{note}</li>
@@ -363,10 +364,10 @@
         <Tabs bind:value={activePreviewTab}>
           <TabsList class="review-tabs" aria-label="Improved article preview">
             <TabsTab value="metadata" class="review-tab-btn">
-              📋 Metadata, Cover & SEO
+              Metadata, cover and SEO
             </TabsTab>
             <TabsTab value="body" class="review-tab-btn">
-              📄 Content ({result.body.split(/\s+/).filter(Boolean).length} words)
+              Content ({result.body.split(/\s+/).filter(Boolean).length} words)
             </TabsTab>
           </TabsList>
 
@@ -482,7 +483,7 @@
                 : detectedUrls.length > 0 && fetchLinks
                   ? "Researching Links & Drafting…"
                   : "Improving with AI…"
-            : "🪄 Run Smart AI Improve"}
+            : "Run"}
         </button>
       {:else}
         <button
@@ -491,7 +492,7 @@
           data-variant="ghost"
           onclick={() => (result = null)}
         >
-          ↺ Re-run
+          <DashIcon name="refresh" size={14} /> Run again
         </button>
         <button
           type="button"
@@ -499,7 +500,7 @@
           data-variant="primary"
           onclick={handleApply}
         >
-          ✅ Apply to Post
+          <DashIcon name="check" size={14} /> Apply to post
         </button>
       {/if}
     </div>
@@ -567,9 +568,13 @@
   }
 
   :global(.ai-modal-title) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
-    font-size: 1.15rem;
-    font-weight: 600;
+    font-size: 1.05rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
   }
 
   :global(.ai-modal-card .btn-close) {

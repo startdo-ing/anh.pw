@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getMemoMaturityInfo, type KnowledgeEntityType, type MemoMaturity } from "../lib/knowledge/refs"
+  import SiteIcon from "./SiteIcon.svelte"
 
   export interface BacklinkViewItem {
     sourceType: KnowledgeEntityType
@@ -46,10 +47,10 @@
             <div class="kg-backlinks__meta">
               <span class="kg-backlinks__kind">
                 {#if mat}
-                  <span aria-hidden="true">{mat.icon}</span>
+                  <SiteIcon name="note" size={13} />
                   <span>Note · {mat.label}</span>
                 {:else}
-                  <span aria-hidden="true">📰</span>
+                  <SiteIcon name="article" size={13} />
                   <span>{item.contentType ?? "Article"}</span>
                 {/if}
               </span>
@@ -66,7 +67,7 @@
             title="Open full page"
             aria-label={`Open ${item.title} full page`}
           >
-            ↗
+            <SiteIcon name="external" size={15} />
           </a>
         </article>
       {/each}
