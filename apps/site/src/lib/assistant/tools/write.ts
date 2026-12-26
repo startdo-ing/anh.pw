@@ -35,6 +35,7 @@ import {
   updateScheduleItemLogged,
 } from "../operations"
 import type { SourceRef } from "../types"
+import { LIFE_WRITE_TOOLS } from "./life"
 import {
   boolArg,
   clip,
@@ -956,4 +957,6 @@ export const WRITE_TOOLS: readonly WriteTool[] = [
   markContacted,
   remember,
   forget,
+  // Habit check-ins: `./life.ts`.
+  ...LIFE_WRITE_TOOLS,
 ]

@@ -8,6 +8,8 @@
 
 import type { GoalSummaryDto } from "../goals/goalHelpers"
 import { computeGoalProgressPercent, computeGoalStaleness } from "../goals/goalHelpers"
+import { checkinMap, type HabitSummary, habitSchedule } from "../habits/habits"
+import { completionRate } from "../habits/streaks"
 import { diffDaysIso } from "../lunar/vietnameseLunar"
 import type { MemoFilterable } from "../notes/listing"
 import {
@@ -15,7 +17,9 @@ import {
   resolveMemoTaskSummary,
   type TaskPriority,
 } from "../notes/metadata"
+import { buildModuleViewHref } from "../notes/modules"
 import { readLifecycleDates } from "../notes/pulse"
+import { quickTaskTitle } from "../notes/quickWidgets"
 import { shiftDateKey } from "../notes/zonedTime"
 import {
   computePersonWarmth,
@@ -23,15 +27,19 @@ import {
   type ScheduleItemDto,
 } from "../relationships/peopleHelpers"
 import { projectScheduleOccurrences } from "../relationships/scheduleResolver"
+import { isVaultDocType } from "../vault/documents"
 import {
   BRIEF_LIST_LIMIT,
   type BriefBirthdayItem,
+  type BriefDocumentItem,
   type BriefEventItem,
   type BriefGoalItem,
+  type BriefHabitItem,
   type BriefList,
   type BriefPersonItem,
   type BriefRenewalItem,
   type BriefTaskItem,
+  type ReviewHabitItem,
 } from "./types"
 
 /** The note fields a brief reads. `MemoItem` rows satisfy it. */
@@ -78,6 +86,11 @@ export function noteTitle(content: string): string {
   return ""
 }
 
+/** A task's line in a brief: its title without the hashtags that trail it. */
+export function taskTitle(content: string): string {
+  return quickTaskTitle(noteTitle(content))
+}
+
 export function capList<T>(items: readonly T[], limit = BRIEF_LIST_LIMIT): BriefList<T> {
   return { items: items.slice(0, limit), total: items.length }
 }
@@ -108,6 +121,10 @@ export function goalUrl(goalId: string): string {
   return `/notes?view=goals&goal=${encodeURIComponent(goalId)}`
 }
 
+export function habitUrl(habitId: string): string {
+  return buildModuleViewHref("habits", { habit: habitId })
+}
+
 // ─── Tasks ───────────────────────────────────────────────────────────────────
 
 const PRIORITY_WEIGHT: Record<TaskPriority, number> = { urgent: 4, high: 3, medium: 2, low: 1 }
@@ -134,7 +151,7 @@ export function collectOpenTasks(
     const target = summary.targetDateKey
     out.push({
       memoId: note.id,
-      title: noteTitle(note.content),
+      title: taskTitle(note.content),
       dueDateKey: target,
       dueTime: summary.dueTimeLabel,
       overdueDays: target && target < options.todayKey ? daysBetween(target, options.todayKey) : 0,
@@ -230,6 +247,103 @@ export function collectRenewals(
       a.title.localeCompare(b.title) ||
       a.propertyKey.localeCompare(b.propertyKey),
   )
+}
+
+// ─── Vault documents ─────────────────────────────────────────────────────────
+
+/** The document fields a brief reads. `VaultExpiry` rows satisfy it. */
+export interface BriefSourceDocument {
+  documentId: string
+  title: string
+  docType: string
+  expiryDateKey: string
+  url: string
+}
+
+/**
+ * Vault documents that expire between `fromDays` and `toDays` relative to
+ * today, soonest first. Only the title, type and date are carried on: never
+ * the holder, the notes or anything about the files.
+ */
+export function collectDocumentExpiries(
+  documents: readonly BriefSourceDocument[],
+  options: { todayKey: string; fromDays: number; toDays: number },
+): BriefDocumentItem[] {
+  const out: BriefDocumentItem[] = []
+  for (const document of documents) {
+    const daysLeft = diffDaysIso(document.expiryDateKey, options.todayKey)
+    if (daysLeft === null || daysLeft < options.fromDays || daysLeft > options.toDays) continue
+    out.push({
+      documentId: document.documentId,
+      title:
+        document.title.length > TITLE_MAX
+          ? `${document.title.slice(0, TITLE_MAX - 1)}…`
+          : document.title,
+      docType: isVaultDocType(document.docType) ? document.docType : "other",
+      dateKey: document.expiryDateKey,
+      daysLeft,
+      url: document.url,
+    })
+  }
+  return out.sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.title.localeCompare(b.title))
+}
+
+// ─── Habits ──────────────────────────────────────────────────────────────────
+
+/**
+ * The habits that ask for something on the day their summaries were computed
+ * for, plus any already checked that day: those still open first, each group
+ * in the owner's saved order. Archived habits are left out.
+ */
+export function collectHabitsForDay(habits: readonly HabitSummary[]): BriefHabitItem[] {
+  const out: BriefHabitItem[] = []
+  for (const habit of habits) {
+    if (habit.archived) continue
+    const state = habit.today
+    if (!state.due && state.count === 0) continue
+    out.push({
+      habitId: habit.id,
+      name: habit.name,
+      cadence: habit.cadence,
+      count: state.count,
+      target: state.target,
+      done: state.done,
+      weekDone: state.weekDone,
+      weekTarget: state.weekTarget,
+      streak: habit.streak.current,
+      streakUnit: habit.streak.unit,
+      url: habitUrl(habit.id),
+    })
+  }
+  return [...out.filter((item) => !item.done), ...out.filter((item) => item.done)]
+}
+
+/**
+ * Each active habit over [startKey, endKey]: complete days out of the days it
+ * asked for (a habit that started mid-week is only asked for the days since).
+ * Habits that asked for nothing in the range are left out.
+ */
+export function collectHabitWeek(
+  habits: readonly HabitSummary[],
+  startKey: string,
+  endKey: string,
+): ReviewHabitItem[] {
+  const out: ReviewHabitItem[] = []
+  for (const habit of habits) {
+    if (habit.archived) continue
+    const rate = completionRate(habitSchedule(habit), checkinMap(habit.checkins), startKey, endKey)
+    if (rate.expected === 0) continue
+    out.push({
+      habitId: habit.id,
+      name: habit.name,
+      done: rate.done,
+      expected: rate.expected,
+      streak: habit.streak.current,
+      streakUnit: habit.streak.unit,
+      url: habitUrl(habit.id),
+    })
+  }
+  return out
 }
 
 // ─── Calendar ────────────────────────────────────────────────────────────────

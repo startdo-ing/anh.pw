@@ -142,6 +142,17 @@ export async function getHabitSummary(
   return summary ?? null
 }
 
+/** The check-in count stored for one day of a habit; 0 when there is none. Read-only. */
+export async function getHabitCheckinCount(id: string, dateKey: string): Promise<number> {
+  if (!isHabitUuid(id)) return 0
+  const [row] = await db
+    .select({ count: habitCheckins.count })
+    .from(habitCheckins)
+    .where(and(eq(habitCheckins.habitId, id), eq(habitCheckins.dateStr, dateKey)))
+    .limit(1)
+  return row?.count ?? 0
+}
+
 /** A habit can only link to a goal of the "rhythm" kind. */
 async function isRhythmGoal(goalId: string): Promise<boolean> {
   const [goal] = await db

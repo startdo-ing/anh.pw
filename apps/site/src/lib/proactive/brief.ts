@@ -4,16 +4,20 @@
  * is `./collect.ts`; storing and sending is `./deliver.ts`.
  */
 import type { GoalSummaryDto } from "../goals/goalHelpers"
+import type { HabitSummary } from "../habits/habits"
 import { DEFAULT_NOTES_TIMEZONE } from "../notes/metadata"
 import type { BriefSections } from "../notes/settings/schema"
 import { shiftDateKey, zonedNow } from "../notes/zonedTime"
 import type { PersonSummaryDto, ScheduleItemDto } from "../relationships/peopleHelpers"
 import {
+  type BriefSourceDocument,
   type BriefSourceNote,
   capList,
   collectBirthdays,
+  collectDocumentExpiries,
   collectEvents,
   collectGoalsNeedingAttention,
+  collectHabitsForDay,
   collectOpenTasks,
   collectOverduePeople,
   collectRenewals,
@@ -43,6 +47,14 @@ export interface DailyBriefInput {
   goals: readonly GoalSummaryDto[]
   /** Notes waiting in the Inbox, when the caller knows. */
   inboxWaiting?: number | null
+  /**
+   * Habit summaries computed for the day of the brief (`listHabitSummaries`).
+   * `null` or absent while Habits is switched off (`settings.habits.enabled`):
+   * the brief then has no habit section, whatever `sections.habits` says.
+   */
+  habits?: readonly HabitSummary[] | null
+  /** Vault documents with an expiry date (`listVaultExpiries`). */
+  documents?: readonly BriefSourceDocument[]
 }
 
 function listCount(list: { total: number } | undefined): number {
@@ -74,8 +86,12 @@ export function buildDailyBrief(input: DailyBriefInput): DailyBriefData {
     sections.tasks = { today: capList(due.today), overdue: capList(due.overdue) }
   }
 
+  if (input.sections.habits && input.habits) {
+    sections.habits = capList(collectHabitsForDay(input.habits))
+  }
+
+  const withinDays = Math.max(1, Math.round(input.renewalDays))
   if (input.sections.renewals) {
-    const withinDays = Math.max(1, Math.round(input.renewalDays))
     sections.renewals = {
       ...capList(
         collectRenewals(input.notes, {
@@ -83,6 +99,19 @@ export function buildDailyBrief(input: DailyBriefInput): DailyBriefData {
           fromDays: -RECENTLY_EXPIRED_DAYS,
           toDays: withinDays,
           lockedSpaces: input.lockedSpaces,
+        }),
+      ),
+      withinDays,
+    }
+  }
+
+  if (input.sections.documents) {
+    sections.documents = {
+      ...capList(
+        collectDocumentExpiries(input.documents ?? [], {
+          todayKey,
+          fromDays: -RECENTLY_EXPIRED_DAYS,
+          toDays: withinDays,
         }),
       ),
       withinDays,
@@ -113,7 +142,9 @@ export function buildDailyBrief(input: DailyBriefInput): DailyBriefData {
     listCount(sections.events?.tomorrow) +
     listCount(sections.tasks?.today) +
     listCount(sections.tasks?.overdue) +
+    listCount(sections.habits) +
     listCount(sections.renewals) +
+    listCount(sections.documents) +
     listCount(sections.goals) +
     listCount(sections.people) +
     listCount(sections.birthdays)

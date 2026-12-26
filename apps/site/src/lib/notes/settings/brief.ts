@@ -17,6 +17,10 @@ export interface BriefSections {
   goals: boolean
   people: boolean
   birthdays: boolean
+  /** Habits due today. Shown only while `habits.enabled` is on too. */
+  habits: boolean
+  /** Document expiries from the vault, listed with the renewals. */
+  documents: boolean
 }
 
 export const BRIEF_LANGUAGES = ["vi", "en", "zh"] as const
@@ -55,6 +59,8 @@ export const briefSettings: SettingsSection<"brief", BriefSettings> = {
       goals: true,
       people: true,
       birthdays: true,
+      habits: true,
+      documents: true,
     },
     renewalDays: 14,
     language: "vi",

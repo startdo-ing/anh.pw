@@ -6,13 +6,15 @@ import {
   FIXED_NOW,
   FIXED_TODAY,
   goal,
+  habit,
   note,
   person,
   renewalNote,
   scheduleItem,
   taskNote,
+  vaultDocument,
 } from "./fixtures"
-import { noteTitle } from "./items"
+import { noteTitle, taskTitle } from "./items"
 import { buildBriefRenderModel, renderBriefHtml, renderBriefText, renderBriefTitle } from "./render"
 import { BRIEF_LIST_LIMIT } from "./types"
 
@@ -314,7 +316,254 @@ describe("buildDailyBrief", () => {
   })
 })
 
+describe("habits in the daily brief", () => {
+  const run = habit({
+    name: "Run",
+    streak: { current: 5, best: 9, unit: "day" },
+    today: { count: 0, target: 1, done: false, due: true, weekDone: 3, weekTarget: 7 },
+  })
+  const read = habit({
+    name: "Read",
+    streak: { current: 12, best: 12, unit: "day" },
+    today: { count: 1, target: 1, done: true, due: true, weekDone: 5, weekTarget: 7 },
+  })
+  const water = habit({
+    name: "Water",
+    dailyTarget: 8,
+    today: { count: 3, target: 8, done: false, due: true, weekDone: 0, weekTarget: 7 },
+  })
+  const gym = habit({
+    name: "Gym",
+    cadence: "weekly",
+    streak: { current: 2, best: 4, unit: "week" },
+    today: { count: 0, target: 1, done: false, due: true, weekDone: 1, weekTarget: 3 },
+  })
+  const restDay = habit({
+    name: "Rest day",
+    cadence: "weekdays",
+    weekdays: [1],
+    today: { count: 0, target: 1, done: false, due: false, weekDone: 1, weekTarget: 1 },
+  })
+  const archived = habit({ name: "Old habit", archived: true, archivedDateKey: "2026-12-20" })
+
+  test("due habits with done / not done and streak; open ones first", () => {
+    const brief = buildDailyBrief(input({ habits: [read, run, water, gym, restDay, archived] }))
+    const items = brief.sections.habits?.items ?? []
+    expect(items.map((item) => [item.name, item.done])).toEqual([
+      ["Run", false],
+      ["Water", false],
+      ["Gym", false],
+      ["Read", true],
+    ])
+    expect(items[0]).toMatchObject({ streak: 5, streakUnit: "day", count: 0, target: 1 })
+    expect(items[0].url).toBe(`/notes?view=habits&m_habit=${run.id}`)
+    expect(brief.isEmpty).toBe(false)
+
+    const text = renderBriefText(brief, renderEn)
+    expect(text).toContain("Habits today (4)")
+    expect(text).toContain("• Run · not yet · 5-day streak")
+    expect(text).toContain("• Water · 3/8")
+    expect(text).toContain("• Gym · not yet · this week 1/3 · 2-week streak")
+    expect(text).toContain("• Read · done · 12-day streak")
+    expect(text).not.toContain("Rest day")
+    expect(text).not.toContain("Old habit")
+
+    const model = buildBriefRenderModel(brief, renderEn)
+    const block = model.blocks.find((entry) => entry.id === "habits_today")
+    expect(block?.lines.map((line) => line.badge?.tone)).toEqual([
+      "neutral",
+      "neutral",
+      "neutral",
+      "good",
+    ])
+    expect(renderBriefHtml(brief, renderEn)).toContain('<section data-block="habits_today">')
+  })
+
+  test("Habits switched off: no section, whatever the brief switch says", () => {
+    for (const habits of [null, undefined]) {
+      const brief = buildDailyBrief(input({ habits }))
+      expect(brief.sections.habits).toBeUndefined()
+      expect(brief.isEmpty).toBe(true)
+      expect(renderBriefText(brief, renderEn)).toBe("Nothing needs you today.")
+    }
+  })
+
+  test("the brief's own switch hides the section", () => {
+    const brief = buildDailyBrief(
+      input({ habits: [run], sections: { ...ALL_SECTIONS, habits: false } }),
+    )
+    expect(brief.sections.habits).toBeUndefined()
+    expect(brief.isEmpty).toBe(true)
+  })
+
+  test("no habit is due: the section stays hidden", () => {
+    const brief = buildDailyBrief(input({ habits: [restDay, archived] }))
+    expect(brief.sections.habits).toEqual({ items: [], total: 0 })
+    expect(brief.isEmpty).toBe(true)
+    expect(buildBriefRenderModel(brief, renderEn).blocks).toEqual([])
+  })
+
+  test("Vietnamese reads naturally", () => {
+    const brief = buildDailyBrief(input({ habits: [run, read] }))
+    const text = renderBriefText(brief, { t: vi.t, dateLocale: vi.dateLocale })
+    expect(text).toContain("Thói quen hôm nay (2)")
+    expect(text).toContain("• Run · chưa làm · chuỗi 5 ngày")
+    expect(text).toContain("• Read · đã làm · chuỗi 12 ngày")
+  })
+})
+
+describe("vault documents in the daily brief", () => {
+  const passport = vaultDocument({
+    title: "Passport of Nguyen Van A",
+    docType: "passport",
+    expiryDateKey: "2027-01-04",
+  })
+  const insurance = vaultDocument({
+    title: "Health policy 2026",
+    docType: "insurance",
+    expiryDateKey: "2026-12-22",
+  })
+  const farAway = vaultDocument({ title: "Driving licence", expiryDateKey: "2027-06-01" })
+  const longGone = vaultDocument({ title: "Old warranty", expiryDateKey: "2026-12-01" })
+  const misc = vaultDocument({ title: "Lease", docType: "other", expiryDateKey: "2026-12-26" })
+
+  test("inside the look-ahead and recently expired, soonest first", () => {
+    const brief = buildDailyBrief(
+      input({ documents: [farAway, passport, longGone, insurance], renewalDays: 14 }),
+    )
+    const documents = brief.sections.documents
+    expect(documents?.withinDays).toBe(14)
+    expect(documents?.items.map((item) => [item.title, item.docType, item.daysLeft])).toEqual([
+      ["Health policy 2026", "insurance", -3],
+      ["Passport of Nguyen Van A", "passport", 10],
+    ])
+    expect(brief.isEmpty).toBe(false)
+    // Only what the page shows is stored: nothing else about the document.
+    expect(Object.keys(documents?.items[0] ?? {}).sort()).toEqual([
+      "dateKey",
+      "daysLeft",
+      "docType",
+      "documentId",
+      "title",
+      "url",
+    ])
+  })
+
+  test("shown with the renewals, by date, and marked as documents", () => {
+    const brief = buildDailyBrief(
+      input({
+        documents: [passport, misc],
+        notes: [renewalNote("Domain", "renews", "2026-12-30")],
+      }),
+    )
+    const model = buildBriefRenderModel(brief, renderEn)
+    expect(model.blocks.map((entry) => entry.id)).toEqual(["renewals"])
+    const [block] = model.blocks
+    expect(block.total).toBe(3)
+    expect(block.lines.map((line) => [line.title, line.meta])).toEqual([
+      ["Lease", ["Document", "12/26"]],
+      ["Domain", ["renews", "12/30"]],
+      ["Passport of Nguyen Van A", ["Document", "Passport", "1/4"]],
+    ])
+    expect(block.lines[0].badge).toEqual({ text: "tomorrow", tone: "accent" })
+    expect(block.lines[2].url).toBe(passport.url)
+  })
+
+  test("text and HTML leave the app: they name the type, never the title", () => {
+    const brief = buildDailyBrief(input({ documents: [passport, insurance, misc] }))
+    const text = renderBriefText(brief, renderEn)
+    expect(text).toContain("Renewals and expiries (3)")
+    expect(text).toContain("• Insurance · 3 days ago · Document · 12/22")
+    expect(text).toContain("• Document · tomorrow · 12/26")
+    expect(text).toContain("• Passport · in 10 days · Document · 1/4")
+    const html = renderBriefHtml(brief, renderEn)
+    expect(html).toContain(">Passport</a>")
+    for (const rendering of [text, html, renderBriefText(brief, { ...renderEn, summary: "Hi" })]) {
+      expect(rendering).not.toContain("Nguyen")
+      expect(rendering).not.toContain("Health policy")
+      expect(rendering).not.toContain("Lease")
+    }
+    // Asked for explicitly (an in-app rendering), the title is there.
+    expect(renderBriefText(brief, { ...renderEn, redactDocuments: false })).toContain(
+      "• Passport of Nguyen Van A · in 10 days · Document · Passport · 1/4",
+    )
+    const viText = renderBriefText(brief, { t: vi.t, dateLocale: vi.dateLocale })
+    expect(viText).toContain("• Hộ chiếu · còn 10 ngày · Giấy tờ · 4/1")
+  })
+
+  test("no documents: nothing is added, the renewals stay as they were", () => {
+    const withNote = input({ notes: [renewalNote("Domain", "renews", "2026-12-30")] })
+    const brief = buildDailyBrief(withNote)
+    expect(brief.sections.documents).toEqual({ items: [], total: 0, withinDays: 14 })
+    expect(renderBriefText(brief, renderEn)).toBe(
+      "Renewals and expiries (1)\n• Domain · in 5 days · renews · 12/30",
+    )
+    expect(buildDailyBrief(input()).isEmpty).toBe(true)
+  })
+
+  test("each switch works on its own", () => {
+    const sources = {
+      documents: [passport],
+      notes: [renewalNote("Domain", "renews", "2026-12-30")],
+    }
+    const onlyDocuments = buildDailyBrief(
+      input({ ...sources, sections: { ...ALL_SECTIONS, renewals: false } }),
+    )
+    expect(onlyDocuments.sections.renewals).toBeUndefined()
+    expect(renderBriefText(onlyDocuments, renderEn)).toBe(
+      "Renewals and expiries (1)\n• Passport · in 10 days · Document · 1/4",
+    )
+    const onlyRenewals = buildDailyBrief(
+      input({ ...sources, sections: { ...ALL_SECTIONS, documents: false } }),
+    )
+    expect(onlyRenewals.sections.documents).toBeUndefined()
+    expect(JSON.stringify(onlyRenewals)).not.toContain("Nguyen")
+    expect(renderBriefText(onlyRenewals, renderEn)).toContain("Renewals and expiries (1)")
+  })
+
+  test("a locked Space stays out when habits and documents are in the brief", () => {
+    const brief = buildDailyBrief(
+      input({
+        lockedSpaces: ["Private"],
+        notes: [
+          taskNote("Secret task", { dueAt: FIXED_TODAY }, { space: "private" }),
+          renewalNote("Secret contract", "expires", "2026-12-28", { space: "Private" }),
+          renewalNote("Domain", "renews", "2026-12-30", { space: "Work" }),
+        ],
+        documents: [passport],
+        habits: [habit({ name: "Run" })],
+      }),
+    )
+    expect(brief.sections.renewals?.items.map((item) => item.title)).toEqual(["Domain"])
+    expect(brief.sections.documents?.total).toBe(1)
+    expect(brief.sections.habits?.total).toBe(1)
+    const everything =
+      JSON.stringify(brief) +
+      renderBriefText(brief, renderEn) +
+      renderBriefHtml(brief, renderEn) +
+      JSON.stringify(buildBriefRenderModel(brief, renderEn))
+    expect(everything).not.toContain("Secret")
+  })
+})
+
 describe("rendering", () => {
+  test("task titles drop the hashtags that trail them", () => {
+    expect(taskTitle("- [ ] Buy gifts #todo #xmas")).toBe("Buy gifts")
+    expect(taskTitle("Fix issue #42 in the parser")).toBe("Fix issue #42 in the parser")
+    expect(taskTitle("#todo")).toBe("#todo")
+    const brief = buildDailyBrief(
+      input({
+        notes: [
+          taskNote("Mua quà Giáng sinh #việc-nhà #todo", { dueAt: FIXED_TODAY }),
+          taskNote("Renew visa #admin", { dueAt: "2026-12-20" }),
+        ],
+      }),
+    )
+    expect(brief.sections.tasks?.today.items[0].title).toBe("Mua quà Giáng sinh")
+    expect(brief.sections.tasks?.overdue.items[0].title).toBe("Renew visa")
+    expect(renderBriefText(brief, renderEn)).not.toContain("#")
+  })
+
   test("titles lose their markdown and are capped", () => {
     expect(noteTitle("# Heading\nbody")).toBe("Heading")
     expect(noteTitle("\n\n- [ ] Buy milk\n- [x] Eggs")).toBe("Buy milk")

@@ -23,13 +23,23 @@
 
   const COLLAPSED_LINES = 8
 
-  type IconName = "calendar" | "check" | "alert" | "refresh" | "target" | "people" | "gift" | "pen"
+  type IconName =
+    | "calendar"
+    | "check"
+    | "alert"
+    | "habit"
+    | "refresh"
+    | "target"
+    | "people"
+    | "gift"
+    | "pen"
 
   const BLOCK_ICONS: Record<RenderBlockId, IconName> = {
     events_today: "calendar",
     events_tomorrow: "calendar",
     tasks_today: "check",
     tasks_overdue: "alert",
+    habits_today: "habit",
     renewals: "refresh",
     goals: "target",
     people: "people",
@@ -37,6 +47,7 @@
     review_done: "check",
     review_missed: "alert",
     review_goals: "target",
+    review_habits: "habit",
     review_people: "people",
     review_journal: "pen",
     next_events: "calendar",
@@ -61,6 +72,8 @@
       <rect x="3.5" y="3.5" width="17" height="17" rx="3" /><path d="m8 12.2 2.8 2.8L16.2 9.4" />
     {:else if name === "alert"}
       <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16.2v.3" />
+    {:else if name === "habit"}
+      <path d="M20.5 12a8.5 8.5 0 1 1-3.2-6.6" /><path d="m8.5 11.8 3 3L20.5 5.5" />
     {:else if name === "refresh"}
       <path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.3l1.7-1.8M20 20v-4.5h-4.5" />
     {:else if name === "target"}
@@ -372,6 +385,11 @@
   .brief-badge[data-tone="warn"] {
     background: var(--color-accent-rose-soft);
     color: var(--color-accent-rose);
+  }
+
+  .brief-badge[data-tone="good"] {
+    background: var(--color-accent-emerald-soft);
+    color: var(--color-accent-emerald);
   }
 
   .brief-badge[data-tone="accent"] {

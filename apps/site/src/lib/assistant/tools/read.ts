@@ -29,6 +29,7 @@ import { readLifecycleDates } from "../../notes/pulse"
 import { computePersonWarmth, toSaigonDateKey } from "../../relationships/peopleHelpers"
 import { projectScheduleOccurrences } from "../../relationships/scheduleResolver"
 import type { SourceRef } from "../types"
+import { LIFE_READ_TOOLS } from "./life"
 import {
   boolArg,
   clip,
@@ -685,4 +686,6 @@ export const READ_TOOLS: readonly ReadTool[] = [
   listGoalsTool,
   recentJournal,
   listRenewals,
+  // Habits, money and the document vault: `./life.ts`.
+  ...LIFE_READ_TOOLS,
 ]

@@ -16,6 +16,7 @@ import {
 } from "@anh-pw/db/schema"
 import { and, eq, inArray, like, or } from "drizzle-orm"
 import * as aiGuard from "../ai/guard"
+import { createHabit, deleteHabit, setHabitCheckin } from "../habits/model"
 import {
   applyNotesSettingsPatch,
   DEFAULT_NOTES_SETTINGS,
@@ -24,18 +25,26 @@ import {
 import { runDueJobs } from "../scheduler/jobs"
 import {
   dailyBriefJob,
+  documentNudgeJob,
   goalNudgeJob,
   PROACTIVE_JOBS,
   weeklyReviewJob,
 } from "../scheduler/jobs/proactiveJobs"
 import { sendDueLifecycleReminders } from "../scheduler/noteLifecycleReminders"
 import { JOB_REGISTRY } from "../scheduler/registry"
+import { createVaultDocument, deleteVaultDocument } from "../vault/model"
 import { writeBriefSummary } from "./aiSummary"
-import type { BriefSources } from "./collect"
+import { type BriefSources, loadBriefSources } from "./collect"
 import { getProactiveStatus, previewBrief, sendDailyBrief, sendWeeklyReview } from "./deliver"
 import { goal, person, scheduleItem, taskNote } from "./fixtures"
 import type { BriefSourceNote } from "./items"
-import { sendEventNudges, sendGoalNudges, sendPeopleNudges } from "./nudges"
+import {
+  type DocumentNudge,
+  sendDocumentNudges,
+  sendEventNudges,
+  sendGoalNudges,
+  sendPeopleNudges,
+} from "./nudges"
 import { getBrief, getLastDeliveredBrief, listBriefHistory } from "./store"
 import { DAILY_BRIEF_JOB_KEY, WEEKLY_REVIEW_JOB_KEY } from "./windows"
 
@@ -45,6 +54,8 @@ const realFetch = globalThis.fetch
 const ENV_KEYS = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "APP_URL", "AI_API_KEY"] as const
 const savedEnv: Record<string, string | undefined> = {}
 const createdMemoIds: string[] = []
+const createdDocumentIds: string[] = []
+const createdHabitIds: string[] = []
 
 function settings(patch: NotesSettingsPatch = {}) {
   return applyNotesSettingsPatch(DEFAULT_NOTES_SETTINGS, patch)
@@ -63,6 +74,8 @@ function sources(partial: Partial<BriefSources> = {}): BriefSources {
     people: [],
     goals: [],
     inboxWaiting: null,
+    habits: null,
+    documents: [],
     ...partial,
   }
 }
@@ -136,16 +149,22 @@ async function cleanUp() {
     .delete(jobRuns)
     .where(and(inArray(jobRuns.jobKey, jobKeys), like(jobRuns.periodKey, `${YEAR}-%`)))
   await db.delete(briefs).where(like(briefs.periodKey, `${YEAR}-%`))
-  await db
-    .delete(notifications)
-    .where(
-      or(
-        like(notifications.url, `/notes/brief?%date=${YEAR}-%`),
-        like(notifications.title, `%${RUN}%`),
-        like(notifications.body, `%${RUN}%`),
-      ),
-    )
+  await db.delete(notifications).where(
+    or(
+      like(notifications.url, `/notes/brief?%date=${YEAR}-%`),
+      like(notifications.title, `%${RUN}%`),
+      like(notifications.body, `%${RUN}%`),
+      // Document reminders that left the app carry no title: find them by their key.
+      like(notifications.dedupeKey, `nudge.document:${RUN}%`),
+      ...createdDocumentIds.map((id) => like(notifications.dedupeKey, `nudge.document:${id}%`)),
+    ),
+  )
   await db.delete(proactiveNudges).where(like(proactiveNudges.itemKey, `${RUN}%`))
+  if (createdDocumentIds.length > 0) {
+    await db.delete(proactiveNudges).where(inArray(proactiveNudges.itemKey, createdDocumentIds))
+    for (const id of createdDocumentIds) await deleteVaultDocument(id)
+  }
+  for (const id of createdHabitIds) await deleteHabit(id)
   if (createdMemoIds.length > 0) await db.delete(memos).where(inArray(memos.id, createdMemoIds))
 }
 
@@ -177,6 +196,7 @@ describe("proactive (db)", () => {
       "nudge.goals",
       "nudge.events",
       "nudge.people",
+      "nudge.documents",
     ]) {
       expect(keys).toContain(key)
     }
@@ -277,6 +297,96 @@ describe("proactive (db)", () => {
     expect(result.delivery).toEqual({ inapp: "skipped", telegram: "failed", webpush: "skipped" })
     expect(result.delivered).toBe(false)
     expect((await getBrief("daily", `${YEAR}-01-08`))?.delivered.channels?.telegram).toBe("failed")
+  })
+
+  test("live data: habits and vault documents reach the brief and the review", async () => {
+    mockNetwork({})
+    const now = vn("02-12", "07:00") // a Thursday
+    const made = await createHabit(
+      {
+        name: `${RUN} morning run`,
+        icon: "run",
+        color: null,
+        cadence: "daily",
+        weekdays: [],
+        weeklyTarget: 3,
+        dailyTarget: 1,
+        goalId: null,
+      },
+      `${YEAR}-02-09`,
+    )
+    if (!made.ok) throw new Error(`the test habit could not be created: ${made.code}`)
+    createdHabitIds.push(made.habit.id)
+    await setHabitCheckin(made.habit.id, `${YEAR}-02-10`, 1, `${YEAR}-02-12`)
+    await setHabitCheckin(made.habit.id, `${YEAR}-02-11`, 1, `${YEAR}-02-12`)
+
+    const document = await createVaultDocument({
+      title: `${RUN} Ho chieu`,
+      docType: "passport",
+      holderName: `Holder ${RUN}`,
+      personId: null,
+      issueDateKey: null,
+      expiryDateKey: `${YEAR}-02-20`,
+      reminderDays: [30, 7],
+      notes: `number ${RUN}-999`,
+    })
+    if (!document) throw new Error("the test document could not be created")
+    createdDocumentIds.push(document.id)
+
+    const on = settings({ brief: { language: "en" } })
+    const loaded = await loadBriefSources({ now, settings: on })
+    expect(loaded.habits?.some((habit) => habit.id === made.habit.id)).toBe(true)
+    const mine = loaded.documents.filter((entry) => entry.documentId === document.id)
+    expect(mine).toEqual([
+      {
+        documentId: document.id,
+        title: `${RUN} Ho chieu`,
+        docType: "passport",
+        expiryDateKey: `${YEAR}-02-20`,
+        url: `/notes?view=money&m_tab=documents&m_doc=${document.id}`,
+      },
+    ])
+    // The holder and the notes of a document are never loaded for a brief.
+    expect(JSON.stringify(loaded.documents)).not.toContain("Holder")
+    expect(JSON.stringify(loaded.documents)).not.toContain("number")
+
+    const daily = await previewBrief("daily", { now, settings: on })
+    if (daily.data.kind !== "daily") throw new Error("expected a daily brief")
+    expect(
+      daily.data.sections.habits?.items.find((item) => item.habitId === made.habit.id),
+    ).toMatchObject({ name: `${RUN} morning run`, done: false, streak: 2, streakUnit: "day" })
+    expect(
+      daily.data.sections.documents?.items.find((item) => item.documentId === document.id),
+    ).toMatchObject({ title: `${RUN} Ho chieu`, docType: "passport", daysLeft: 8 })
+    // The text is what gets sent: the habit by name, the document by type only.
+    expect(daily.text).toContain(`${RUN} morning run · not yet · 2-day streak`)
+    expect(daily.text).toContain("Passport · in 8 days · Document")
+    expect(daily.text).not.toContain("Ho chieu")
+
+    const weekly = await previewBrief("weekly", { now, settings: on })
+    if (weekly.data.kind !== "weekly") throw new Error("expected a weekly review")
+    expect(weekly.data.habits?.items.find((item) => item.habitId === made.habit.id)).toMatchObject({
+      done: 2,
+      expected: 7,
+      streak: 2,
+    })
+
+    // Habits switched off: nothing about habits is read or shown.
+    const off = settings({ habits: { enabled: false }, brief: { language: "en" } })
+    expect((await loadBriefSources({ now, settings: off })).habits).toBeNull()
+    const dailyOff = await previewBrief("daily", { now, settings: off })
+    expect(dailyOff.data.kind === "daily" && dailyOff.data.sections.habits).toBeUndefined()
+    expect(dailyOff.text).not.toContain("morning run")
+    const weeklyOff = await previewBrief("weekly", { now, settings: off })
+    expect("habits" in weeklyOff.data).toBe(false)
+    // Sources that carry habits anyway are still ignored while the feature is off.
+    const forced = await sendDailyBrief({
+      now,
+      settings: off,
+      trigger: "manual",
+      sources: sources({ habits: loaded.habits }),
+    })
+    expect(forced.brief.data.kind === "daily" && forced.brief.data.sections.habits).toBeUndefined()
   })
 
   test("preview builds without storing or sending", async () => {
@@ -643,6 +753,183 @@ describe("proactive (db)", () => {
     // The same half hour is not run twice; the next one is.
     expect(await runDueJobs(vn("08-01", "09:10"), { jobs, settings: on })).toEqual([])
     expect(await runDueJobs(vn("08-01", "09:31"), { jobs, settings: on })).toHaveLength(1)
+  })
+
+  // ─── Document reminders (the vault) ────────────────────────────────────────
+
+  function documentReminder(partial: Partial<DocumentNudge> & { documentId: string }) {
+    return {
+      title: `${RUN} Travel paper of Tran Thi Holder`,
+      docType: "passport",
+      holderName: "Tran Thi Holder",
+      expiryDateKey: `${YEAR}-04-10`,
+      daysLeft: 30,
+      url: `/notes?view=money&m_tab=documents&m_doc=${partial.documentId}`,
+      ...partial,
+    }
+  }
+
+  async function documentNotifications(documentId: string) {
+    const rows = await db
+      .select()
+      .from(notifications)
+      .where(like(notifications.dedupeKey, `nudge.document:${documentId}:%`))
+    return rows.sort((a, b) => (a.dedupeKey ?? "").localeCompare(b.dedupeKey ?? ""))
+  }
+
+  test("document reminders: the title stays in the app; Telegram gets type and days only", async () => {
+    useTelegram()
+    process.env.APP_URL = "https://notes.test"
+    const calls = mockNetwork({})
+    const s = settings({
+      notifications: { channels: { inapp: true, telegram: true, webpush: false } },
+      brief: { language: "en" },
+    })
+    const id = `${RUN}-doc-a`
+    const reminders = [documentReminder({ documentId: id })]
+    const now = vn("03-11", "08:00")
+
+    expect(await sendDocumentNudges({ now, settings: s, reminders })).toEqual({
+      sent: 1,
+      failed: 0,
+      alreadySent: 0,
+    })
+
+    const [inApp, outbound] = await documentNotifications(id)
+    // In the app: the title, and a link to the document itself.
+    expect(inApp).toMatchObject({
+      kind: "renewal",
+      title: `${RUN} Travel paper of Tran Thi Holder expires in 30 days`,
+      url: `/notes?view=money&m_tab=documents&m_doc=${id}`,
+    })
+    expect(inApp.delivery).toMatchObject({ inapp: "sent", telegram: "skipped" })
+    // The copy that left: never listed in the app, and it names only the type.
+    expect(outbound).toMatchObject({
+      kind: "renewal",
+      title: "Passport expires in 30 days",
+      url: "/notes?view=money&m_tab=documents",
+    })
+    expect(outbound.delivery).toMatchObject({ inapp: "skipped", telegram: "sent" })
+
+    // What Telegram was actually sent.
+    const telegram = calls.filter((call) => call.startsWith("https://api.telegram.org/"))
+    expect(telegram).toHaveLength(1)
+    expect(telegram[0]).toContain("Passport expires in 30 days")
+    expect(telegram[0]).toContain("https://notes.test/notes?view=money&m_tab=documents")
+    for (const secret of [RUN, "Tran", "Holder", id, "m_doc", `${YEAR}-04-10`]) {
+      expect(telegram[0]).not.toContain(secret)
+    }
+
+    // Once per document and day; the next reminder day is its own reminder.
+    expect(await sendDocumentNudges({ now: vn("03-11", "12:00"), settings: s, reminders })).toEqual(
+      { sent: 0, failed: 0, alreadySent: 1 },
+    )
+    expect(telegram).toHaveLength(1)
+    const later = [documentReminder({ documentId: id, daysLeft: 7 })]
+    expect(
+      (await sendDocumentNudges({ now: vn("04-03", "08:00"), settings: s, reminders: later })).sent,
+    ).toBe(1)
+    expect(calls.filter((call) => call.includes("Passport expires in 7 days"))).toHaveLength(1)
+  })
+
+  test("document reminders: read from the vault, the holder's name never leaves", async () => {
+    useTelegram()
+    const calls = mockNetwork({})
+    const created = await createVaultDocument({
+      title: `${RUN} Bao hiem suc khoe`,
+      docType: "insurance",
+      holderName: `Holder ${RUN}`,
+      personId: null,
+      issueDateKey: null,
+      expiryDateKey: `${YEAR}-10-20`,
+      reminderDays: [14, 3],
+      notes: `policy number ${RUN}-777`,
+    })
+    if (!created) throw new Error("the test document could not be created")
+    createdDocumentIds.push(created.id)
+    const s = settings({ ...TELEGRAM_ONLY, brief: { language: "vi" } })
+
+    // 15 days before: not a reminder day of this document.
+    await sendDocumentNudges({ now: vn("10-05", "08:00"), settings: s })
+    expect(await documentNotifications(created.id)).toHaveLength(0)
+
+    // 14 days before, 3 days before and on the day.
+    await sendDocumentNudges({ now: vn("10-06", "08:00"), settings: s })
+    await sendDocumentNudges({ now: vn("10-17", "08:00"), settings: s })
+    await sendDocumentNudges({ now: vn("10-20", "08:00"), settings: s })
+    const rows = await documentNotifications(created.id)
+    expect(rows.map((row) => row.title)).toEqual([
+      "Bảo hiểm sẽ hết hạn sau 14 ngày",
+      "Bảo hiểm sẽ hết hạn sau 3 ngày",
+      "Bảo hiểm hết hạn hôm nay",
+    ])
+    // With the in-app channel off, no copy with the title is stored at all.
+    expect(rows.every((row) => row.delivery?.inapp === "skipped")).toBe(true)
+
+    const mine = calls.filter((call) => call.includes("Bảo hiểm") || call.includes(RUN))
+    expect(mine).toHaveLength(3)
+    for (const call of mine) {
+      for (const secret of [RUN, "Holder", "Bao hiem", "policy", created.id, `${YEAR}-10-20`]) {
+        expect(call).not.toContain(secret)
+      }
+    }
+  })
+
+  test("document reminders: a failed delivery is tried again; two processes send one", async () => {
+    useTelegram()
+    let telegramOk = false
+    const calls = mockNetwork({
+      telegram: () =>
+        telegramOk ? Response.json({ ok: true }) : new Response("x", { status: 502 }),
+    })
+    const s = settings({ ...TELEGRAM_ONLY, brief: { language: "en" } })
+    const id = `${RUN}-doc-retry`
+    const reminders = [documentReminder({ documentId: id, docType: "warranty", daysLeft: 1 })]
+
+    expect(await sendDocumentNudges({ now: vn("11-02", "08:00"), settings: s, reminders })).toEqual(
+      { sent: 0, failed: 1, alreadySent: 0 },
+    )
+    expect(
+      await db.select().from(proactiveNudges).where(eq(proactiveNudges.itemKey, id)),
+    ).toHaveLength(0)
+
+    telegramOk = true
+    const [a, b] = await Promise.all([
+      sendDocumentNudges({ now: vn("11-02", "08:30"), settings: s, reminders }),
+      sendDocumentNudges({ now: vn("11-02", "08:30"), settings: s, reminders }),
+    ])
+    expect(a.sent + b.sent).toBe(1)
+    expect(a.alreadySent + b.alreadySent).toBe(1)
+    expect(calls.filter((call) => call.includes("Warranty expires tomorrow"))).toHaveLength(2)
+    expect(await sendDocumentNudges({ now: vn("11-02", "09:00"), settings: s, reminders })).toEqual(
+      { sent: 0, failed: 0, alreadySent: 1 },
+    )
+  })
+
+  test("document reminders: off by default; every channel off sends and records nothing", async () => {
+    mockNetwork({})
+    const jobs = [documentNudgeJob]
+    expect(await runDueJobs(vn("11-10", "09:00"), { jobs, settings: settings() })).toEqual([])
+    // The renewals switch does not switch documents on.
+    const renewalsOnly = settings({ nudges: { renewals: { enabled: true } } })
+    expect(await runDueJobs(vn("11-10", "09:00"), { jobs, settings: renewalsOnly })).toEqual([])
+    const on = settings({ nudges: { documents: { enabled: true } } })
+    expect(await runDueJobs(vn("11-10", "23:30"), { jobs, settings: on })).toEqual([])
+    const reports = await runDueJobs(vn("11-10", "09:00"), { jobs, settings: on })
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toMatchObject({ status: "done" })
+    // The job's record holds counts, never a title.
+    expect(reports[0].detail).toMatch(/^sent: \d+, failed: \d+, already sent: \d+$/)
+
+    const silent = settings({
+      notifications: { channels: { inapp: false, telegram: false, webpush: false } },
+    })
+    const id = `${RUN}-doc-silent`
+    const reminders = [documentReminder({ documentId: id })]
+    expect(
+      await sendDocumentNudges({ now: vn("11-11", "09:00"), settings: silent, reminders }),
+    ).toEqual({ sent: 0, failed: 0, alreadySent: 0 })
+    expect(await documentNotifications(id)).toHaveLength(0)
   })
 
   // ─── Renewal reminders (the old worker, fixed) ─────────────────────────────

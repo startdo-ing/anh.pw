@@ -6,8 +6,10 @@
 import type { UndoHandler } from "./actionLog"
 import { assistantUndoHandlers } from "./memory"
 import { coreUndoHandlers } from "./operations"
+import { habitUndoHandlers } from "./tools/habitCheckin"
 
 export const UNDO_HANDLERS: Record<string, UndoHandler> = {
   ...coreUndoHandlers,
   ...assistantUndoHandlers,
+  ...habitUndoHandlers,
 }

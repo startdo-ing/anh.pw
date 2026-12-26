@@ -4,6 +4,7 @@
  * prompt and what next week holds. Pure, like `./brief.ts`.
  */
 import { computeGoalProgressPercent, type GoalSummaryDto } from "../goals/goalHelpers"
+import type { HabitSummary } from "../habits/habits"
 import { DEFAULT_NOTES_TIMEZONE, resolveMemoTaskSummary } from "../notes/metadata"
 import { isoWeekdayOfDateKey, isoWeekKey, shiftDateKey, zonedNow } from "../notes/zonedTime"
 import {
@@ -16,15 +17,16 @@ import {
   capList,
   collectBirthdays,
   collectEvents,
+  collectHabitWeek,
   collectOpenTasks,
   collectRenewals,
   daysBetween,
   dropLockedNotes,
   goalUrl,
   type LockedSpaces,
-  noteTitle,
   personUrl,
   tasksInRange,
+  taskTitle,
   taskUrl,
 } from "./items"
 import { REVIEW_PROMPT_COUNT } from "./render"
@@ -45,6 +47,11 @@ export interface WeeklyReviewInput {
   scheduleItems: readonly ScheduleItemDto[]
   people: readonly PersonSummaryDto[]
   goals: readonly GoalSummaryDto[]
+  /**
+   * Habit summaries (`listHabitSummaries`), or `null`/absent while Habits is
+   * switched off: the review then has no habit section at all.
+   */
+  habits?: readonly HabitSummary[] | null
 }
 
 /** Monday and Sunday of the ISO week that contains `dateKey`. */
@@ -72,7 +79,7 @@ function collectDoneTasks(
     if (!inRange(doneKey, options.startKey, options.endKey)) continue
     out.push({
       memoId: note.id,
-      title: noteTitle(note.content),
+      title: taskTitle(note.content),
       dueDateKey: summary.targetDateKey,
       dueTime: null,
       overdueDays: 0,
@@ -168,6 +175,7 @@ export function buildWeeklyReview(input: WeeklyReviewInput): WeeklyReviewData {
   }))
   const goals = collectGoalMovement(input.goals, startDateKey, endDateKey)
   const people = collectPeopleSeen(input.people, startDateKey, endDateKey)
+  const habits = input.habits ? collectHabitWeek(input.habits, startDateKey, endDateKey) : null
 
   // A trip that spans the week is one line (its first day), not one per day.
   const seenEvents = new Set<string>()
@@ -191,6 +199,7 @@ export function buildWeeklyReview(input: WeeklyReviewInput): WeeklyReviewData {
       missed.length +
       goals.moved.length +
       goals.untouched +
+      (habits?.length ?? 0) +
       people.length +
       nextEvents.length +
       nextTasks.length +
@@ -209,6 +218,7 @@ export function buildWeeklyReview(input: WeeklyReviewInput): WeeklyReviewData {
     missed: capList(missed),
     goals: capList(goals.moved),
     goalsUntouched: goals.untouched,
+    ...(habits ? { habits: capList(habits) } : {}),
     people: capList(people),
     journalPrompt: weekNumber % REVIEW_PROMPT_COUNT,
     journalUrl: `/notes?view=journal&horizon=week&period=${weekKey}`,

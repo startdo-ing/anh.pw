@@ -3,16 +3,24 @@
  * locale-neutral data into headings and lines in the reader's language; the
  * plain-text (Telegram, push, the bell), HTML and page renderings all read that
  * model, so they can never disagree. Pure and browser-safe.
+ *
+ * One deliberate difference: a vault document is named by its title only on
+ * the page inside the app. The text and HTML renderings leave the app
+ * (Telegram, web push, the AI opening), so they name its type instead
+ * ("Passport"), never the title. See `redactDocuments`.
  */
 import type { en as proactiveEn } from "../i18n/modules/proactive"
 import type {
   BriefBirthdayItem,
   BriefData,
+  BriefDocumentItem,
   BriefEventItem,
+  BriefHabitItem,
   BriefList,
   BriefRenewalItem,
   BriefTaskItem,
   DailyBriefData,
+  ReviewHabitItem,
   WeeklyReviewData,
 } from "./types"
 
@@ -28,9 +36,15 @@ export interface BriefRenderOptions {
   dateLocale: string
   /** Optional opening paragraph (the AI summary). */
   summary?: string
+  /**
+   * Name vault documents by their type instead of their title. Off for the
+   * model the page reads; on by default in `renderBriefText` and
+   * `renderBriefHtml`, whose output is sent outside the app.
+   */
+  redactDocuments?: boolean
 }
 
-export type RenderTone = "warn" | "accent" | "neutral"
+export type RenderTone = "warn" | "accent" | "good" | "neutral"
 
 export interface RenderLine {
   /** Shown before the title: a time, "All day", a date. */
@@ -46,6 +60,7 @@ export type RenderBlockId =
   | "events_tomorrow"
   | "tasks_today"
   | "tasks_overdue"
+  | "habits_today"
   | "renewals"
   | "goals"
   | "people"
@@ -53,6 +68,7 @@ export type RenderBlockId =
   | "review_done"
   | "review_missed"
   | "review_goals"
+  | "review_habits"
   | "review_people"
   | "review_journal"
   | "next_events"
@@ -198,6 +214,111 @@ function renewalLine(item: BriefRenewalItem, options: BriefRenderOptions): Rende
   }
 }
 
+/** "Passport", "Insurance"… in the reader's language. */
+export function documentTypeLabel(t: ProactiveT, docType: string): string {
+  return t(`proactive.docType.${docType}` as ProactiveMessageKey)
+}
+
+function documentLine(item: BriefDocumentItem, options: BriefRenderOptions): RenderLine {
+  const { t } = options
+  const typeLabel = documentTypeLabel(t, item.docType)
+  const date = formatDayMonth(item.dateKey, options.dateLocale)
+  const marker = t("proactive.brief.document")
+  const redact = options.redactDocuments === true
+  // The type "other" is already called "Document": the marker would say it twice.
+  const meta = redact
+    ? item.docType === "other"
+      ? [date]
+      : [marker, date]
+    : item.docType === "other"
+      ? [marker, date]
+      : [marker, typeLabel, date]
+  return {
+    title: redact ? typeLabel : item.title || typeLabel,
+    badge: {
+      text: relativeDay(t, item.daysLeft),
+      tone: item.daysLeft < 0 ? "warn" : item.daysLeft <= 1 ? "accent" : "neutral",
+    },
+    meta,
+    url: item.url,
+  }
+}
+
+function streakText(t: ProactiveT, streak: number, unit: "day" | "week"): string | null {
+  if (streak <= 0) return null
+  return unit === "week"
+    ? t("proactive.brief.streakWeeks", { count: streak })
+    : t("proactive.brief.streakDays", { count: streak })
+}
+
+function habitLine(item: BriefHabitItem, options: BriefRenderOptions): RenderLine {
+  const { t } = options
+  const meta: string[] = []
+  if (item.cadence === "weekly") {
+    meta.push(t("proactive.brief.habitWeek", { done: item.weekDone, target: item.weekTarget }))
+  }
+  const streak = streakText(t, item.streak, item.streakUnit)
+  if (streak) meta.push(streak)
+  // A habit asked for several times a day shows how far it is ("3/8").
+  const progress = `${item.count}/${item.target}`
+  return {
+    title: item.name,
+    badge: item.done
+      ? {
+          text: item.target > 1 ? progress : t("proactive.brief.habitDone"),
+          tone: "good",
+        }
+      : {
+          text: item.target > 1 ? progress : t("proactive.brief.habitOpen"),
+          tone: "neutral",
+        },
+    meta,
+    url: item.url,
+  }
+}
+
+function reviewHabitLine(item: ReviewHabitItem, options: BriefRenderOptions): RenderLine {
+  const streak = streakText(options.t, item.streak, item.streakUnit)
+  return {
+    title: item.name,
+    badge: {
+      text: `${item.done}/${item.expected}`,
+      tone: item.done >= item.expected ? "good" : "neutral",
+    },
+    meta: streak ? [streak] : [],
+    url: item.url,
+  }
+}
+
+/**
+ * Renewals read from notes and document expiries from the vault as one list,
+ * soonest first. Each list was capped on its own; the total counts both.
+ */
+function renewalsBlock(data: DailyBriefData, options: BriefRenderOptions): RenderBlock | null {
+  const renewals = data.sections.renewals
+  const documents = data.sections.documents
+  const total = (renewals?.total ?? 0) + (documents?.total ?? 0)
+  if (total === 0) return null
+  const dated = [
+    ...(renewals?.items ?? []).map((item) => ({
+      dateKey: item.dateKey,
+      line: renewalLine(item, options),
+    })),
+    ...(documents?.items ?? []).map((item) => ({
+      dateKey: item.dateKey,
+      line: documentLine(item, options),
+    })),
+  ]
+  // A stable sort: on the same date the note-based renewals stay first.
+  dated.sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+  return {
+    id: "renewals",
+    heading: options.t("proactive.brief.renewals"),
+    total,
+    lines: dated.map((entry) => entry.line),
+  }
+}
+
 function birthdayLine(item: BriefBirthdayItem, options: BriefRenderOptions): RenderLine {
   const { t } = options
   const meta = [formatDayMonth(item.dateKey, options.dateLocale)]
@@ -246,9 +367,10 @@ function dailyModel(data: DailyBriefData, options: BriefRenderOptions): BriefRen
     block("tasks_overdue", t("proactive.brief.tasksOverdue"), s.tasks?.overdue, (item) =>
       taskLine(item, options, "overdue"),
     ),
-    block("renewals", t("proactive.brief.renewals"), s.renewals, (item) =>
-      renewalLine(item, options),
+    block("habits_today", t("proactive.brief.habits"), s.habits, (item) =>
+      habitLine(item, options),
     ),
+    renewalsBlock(data, options),
     block("goals", t("proactive.brief.goals"), s.goals, (goal) => ({
       title: goal.title,
       badge:
@@ -345,6 +467,9 @@ function weeklyModel(data: WeeklyReviewData, options: BriefRenderOptions): Brief
       taskLine(item, options, "overdue"),
     ),
     goals,
+    block("review_habits", t("proactive.review.habits"), data.habits, (item) =>
+      reviewHabitLine(item, options),
+    ),
     block("review_people", t("proactive.review.people"), data.people, (person) => ({
       lead: formatShortDay(person.dateKey, options.dateLocale),
       title: person.name,
@@ -407,7 +532,10 @@ function lineText(line: RenderLine): string {
  * a few lines each with "and N more": the page has the rest.
  */
 export function renderBriefText(data: BriefData, options: BriefRenderOptions): string {
-  const model = buildBriefRenderModel(data, options)
+  const model = buildBriefRenderModel(data, {
+    ...options,
+    redactDocuments: options.redactDocuments ?? true,
+  })
   const parts: string[] = []
   if (model.summary) parts.push(model.summary)
   if (model.emptyText) parts.push(model.emptyText)
@@ -445,9 +573,16 @@ function linkHtml(text: string, url: string | undefined): string {
   return href ? `<a href="${href}">${escapeHtml(text)}</a>` : escapeHtml(text)
 }
 
-/** A self-contained, fully escaped HTML fragment of the whole brief. */
+/**
+ * A self-contained, fully escaped HTML fragment of the whole brief. Like the
+ * text, it is meant to be sent somewhere, so vault documents are named by type
+ * unless `redactDocuments: false` is passed.
+ */
 export function renderBriefHtml(data: BriefData, options: BriefRenderOptions): string {
-  const model = buildBriefRenderModel(data, options)
+  const model = buildBriefRenderModel(data, {
+    ...options,
+    redactDocuments: options.redactDocuments ?? true,
+  })
   const out: string[] = [
     `<article class="brief" data-kind="${model.kind}">`,
     `<h1>${escapeHtml(model.title)}</h1>`,

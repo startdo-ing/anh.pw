@@ -85,10 +85,17 @@ export function buildDailyBriefFromSources(
     people: sources.people,
     goals: sources.goals,
     inboxWaiting: sources.inboxWaiting,
+    // Habits switched off means no habit section, also for sources that carry them.
+    habits: settings.habits.enabled ? sources.habits : null,
+    documents: sources.documents,
   })
 }
 
-export function buildWeeklyReviewFromSources(sources: BriefSources, now: Date): WeeklyReviewData {
+export function buildWeeklyReviewFromSources(
+  sources: BriefSources,
+  now: Date,
+  settings: NotesSettings,
+): WeeklyReviewData {
   return buildWeeklyReview({
     now,
     notes: sources.notes,
@@ -96,6 +103,7 @@ export function buildWeeklyReviewFromSources(sources: BriefSources, now: Date): 
     scheduleItems: sources.scheduleItems,
     people: sources.people,
     goals: sources.goals,
+    habits: settings.habits.enabled ? sources.habits : null,
   })
 }
 
@@ -106,10 +114,10 @@ export async function previewBrief(
 ): Promise<{ data: BriefData; title: string; text: string }> {
   const now = options.now ?? new Date()
   const settings = options.settings ?? (await getNotesSettings())
-  const sources = await loadBriefSources()
+  const sources = await loadBriefSources({ now, settings })
   const data =
     kind === "weekly"
-      ? buildWeeklyReviewFromSources(sources, now)
+      ? buildWeeklyReviewFromSources(sources, now, settings)
       : buildDailyBriefFromSources(sources, now, settings)
   const render = renderOptions(settings)
   return { data, title: renderBriefTitle(data, render), text: renderBriefText(data, render) }
@@ -182,7 +190,7 @@ async function storeAndSend(
 export async function sendDailyBrief(options: SendBriefOptions): Promise<SendBriefResult> {
   const now = options.now ?? new Date()
   const settings = options.settings ?? (await getNotesSettings())
-  const sources = options.sources ?? (await loadBriefSources())
+  const sources = options.sources ?? (await loadBriefSources({ now, settings }))
   const data = buildDailyBriefFromSources(sources, now, settings)
   return storeAndSend(data, { ...options, now, settings })
 }
@@ -190,8 +198,8 @@ export async function sendDailyBrief(options: SendBriefOptions): Promise<SendBri
 export async function sendWeeklyReview(options: SendBriefOptions): Promise<SendBriefResult> {
   const now = options.now ?? new Date()
   const settings = options.settings ?? (await getNotesSettings())
-  const sources = options.sources ?? (await loadBriefSources())
-  const data = buildWeeklyReviewFromSources(sources, now)
+  const sources = options.sources ?? (await loadBriefSources({ now, settings }))
+  const data = buildWeeklyReviewFromSources(sources, now, settings)
   return storeAndSend(data, { ...options, now, settings })
 }
 

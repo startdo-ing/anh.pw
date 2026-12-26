@@ -3,7 +3,9 @@
  * and rendered in whatever language the reader uses. Pure types: safe to import
  * from Svelte components.
  */
+import type { HabitCadence, StreakUnit } from "../habits/streaks"
 import type { TaskPriority } from "../notes/metadata"
+import type { VaultDocType } from "../vault/documents"
 import type { NextRun } from "./schedule"
 
 export const BRIEF_DATA_VERSION = 1
@@ -84,10 +86,47 @@ export interface BriefBirthdayItem {
   url: string
 }
 
+/** One habit on the day of the brief. */
+export interface BriefHabitItem {
+  habitId: string
+  name: string
+  cadence: HabitCadence
+  /** Check-ins logged that day, and how many the day asks for. */
+  count: number
+  target: number
+  done: boolean
+  /** Complete days of the ISO week so far, and how many the week asks for. */
+  weekDone: number
+  weekTarget: number
+  /** Current streak, in days or (for a weekly habit) in weeks. */
+  streak: number
+  streakUnit: StreakUnit
+  url: string
+}
+
+/**
+ * A vault document that expires soon. Only what the page needs: no holder,
+ * no notes, nothing about its files. Renderings that leave the app show the
+ * type instead of the title (see `./render.ts`).
+ */
+export interface BriefDocumentItem {
+  documentId: string
+  title: string
+  docType: VaultDocType
+  dateKey: string
+  /** Days until it expires; 0 = today, negative = already expired. */
+  daysLeft: number
+  url: string
+}
+
 export interface DailyBriefSections {
   events?: { today: BriefList<BriefEventItem>; tomorrow: BriefList<BriefEventItem> }
   tasks?: { today: BriefList<BriefTaskItem>; overdue: BriefList<BriefTaskItem> }
+  /** Absent when the section or the Habits feature is switched off. */
+  habits?: BriefList<BriefHabitItem>
   renewals?: BriefList<BriefRenewalItem> & { withinDays: number }
+  /** Shown in the same block as `renewals`, marked as documents. */
+  documents?: BriefList<BriefDocumentItem> & { withinDays: number }
   goals?: BriefList<BriefGoalItem>
   people?: BriefList<BriefPersonItem>
   birthdays?: BriefList<BriefBirthdayItem>
@@ -122,6 +161,18 @@ export interface ReviewGoalItem {
   url: string
 }
 
+/** One habit over the reviewed week. */
+export interface ReviewHabitItem {
+  habitId: string
+  name: string
+  /** Complete days this week, out of the days the habit asked for. */
+  done: number
+  expected: number
+  streak: number
+  streakUnit: StreakUnit
+  url: string
+}
+
 export interface ReviewPersonItem {
   personId: string
   name: string
@@ -143,6 +194,8 @@ export interface WeeklyReviewData {
   goals: BriefList<ReviewGoalItem>
   /** Active goals with no check-in this week. */
   goalsUntouched: number
+  /** Absent in reviews stored before habits existed, and while Habits is switched off. */
+  habits?: BriefList<ReviewHabitItem>
   people: BriefList<ReviewPersonItem>
   /** Index into the journal prompt list (`proactive.review.prompt.<n>`). */
   journalPrompt: number

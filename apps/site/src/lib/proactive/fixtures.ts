@@ -1,8 +1,9 @@
 /** Fixed data for the proactive tests. Not imported by application code. */
 import type { GoalSummaryDto } from "../goals/goalHelpers"
+import type { HabitSummary } from "../habits/habits"
 import type { BriefSections } from "../notes/settings/schema"
 import type { PersonSummaryDto, ScheduleItemDto } from "../relationships/peopleHelpers"
-import type { BriefSourceNote } from "./items"
+import type { BriefSourceDocument, BriefSourceNote } from "./items"
 
 /** Friday 25 December 2026, 07:30 in Vietnam. */
 export const FIXED_NOW = new Date("2026-12-25T00:30:00.000Z")
@@ -15,6 +16,8 @@ export const ALL_SECTIONS: BriefSections = {
   goals: true,
   people: true,
   birthdays: true,
+  habits: true,
+  documents: true,
 }
 
 let counter = 0
@@ -136,6 +139,45 @@ export function goal(partial: Partial<GoalSummaryDto> & { title: string }): Goal
     lastCheckinAt: null,
     createdAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-12-24T00:00:00.000Z",
+    ...partial,
+  }
+}
+
+/**
+ * A daily habit that started on 1 December. `checkins` are what the weekly
+ * review counts; `today` and `streak` are what the model computed for the day
+ * of the brief, so set them to what the test is about.
+ */
+export function habit(partial: Partial<HabitSummary> & { name: string }): HabitSummary {
+  return {
+    id: nextId("habit"),
+    icon: "",
+    color: null,
+    cadence: "daily",
+    weekdays: [],
+    weeklyTarget: 3,
+    dailyTarget: 1,
+    goalId: null,
+    goalTitle: null,
+    startDateKey: "2026-12-01",
+    archived: false,
+    archivedDateKey: null,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    checkins: {},
+    streak: { current: 0, best: 0, unit: "day" },
+    today: { count: 0, target: 1, done: false, due: true, weekDone: 0, weekTarget: 7 },
+    ...partial,
+  }
+}
+
+export function vaultDocument(
+  partial: Partial<BriefSourceDocument> & { title: string; expiryDateKey: string },
+): BriefSourceDocument {
+  const documentId = partial.documentId ?? nextId("doc")
+  return {
+    documentId,
+    docType: "passport",
+    url: `/notes?view=money&m_tab=documents&m_doc=${documentId}`,
     ...partial,
   }
 }

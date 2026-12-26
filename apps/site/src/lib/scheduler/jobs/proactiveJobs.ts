@@ -1,5 +1,5 @@
 /**
- * The proactive jobs: daily brief, weekly review and the four nudges.
+ * The proactive jobs: daily brief, weekly review and the five nudges.
  * Each is off until its switch in /notes/settings is on; `due` returns `null`
  * while it is off, so the runner reports nothing for it.
  */
@@ -7,6 +7,7 @@ import { describeDelivery, sendDailyBrief, sendWeeklyReview } from "../../proact
 import {
   describeNudgeRun,
   nudgeDue,
+  sendDocumentNudges,
   sendEventNudges,
   sendGoalNudges,
   sendPeopleNudges,
@@ -75,6 +76,15 @@ export const peopleNudgeJob: JobDefinition = {
   },
 }
 
+/** Expiry reminders for documents in the vault. Off until `nudges.documents` is on. */
+export const documentNudgeJob: JobDefinition = {
+  key: "nudge.documents",
+  due: (now, settings) => nudgeDue(now, settings, settings.nudges.documents.enabled),
+  async run({ now, settings }) {
+    return describeNudgeRun(await sendDocumentNudges({ now, settings }))
+  },
+}
+
 export const PROACTIVE_JOBS: JobDefinition[] = [
   dailyBriefJob,
   weeklyReviewJob,
@@ -82,4 +92,5 @@ export const PROACTIVE_JOBS: JobDefinition[] = [
   goalNudgeJob,
   eventNudgeJob,
   peopleNudgeJob,
+  documentNudgeJob,
 ]

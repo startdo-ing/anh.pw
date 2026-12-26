@@ -18,7 +18,9 @@
   const BRIEF_SECTIONS: (keyof BriefSections)[] = [
     "events",
     "tasks",
+    "habits",
     "renewals",
+    "documents",
     "goals",
     "people",
     "birthdays",
@@ -113,7 +115,15 @@
     <h3 class="settings-card__title">{messages["settings.brief.sections"]}</h3>
     {#each BRIEF_SECTIONS as key (key)}
       <SettingToggle
-        label={messages[`settings.brief.section.${key}`]}
+        label={key === "habits" || key === "documents"
+          ? messages[`proactive.settings.brief.section.${key}`]
+          : messages[`settings.brief.section.${key}`]}
+        hint={key === "habits" || key === "documents"
+          ? messages[`proactive.settings.brief.section.${key}.hint`]
+          : undefined}
+        notice={key === "habits" && draft.value.sections.habits && !settings.habits.enabled
+          ? messages["proactive.settings.brief.section.habits.off"]
+          : undefined}
         bind:checked={draft.value.sections[key]}
       >
         {#if key === "renewals"}

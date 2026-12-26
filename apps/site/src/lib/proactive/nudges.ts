@@ -11,6 +11,10 @@
  *
  * Renewal reminders follow the same rules but keep their history in
  * `note_lifecycle_reminders` (see `../scheduler/noteLifecycleReminders.ts`).
+ *
+ * Document reminders (the vault) have one more rule: the title of a document
+ * is shown only inside the app. What goes to Telegram and web push names the
+ * type of document and the days left, nothing else.
  */
 import { db } from "@anh-pw/db"
 import { proactiveNudges } from "@anh-pw/db/schema"
@@ -24,6 +28,7 @@ import { shiftDateKey, zonedNow } from "../notes/zonedTime"
 import { type NotifyInput, type NotifyResult, notify } from "../notify"
 import type { PersonSummaryDto, ScheduleItemDto } from "../relationships/peopleHelpers"
 import { dailyPeriodDue, intervalPeriodDue } from "../scheduler/periods"
+import { listVaultRemindersDue } from "../vault/model"
 import {
   calendarUrl,
   collectEvents,
@@ -31,7 +36,7 @@ import {
   collectOverduePeople,
   daysBetween,
 } from "./items"
-import { formatLongDay, type ProactiveT } from "./render"
+import { documentTypeLabel, formatLongDay, type ProactiveT } from "./render"
 import type { BriefEventItem, BriefGoalItem, BriefPersonItem } from "./types"
 
 /** Nudges are sent from `settings.nudges.time` until this many minutes later. */
@@ -45,7 +50,7 @@ export const EVENT_REMINDER_MAX_DAYS = 60
 const DIGEST_LINES = 8
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7]
 
-export type NudgeKind = "goal" | "event" | "people"
+export type NudgeKind = "goal" | "event" | "people" | "document"
 
 export interface NudgeRunResult {
   sent: number
@@ -411,4 +416,125 @@ export async function sendPeopleNudges(options: {
     settings: options.settings,
   })
   return { ...result, alreadySent: result.alreadySent + cooling }
+}
+
+// ─── Documents in the vault ──────────────────────────────────────────────────
+
+/** Where the reminder that leaves the app points: the list, not one document. */
+export const DOCUMENTS_LIST_URL = "/notes?view=money&m_tab=documents"
+
+/** The fields of a due reminder that are used. `VaultReminder` rows satisfy it. */
+export interface DocumentNudge {
+  documentId: string
+  title: string
+  docType: string
+  expiryDateKey: string
+  /** Days until the document expires; 0 = today. */
+  daysLeft: number
+  /** Same-origin address of the document inside the app. */
+  url: string
+}
+
+function documentHeadline(name: string, daysLeft: number, t: ProactiveT): string {
+  if (daysLeft <= 0) return t("proactive.nudge.document.today", { title: name })
+  if (daysLeft === 1) return t("proactive.nudge.document.tomorrow", { title: name })
+  return t("proactive.nudge.document.days", { title: name, days: daysLeft })
+}
+
+/** For the in-app centre only: names the document by its own title. */
+export function documentInAppNotification(
+  nudge: DocumentNudge,
+  t: ProactiveT,
+  dateLocale: string,
+): NotifyInput {
+  return {
+    kind: "renewal",
+    title: documentHeadline(nudge.title, nudge.daysLeft, t),
+    body: [documentTypeLabel(t, nudge.docType), formatLongDay(nudge.expiryDateKey, dateLocale)]
+      .filter(Boolean)
+      .join(" · "),
+    url: nudge.url,
+    channels: ["inapp"],
+  }
+}
+
+/**
+ * For Telegram and web push: the type of document and the days left, for
+ * example "Passport expires in 30 days". It is built without the title, the
+ * holder, the date or the document's own address, so none of them can leak.
+ */
+export function documentOutboundNotification(
+  nudge: Pick<DocumentNudge, "docType" | "daysLeft">,
+  t: ProactiveT,
+): NotifyInput {
+  return {
+    kind: "renewal",
+    title: documentHeadline(documentTypeLabel(t, nudge.docType), nudge.daysLeft, t),
+    body: t("proactive.nudge.document.private"),
+    url: DOCUMENTS_LIST_URL,
+    channels: ["telegram", "webpush"],
+  }
+}
+
+/**
+ * Sends the document reminders that are due today (`listVaultRemindersDue`):
+ * one per document and day. Each is sent twice, because `notify()` gives every
+ * channel the same text: once to the in-app centre with the title, once to
+ * Telegram and web push without it.
+ */
+export async function sendDocumentNudges(options: {
+  now: Date
+  settings: NotesSettings
+  /** Tests: the reminders to send instead of reading the vault. */
+  reminders?: readonly DocumentNudge[]
+}): Promise<NudgeRunResult> {
+  const total: NudgeRunResult = { sent: 0, failed: 0, alreadySent: 0 }
+  const { now, settings } = options
+  if (!hasAnyChannel(settings)) return total
+  const todayKey = zonedNow(now).dateKey
+  const reminders = options.reminders ?? (await listVaultRemindersDue(todayKey))
+  if (reminders.length === 0) return total
+
+  const { t, dateLocale } = translator(settings)
+  const channels = settings.notifications.channels
+  // A failed attempt gives its claim back and is tried again in the next
+  // half-hour period; the period in the key lets that attempt through.
+  const attempt = intervalPeriodDue(now, NUDGE_INTERVAL_MINUTES)
+
+  for (const reminder of reminders) {
+    if (!(await claimNudge("document", reminder.documentId, todayKey))) {
+      total.alreadySent += 1
+      continue
+    }
+    const keyBase = `nudge.document:${reminder.documentId}:${todayKey}:${attempt}`
+    let delivered = false
+    try {
+      if (channels.inapp) {
+        const result = await notify(
+          { ...documentInAppNotification(reminder, t, dateLocale), dedupeKey: `${keyBase}:app` },
+          { now, settings },
+        )
+        delivered = wasDelivered(result) || delivered
+      }
+      if (channels.telegram || channels.webpush) {
+        const result = await notify(
+          { ...documentOutboundNotification(reminder, t), dedupeKey: `${keyBase}:out` },
+          { now, settings },
+        )
+        delivered = wasDelivered(result) || delivered
+      }
+    } catch (error) {
+      // The error may quote what was being sent: log only that it failed.
+      console.error("[Nudges] document: notify failed:", (error as Error)?.name ?? "error")
+    }
+    if (delivered) {
+      total.sent += 1
+      continue
+    }
+    await releaseNudge("document", reminder.documentId, todayKey).catch(() =>
+      console.error("[Nudges] document: could not release a claim"),
+    )
+    total.failed += 1
+  }
+  return total
 }

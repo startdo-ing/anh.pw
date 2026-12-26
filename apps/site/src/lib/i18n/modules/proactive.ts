@@ -44,6 +44,20 @@ export const en = {
   "proactive.brief.personCadence": "every {days} days",
   "proactive.brief.turns": "turns {age}",
   "proactive.brief.inbox": "Inbox: {count} waiting",
+  "proactive.brief.habits": "Habits today",
+  "proactive.brief.habitDone": "done",
+  "proactive.brief.habitOpen": "not yet",
+  "proactive.brief.habitWeek": "this week {done}/{target}",
+  "proactive.brief.streakDays": "{count}-day streak",
+  "proactive.brief.streakWeeks": "{count}-week streak",
+  "proactive.brief.document": "Document",
+  "proactive.docType.passport": "Passport",
+  "proactive.docType.id": "ID card",
+  "proactive.docType.insurance": "Insurance",
+  "proactive.docType.warranty": "Warranty",
+  "proactive.docType.contract": "Contract",
+  "proactive.docType.certificate": "Certificate",
+  "proactive.docType.other": "Document",
 
   // ── Weekly review ──
   "proactive.review.title": "Weekly review · {start} – {end}",
@@ -53,6 +67,7 @@ export const en = {
   "proactive.review.goals": "Goal movement",
   "proactive.review.goalsUntouched": "Active goals with no check-in this week: {count}",
   "proactive.review.checkins": "check-ins: {count}",
+  "proactive.review.habits": "Habits this week",
   "proactive.review.people": "People you saw",
   "proactive.review.journal": "Journal prompt",
   "proactive.review.nextEvents": "Next week: events",
@@ -82,6 +97,10 @@ export const en = {
   "proactive.nudge.goal.body": "Open the goal and log a check-in, or change its status.",
   "proactive.nudge.people.one": "Time to reach out to {name}",
   "proactive.nudge.people.many": "People to reach out to: {count}",
+  "proactive.nudge.document.days": "{title} expires in {days} days",
+  "proactive.nudge.document.tomorrow": "{title} expires tomorrow",
+  "proactive.nudge.document.today": "{title} expires today",
+  "proactive.nudge.document.private": "Open the app to see which document it is.",
 
   // ── Brief page ──
   "proactive.page.title": "Brief",
@@ -121,6 +140,14 @@ export const en = {
     "If the server was down at that time, the brief is sent as soon as it starts again, until this cut-off. After the cut-off that day is skipped. The default is 4 hours.",
   "proactive.settings.brief.renewalDays": "Look ahead for renewals",
   "proactive.settings.brief.renewalDays.option": "{days} days",
+  "proactive.settings.brief.section.habits": "Habits today",
+  "proactive.settings.brief.section.habits.hint":
+    "Each habit that is due today, whether it is done, and its streak.",
+  "proactive.settings.brief.section.habits.off":
+    "Habits is switched off, so this part is left out. Switch it on under Habits.",
+  "proactive.settings.brief.section.documents": "Document expiries",
+  "proactive.settings.brief.section.documents.hint":
+    "Documents from your vault that expire soon, listed with the renewals and with the same look-ahead. Telegram and push name only the type of document, never its title.",
   "proactive.settings.brief.language": "Language of messages",
   "proactive.settings.brief.language.hint":
     "Used for the brief, the weekly review and nudges the app sends on its own.",
@@ -171,6 +198,11 @@ export const en = {
     "An item is nudged at most once a day. A goal or a person is nudged at most once every 7 days. Nudges use the channels switched on under Notifications.",
   "proactive.settings.nudges.renewals.detail":
     "Also sent once more the day after the date has passed.",
+  "proactive.settings.nudges.documents": "Documents in the vault",
+  "proactive.settings.nudges.documents.hint":
+    "When a document is about to expire: on the reminder days set on that document, and on the day itself.",
+  "proactive.settings.nudges.documents.privacy":
+    "In the app the reminder shows the document's title. Telegram and push show only its type and the days left, for example “Passport expires in 30 days”.",
 }
 
 export const zh: Record<keyof typeof en, string> = {
@@ -209,6 +241,20 @@ export const zh: Record<keyof typeof en, string> = {
   "proactive.brief.personCadence": "每 {days} 天一次",
   "proactive.brief.turns": "满 {age} 岁",
   "proactive.brief.inbox": "收件箱：{count} 条待处理",
+  "proactive.brief.habits": "今天的习惯",
+  "proactive.brief.habitDone": "已完成",
+  "proactive.brief.habitOpen": "还没做",
+  "proactive.brief.habitWeek": "本周 {done}/{target}",
+  "proactive.brief.streakDays": "连续 {count} 天",
+  "proactive.brief.streakWeeks": "连续 {count} 周",
+  "proactive.brief.document": "证件",
+  "proactive.docType.passport": "护照",
+  "proactive.docType.id": "身份证",
+  "proactive.docType.insurance": "保险",
+  "proactive.docType.warranty": "保修",
+  "proactive.docType.contract": "合同",
+  "proactive.docType.certificate": "证书",
+  "proactive.docType.other": "证件",
 
   "proactive.review.title": "每周回顾 · {start} – {end}",
   "proactive.review.empty": "平静的一周：没有完成、错过或记录的事项。",
@@ -217,6 +263,7 @@ export const zh: Record<keyof typeof en, string> = {
   "proactive.review.goals": "目标进展",
   "proactive.review.goalsUntouched": "本周没有打卡的进行中目标：{count}",
   "proactive.review.checkins": "打卡 {count} 次",
+  "proactive.review.habits": "本周习惯",
   "proactive.review.people": "本周见过的人",
   "proactive.review.journal": "日记提示",
   "proactive.review.nextEvents": "下周：日程",
@@ -245,6 +292,10 @@ export const zh: Record<keyof typeof en, string> = {
   "proactive.nudge.goal.body": "打开目标记录一次打卡，或者调整它的状态。",
   "proactive.nudge.people.one": "该联系 {name} 了",
   "proactive.nudge.people.many": "该联系的人：{count}",
+  "proactive.nudge.document.days": "{title}将在 {days} 天后到期",
+  "proactive.nudge.document.tomorrow": "{title}明天到期",
+  "proactive.nudge.document.today": "{title}今天到期",
+  "proactive.nudge.document.private": "打开应用查看是哪一份证件。",
 
   "proactive.page.title": "简报",
   "proactive.page.back": "笔记",
@@ -282,6 +333,13 @@ export const zh: Record<keyof typeof en, string> = {
     "如果服务器当时停机，会在它重新启动后立即补发，直到这个截止时间。过了截止时间，当天就跳过。默认 4 小时。",
   "proactive.settings.brief.renewalDays": "提前查看续费",
   "proactive.settings.brief.renewalDays.option": "{days} 天",
+  "proactive.settings.brief.section.habits": "今天的习惯",
+  "proactive.settings.brief.section.habits.hint": "今天要做的每个习惯、是否已完成，以及连续记录。",
+  "proactive.settings.brief.section.habits.off":
+    "习惯功能已关闭，所以这部分不会出现。可在“习惯”中开启。",
+  "proactive.settings.brief.section.documents": "证件到期",
+  "proactive.settings.brief.section.documents.hint":
+    "证件库中即将到期的证件，与续费项目列在一起，提前天数相同。Telegram 和推送只写证件类型，不写标题。",
   "proactive.settings.brief.language": "消息语言",
   "proactive.settings.brief.language.hint": "用于应用主动发送的简报、每周回顾和提醒。",
   "proactive.settings.next.brief": "下一份简报",
@@ -323,6 +381,11 @@ export const zh: Record<keyof typeof en, string> = {
   "proactive.settings.nudges.rules":
     "同一项每天最多提醒一次。同一个目标或同一个人每 7 天最多提醒一次。提醒使用“通知”中已开启的渠道。",
   "proactive.settings.nudges.renewals.detail": "日期过后的第二天还会再提醒一次。",
+  "proactive.settings.nudges.documents": "证件库中的证件",
+  "proactive.settings.nudges.documents.hint":
+    "证件快到期时提醒：按该证件上设置的提前天数，以及到期当天。",
+  "proactive.settings.nudges.documents.privacy":
+    "应用内的提醒会显示证件标题。Telegram 和推送只显示类型和剩余天数，例如“护照将在 30 天后到期”。",
 }
 
 export const vi: Record<keyof typeof en, string> = {
@@ -361,6 +424,20 @@ export const vi: Record<keyof typeof en, string> = {
   "proactive.brief.personCadence": "nhịp {days} ngày",
   "proactive.brief.turns": "tròn {age} tuổi",
   "proactive.brief.inbox": "Hộp thư đến: {count} mục đang chờ",
+  "proactive.brief.habits": "Thói quen hôm nay",
+  "proactive.brief.habitDone": "đã làm",
+  "proactive.brief.habitOpen": "chưa làm",
+  "proactive.brief.habitWeek": "tuần này {done}/{target}",
+  "proactive.brief.streakDays": "chuỗi {count} ngày",
+  "proactive.brief.streakWeeks": "chuỗi {count} tuần",
+  "proactive.brief.document": "Giấy tờ",
+  "proactive.docType.passport": "Hộ chiếu",
+  "proactive.docType.id": "Căn cước",
+  "proactive.docType.insurance": "Bảo hiểm",
+  "proactive.docType.warranty": "Bảo hành",
+  "proactive.docType.contract": "Hợp đồng",
+  "proactive.docType.certificate": "Chứng chỉ",
+  "proactive.docType.other": "Giấy tờ",
 
   "proactive.review.title": "Tổng kết tuần · {start} – {end}",
   "proactive.review.empty": "Một tuần yên ắng: không có việc nào xong, bị lỡ hay được ghi lại.",
@@ -369,6 +446,7 @@ export const vi: Record<keyof typeof en, string> = {
   "proactive.review.goals": "Tiến độ mục tiêu",
   "proactive.review.goalsUntouched": "Mục tiêu đang chạy chưa cập nhật trong tuần: {count}",
   "proactive.review.checkins": "{count} lần cập nhật",
+  "proactive.review.habits": "Thói quen trong tuần",
   "proactive.review.people": "Những người đã gặp",
   "proactive.review.journal": "Gợi ý viết nhật ký",
   "proactive.review.nextEvents": "Tuần sau: sự kiện",
@@ -399,6 +477,10 @@ export const vi: Record<keyof typeof en, string> = {
   "proactive.nudge.goal.body": "Mở mục tiêu để ghi một lần cập nhật, hoặc đổi trạng thái của nó.",
   "proactive.nudge.people.one": "Đến lúc hỏi thăm {name}",
   "proactive.nudge.people.many": "Người cần hỏi thăm: {count}",
+  "proactive.nudge.document.days": "{title} sẽ hết hạn sau {days} ngày",
+  "proactive.nudge.document.tomorrow": "{title} sẽ hết hạn vào ngày mai",
+  "proactive.nudge.document.today": "{title} hết hạn hôm nay",
+  "proactive.nudge.document.private": "Mở ứng dụng để xem đó là giấy tờ nào.",
 
   "proactive.page.title": "Bản tin",
   "proactive.page.back": "Ghi chú",
@@ -437,6 +519,14 @@ export const vi: Record<keyof typeof en, string> = {
     "Nếu lúc đó máy chủ đang tắt, bản tin sẽ được gửi ngay khi máy chủ chạy lại, cho đến hạn chót này. Qua hạn chót thì bỏ qua ngày hôm đó. Mặc định là 4 giờ.",
   "proactive.settings.brief.renewalDays": "Xem trước các kỳ gia hạn",
   "proactive.settings.brief.renewalDays.option": "{days} ngày",
+  "proactive.settings.brief.section.habits": "Thói quen hôm nay",
+  "proactive.settings.brief.section.habits.hint":
+    "Từng thói quen cần làm hôm nay, đã làm hay chưa, và chuỗi hiện tại.",
+  "proactive.settings.brief.section.habits.off":
+    "Thói quen đang tắt nên phần này được bỏ qua. Bật lại trong mục Thói quen.",
+  "proactive.settings.brief.section.documents": "Giấy tờ sắp hết hạn",
+  "proactive.settings.brief.section.documents.hint":
+    "Giấy tờ trong kho sắp hết hạn, hiện chung với phần gia hạn và dùng cùng khoảng xem trước. Telegram và thông báo đẩy chỉ ghi loại giấy tờ, không bao giờ ghi tiêu đề.",
   "proactive.settings.brief.language": "Ngôn ngữ tin nhắn",
   "proactive.settings.brief.language.hint":
     "Dùng cho bản tin, tổng kết tuần và các lời nhắc mà ứng dụng tự gửi.",
@@ -487,4 +577,9 @@ export const vi: Record<keyof typeof en, string> = {
     "Mỗi mục được nhắc nhiều nhất một lần mỗi ngày. Mỗi mục tiêu hoặc mỗi người được nhắc nhiều nhất 7 ngày một lần. Lời nhắc dùng các kênh đang bật trong mục Thông báo.",
   "proactive.settings.nudges.renewals.detail":
     "Ngày hôm sau khi đã qua hạn sẽ nhắc thêm một lần nữa.",
+  "proactive.settings.nudges.documents": "Giấy tờ trong kho",
+  "proactive.settings.nudges.documents.hint":
+    "Khi một giấy tờ sắp hết hạn: vào các ngày nhắc đã đặt trên giấy tờ đó, và đúng ngày hết hạn.",
+  "proactive.settings.nudges.documents.privacy":
+    "Trong ứng dụng, lời nhắc hiện tiêu đề giấy tờ. Telegram và thông báo đẩy chỉ ghi loại giấy tờ và số ngày còn lại, ví dụ “Hộ chiếu sẽ hết hạn sau 30 ngày”.",
 }

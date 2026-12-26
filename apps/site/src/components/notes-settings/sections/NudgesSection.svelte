@@ -88,5 +88,10 @@
       hint={messages["settings.nudges.people.hint"]}
       bind:checked={draft.value.people.enabled}
     />
+    <SettingToggle
+      label={messages["proactive.settings.nudges.documents"]}
+      hint={`${messages["proactive.settings.nudges.documents.hint"]} ${messages["proactive.settings.nudges.documents.privacy"]}`}
+      bind:checked={draft.value.documents.enabled}
+    />
   </div>
 </SettingsSection>

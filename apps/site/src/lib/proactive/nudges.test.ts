@@ -13,6 +13,10 @@ import {
 import { FIXED_TODAY, goal, person, renewalNote, scheduleItem } from "./fixtures"
 import { collectGoalsNeedingAttention, collectOverduePeople } from "./items"
 import {
+  DOCUMENTS_LIST_URL,
+  type DocumentNudge,
+  documentInAppNotification,
+  documentOutboundNotification,
   goalNotification,
   hasAnyChannel,
   nudgeDue,
@@ -243,5 +247,98 @@ describe("goal and people nudges: wording", () => {
     const body = peopleNotification(people, en.t).body ?? ""
     expect(body.split("\n")).toHaveLength(9)
     expect(body).toContain("and 22 more")
+  })
+})
+
+describe("document reminders: wording and the privacy rule", () => {
+  const vi = createTranslator("vi")
+  const zh = createTranslator("zh")
+  const TITLE = "Hộ chiếu của Nguyễn Văn A (số C1234567)"
+  const HOLDER = "Nguyễn Văn A"
+
+  // A full vault reminder, holder included, as `listVaultRemindersDue` returns it.
+  function reminder(partial: Partial<DocumentNudge> = {}) {
+    return {
+      documentId: "0d7e6c7e-58a4-4b3e-9b55-2f6d0c1f7a10",
+      title: TITLE,
+      docType: "passport",
+      holderName: HOLDER,
+      expiryDateKey: "2027-01-24",
+      reminderDays: [30, 7],
+      daysLeft: 30,
+      url: "/notes?view=money&m_tab=documents&m_doc=0d7e6c7e-58a4-4b3e-9b55-2f6d0c1f7a10",
+      ...partial,
+    }
+  }
+
+  test("the documents switch is off by default and has its own job period", () => {
+    const morning = vn(FIXED_TODAY, "09:00")
+    expect(settings().nudges.documents).toEqual({ enabled: false })
+    expect(nudgeDue(morning, settings(), settings().nudges.documents.enabled)).toBeNull()
+    const on = settings({ nudges: { documents: { enabled: true } } })
+    expect(on.nudges.renewals.enabled).toBe(false)
+    expect(nudgeDue(morning, on, on.nudges.documents.enabled)).not.toBeNull()
+  })
+
+  test("in the app: the document's title, its type and the date", () => {
+    const inApp = documentInAppNotification(reminder(), en.t, en.dateLocale)
+    expect(inApp).toMatchObject({
+      kind: "renewal",
+      title: `${TITLE} expires in 30 days`,
+      channels: ["inapp"],
+    })
+    expect(inApp.body).toBe("Passport · Sunday, January 24")
+    expect(inApp.url).toContain("m_doc=0d7e6c7e")
+    // The holder's name is not needed anywhere, so it is not used at all.
+    expect(inApp.body).not.toContain(HOLDER)
+    expect(documentInAppNotification(reminder({ daysLeft: 1 }), en.t, en.dateLocale).title).toBe(
+      `${TITLE} expires tomorrow`,
+    )
+    expect(documentInAppNotification(reminder({ daysLeft: 0 }), en.t, en.dateLocale).title).toBe(
+      `${TITLE} expires today`,
+    )
+  })
+
+  test("Telegram and web push: only the type and the days left", () => {
+    const out = documentOutboundNotification(reminder(), en.t)
+    expect(out).toEqual({
+      kind: "renewal",
+      title: "Passport expires in 30 days",
+      body: "Open the app to see which document it is.",
+      url: DOCUMENTS_LIST_URL,
+      channels: ["telegram", "webpush"],
+    })
+    expect(documentOutboundNotification(reminder({ daysLeft: 1 }), vi.t).title).toBe(
+      "Hộ chiếu sẽ hết hạn vào ngày mai",
+    )
+    expect(documentOutboundNotification(reminder({ daysLeft: 0 }), vi.t).title).toBe(
+      "Hộ chiếu hết hạn hôm nay",
+    )
+    expect(documentOutboundNotification(reminder({ daysLeft: 7 }), vi.t).title).toBe(
+      "Hộ chiếu sẽ hết hạn sau 7 ngày",
+    )
+    expect(documentOutboundNotification(reminder({ daysLeft: 7 }), zh.t).title).toBe(
+      "护照将在 7 天后到期",
+    )
+    // A type the app does not know is called a document, not printed as it is.
+    expect(documentOutboundNotification(reminder({ docType: "other" }), en.t).title).toBe(
+      "Document expires in 30 days",
+    )
+  })
+
+  test("nothing that leaves the app can carry the title, the holder or the document id", () => {
+    for (const translator of [en, vi, zh]) {
+      for (const daysLeft of [0, 1, 7, 30]) {
+        for (const docType of ["passport", "id", "insurance", "warranty", "contract", "other"]) {
+          const sent = JSON.stringify(
+            documentOutboundNotification(reminder({ daysLeft, docType }), translator.t),
+          )
+          expect(sent).not.toContain("Nguyễn")
+          expect(sent).not.toContain("C1234567")
+          expect(sent).not.toContain("0d7e6c7e")
+          expect(sent).not.toContain("2027")
+        }
+      }
+    }
   })
 })
