@@ -10,6 +10,7 @@
     SegmentedControl,
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control"
+  import type { Messages } from "../lib/i18n"
   import { isNotesModuleView } from "../lib/notes/modules"
   import {
     NOTES_MAIN_VIEWS,
@@ -21,23 +22,25 @@
   interface Props {
     activeView: NotesPrimaryView
     trashCount?: number
-    lifeLabel: string
+    /** Items waiting in the Inbox. */
+    inboxCount?: number
     /** Views switched off in settings: left out of the tabs. */
     hiddenViews?: readonly NotesPrimaryView[]
-    /** Localised labels for views that have one (the module views). */
-    labels?: Partial<Record<NotesPrimaryView, string>>
-    /** Localised tooltips for the same views. */
-    titles?: Partial<Record<NotesPrimaryView, string>>
+    labels: Record<NotesPrimaryView, string>
+    /** Tooltips. */
+    titles: Record<NotesPrimaryView, string>
+    messages: Messages
     onSelect: (view: NotesPrimaryView) => void | Promise<void>
   }
 
   const {
     activeView,
     trashCount = 0,
-    lifeLabel,
+    inboxCount = 0,
     hiddenViews: disabledViews = [],
-    labels = {},
-    titles = {},
+    labels,
+    titles,
+    messages,
     onSelect,
   }: Props = $props()
 
@@ -62,11 +65,11 @@
   )
   const overflowActive = $derived(hiddenViews.includes(activeView))
   const moreCols = $derived(Math.min(3, Math.max(1, hiddenViews.length)))
-  const listLabel = "Notes view mode"
+  const listLabel = $derived(messages["notesView.listLabel"])
   const moreLabel = $derived(
     overflowActive
-      ? `More views, currently ${viewLabel(activeView)}`
-      : "More views",
+      ? messages["notesView.more.current"].replace("{name}", viewLabel(activeView))
+      : messages["notesView.more.title"],
   )
 
   const TRACK_PADDING = 6 // 3px left + 3px right
@@ -140,7 +143,7 @@
 
   $effect(() => {
     // Re-measure when container resizes or dynamic labels/counts change.
-    void lifeLabel
+    void inboxCount
     void trashCount
     void activeView
     void allViews
@@ -156,62 +159,17 @@
   })
 
   function viewLabel(view: NotesPrimaryView): string {
-    switch (view) {
-      case "timeline":
-        return "Timeline"
-      case "journal":
-        return "Journal"
-      case "people":
-        return "People"
-      case "goals":
-        return "Goals"
-      case "tasks":
-        return "Tasks"
-      case "calendar":
-        return "Calendar"
-      case "life":
-        return lifeLabel
-      case "attachments":
-        return "Attachments"
-      case "trash":
-        return "Trash"
-      case "assistant":
-        return labels.assistant ?? "Assistant"
-      case "inbox":
-        return labels.inbox ?? "Inbox"
-      case "habits":
-        return labels.habits ?? "Habits"
-      case "money":
-        return labels.money ?? "Money"
-    }
+    return labels[view]
   }
 
   function viewTitle(view: NotesPrimaryView): string {
-    switch (view) {
-      case "timeline":
-        return "Timeline"
-      case "journal":
-        return "Diary & Self-Reflections (Day · Week · Month · Quarter · Year)"
-      case "people":
-        return "Relationship Management (People, MRs & Events)"
-      case "goals":
-        return "Personal Goals Compass"
-      case "tasks":
-        return "Tasks & Agenda"
-      case "calendar":
-        return "Calendar"
-      case "life":
-        return "Life Calendar (Years, Months, Weeks & Days)"
-      case "attachments":
-        return "Attachments"
-      case "trash":
-        return "Recycle Bin"
-      case "assistant":
-      case "inbox":
-      case "habits":
-      case "money":
-        return titles[view] ?? viewLabel(view)
-    }
+    return titles[view]
+  }
+
+  /** The number on a tab, or an empty string. */
+  function viewCount(view: NotesPrimaryView): string {
+    const count = view === "trash" ? trashCount : view === "inbox" ? inboxCount : 0
+    return count > 99 ? "99+" : count > 0 ? String(count) : ""
   }
 
   async function selectView(view: NotesPrimaryView) {
@@ -290,8 +248,8 @@
         {@render viewIcon(view)}
         <span class="primary-view-label">
           {viewLabel(view)}
-          {#if view === "trash" && trashCount > 0}
-            <span class="primary-view-count">{trashCount}</span>
+          {#if viewCount(view)}
+            <span class="primary-view-count" data-count-for={view}>{viewCount(view)}</span>
           {/if}
         </span>
       </span>
@@ -303,7 +261,7 @@
         <rect x="3" y="14" width="7" height="7" rx="1.5" />
         <rect x="14" y="14" width="7" height="7" rx="1.5" />
       </svg>
-      <span class="primary-view-label">More</span>
+      <span class="primary-view-label">{messages["notesView.more"]}</span>
     </span>
   </div>
 
@@ -327,8 +285,8 @@
             {@render viewIcon(view)}
             <span class="primary-view-label">
               {viewLabel(view)}
-              {#if view === "trash" && trashCount > 0}
-                <span class="primary-view-count">{trashCount}</span>
+              {#if viewCount(view)}
+                <span class="primary-view-count" data-count-for={view}>{viewCount(view)}</span>
               {/if}
             </span>
           </SegmentedControlItem>
@@ -342,15 +300,15 @@
       <PopoverTrigger
         class="primary-view-tab primary-view-more{overflowActive ? ' active' : ''}"
         data-view={overflowActive ? activeView : "more"}
-        title={overflowActive ? viewTitle(activeView) : "More views"}
+        title={overflowActive ? viewTitle(activeView) : messages["notesView.more.title"]}
         aria-label={moreLabel}
       >
         {#if overflowActive}
           {@render viewIcon(activeView)}
           <span class="primary-view-label">
             {viewLabel(activeView)}
-            {#if activeView === "trash" && trashCount > 0}
-              <span class="primary-view-count">{trashCount}</span>
+            {#if viewCount(activeView)}
+              <span class="primary-view-count" data-count-for={activeView}>{viewCount(activeView)}</span>
             {/if}
           </span>
         {:else}
@@ -360,7 +318,7 @@
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
             <rect x="14" y="14" width="7" height="7" rx="1.5" />
           </svg>
-          <span class="primary-view-label">More</span>
+          <span class="primary-view-label">{messages["notesView.more"]}</span>
         {/if}
       </PopoverTrigger>
       <PopoverContent
@@ -370,22 +328,24 @@
         sideOffset={8}
         collisionPadding={12}
       >
-        <PopoverTitle class="primary-view-more-title">More notes views</PopoverTitle>
+        <PopoverTitle class="primary-view-more-title">{messages["notesView.more.title"]}</PopoverTitle>
         <div class="primary-view-more-grid" style:--more-cols={moreCols}>
           {#each hiddenViews as view (view)}
             <Button
               class="primary-view-more-item"
               data-view={view}
               title={viewTitle(view)}
-              aria-label="{viewLabel(view)} view"
+              aria-label={view === "inbox" && inboxCount > 0
+                ? `${viewLabel(view)}, ${messages["notesView.inbox.count"].replace("{count}", String(inboxCount))}`
+                : viewLabel(view)}
               aria-current={activeView === view ? "page" : undefined}
               onclick={() => void selectView(view)}
             >
               {@render viewIcon(view)}
               <span class="primary-view-more-item-label">
                 {viewLabel(view)}
-                {#if view === "trash" && trashCount > 0}
-                  <span class="primary-view-count">{trashCount}</span>
+                {#if viewCount(view)}
+                  <span class="primary-view-count" data-count-for={view}>{viewCount(view)}</span>
                 {/if}
               </span>
             </Button>

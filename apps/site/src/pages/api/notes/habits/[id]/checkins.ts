@@ -7,8 +7,9 @@ import {
   unauthorized,
 } from "../../../../../lib/api/ownerApi"
 import { isHabitUuid, sanitizeCheckinInput } from "../../../../../lib/habits/habits"
-import { setHabitCheckin } from "../../../../../lib/habits/model"
+import { getHabitSummary, setHabitCheckin } from "../../../../../lib/habits/model"
 import { todayKeyInNotesZone } from "../../../../../lib/notes/pulse"
+import { withIdempotency } from "../../../../../lib/offline/idempotency"
 
 const writeLimiter = createOwnerRateLimiter(120)
 
@@ -37,13 +38,26 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
     )
   }
   try {
-    const result = await setHabitCheckin(id, input.dateKey, input.count, todayKey)
-    if (!result.ok) {
-      return result.code === "archived"
-        ? jsonError("This habit is archived. Restore it to check in.", { status: 409 })
-        : jsonError("Habit not found.", { status: 404 })
-    }
-    return jsonData({ ok: true, todayKey, habit: result.habit })
+    return await withIdempotency(request, {
+      scope: "habit.checkin",
+      async run() {
+        const result = await setHabitCheckin(id, input.dateKey, input.count, todayKey)
+        if (!result.ok) {
+          return {
+            response:
+              result.code === "archived"
+                ? jsonError("This habit is archived. Restore it to check in.", { status: 409 })
+                : jsonError("Habit not found.", { status: 404 }),
+          }
+        }
+        return { response: jsonData({ ok: true, todayKey, habit: result.habit }), entityId: id }
+      },
+      // A later change from another device must not be undone by a repeated request.
+      async replay() {
+        const habit = await getHabitSummary(id, todayKey)
+        return jsonData({ ok: true, todayKey, habit, replayed: true })
+      },
+    })
   } catch (error) {
     console.error("[PUT /api/notes/habits/:id/checkins] failed:", (error as Error).message)
     return jsonError("Could not save the check-in.", { status: 500 })

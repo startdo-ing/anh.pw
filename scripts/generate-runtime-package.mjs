@@ -16,6 +16,7 @@
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { generateOfflineWorker } from "./generate-offline-worker.mjs"
 
 const repoRoot = path.resolve(new URL("..", import.meta.url).pathname)
 const distServer = path.join(repoRoot, "apps/site/dist/server")
@@ -110,3 +111,6 @@ writeFileSync(outputPath, `${JSON.stringify(runtimePackage, null, 2)}\n`, "utf8"
 console.log(
   `Wrote ${path.relative(repoRoot, outputPath)}: ${roots.size} external imports, ${closure.size} pinned packages.`,
 )
+
+// Same moment, same reason: the build output is complete and nothing has served it yet.
+await generateOfflineWorker(repoRoot)

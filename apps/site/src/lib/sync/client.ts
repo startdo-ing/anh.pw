@@ -1,4 +1,5 @@
 /** Browser calls for calendar sync. Every function resolves; none throws. */
+import { offlineFetch } from "../offline/client"
 import type { ProjectedScheduleOccurrence } from "../relationships/scheduleResolver"
 import type {
   ExternalCalendarRef,
@@ -110,7 +111,7 @@ export async function fetchExternalEvents(
   signal?: AbortSignal,
 ): Promise<ExternalEventsData> {
   try {
-    const res = await fetch(
+    const res = await offlineFetch(
       `/api/notes/sync/events?from=${encodeURIComponent(fromDateStr)}&to=${encodeURIComponent(toDateStr)}`,
       { headers: { Accept: "application/json" }, signal },
     )

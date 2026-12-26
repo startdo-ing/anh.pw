@@ -439,6 +439,10 @@ export async function getMemoById(id: string): Promise<MemoItem | null> {
 }
 
 export async function createMemo(input: {
+  /** Chosen by the device for a note written offline, so sending it twice cannot make two notes. */
+  id?: string
+  /** When a note written offline was actually written. */
+  createdAt?: Date
   content: string
   visibility?: "private" | "protected" | "public"
   maturity?: MemoMaturity
@@ -471,6 +475,8 @@ export async function createMemo(input: {
   const [row] = await db
     .insert(memos)
     .values({
+      ...(input.id ? { id: input.id } : {}),
+      ...(input.createdAt ? { createdAt: input.createdAt } : {}),
       content: templated.content,
       visibility: input.visibility ?? "private",
       maturity: isMemoMaturity(input.maturity) ? input.maturity : "seedling",

@@ -9,6 +9,10 @@ import {
   toggleMemoTask,
   updateMemo,
 } from "../../../lib/models/memos"
+import { mergeIncomingMemoMetadata } from "../../../lib/notes/metadata"
+import { locateTask } from "../../../lib/notes/taskList"
+import { withIdempotency } from "../../../lib/offline/idempotency"
+import { cleanTaskStatusPatch } from "../../../lib/offline/types"
 
 export const GET: APIRoute = async ({ params, locals }) => {
   if (!locals.isAdmin) {
@@ -45,6 +49,8 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
       personIds?: unknown
       taskIndex?: unknown
       taskCompleted?: unknown
+      taskText?: unknown
+      taskPatch?: unknown
       reorderTask?: {
         fromIndex?: unknown
         targetIndex?: unknown
@@ -55,9 +61,53 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
 
     // Direct in-place task toggle support
     if (typeof body.taskIndex === "number" && typeof body.taskCompleted === "boolean") {
-      const updated = await toggleMemoTask(id, body.taskIndex, body.taskCompleted)
-      if (!updated) return jsonError("Memo not found.", { status: 404 })
-      return Response.json({ ok: true, memo: updated })
+      const { taskIndex, taskCompleted, taskText } = body
+      return await withIdempotency(request, {
+        scope: "task.toggle",
+        async run() {
+          let index: number | null = taskIndex
+          if (typeof taskText === "string") {
+            // Ticked on an offline copy: the list may have changed since.
+            const memo = await getMemoById(id)
+            if (!memo) return { response: jsonError("Memo not found.", { status: 404 }) }
+            index = locateTask(memo.content, taskIndex, taskText)
+            if (index === null) {
+              return {
+                response: jsonError("This task changed since it was ticked.", { status: 409 }),
+              }
+            }
+          }
+          const updated = await toggleMemoTask(id, index, taskCompleted)
+          if (!updated) return { response: jsonError("Memo not found.", { status: 404 }) }
+          return { response: Response.json({ ok: true, memo: updated }), entityId: id }
+        },
+        async replay() {
+          return Response.json({ ok: true, memo: await getMemoById(id), replayed: true })
+        },
+      })
+    }
+
+    // Task done / not done from an offline copy: only the status, on top of what is stored now.
+    if (body.metadata === undefined && body.taskPatch !== undefined) {
+      const patch = cleanTaskStatusPatch(body.taskPatch)
+      if (!patch) return jsonError("taskPatch may only set status and completedAt.")
+      return await withIdempotency(request, {
+        scope: "task.status",
+        async run() {
+          const memo = await getMemoById(id)
+          if (!memo) return { response: jsonError("Memo not found.", { status: 404 }) }
+          const task = (memo.metadata as { task?: Record<string, unknown> } | null)?.task ?? {}
+          const updated = await updateMemo(id, {
+            metadata: mergeIncomingMemoMetadata(memo.metadata, {
+              task: { ...task, enabled: true, ...patch },
+            }),
+          })
+          return { response: Response.json({ ok: true, memo: updated }), entityId: id }
+        },
+        async replay() {
+          return Response.json({ ok: true, memo: await getMemoById(id), replayed: true })
+        },
+      })
     }
 
     // Direct in-place task checklist item reorder support

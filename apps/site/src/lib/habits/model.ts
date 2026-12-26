@@ -10,16 +10,16 @@ import {
   HABIT_HISTORY_DAYS,
   HABIT_MAX_ACTIVE,
   type HabitDayItem,
-  type HabitDayState,
   type HabitDto,
   type HabitInput,
   type HabitSummary,
+  habitDayState,
   habitSchedule,
   isHabitIcon,
   isHabitUuid,
   sanitizeWeekdays,
 } from "./habits"
-import { computeStreak, type HabitCheckins, isDayComplete, isDueOn, weekProgress } from "./streaks"
+import { computeStreak } from "./streaks"
 
 type HabitRow = typeof habits.$inferSelect
 
@@ -45,20 +45,6 @@ function toDto(row: HabitRow, goalTitles: ReadonlyMap<string, string>): HabitDto
     archived: row.archivedAt !== null,
     archivedDateKey: row.archivedDateStr,
     createdAt: row.createdAt.toISOString(),
-  }
-}
-
-function dayState(habit: HabitDto, checkins: HabitCheckins, dateKey: string): HabitDayState {
-  const schedule = habitSchedule(habit)
-  const dayCount = checkins.get(dateKey) ?? 0
-  const week = weekProgress(schedule, checkins, dateKey)
-  return {
-    count: dayCount,
-    target: habit.dailyTarget,
-    done: isDayComplete(schedule, dayCount),
-    due: !habit.archived && isDueOn(schedule, checkins, dateKey),
-    weekDone: week.done,
-    weekTarget: week.target,
   }
 }
 
@@ -109,7 +95,7 @@ async function summarise(rows: readonly HabitRow[], todayKey: string): Promise<H
       ...dto,
       checkins: recent,
       streak: computeStreak(habitSchedule(dto), all, todayKey),
-      today: dayState(dto, all, todayKey),
+      today: habitDayState(dto, all, todayKey),
     }
   })
 }
@@ -298,7 +284,7 @@ export async function listHabitsForDay(dateKey: string): Promise<HabitDayItem[]>
   for (const row of rows) {
     const dto = toDto(row, noGoals)
     const checkins = checkinsByHabit.get(row.id) ?? new Map<string, number>()
-    const state = dayState(dto, checkins, dateKey)
+    const state = habitDayState(dto, checkins, dateKey)
     if (!state.due && state.count === 0) continue
     items.push({
       id: dto.id,

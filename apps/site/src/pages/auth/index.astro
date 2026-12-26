@@ -72,3 +72,10 @@ const loginUrl = switchAccount
     </div>
   </div>
 </BaseLayout>
+
+<script>
+  // Everyone who reaches this page is signed out. The service worker has already
+  // deleted the offline copy; drafts are the one thing it cannot reach.
+  import { clearPrivateWebStorage } from "../../lib/offline/webStorage"
+  clearPrivateWebStorage()
+</script>

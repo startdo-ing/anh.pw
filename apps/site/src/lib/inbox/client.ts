@@ -1,5 +1,6 @@
 /** Browser calls to the Inbox and capture API. Every function resolves; none throws. */
 import type { CaptureStatus } from "../capture/status"
+import { offlineFetch } from "../offline/client"
 import type { FilingDecision } from "./decision"
 import type { FilingResult } from "./filing"
 import type { InboxItemDto, InboxListing } from "./service"
@@ -15,7 +16,7 @@ export type ApiResult<T> =
 
 async function request<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
   try {
-    const response = await fetch(url, {
+    const response = await offlineFetch(url, {
       credentials: "same-origin",
       ...init,
       headers: { Accept: "application/json", ...(init?.headers ?? {}) },
