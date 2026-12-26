@@ -125,7 +125,17 @@ function cleanText(value: string, max: number, multiline = false): string {
     : // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters is the point
       unescaped.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ")
   const trimmed = cleaned.trim()
-  return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed
+  return trimmed.length > max
+    ? `${withoutHalfCharacters(trimmed.slice(0, max - 1)).trimEnd()}…`
+    : trimmed
+}
+
+/** Cutting text can split an emoji in two, and Postgres refuses the half that is left. */
+function withoutHalfCharacters(value: string): string {
+  return value.replace(
+    /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,
+    "",
+  )
 }
 
 /** Parses "20260329", "20260329T093000" and "20260329T093000Z" into clock fields. */
@@ -275,7 +285,7 @@ function buildEvent(
 ): IcsEvent | null {
   const uidLine = first(component, "UID")
   const startLine = first(component, "DTSTART")
-  const uid = uidLine ? uidLine.value.trim().slice(0, ICS_MAX_UID) : ""
+  const uid = uidLine ? withoutHalfCharacters(uidLine.value.trim().slice(0, ICS_MAX_UID)) : ""
   if (!uid || !startLine) return null
   const start = parseTime(startLine.value, startLine.params, zones)
   if (!start) return null
@@ -400,7 +410,8 @@ export function parseIcs(text: string, options: ParseIcsOptions = {}): IcsCalend
   const maxEvents = Math.max(1, options.maxEvents ?? ICS_MAX_EVENTS)
 
   const lines: ContentLine[] = []
-  for (const raw of unfoldIcsLines(text)) {
+  // A NUL is never valid here and cannot be stored.
+  for (const raw of unfoldIcsLines(withoutHalfCharacters(text.replaceAll("\0", "")))) {
     const line = parseContentLine(raw)
     if (line) lines.push(line)
   }

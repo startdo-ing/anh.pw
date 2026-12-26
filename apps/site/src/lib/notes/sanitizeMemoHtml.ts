@@ -23,25 +23,43 @@ const CONFIG = {
   ADD_ATTR: [...policy.attrs, ...KNOWLEDGE_REF_SANITIZE_ATTRS, "target"],
   // Buttons and checkboxes are part of a rendered note; a form that sends data is not.
   FORBID_TAGS: ["form", "style", "textarea", "select", "dialog"],
-  FORBID_ATTR: ["formaction", "form", "action", "popovertarget", "autofocus"],
+  FORBID_ATTR: [
+    "formaction",
+    "form",
+    "action",
+    "popover",
+    "popovertarget",
+    "command",
+    "commandfor",
+    "for",
+    "autofocus",
+  ],
 }
 
-/** Styles that could lift an element out of its note, over the app, or load something. */
-const UNSAFE_STYLE_RE = /position|z-index|inset|transform|url\s*\(|\\|\/\*/i
+/** The only styles a rendered note uses: image sizes and code colours. */
+const SAFE_STYLE_RE =
+  /^(?:\s*(?:color|background-color|--shiki-[\w-]+|font-style|font-weight|text-decoration|text-align|width|max-width|height)\s*:\s*[#\w.%\s-]+(?:;|$))*\s*$/i
 
 function dropUnsafeStyle(
   _node: Element,
   data: { attrName: string; attrValue: string; keepAttr: boolean },
 ) {
-  if (data.attrName === "style" && UNSAFE_STYLE_RE.test(data.attrValue)) data.keepAttr = false
+  if (data.attrName === "style" && !SAFE_STYLE_RE.test(data.attrValue)) data.keepAttr = false
 }
 
 /**
  * Only the embed check of the editor's policy: it also strips sizes and styles
  * from everything it did not write, which here are the app's own icons and code blocks.
+ * A link that opens elsewhere always opens a new tab without a way back to this one.
  */
-function checkEmbed(node: Element) {
+function checkElement(node: Element) {
   if (node.nodeName.toLowerCase() === "iframe") policy.afterSanitizeAttributes(node)
+  if (node.hasAttribute("target")) {
+    node.setAttribute("target", "_blank")
+    node.setAttribute("rel", "noopener noreferrer")
+  } else if (node.getAttribute("rel")?.toLowerCase().includes("opener")) {
+    node.setAttribute("rel", "noopener noreferrer")
+  }
 }
 
 const CACHE_MAX = 400
@@ -53,7 +71,7 @@ export function sanitizeMemoHtml(html: string): string {
   const known = cache.get(html)
   if (known !== undefined) return known
   DOMPurify.addHook("uponSanitizeAttribute", dropUnsafeStyle)
-  DOMPurify.addHook("afterSanitizeAttributes", checkEmbed)
+  DOMPurify.addHook("afterSanitizeAttributes", checkElement)
   let clean: string
   try {
     clean = DOMPurify.sanitize(html, CONFIG)

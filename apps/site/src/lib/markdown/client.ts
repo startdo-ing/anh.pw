@@ -100,11 +100,12 @@ export function createSitePreviewRenderer(options?: {
     const parsed = previewMarked.parse(markdownToParse) as string
     const restored = restoreKnowledgeRefPlaceholders(parsed, knowledgeTokens)
     const finished = finishHtml(restored, prepared)
-    const sanitized = fullEditorSanitizer(finished)
-    if (!options?.personMentions) return sanitized
-    const withLinkedMentions = personSub
-      ? restorePersonMentionPlaceholders(sanitized, personSub.tokens)
-      : sanitized
-    return enrichUnlinkedPersonMentionsHtml(withLinkedMentions)
+    const withMentions = personSub
+      ? enrichUnlinkedPersonMentionsHtml(
+          restorePersonMentionPlaceholders(finished, personSub.tokens),
+        )
+      : finished
+    // Always last: rewriting HTML after it was sanitized can bring an escaped tag back to life.
+    return fullEditorSanitizer(withMentions)
   }
 }

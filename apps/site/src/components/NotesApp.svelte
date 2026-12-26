@@ -221,6 +221,7 @@
     projectScheduleOccurrences,
     type ProjectedScheduleOccurrence,
   } from "../lib/relationships/scheduleResolver"
+  import { renderLimitHooks } from "../lib/notes/renderLimits"
   import { sanitizeMemoHtml } from "../lib/notes/sanitizeMemoHtml"
   import { fetchUpcomingExternalOccurrences, mergeOccurrences } from "../lib/sync/client"
   import GoalEditorModal from "./GoalEditorModal.svelte"
@@ -1922,6 +1923,7 @@
 
   // Hashtag inline token extension so it never conflicts with code blocks, links, or headings
   memoMarked.use({
+    hooks: renderLimitHooks,
     extensions: [
       {
         name: "hashtag",

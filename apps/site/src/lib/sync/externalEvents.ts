@@ -216,11 +216,16 @@ export async function listExternalOccurrences(
   }
 
   const occurrences: ExternalOccurrence[] = []
-  const budget = createExpandBudget()
+  // Each calendar has its own budget, so one hostile feed cannot hide the others; the time limit is shared.
+  const deadline = performance.now() + 2_000
   for (const calendar of visible) {
     const events = eventsBySubscription.get(calendar.id)
     if (!events) continue
-    for (const occurrence of expandCalendar(events, { from, to }, { defaultZone: zone, budget })) {
+    for (const occurrence of expandCalendar(
+      events,
+      { from, to },
+      { defaultZone: zone, budget: createExpandBudget(deadline) },
+    )) {
       const mapped = toExternalOccurrence(occurrence, calendar, window, zone)
       if (mapped) occurrences.push(mapped)
       if (occurrences.length >= EXTERNAL_MAX_OCCURRENCES) break

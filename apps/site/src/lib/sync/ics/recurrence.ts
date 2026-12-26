@@ -79,12 +79,12 @@ function weekdaysInMonth(firstDay: number, length: number, entry: IcsByDay): num
 function applySetPos(days: number[], positions: readonly number[]): number[] {
   const sorted = [...new Set(days)].sort((a, b) => a - b)
   if (positions.length === 0) return sorted
-  const picked: number[] = []
+  const picked = new Set<number>()
   for (const position of positions) {
     const value = sorted[position > 0 ? position - 1 : sorted.length + position]
-    if (value !== undefined && !picked.includes(value)) picked.push(value)
+    if (value !== undefined) picked.add(value)
   }
-  return picked.sort((a, b) => a - b)
+  return [...picked].sort((a, b) => a - b)
 }
 
 /**
@@ -92,10 +92,39 @@ function applySetPos(days: number[], positions: readonly number[]): number[] {
  * a tiny part of it; a hostile one runs out instead of holding up the server.
  */
 export interface ExpandBudget {
-  periods: number
+  /** Steps left: one per period or day looked at, more for a time zone conversion. */
+  steps: number
+  /** Occurrences that may still be returned. */
+  occurrences: number
+  /** `performance.now()` value after which expansion stops, whatever is left. */
+  deadline: number
 }
-export function createExpandBudget(): ExpandBudget {
-  return { periods: 1_000_000 }
+
+/** A conversion through `Intl` costs about this many plain steps. */
+const CONVERSION_STEPS = 25
+
+export function createExpandBudget(deadline = performance.now() + 2_000): ExpandBudget {
+  return { steps: 500_000, occurrences: 5_000, deadline }
+}
+
+/** Takes `steps` from the budget; false when it is used up. */
+function spend(budget: ExpandBudget, steps: number): boolean {
+  budget.steps -= steps
+  if (budget.steps > 0 && performance.now() > budget.deadline) budget.steps = 0
+  return budget.steps > 0 && budget.occurrences > 0
+}
+
+/** Repeated entries change nothing but cost time in every period. */
+function withoutRepeats(rule: IcsRule): IcsRule {
+  return {
+    ...rule,
+    byDay: [
+      ...new Map(rule.byDay.map((entry) => [`${entry.ordinal}:${entry.weekday}`, entry])).values(),
+    ],
+    byMonth: [...new Set(rule.byMonth)],
+    byMonthDay: [...new Set(rule.byMonthDay)],
+    bySetPos: [...new Set(rule.bySetPos)],
+  }
 }
 
 interface RuleRun {
@@ -154,8 +183,9 @@ function runRule(
 
   // DTSTART is always the first occurrence, whether or not it matches the rule.
   let startEmitted = period > 0
-  for (let step = 0; step < MAX_PERIODS && budget.periods > 0; step += 1, period += 1) {
-    budget.periods -= 1
+  const periodSteps =
+    1 + rule.byDay.length + rule.byMonth.length + rule.byMonthDay.length + rule.bySetPos.length
+  for (let step = 0; step < MAX_PERIODS && spend(budget, periodSteps); step += 1, period += 1) {
     let days: number[] = []
     let periodFirstDay: number
 
@@ -209,6 +239,7 @@ function runRule(
       days = days.filter((day) => monthFilter.has(wallParts(day * DAY_MS).month))
     }
 
+    budget.steps -= days.length
     let keepGoing = true
     for (const day of days) {
       if (!startEmitted && day * DAY_MS + timeOfDay > startWall) {
@@ -269,35 +300,32 @@ export function expandEvent(
   const zone = eventZone(event, options.defaultZone)
   const limit = Math.max(1, options.maxPerEvent ?? 1_000)
   const startWall = event.start.wall
+  const budget = options.budget ?? createExpandBudget()
+  const convert = event.start.kind === "utc" ? 1 : CONVERSION_STEPS
 
   let walls: number[] = [startWall]
   if (event.rule) {
-    const rule = event.rule
+    const rule = withoutRepeats(event.rule)
     const fromWall = instantToWall(window.from, zone) - event.durationMs - WALL_MARGIN_MS
     const untilWall = instantToWall(window.to, zone) + WALL_MARGIN_MS
     const until = rule.until
+    // Brought onto the event's clock once, so checking an occurrence is a comparison.
+    const lastWall = !until
+      ? Number.POSITIVE_INFINITY
+      : until.kind === "utc" && event.start.kind !== "utc"
+        ? instantToWall(until.wall, zone)
+        : until.wall
     const passesUntil = (wall: number): boolean => {
       if (!until) return true
       if (until.kind === "date") return dayOf(wall) <= dayOf(until.wall)
       if (event.allDay) return dayOf(wall) <= dayOf(until.wall)
-      if (until.kind === "utc") {
-        const instant = event.start.kind === "utc" ? wall : wallToInstant(wall, zone)
-        return instant <= until.wall
-      }
-      return wall <= until.wall
+      return wall <= lastWall
     }
-    walls = runRule(
-      startWall,
-      rule,
-      fromWall,
-      untilWall,
-      passesUntil,
-      limit * 2,
-      options.budget ?? createExpandBudget(),
-    ).walls
+    walls = runRule(startWall, rule, fromWall, untilWall, passesUntil, limit * 2, budget).walls
   }
   const known = new Set(walls)
   for (const extra of event.rdates) {
+    if (!spend(budget, extra.kind === event.start.kind ? 1 : CONVERSION_STEPS)) return []
     // An extra date is written on its own clock: bring it onto the event's.
     const wall =
       event.allDay || extra.kind === "date" || extra.kind === event.start.kind
@@ -311,6 +339,8 @@ export function expandEvent(
   const excludedInstants = new Set<number>()
   const excludedDays = new Set<number>()
   for (const excluded of event.exdates) {
+    // Out of budget before the exclusions are known: leave the event out rather than show a cancelled date.
+    if (!spend(budget, excluded.kind === "utc" ? 1 : CONVERSION_STEPS)) return []
     if (event.allDay || excluded.kind === "date") excludedDays.add(dayOf(excluded.wall))
     else excludedInstants.add(toInstant(excluded, options.defaultZone))
   }
@@ -318,11 +348,16 @@ export function expandEvent(
   const out: IcsOccurrence[] = []
   for (const wall of walls.sort((a, b) => a - b)) {
     if (excludedDays.has(dayOf(wall))) continue
+    // Clearly outside the window: no need to convert it.
+    if (wall - 2 * WALL_MARGIN_MS > window.to) break
+    if (wall + event.durationMs + 2 * WALL_MARGIN_MS < window.from) continue
+    if (!spend(budget, convert)) break
     const occurrence = occurrenceAt(event, wall, zone)
     if (excludedInstants.has(occurrence.start)) continue
     const end = occurrence.end > occurrence.start ? occurrence.end : occurrence.start + 1
     if (occurrence.start >= window.to || end <= window.from) continue
     out.push(occurrence)
+    budget.occurrences -= 1
     if (out.length >= limit) break
   }
   return out
@@ -356,6 +391,7 @@ export function expandCalendar(
     if (event.status === "cancelled") continue
     const overrides = overridesByUid.get(event.uid)
     const replaced = new Set<number>()
+    if (!spend(options.budget, 1 + (overrides?.length ?? 0) * CONVERSION_STEPS)) break
     for (const override of overrides ?? []) {
       if (override.recurrenceId) {
         replaced.add(instanceKey(override.recurrenceId, event, options.defaultZone))

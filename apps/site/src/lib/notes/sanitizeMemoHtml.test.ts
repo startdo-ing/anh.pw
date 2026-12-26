@@ -1,13 +1,15 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, mock, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { finishHtml, prepareMarkdown } from "@startdoing/markdown-editor/render"
+import DOMPurify from "isomorphic-dompurify"
 import { Marked } from "marked"
 import { composeCaptureContent } from "../capture/compose"
 import { readInboundEmail } from "../capture/email"
 import { buildKnowledgeRefHtml } from "../knowledge/renderRef"
 import { SITE_EMBED_PROVIDERS } from "../markdown/config"
 import { enrichUnlinkedPersonMentionsHtml } from "../relationships/mentions"
+import { renderLimitHooks } from "./renderLimits"
 import { sanitizeMemoHtml } from "./sanitizeMemoHtml"
 
 const marked = new Marked({
@@ -18,6 +20,8 @@ const marked = new Marked({
       `<a href="${href}" target="_blank" rel="noopener noreferrer" class="memo-link">${text}</a>`,
   },
 })
+
+marked.use({ hooks: renderLimitHooks })
 
 /** The unsafe part of the note pipeline, then the sanitizer. */
 function render(content: string): string {
@@ -117,5 +121,45 @@ describe("sanitizeMemoHtml", () => {
       .filter((line) => !/KnowledgeRefHtml\(/.test(line))
     expect(returns.length).toBeGreaterThan(0)
     for (const line of returns) expect(line).toMatch(/return (sanitizeMemoHtml|escapeHtml)\(/)
+  })
+
+  test("a note built to be slow is refused quickly; ordinary structure is not", () => {
+    for (const content of [
+      ">".repeat(12_000),
+      "<b>".repeat(3_990),
+      "*a_".repeat(6_000),
+      `${"+ ".repeat(5_000)}a`,
+      "[".repeat(12_000),
+    ]) {
+      const began = performance.now()
+      expect(() => render(content)).toThrow()
+      expect(performance.now() - began).toBeLessThan(1_500)
+    }
+    const code = `\`\`\`html\n${"<div>\n".repeat(2_000)}\n\`\`\``
+    const list = Array.from({ length: 20 }, (_, i) => `${"  ".repeat(i)}- level`).join("\n")
+    const table = `| a | b |\n|---|---|\n${"| 1 | *2* |\n".repeat(800)}`
+    for (const content of [code, list, table]) expect(render(content)).not.toBe("")
+  })
+
+  test("links cannot reach back into the app's tab", () => {
+    const html = sanitizeMemoHtml('<a href="https://e.example" target="_top" rel="opener">x</a>')
+    expect(html).toContain('target="_blank"')
+    expect(html).toContain('rel="noopener noreferrer"')
+    expect(
+      sanitizeMemoHtml('<button command="show-modal" commandfor="x" popover="">x</button>'),
+    ).toBe("<button>x</button>")
+    expect(sanitizeMemoHtml('<p style="translate:0 -900px;margin:-9in">x</p>')).toBe("<p>x</p>")
+  })
+
+  test("the editor preview sanitizes after its last change to the HTML", async () => {
+    mock.module("../toast", () => ({ toast: {} }))
+    const { createSitePreviewRenderer } = await import("../markdown/client")
+    const html = await createSitePreviewRenderer({ personMentions: true })(
+      '<p title="&gt; @Foo &lt;img src=x onerror=alert(1)&gt;">hi</p>\n\nhi @Minh',
+    )
+    // Parsed like a browser does: as text inside an attribute it is harmless, as an element it is not.
+    const parsed = DOMPurify.sanitize(html, { RETURN_DOM: true }) as unknown as Element
+    expect(parsed.querySelectorAll("img")).toHaveLength(0)
+    expect(html).toContain("data-person-mention")
   })
 })

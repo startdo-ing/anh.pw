@@ -627,4 +627,56 @@ describe("hostile input stays cheap", () => {
     })
     expect(expandCalendar(normal.events, window, { defaultZone: VN })).toHaveLength(31)
   })
+
+  test("small files built to expand for a long time are cut short", () => {
+    const window = vnWindow("2026-12-01", "2027-03-31")
+    const old = (uid: string, rule: string, extra = "") =>
+      `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:19000101T000000\r\nRRULE:${rule}\r\n${extra}SUMMARY:x\r\nEND:VEVENT\r\n`
+    const many = (count: number, build: (uid: string) => string) =>
+      calendar(Array.from({ length: count }, (_, i) => build(`e${i}`)).join(""))
+    const days = "SU,MO,TU,WE,TH,FR,SA"
+    const until = "UNTIL=22000101T000000Z"
+    const exdates = Array.from(
+      { length: 1_000 },
+      (_, i) =>
+        `EXDATE;TZID=America/New_York:2020010${1 + (i % 9)}T0${i % 9}${10 + (i % 50)}00\r\n`,
+    ).join("")
+    for (const text of [
+      many(50, (uid) => old(uid, `FREQ=YEARLY;COUNT=100000;${until};BYDAY=${days}`)),
+      many(25, (uid) => old(uid, `FREQ=DAILY;COUNT=100000;${until}`)),
+      many(200, (uid) =>
+        old(uid, `FREQ=YEARLY;COUNT=100000;BYSETPOS=1;BYDAY=${Array(40).fill(days).join(",")}`),
+      ),
+      many(5_000, (uid) => old(uid, "FREQ=DAILY")),
+      many(60, (uid) => old(uid, "FREQ=DAILY", exdates)),
+    ]) {
+      const parsed = parseIcs(text, { defaultZone: VN })
+      const began = performance.now()
+      const found = expandCalendar(parsed.events, window, { defaultZone: VN })
+      expect(performance.now() - began).toBeLessThan(2_500)
+      expect(found.length).toBeLessThanOrEqual(5_000)
+    }
+  })
+
+  test("thousands of past single events do not use up the budget", () => {
+    const text = calendar(
+      Array.from({ length: 4_999 }, (_, i) => event(`p${i}`)).join("") +
+        "BEGIN:VEVENT\r\nUID:now\r\nDTSTART;TZID=Asia/Ho_Chi_Minh:20261210T090000\r\nSUMMARY:now\r\nEND:VEVENT\r\n",
+    )
+    const found = expandCalendar(
+      parseIcs(text, { defaultZone: VN }).events,
+      vnWindow("2026-12-01", "2027-01-01"),
+      { defaultZone: VN },
+    )
+    expect(found.map((occurrence) => occurrence.event.uid)).toEqual(["now"])
+  })
+
+  test("text that is cut, or holds a NUL, can still be stored", () => {
+    const text = calendar(
+      `BEGIN:VEVENT\r\nUID:a\0b\r\nDTSTART:20261210T010000Z\r\nSUMMARY:${"a".repeat(298)}😀😀😀\r\nEND:VEVENT\r\n`,
+    )
+    const [first] = parseIcs(text, { defaultZone: VN }).events
+    expect(first?.uid).toBe("ab")
+    expect(JSON.stringify(first)).not.toMatch(/\\ud[89a-f]|\\u0000/i)
+  })
 })
