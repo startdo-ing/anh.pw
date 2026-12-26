@@ -8,8 +8,9 @@ import {
   type AssistantActionStatus,
   type AssistantActionUndo,
   assistantActions,
+  memos,
 } from "@anh-pw/db/schema"
-import { and, count, desc, eq } from "drizzle-orm"
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm"
 
 export type { AssistantActionStatus, AssistantActionUndo }
 
@@ -102,6 +103,53 @@ export async function recordAction(input: RecordActionInput): Promise<ActionReco
     })
     .returning()
   return serialize(row)
+}
+
+/** `undo.op` of an action whose note is gone for good. Its handler only explains why. */
+export const PURGED_NOTE_OP = "memo.purged"
+
+const PURGED_NOTE_VALUES = {
+  summary: "Changed a note that was later deleted permanently",
+  before: null,
+  after: null,
+  undo: { op: PURGED_NOTE_OP },
+}
+
+/** The same for entries whose note went before the log was cleaned with it. Daily housekeeping. */
+export async function redactOrphanedNoteActions(): Promise<number> {
+  const rows = await db
+    .update(assistantActions)
+    .set(PURGED_NOTE_VALUES)
+    .where(
+      and(
+        eq(assistantActions.entityType, "memo"),
+        sql`${assistantActions.undo}->>'op' <> ${PURGED_NOTE_OP}`,
+        sql`not exists (select 1 from ${memos} where ${memos.id}::text = ${assistantActions.entityId})`,
+      ),
+    )
+    .returning({ id: assistantActions.id })
+  return rows.length
+}
+
+/**
+ * A note was deleted permanently: its text must not live on in the log. The
+ * entries stay (something did happen), without snapshots, title or inverse.
+ * Pass the transaction that deletes the notes, so neither happens alone.
+ */
+export async function redactActionsOfDeletedNotes(
+  memoIds: readonly string[],
+  executor: Pick<typeof db, "update"> = db,
+): Promise<void> {
+  if (memoIds.length === 0) return
+  await executor
+    .update(assistantActions)
+    .set(PURGED_NOTE_VALUES)
+    .where(
+      and(
+        eq(assistantActions.entityType, "memo"),
+        inArray(assistantActions.entityId, [...memoIds]),
+      ),
+    )
 }
 
 export async function getAction(id: string): Promise<ActionRecord | null> {

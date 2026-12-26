@@ -1,18 +1,21 @@
 import { db } from "@anh-pw/db"
-import { aiUsage, jobRuns } from "@anh-pw/db/schema"
+import { aiUsage, assistantActions, jobRuns } from "@anh-pw/db/schema"
 import { lt } from "drizzle-orm"
+import { redactOrphanedNoteActions } from "../assistant/actionLog"
 import type { JobDefinition } from "./jobs"
 import { dailyPeriodDue } from "./periods"
 
 export const JOB_RUNS_RETENTION_DAYS = 60
 export const AI_USAGE_RETENTION_DAYS = 180
+/** After this an automated change can no longer be undone. */
+export const ACTION_LOG_RETENTION_DAYS = 180
 
 const DAY_MS = 86_400_000
 
 export async function pruneLogs(
   now: Date = new Date(),
-): Promise<{ jobRuns: number; aiUsage: number }> {
-  const [runs, usage] = await Promise.all([
+): Promise<{ jobRuns: number; aiUsage: number; actions: number }> {
+  const [runs, usage, actions] = await Promise.all([
     db
       .delete(jobRuns)
       .where(lt(jobRuns.startedAt, new Date(now.getTime() - JOB_RUNS_RETENTION_DAYS * DAY_MS)))
@@ -21,11 +24,20 @@ export async function pruneLogs(
       .delete(aiUsage)
       .where(lt(aiUsage.createdAt, new Date(now.getTime() - AI_USAGE_RETENTION_DAYS * DAY_MS)))
       .returning({ id: aiUsage.id }),
+    db
+      .delete(assistantActions)
+      .where(
+        lt(
+          assistantActions.createdAt,
+          new Date(now.getTime() - ACTION_LOG_RETENTION_DAYS * DAY_MS),
+        ),
+      )
+      .returning({ id: assistantActions.id }),
   ])
-  return { jobRuns: runs.length, aiUsage: usage.length }
+  return { jobRuns: runs.length, aiUsage: usage.length, actions: actions.length }
 }
 
-/** Daily housekeeping: old job runs and AI usage rows are deleted. */
+/** Daily housekeeping: old job runs, AI usage rows and logged changes are deleted. */
 export const pruneLogsJob: JobDefinition = {
   key: "system.prune-logs",
   // Any time from 03:30 until late evening, so a server that was down overnight still prunes today.
@@ -33,6 +45,7 @@ export const pruneLogsJob: JobDefinition = {
     dailyPeriodDue(now, { time: "03:30", days: [1, 2, 3, 4, 5, 6, 7], graceMinutes: 1200 }),
   async run({ now }) {
     const removed = await pruneLogs(now)
-    return `job_runs: ${removed.jobRuns}, ai_usage: ${removed.aiUsage}`
+    await redactOrphanedNoteActions()
+    return `job_runs: ${removed.jobRuns}, ai_usage: ${removed.aiUsage}, actions: ${removed.actions}`
   },
 }

@@ -76,7 +76,8 @@ export function cleanText(value: unknown, max: number = INBOX_MAX_TEXT): string 
       .replace(/\r\n?/g, "\n")
       // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters is the point
       .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
-      .replace(/[ \t]+\n/g, "\n")
+      // The lookbehind keeps a long run of spaces linear: only its first character can match.
+      .replace(/(?<![ \t])[ \t]+\n/g, "\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim()
       .slice(0, max)

@@ -11,8 +11,16 @@ import {
   assertPrivateAiAllowed,
 } from "../ai/guard"
 import type { Locale } from "../i18n"
+import { findUnavailableNotes } from "../notes/privateScope"
 import { getNotesSettings } from "../notes/settings"
-import { type AgentEvent, type ModelCaller, runTurn, type TurnOutcome } from "./agent"
+import {
+  type AgentEvent,
+  type ModelCaller,
+  mentionedNoteIds,
+  runTurn,
+  type TurnOutcome,
+  withoutUnavailableNotes,
+} from "./agent"
 import { assistantConfigOverride, isAssistantConfigured } from "./config"
 import { listMemories } from "./memory"
 import {
@@ -135,10 +143,12 @@ export async function runAssistantTurn(
       listMessages(conversation.id),
       settings.ai.memoryEnabled ? listMemories({ enabledOnly: true }) : Promise.resolve([]),
     ])
+    // Stored results are replayed to the model: a note locked or deleted since must not be.
+    const unavailable = await findUnavailableNotes(mentionedNoteIds(history))
     outcome = await runTurn({
       conversationId: conversation.id,
       userText: text,
-      history,
+      history: withoutUnavailableNotes(history, unavailable),
       memories: memories.slice(0, ASSISTANT_LIMITS.maxMemories),
       confirmWrites: settings.ai.confirmWrites,
       locale: options.locale,

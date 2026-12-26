@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro"
-import { loadSitemapUrls, resolveSiteUrl } from "../lib/home/publicIndex"
+import { cachedPublicXml, loadSitemapUrls, resolveSiteUrl } from "../lib/home/publicIndex"
 import { buildSitemapXml } from "../lib/home/syndication"
 import { CACHE_HEATMAP } from "../lib/http/cacheControl"
 
@@ -7,7 +7,9 @@ import { CACHE_HEATMAP } from "../lib/http/cacheControl"
 export const GET: APIRoute = async ({ url }) => {
   const siteUrl = resolveSiteUrl(url)
   try {
-    const xml = buildSitemapXml(await loadSitemapUrls(siteUrl))
+    const xml = await cachedPublicXml(`${siteUrl}/sitemap.xml`, async () =>
+      buildSitemapXml(await loadSitemapUrls(siteUrl)),
+    )
     return new Response(xml, {
       headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": CACHE_HEATMAP },
     })

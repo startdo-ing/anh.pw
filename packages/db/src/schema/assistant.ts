@@ -104,6 +104,8 @@ export interface AssistantProposalPreview {
    * outside was read in this conversation, or the assistant is suggesting a memory.
    */
   reason?: "setting" | "untrusted" | "suggestion"
+  /** Text from outside had been read when this was proposed, whatever the reason above is. */
+  untrusted?: boolean
 }
 
 export const assistantProposals = pgTable(

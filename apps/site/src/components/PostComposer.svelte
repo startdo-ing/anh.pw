@@ -8,7 +8,7 @@
   import type { DashIconName } from "../lib/dash/icons"
   import { LOCALES } from "../lib/i18n"
   import { toast, toastAction } from "../lib/toast"
-  import { fetchAiAction, type AiStreamStage } from "../lib/ai/streamClient"
+  import { AiActionError, fetchAiAction, type AiStreamStage } from "../lib/ai/streamClient"
   import type { ImprovedArticleResult } from "../lib/ai/types"
   import AiDraftModal from "./AiDraftModal.svelte"
   import AiImproveModal from "./AiImproveModal.svelte"
@@ -276,6 +276,8 @@
   let lilyDraftState = $state<"idle" | "loading" | "ready" | "pending_apply" | "error">("idle")
   let lilyDraftStage = $state<AiStreamStage>("starting")
   let lilyDraftError = $state<string | null>(null)
+  /** The draft was refused because AI may not read private notes: offer the setting. */
+  let lilyDraftNeedsConsent = $state(false)
   let lilyDraftSummary = $state("")
   let lilyPendingDraft = $state<ImprovedArticleResult | null>(null)
   let lilyAbortController: AbortController | null = null
@@ -536,6 +538,7 @@
     lilyDraftState = "loading"
     lilyDraftStage = "starting"
     lilyDraftError = null
+    lilyDraftNeedsConsent = false
     lilyPendingDraft = null
     lilyDraftSummary = ""
 
@@ -581,6 +584,7 @@
     } catch (err: unknown) {
       if (controller.signal.aborted) return
       lilyDraftError = err instanceof Error ? err.message : String(err)
+      lilyDraftNeedsConsent = err instanceof AiActionError && err.code === "ai_consent"
       lilyDraftState = "error"
     }
   }
@@ -1662,6 +1666,11 @@
                   Dismiss
                 </button>
               {:else if lilyDraftState === "ready" || lilyDraftState === "error"}
+                {#if lilyDraftState === "error" && lilyDraftNeedsConsent}
+                  <a class="dash-btn" data-size="sm" href="/notes/settings?section=ai" target="_blank" rel="noopener">
+                    Open AI settings
+                  </a>
+                {/if}
                 {#if memoSource?.id}
                   <button
                     type="button"

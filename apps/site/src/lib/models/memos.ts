@@ -15,6 +15,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm"
+import { redactActionsOfDeletedNotes } from "../assistant/actionLog"
 import { emitNoteEvent } from "../automations/hook"
 import {
   deriveMemoTitleAndDescription,
@@ -650,7 +651,10 @@ export async function deleteMemoWithOutcome(
   // or remove the ones nothing else references.
   if (options.deleteAttachments) await deleteMemoExclusiveAssets(existing)
   else await stampMemoAssetSpace(existing)
-  const result = await db.delete(memos).where(eq(memos.id, id)).returning({ id: memos.id })
+  const result = await db.transaction(async (tx) => {
+    await redactActionsOfDeletedNotes([id], tx)
+    return tx.delete(memos).where(eq(memos.id, id)).returning({ id: memos.id })
+  })
   if (result.length > 0) {
     await Promise.all([
       markKnowledgeTargetRemoved("memo", id),
@@ -698,11 +702,15 @@ export async function restoreMemo(id: string): Promise<MemoItem | null> {
 export async function emptyTrash(): Promise<number> {
   const trashed = await db.select().from(memos).where(isNotNull(memos.deletedAt))
   for (const m of trashed) await stampMemoAssetSpace(m)
-  const deleted = await db
-    .delete(memos)
-    .where(isNotNull(memos.deletedAt))
-    .returning({ id: memos.id })
-  const deletedIds = deleted.map((m) => m.id)
+  const deletedIds = await db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(memos)
+      .where(isNotNull(memos.deletedAt))
+      .returning({ id: memos.id })
+    const ids = deleted.map((m) => m.id)
+    await redactActionsOfDeletedNotes(ids, tx)
+    return ids
+  })
   if (deletedIds.length > 0) {
     await Promise.all([
       markManyKnowledgeTargetsRemoved("memo", deletedIds),
@@ -712,7 +720,7 @@ export async function emptyTrash(): Promise<number> {
       console.error("[KnowledgeLinks] Failed updating links/embeddings on emptyTrash:", err)
     })
   }
-  return deleted.length
+  return deletedIds.length
 }
 
 /** Toggles an inline checklist item directly within memo content without full edit mode */
@@ -1075,11 +1083,15 @@ export async function deleteSpace(spaceName: string, deleteNotes = false): Promi
     // Delete all notes in this space (assets stay scoped to the space)
     const spaceMemos = await db.select().from(memos).where(eq(memos.space, trimmed))
     for (const m of spaceMemos) await stampMemoAssetSpace(m)
-    const deleted = await db
-      .delete(memos)
-      .where(eq(memos.space, trimmed))
-      .returning({ id: memos.id })
-    const deletedIds = deleted.map((m) => m.id)
+    const deletedIds = await db.transaction(async (tx) => {
+      const deleted = await tx
+        .delete(memos)
+        .where(eq(memos.space, trimmed))
+        .returning({ id: memos.id })
+      const ids = deleted.map((m) => m.id)
+      await redactActionsOfDeletedNotes(ids, tx)
+      return ids
+    })
     if (deletedIds.length > 0) {
       await Promise.all([
         markManyKnowledgeTargetsRemoved("memo", deletedIds),

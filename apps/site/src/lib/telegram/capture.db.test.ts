@@ -11,7 +11,10 @@ const RUN = `tgtest${Date.now()}`
 const SPACE = `${RUN}space`
 const realFetch = globalThis.fetch
 const sent: string[] = []
-let previous: { telegramToInbox: boolean; inboxEnabled: boolean }
+let transcriptions = 0
+const ENV = ["TELEGRAM_BOT_TOKEN", "AI_API_KEY", "AI_TRANSCRIPTION_ENDPOINT"] as const
+const savedEnv = ENV.map((key) => process.env[key])
+let previous: { telegramToInbox: boolean; inboxEnabled: boolean; allowPrivate: boolean }
 let messageId = 1
 
 function message(text: string): TelegramIncomingMessage {
@@ -30,11 +33,20 @@ beforeAll(async () => {
   previous = {
     telegramToInbox: settings.capture.telegramToInbox,
     inboxEnabled: settings.inbox.enabled,
+    allowPrivate: settings.ai.allowPrivate,
   }
   await updateNotesSettings({ capture: { telegramToInbox: true }, inbox: { enabled: true } })
   // Telegram is never reached: replies are recorded here.
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    if (url.includes("/getFile")) {
+      return Response.json({ ok: true, result: { file_path: "voice/a.ogg" } })
+    }
+    if (url.includes("api.telegram.org/file/")) return new Response("audio")
+    if (url.startsWith("http://transcribe.fake.test")) {
+      transcriptions += 1
+      return Response.json({ text: `Lời nói ${RUN}h` })
+    }
     if (url.includes("api.telegram.org")) {
       sent.push(String(init?.body ?? ""))
       return Response.json({ ok: true, result: {} })
@@ -45,7 +57,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
   globalThis.fetch = realFetch
+  ENV.forEach((key, index) => {
+    if (savedEnv[index] === undefined) delete process.env[key]
+    else process.env[key] = savedEnv[index]
+  })
   await updateNotesSettings({
+    ai: { allowPrivate: previous.allowPrivate },
     capture: { telegramToInbox: previous.telegramToInbox },
     inbox: { enabled: previous.inboxEnabled },
   })
@@ -119,5 +136,27 @@ describe("Telegram capture → Inbox (db, Telegram mocked)", () => {
     expect(isInboxMemo(memo)).toBe(false)
     expect(readInboxSource(memo.metadata)?.kind).toBe("telegram")
     await updateNotesSettings({ capture: { telegramToInbox: true } })
+  })
+
+  test("a voice note is saved, but transcribed only when AI may read private notes", async () => {
+    process.env.TELEGRAM_BOT_TOKEN = "test-token"
+    process.env.AI_API_KEY = "test-key"
+    process.env.AI_TRANSCRIPTION_ENDPOINT = "http://transcribe.fake.test"
+    const voice = (caption: string): TelegramIncomingMessage => {
+      const { text: _text, ...rest } = message("")
+      return { ...rest, caption, voice: { file_id: "f1", mime_type: "audio/ogg" } }
+    }
+
+    await updateNotesSettings({ ai: { allowPrivate: false } })
+    await handleTelegramCaptureMessage(voice(`Ghi âm ${RUN}i`))
+    expect(transcriptions).toBe(0)
+    expect((await find(`${RUN}i`)).content).toContain("not transcribed")
+    expect(sent.at(-1)).toContain("Allow AI to read my private notes")
+    expect(sent.at(-1)).toContain("/notes/settings?section=ai")
+
+    await updateNotesSettings({ ai: { allowPrivate: true } })
+    await handleTelegramCaptureMessage(voice(`Ghi âm ${RUN}j`))
+    expect(transcriptions).toBe(1)
+    expect((await find(`${RUN}j`)).content).toContain(`Lời nói ${RUN}h`)
   })
 })

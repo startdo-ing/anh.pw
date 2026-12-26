@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
+import { cleanText } from "../inbox/model"
 import { parseEmailSenders } from "../notes/settings/capture"
 import { readInboundEmail, trimMailText, verifyInboundSecret } from "./email"
+import { htmlToPlainText } from "./htmlText"
 import { decodeMimeWords, extractAddress, parseRawMail } from "./mime"
 
 const ALLOWED = ["me@example.com", "partner@example.org"]
@@ -265,4 +267,53 @@ test("parseEmailSenders keeps valid, distinct, lower-case addresses", () => {
       [],
     ).length,
   ).toBe(20)
+})
+
+describe("hostile input is read in linear time", () => {
+  const SIZE = 200 * 1024
+  function timed(run: () => unknown): number {
+    const started = performance.now()
+    run()
+    return performance.now() - started
+  }
+
+  // Before: up to 27 s for one 200 KB header.
+  test("address headers", () => {
+    const long = "a".repeat(SIZE)
+    expect(timed(() => extractAddress(long))).toBeLessThan(500)
+    expect(timed(() => extractAddress("<".repeat(SIZE)))).toBeLessThan(500)
+    expect(timed(() => parseRawMail(`From: ${long}\r\nSubject: x\r\n\r\nhi`))).toBeLessThan(500)
+    expect(extractAddress(`${"Long Name ".repeat(80)}<me@example.com>`)).toBe("me@example.com")
+  }, 120_000)
+
+  // Before: up to 7 s each.
+  test("HTML bodies", () => {
+    for (const unit of ["<!--", "<script>", "<script", "<h1>", "<h1", "<li", "<", "<a", "<body"]) {
+      expect(timed(() => htmlToPlainText(unit.repeat(SIZE / unit.length)))).toBeLessThan(500)
+    }
+  }, 120_000)
+
+  test("long runs of spaces in plain text", () => {
+    expect(timed(() => cleanText(`x${" ".repeat(SIZE)}x`))).toBeLessThan(500)
+    expect(cleanText("a  \t\nb \n\n\n\nc")).toBe("a\nb\n\nc")
+  }, 120_000)
+
+  test("a raw From header too long to read is refused, not skipped", () => {
+    const raw = (from: string) => ({
+      from: ALLOWED[0],
+      raw: b64(`From: ${from}\r\nSubject: Hi\r\n\r\nBody`),
+    })
+    expect(
+      readInboundEmail(raw(`${"x".repeat(2_000)} <stranger@evil.test>`), ALLOWED),
+    ).toMatchObject({ ok: false, status: 403 })
+    expect(readInboundEmail(raw(`Me <${ALLOWED[0]}>`), ALLOWED).ok).toBe(true)
+  })
+
+  test("HTML still becomes the same readable text", () => {
+    expect(
+      htmlToPlainText(
+        `<html><head><title>T</title><style>p{}</style></head><body class="a"><!-- c --><h2 id=x>Tin\n mới</h2><p>Một<br/>hai &amp; ba</p><ul><li>x</li><LI class=b>y</LI></ul><table><tr><td>1</td><td>2</td></tr></table><script>if (a < b) {}</script><style>.unclosed{`,
+      ),
+    ).toBe("## Tin mới\n\nMột\nhai & ba\n\n- x\n- y\n\n1 2")
+  })
 })

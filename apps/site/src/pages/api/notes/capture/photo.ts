@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro"
 import { callAiMessages } from "../../../../lib/ai/client"
 import { aiRateLimit, isPrivateAiAllowed } from "../../../../lib/ai/guard"
+import { getLoopbackTestEndpoint } from "../../../../lib/ai/testEndpoint"
 import { jsonData } from "../../../../lib/api/jsonResponse"
 import {
   createOwnerRateLimiter,
@@ -31,8 +32,7 @@ function refuse(code: string, message: string, status: number): Response {
 
 /** Test hook (never in production): an OpenAI-compatible endpoint to use for OCR. */
 function ocrConfigOverride() {
-  if (process.env.NODE_ENV === "production") return undefined
-  const endpoint = process.env.INBOX_AI_TEST_ENDPOINT?.trim()
+  const endpoint = getLoopbackTestEndpoint("INBOX_AI_TEST_ENDPOINT")
   return endpoint ? { endpoint, apiKey: "test", model: "fake-ocr" } : undefined
 }
 

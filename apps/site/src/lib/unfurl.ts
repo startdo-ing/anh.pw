@@ -1,5 +1,12 @@
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
+import {
+  firstElement,
+  readTagAttributes,
+  replaceElements,
+  replaceTags,
+  stripComments,
+} from "./htmlScan"
 import { saveUpload } from "./media/storage"
 import { previewUrl } from "./media/thumbnails"
 import { addMediaTag } from "./models/mediaTags"
@@ -130,6 +137,11 @@ export async function assertSafeUrl(raw: string): Promise<URL> {
   return url
 }
 
+/** `&#99999999;` is not a character: it must not throw and lose the whole page. */
+function codePoint(code: number): string {
+  return code <= 0x10ffff ? String.fromCodePoint(code) : ""
+}
+
 function decodeHtmlEntities(value: string): string {
   return value
     .replace(/&amp;/g, "&")
@@ -138,66 +150,59 @@ function decodeHtmlEntities(value: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => codePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => codePoint(Number.parseInt(dec, 10)))
 }
 
 function collapseWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim()
 }
 
-function metaContent(html: string, key: string): string | null {
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  const patterns = [
-    new RegExp(
-      `<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']*)["'][^>]*>`,
-      "i",
-    ),
-    new RegExp(
-      `<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${escaped}["'][^>]*>`,
-      "i",
-    ),
-  ]
-  for (const re of patterns) {
-    const match = html.match(re)
-    if (match?.[1]) {
-      const value = collapseWhitespace(decodeHtmlEntities(match[1]))
-      if (value) return value
+/** Metadata is read from the whole head, and from at least this much of the page. */
+const META_SCAN_CHARS = 256 * 1024
+const MAX_META_TAGS = 500
+
+export interface PageMetadata {
+  title: string | null
+  description: string | null
+  imageUrl: string | null
+  /** The first non-empty `content` of the `<meta>` with this `property` or `name`. */
+  meta: (key: string) => string | null
+}
+
+/** Title, description, cover and other `<meta>` values of a page, read in one linear pass. */
+export function extractPageMetadata(html: string, baseUrl: URL): PageMetadata {
+  const head = html.slice(0, Math.max(html.search(/<\/head\s*>/i), META_SCAN_CHARS))
+  const values = new Map<string, string>()
+  for (const attributes of readTagAttributes(head, "meta", MAX_META_TAGS)) {
+    const value = collapseWhitespace(decodeHtmlEntities(attributes.get("content") ?? ""))
+    if (!value) continue
+    for (const key of [attributes.get("property"), attributes.get("name")]) {
+      const normalized = key?.toLowerCase()
+      if (normalized && !values.has(normalized)) values.set(normalized, value)
     }
   }
-  return null
-}
+  const meta = (key: string) => values.get(key.toLowerCase()) ?? null
 
-function extractTitle(html: string): string | null {
-  const og = metaContent(html, "og:title") || metaContent(html, "twitter:title")
-  if (og) return og
-  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
-  if (!match?.[1]) return null
-  const value = collapseWhitespace(decodeHtmlEntities(match[1].replace(/<[^>]+>/g, "")))
-  return value || null
-}
-
-function extractDescription(html: string): string | null {
-  return (
-    metaContent(html, "og:description") ||
-    metaContent(html, "twitter:description") ||
-    metaContent(html, "description")
-  )
-}
-
-function extractImageUrl(html: string, baseUrl: URL): string | null {
-  const raw =
-    metaContent(html, "og:image") ||
-    metaContent(html, "og:image:url") ||
-    metaContent(html, "twitter:image") ||
-    metaContent(html, "twitter:image:src")
-  if (!raw) return null
-  try {
-    return new URL(raw, baseUrl).toString()
-  } catch {
-    return null
+  const titleElement = () =>
+    collapseWhitespace(
+      decodeHtmlEntities(replaceTags(firstElement(head, "title") ?? "", () => "")),
+    ) || null
+  const rawImage =
+    meta("og:image") || meta("og:image:url") || meta("twitter:image") || meta("twitter:image:src")
+  let imageUrl: string | null = null
+  if (rawImage) {
+    try {
+      imageUrl = new URL(rawImage, baseUrl).toString()
+    } catch {
+      // Not an address: no cover.
+    }
+  }
+  return {
+    title: meta("og:title") || meta("twitter:title") || titleElement(),
+    description: meta("og:description") || meta("twitter:description") || meta("description"),
+    imageUrl,
+    meta,
   }
 }
 
@@ -379,9 +384,7 @@ export async function unfurlUrl(
   const buffer = await readLimitedBody(response, MAX_HTML_BYTES)
   const html = new TextDecoder("utf-8").decode(buffer)
 
-  const title = extractTitle(html)
-  const description = extractDescription(html)
-  const imageUrl = extractImageUrl(html, new URL(finalUrl))
+  const { title, description, imageUrl } = extractPageMetadata(html, new URL(finalUrl))
   const imageAsset = imageUrl ? await importRemoteImage(imageUrl, options) : null
 
   return {
@@ -426,31 +429,33 @@ export function extractReadableHtmlText(html: string, maxChars = 7_000): string 
   if (!html) return ""
 
   // Prefer <article> or <main> when substantial so nav/sidebars don't crowd the excerpt.
-  const articleMatch = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)
-  const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)
-  const bodyMatch = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)
-
+  const article = firstElement(html, "article")
+  const main = firstElement(html, "main")
   const candidate =
-    articleMatch?.[1] && articleMatch[1].length > 300
-      ? articleMatch[1]
-      : mainMatch?.[1] && mainMatch[1].length > 300
-        ? mainMatch[1]
-        : (bodyMatch?.[1] ?? html)
+    article && article.length > 300
+      ? article
+      : main && main.length > 300
+        ? main
+        : (firstElement(html, "body") ?? html)
 
-  let cleaned = candidate
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<(nav|header|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
-
-  cleaned = cleaned
-    .replace(/<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_, level: string, inner: string) => {
-      const hashes = "#".repeat(Math.min(4, Math.max(1, Number.parseInt(level, 10) || 2)))
-      return `\n\n${hashes} ${inner}\n\n`
-    })
-    .replace(/<li\b[^>]*>/gi, "\n- ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(?:p|div|section|blockquote|pre|tr|article|ul|ol)>/gi, "\n\n")
-    .replace(/<[^>]+>/g, " ")
+  const blank = () => " "
+  let cleaned = replaceElements(
+    stripComments(candidate),
+    ["script", "style", "noscript", "template", "svg", "iframe"],
+    blank,
+  )
+  cleaned = replaceElements(cleaned, ["nav", "header", "footer", "aside"], blank)
+  cleaned = replaceElements(
+    cleaned,
+    ["h1", "h2", "h3", "h4"],
+    (name, inner) => `\n\n${"#".repeat(Number(name[1]))} ${inner}\n\n`,
+  )
+  cleaned = replaceTags(cleaned, (tag) => {
+    if (/^<li\b/i.test(tag)) return "\n- "
+    if (/^<br\s*\/?>$/i.test(tag)) return "\n"
+    if (/^<\/(?:p|div|section|blockquote|pre|tr|article|ul|ol)>$/i.test(tag)) return "\n\n"
+    return " "
+  })
 
   const decoded = decodeHtmlEntities(cleaned)
   const lines = decoded
@@ -486,12 +491,7 @@ function pickBestSrcsetUrl(srcset: string): string | null {
   return candidates[0]?.url ?? null
 }
 
-function htmlAttr(tag: string, attrName: string): string | null {
-  const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i")
-  const m = tag.match(re)
-  const val = m?.[1] ?? m?.[2] ?? m?.[3] ?? ""
-  return val.trim() ? decodeHtmlEntities(val.trim()) : null
-}
+const MAX_IMG_TAGS = 1_000
 
 /** Extract meaningful candidate image URLs and alt text from HTML. */
 export function extractCandidatePageImages(
@@ -524,21 +524,16 @@ export function extractCandidatePageImages(
   }
 
   // Prefer images inside <article> or <main> before falling back to full document.
-  const articleMatch = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)
-  const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)
+  const article = firstElement(html, "article")
+  const main = firstElement(html, "main")
   const scopedHtml =
-    articleMatch?.[1] && articleMatch[1].length > 200
-      ? articleMatch[1]
-      : mainMatch?.[1] && mainMatch[1].length > 200
-        ? mainMatch[1]
-        : html
+    article && article.length > 200 ? article : main && main.length > 200 ? main : html
 
-  const imgRe = /<img\b[^>]*>/gi
-  for (const m of scopedHtml.matchAll(imgRe)) {
+  for (const attributes of readTagAttributes(scopedHtml, "img", MAX_IMG_TAGS)) {
     if (results.length >= maxCandidates) break
-    const tag = m[0]
-    const widthAttr = Number.parseInt(htmlAttr(tag, "width") || "", 10)
-    const heightAttr = Number.parseInt(htmlAttr(tag, "height") || "", 10)
+    const attr = (name: string) => decodeHtmlEntities((attributes.get(name) ?? "").trim()) || null
+    const widthAttr = Number.parseInt(attr("width") || "", 10)
+    const heightAttr = Number.parseInt(attr("height") || "", 10)
     if (
       (Number.isFinite(widthAttr) && widthAttr > 0 && widthAttr < 140) ||
       (Number.isFinite(heightAttr) && heightAttr > 0 && heightAttr < 90)
@@ -546,14 +541,14 @@ export function extractCandidatePageImages(
       continue
     }
 
-    const srcset = htmlAttr(tag, "srcset") || htmlAttr(tag, "data-srcset")
+    const srcset = attr("srcset") || attr("data-srcset")
     const src =
       (srcset ? pickBestSrcsetUrl(srcset) : null) ||
-      htmlAttr(tag, "data-src") ||
-      htmlAttr(tag, "data-lazy-src") ||
-      htmlAttr(tag, "data-original") ||
-      htmlAttr(tag, "src")
-    const alt = htmlAttr(tag, "alt")
+      attr("data-src") ||
+      attr("data-lazy-src") ||
+      attr("data-original") ||
+      attr("src")
+    const alt = attr("alt")
     pushCandidate(src, alt)
   }
 
@@ -695,21 +690,14 @@ export async function fetchPageContext(
     }
   }
 
-  const title = extractTitle(rawText)
-  const description = extractDescription(rawText)
-  const siteName =
-    metaContent(rawText, "og:site_name") ||
-    metaContent(rawText, "application-name") ||
-    siteNameFallback
-  const author =
-    metaContent(rawText, "author") ||
-    metaContent(rawText, "article:author") ||
-    metaContent(rawText, "twitter:creator")
-  const publishedTime =
-    metaContent(rawText, "article:published_time") || metaContent(rawText, "datePublished")
+  const page = extractPageMetadata(rawText, finalSafeUrl)
+  const { title, description, meta } = page
+  const siteName = meta("og:site_name") || meta("application-name") || siteNameFallback
+  const author = meta("author") || meta("article:author") || meta("twitter:creator")
+  const publishedTime = meta("article:published_time") || meta("datePublished")
   const textContent = extractReadableHtmlText(rawText)
 
-  const ogImageUrl = extractImageUrl(rawText, finalSafeUrl)
+  const ogImageUrl = page.imageUrl
   const importedMedia: RichPageMediaItem[] = []
   const importedUrls = new Set<string>()
   let coverAsset: UnfurlImageAsset | null = null

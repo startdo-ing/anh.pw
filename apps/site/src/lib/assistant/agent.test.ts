@@ -11,9 +11,11 @@ import {
   type AgentEvent,
   buildHistoryMessages,
   type ModelCaller,
+  mentionedNoteIds,
   type RunTurnInput,
   resolveCitations,
   runTurn,
+  withoutUnavailableNotes,
 } from "./agent"
 import { buildSystemPrompt, formatMemories } from "./prompt"
 import type { NewMessage, StoredMessage } from "./store"
@@ -688,6 +690,48 @@ describe("agent loop: stop and errors", () => {
 })
 
 // ─── History ─────────────────────────────────────────────────────────────────
+
+describe("withoutUnavailableNotes", () => {
+  const source = (id: string) => ({ type: "note" as const, id, title: "t" })
+  const history = [
+    stored({ role: "user", content: "q1" }),
+    stored({
+      role: "assistant",
+      content: "",
+      toolCalls: [{ id: "a", name: "lookup", arguments: '{"q":"SECRET"}' }],
+    }),
+    stored({
+      role: "tool",
+      content: "SECRET text",
+      toolCallId: "a",
+      toolName: "lookup",
+      meta: { sources: [source(NOTE_A)], untrusted: true },
+    }),
+    stored({ role: "assistant", content: "It says SECRET" }),
+    stored({ role: "user", content: "q2" }),
+    stored({ role: "assistant", content: "From B", meta: { sources: [source(NOTE_B)] } }),
+  ]
+
+  test("a turn that used a gone note keeps only its question; other turns are untouched", () => {
+    expect(mentionedNoteIds(history)).toEqual([NOTE_A, NOTE_B])
+    const kept = withoutUnavailableNotes(history, new Set([NOTE_A]))
+    expect(JSON.stringify(kept)).not.toContain("SECRET")
+    expect(JSON.stringify(kept)).not.toContain(NOTE_A)
+    expect(kept.map((row) => row.role)).toEqual(["user", "assistant", "user", "assistant"])
+    expect(kept[3].content).toBe("From B")
+    expect(withoutUnavailableNotes(history, new Set())).toEqual(history)
+  })
+
+  test("the conversation stays gated after the untrusted result is dropped", async () => {
+    const t = turn([{ toolCalls: [call("make", { title: "Call" })] }, { content: "Prepared." }], {
+      confirmWrites: false,
+      history: withoutUnavailableNotes(history, new Set([NOTE_A])),
+    })
+    await t.run()
+    expect(t.log.executed).toEqual([])
+    expect(t.proposals[0].preview).toMatchObject({ reason: "untrusted", untrusted: true })
+  })
+})
 
 describe("buildHistoryMessages", () => {
   const LIMITS = { maxHistoryMessages: 40, maxHistoryChars: 28_000 }

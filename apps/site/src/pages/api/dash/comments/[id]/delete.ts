@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../../lib/auth/constants"
+import { adminLoginUrl } from "../../../../../lib/auth/returnTo"
 import { flash, redirectTo } from "../../../../../lib/auth/session"
 import { deleteComment } from "../../../../../lib/models/comments"
 
@@ -20,10 +21,11 @@ function sameOriginReferer(request: Request): string {
 }
 
 /**
- * Permanently delete a comment. Admin-only (middleware guards /api/dash/*) and POST-only,
+ * Permanently delete a comment. Admin-only (checked by the middleware and here) and POST-only,
  * so the cross-site request check in the middleware applies.
  */
-export const POST: APIRoute = async ({ locals, request, params }) => {
+export const POST: APIRoute = async ({ locals, request, params, url }) => {
+  if (!locals.isAdmin) return redirectTo(adminLoginUrl(`${url.pathname}${url.search}`))
   const session = locals.session
   const id = params.id ?? ""
   const back = sameOriginReferer(request)

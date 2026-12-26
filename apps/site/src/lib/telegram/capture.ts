@@ -1,3 +1,4 @@
+import { isPrivateAiAllowed } from "../ai/guard"
 import { buildInboxSource, type InboxSource } from "../inbox/model"
 import { captureToInbox } from "../inbox/service"
 import { periodKeyForDate } from "../journal/periods"
@@ -206,6 +207,9 @@ async function handleVoiceCapture(msg: TelegramIncomingMessage): Promise<void> {
     fallbackMime: voice.mime_type || "audio/ogg",
   })
 
+  // A voice note is private: it goes to the AI provider only when the owner allowed that.
+  const mayTranscribe = await isPrivateAiAllowed()
+
   // Upload audio to R2 (best-effort) + transcribe in parallel
   const audioFile = new File([downloaded.buffer], downloaded.filename, { type: downloaded.mime })
   const [uploadedAsset, transcript] = await Promise.all([
@@ -213,7 +217,9 @@ async function handleVoiceCapture(msg: TelegramIncomingMessage): Promise<void> {
       console.warn("[Telegram] Voice R2 upload skipped/failed:", err)
       return null
     }),
-    transcribeAudioBuffer(downloaded.buffer, downloaded.filename, downloaded.mime),
+    mayTranscribe
+      ? transcribeAudioBuffer(downloaded.buffer, downloaded.filename, downloaded.mime)
+      : null,
   ])
 
   const caption = msg.caption?.trim() || ""
@@ -221,7 +227,11 @@ async function handleVoiceCapture(msg: TelegramIncomingMessage): Promise<void> {
   if (transcript) {
     lines.push(transcript)
   } else {
-    lines.push("🎙️ Voice memo (transcription unavailable)")
+    lines.push(
+      mayTranscribe
+        ? "🎙️ Voice memo (transcription unavailable)"
+        : "🎙️ Voice memo (not transcribed: the AI may not read private notes)",
+    )
   }
   if (caption) lines.push(caption)
   if (uploadedAsset) {
@@ -233,11 +243,16 @@ async function handleVoiceCapture(msg: TelegramIncomingMessage): Promise<void> {
 
   const snippet = transcript
     ? `\n<i>${escapeHtmlForTelegram(transcript.slice(0, 180))}${transcript.length > 180 ? "…" : ""}</i>`
-    : "\n<i>(Saved without transcript — configure AI_API_KEY / AI_TRANSCRIPTION_MODEL to enable auto-transcription)</i>"
+    : mayTranscribe
+      ? "\n<i>(Saved without transcript — configure AI_API_KEY / AI_TRANSCRIPTION_MODEL to enable auto-transcription)</i>"
+      : `\n<i>Not transcribed: “Allow AI to read my private notes” is off.</i> <a href="${origin}/notes/settings?section=ai">Switch it on in settings</a>`
+  const keptPart = uploadedAsset
+    ? ""
+    : "\n<i>The recording could not be stored here, so keep this Telegram message.</i>"
 
   await sendTelegramMessage(
     msg.chat.id,
-    `🎙️ <b>Voice note saved${saved.inInbox ? " to the Inbox" : ""}</b>${snippet}\n${noteLink(origin, saved)}`,
+    `🎙️ <b>Voice note saved${saved.inInbox ? " to the Inbox" : ""}</b>${snippet}${keptPart}\n${noteLink(origin, saved)}`,
     { replyToMessageId: msg.message_id, parseMode: "HTML" },
   )
 }

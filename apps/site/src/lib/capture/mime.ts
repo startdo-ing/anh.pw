@@ -6,8 +6,10 @@
 
 export interface ParsedMail {
   subject: string
-  /** Address from the `From:` header, lower case, or "". */
+  /** Address from the `From:` header, lower case, or "" when it is missing or unreadable. */
   from: string
+  /** Whether there is a `From:` header at all, readable or not. */
+  hasFrom: boolean
   text: string
   html: string
   /** How many parts were skipped as attachments. */
@@ -17,6 +19,8 @@ export interface ParsedMail {
 const MAX_DEPTH = 5
 const MAX_PARTS = 40
 const MAX_BODY_CHARS = 200_000
+/** Real address headers are far shorter; the address search below is not linear. */
+const MAX_ADDRESS_CHARS = 1_024
 
 function splitHeaderAndBody(raw: string): { head: string; body: string } {
   const match = /\r?\n\r?\n/.exec(raw)
@@ -91,8 +95,9 @@ function headerParam(value: string, name: string): string {
   return (match?.[1] ?? match?.[2] ?? "").trim()
 }
 
-/** The address inside `Name <a@b.co>` or a bare `a@b.co`, lower case. */
+/** The address inside `Name <a@b.co>` or a bare `a@b.co`, lower case. "" when the header is oversized. */
 export function extractAddress(value: string): string {
+  if (value.length > MAX_ADDRESS_CHARS) return ""
   const decoded = decodeMimeWords(value)
   const angle = /<([^<>\s]+@[^<>\s]+)>/.exec(decoded)
   const bare = /([^\s<>"',;:()]+@[^\s<>"',;:()]+)/.exec(decoded)
@@ -160,6 +165,7 @@ export function parseRawMail(raw: string): ParsedMail {
   return {
     subject: headerText("subject"),
     from: extractAddress(headerText("from")),
+    hasFrom: headers.has("from"),
     text: out.text.join("\n\n").trim(),
     html: out.html.join("\n").trim(),
     attachments: out.attachments,

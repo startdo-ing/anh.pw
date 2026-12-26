@@ -2,7 +2,9 @@
  * HTML mail → readable plain text. Pure and dependency-free. Scripts, styles
  * and every tag are removed; headings and list items keep a light markdown shape.
  * The result is text for a note, which is sanitised again when it is rendered.
+ * The input is hostile: every step is linear in its length (see `../htmlScan.ts`).
  */
+import { firstElement, replaceElements, replaceTags, stripComments } from "../htmlScan"
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -49,26 +51,41 @@ export function decodeHtmlEntities(text: string): string {
   })
 }
 
+/** Mail clients cut a message near 100 KB; what follows is not read here either. */
+const MAX_HTML_CHARS = 128 * 1024
+
+const HIDDEN_ELEMENTS = [
+  "script",
+  "style",
+  "noscript",
+  "template",
+  "svg",
+  "iframe",
+  "head",
+  "title",
+  "object",
+  "embed",
+]
+
 export function htmlToPlainText(html: string, maxChars = 12_000): string {
   if (!html) return ""
-  const body = /<body\b[^>]*>([\s\S]*?)(?:<\/body>|$)/i.exec(html)?.[1] ?? html
-  const stripped = body
-    .slice(0, 400_000)
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(
-      /<(script|style|noscript|template|svg|iframe|head|title|object|embed)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-      " ",
-    )
+  const body = (firstElement(html, "body", true) ?? html).slice(0, MAX_HTML_CHARS)
+  const visible = replaceElements(stripComments(body), HIDDEN_ELEMENTS, () => " ")
     // An unclosed block of the same kinds swallows the rest.
     .replace(/<(script|style|noscript|template|svg|iframe|object|embed)\b[\s\S]*$/i, " ")
-    .replace(/<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi, (_all, level: string, inner: string) => {
-      return `\n\n${"#".repeat(Number(level))} ${inner.replace(/\s+/g, " ")}\n\n`
-    })
-    .replace(/<li\b[^>]*>/gi, "\n- ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(?:p|div|section|blockquote|pre|tr|table|article|ul|ol|h[1-6])\s*>/gi, "\n\n")
-    .replace(/<\/(?:td|th)\s*>/gi, " ")
-    .replace(/<[^>]*>/g, " ")
+  const withHeadings = replaceElements(
+    visible,
+    ["h1", "h2", "h3", "h4"],
+    (name, inner) => `\n\n${"#".repeat(Number(name[1]))} ${inner.replace(/\s+/g, " ")}\n\n`,
+  )
+  const stripped = replaceTags(withHeadings, (tag) => {
+    if (/^<li\b/i.test(tag)) return "\n- "
+    if (/^<br\s*\/?>$/i.test(tag)) return "\n"
+    if (/^<\/(?:p|div|section|blockquote|pre|tr|table|article|ul|ol|h[1-6])\s*>$/i.test(tag)) {
+      return "\n\n"
+    }
+    return " "
+  })
     // A tag left open at the very end.
     .replace(/<[a-z!/][^>]*$/i, " ")
 

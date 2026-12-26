@@ -4,7 +4,7 @@
   share sheet, by the bookmarklet popup, or by hand.
 -->
 <script lang="ts">
-  import { onMount } from "svelte"
+  import { onMount, tick } from "svelte"
   import type { CaptureInput } from "../../lib/capture/compose"
   import type { CapturePageMessages } from "../../lib/capture/pageMessages"
   import { hostOfUrl } from "../../lib/inbox/model"
@@ -24,7 +24,8 @@
   const capture = initial
   let note = $state(capture.note)
   let meta = $state.raw<Meta | null>(null)
-  let fetchState = $state<"idle" | "loading" | "done" | "failed">(capture.url ? "loading" : "idle")
+  let fetchState = $state<"idle" | "loading" | "done" | "failed">("idle")
+  let linkCard = $state<HTMLElement | null>(null)
   let saveState = $state<"idle" | "saving" | "saved" | "error">("idle")
   let savedInInbox = $state(true)
   let isPopup = $state(false)
@@ -60,13 +61,22 @@
     } catch {
       // Not allowed in some embedded contexts; nothing depends on it.
     }
-    if (capture.url) {
-      void post<Meta>("/api/notes/capture/unfurl", { url: capture.url }).then((result) => {
-        meta = result
-        fetchState = result ? "done" : "failed"
-      })
-    }
   })
+
+  /**
+   * Only ever from the button: any page can link here with any `url`, so opening
+   * this page must not make the server fetch that address and store its picture.
+   */
+  async function loadPreview() {
+    if (!capture.url || fetchState === "loading") return
+    fetchState = "loading"
+    meta = await post<Meta>("/api/notes/capture/unfurl", { url: capture.url })
+    fetchState = meta ? "done" : "failed"
+    if (!meta) return
+    // The button that had the focus is gone: hand it to what it loaded.
+    await tick()
+    if (document.activeElement === document.body) linkCard?.focus()
+  }
 
   async function save(event?: SubmitEvent) {
     event?.preventDefault()
@@ -154,7 +164,7 @@
         <section class="capture__preview" aria-label={messages["capture.preview"]}>
           <p class="capture__label">{messages["capture.preview"]}</p>
           {#if capture.url}
-            <div class="capture__link" data-capture-link>
+            <div class="capture__link" data-capture-link bind:this={linkCard} tabindex="-1">
               {#if meta?.image}
                 <img src={meta.image} alt="" referrerpolicy="no-referrer" />
               {/if}
@@ -164,10 +174,19 @@
                 <span class="capture__link-host">{host}</span>
               </div>
             </div>
-            {#if fetchState === "loading"}
-              <p class="capture__quiet" role="status">{messages["capture.fetching"]}</p>
-            {:else if fetchState === "failed"}
+            {#if fetchState === "failed"}
               <p class="capture__quiet" role="status">{messages["capture.fetchFailed"]}</p>
+            {/if}
+            {#if fetchState !== "done"}
+              <button
+                type="button"
+                class="capture-btn capture__preview-btn"
+                onclick={loadPreview}
+                aria-disabled={fetchState === "loading"}
+                data-action="preview"
+              >
+                {fetchState === "loading" ? messages["capture.fetching"] : messages["capture.getPreview"]}
+              </button>
             {/if}
           {:else if capture.title}
             <p class="capture__plain-title">{capture.title}</p>
@@ -322,6 +341,14 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md, 6px);
     background: var(--color-surface-subtle);
+  }
+
+  .capture__link:focus {
+    outline: none;
+  }
+
+  .capture__preview-btn {
+    align-self: flex-start;
   }
 
   .capture__link img {

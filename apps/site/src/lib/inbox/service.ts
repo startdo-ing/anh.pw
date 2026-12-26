@@ -5,6 +5,7 @@
  */
 import { callAiMessages, extractJsonFromResponse } from "../ai/client"
 import { assertAiRateLimit, assertPrivateAiAllowed } from "../ai/guard"
+import { getLoopbackTestEndpoint } from "../ai/testEndpoint"
 import { type ActionContext, createNoteLogged, type OperationResult } from "../assistant/operations"
 import { getRegisteredSpaces, type MemoItem, type MemoMetadata } from "../models/memos"
 import { listPeople } from "../models/relationships"
@@ -287,8 +288,7 @@ export async function getInboxMemo(id: string): Promise<MemoItem | null> {
 
 /** Test hook (never in production): an OpenAI-compatible endpoint to use instead of the provider. */
 function aiConfigOverride() {
-  if (process.env.NODE_ENV === "production") return undefined
-  const endpoint = process.env.INBOX_AI_TEST_ENDPOINT?.trim()
+  const endpoint = getLoopbackTestEndpoint("INBOX_AI_TEST_ENDPOINT")
   return endpoint ? { endpoint, apiKey: "test", model: "fake-triage" } : undefined
 }
 

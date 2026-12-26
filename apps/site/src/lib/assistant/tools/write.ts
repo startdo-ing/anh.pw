@@ -60,6 +60,14 @@ function actionContext(ctx: WriteExecuteContext) {
   return { source: SOURCE, conversationId: ctx.conversationId, summary: ctx.summary }
 }
 
+/**
+ * Marks a note written after this conversation read text from outside: part of that
+ * text may be in it, so `isCapturedMemo` keeps treating the note as untrusted.
+ */
+function originStamp(ctx: WriteExecuteContext): Record<string, unknown> {
+  return ctx.untrusted ? { source: { kind: "assistant", at: new Date().toISOString() } } : {}
+}
+
 function memoTitle(memo: Pick<MemoItem, "content">): string {
   return clip(deriveMemoTitleAndDescription(memo.content).title, 100)
 }
@@ -163,7 +171,8 @@ const createNote: WriteTool = {
         preview: {
           summary: `Created note ${quote(title)}${space ? ` in ${space}` : ""}`,
           fields: [
-            field("text", clip(text, 400)),
+            // In full: the owner confirms what is written, not an excerpt of it.
+            field("text", text),
             ...(space ? [field("space", space)] : []),
             ...(tags.length > 0 ? [field("tags", tags.map((tag) => `#${tag}`).join(" "))] : []),
           ],
@@ -176,7 +185,7 @@ const createNote: WriteTool = {
     const result = await createNoteLogged(actionContext(ctx), {
       content: String(args.text ?? ""),
       space: String(args.space ?? "") || null,
-      metadata: tags.length > 0 ? { tags } : undefined,
+      metadata: { ...(tags.length > 0 ? { tags } : {}), ...originStamp(ctx) },
     })
     if (!result.ok) return failed(result)
     return {
@@ -228,7 +237,7 @@ const createTask: WriteTool = {
             ...(due ? [field("due", due)] : []),
             ...(priority ? [field("priority", priority)] : []),
             ...(space ? [field("space", space)] : []),
-            ...(details ? [field("details", clip(details, 300))] : []),
+            ...(details ? [field("details", details)] : []),
           ],
         },
       },
@@ -246,6 +255,7 @@ const createTask: WriteTool = {
       content: details ? `${title}\n\n${details}` : title,
       space: String(args.space ?? "") || null,
       metadata: {
+        ...originStamp(ctx),
         task: {
           enabled: true,
           status: "todo",
@@ -342,7 +352,7 @@ const createEvent: WriteTool = {
               ? [field("people", people.map((person) => person.name).join(", "))]
               : []),
             ...(repeatsYearly ? [field("repeats", "yearly")] : []),
-            ...(notes ? [field("details", clip(notes, 300))] : []),
+            ...(notes ? [field("details", notes)] : []),
           ],
         },
       },
@@ -787,7 +797,7 @@ const goalCheckin: WriteTool = {
     if (state && state !== goal.status) {
       fields.push(field("state", state.replace("_", " "), goal.status.replace("_", " ")))
     }
-    if (note) fields.push(field("details", clip(note, 300)))
+    if (note) fields.push(field("details", note))
     return {
       ok: true,
       plan: {

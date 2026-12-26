@@ -144,6 +144,32 @@ export async function loadSitemapUrls(siteUrl: string): Promise<SitemapUrl[]> {
   return urls
 }
 
+const PUBLIC_XML_TTL_MS = 5 * 60_000
+/** Three documents in a few languages. More keys mean made-up hosts (no APP_URL): start over. */
+const PUBLIC_XML_MAX_KEYS = 24
+const publicXml = new Map<string, { xml: Promise<string>; expiresAt: number }>()
+
+/**
+ * The feeds and the sitemap take dozens of queries and anyone may ask for them.
+ * The finished document is kept for five minutes; requests that arrive while it
+ * is being built wait for that one build. A failed build is not kept.
+ */
+export function cachedPublicXml(
+  key: string,
+  build: () => Promise<string>,
+  now = Date.now(),
+): Promise<string> {
+  const hit = publicXml.get(key)
+  if (hit && hit.expiresAt > now) return hit.xml
+  if (publicXml.size >= PUBLIC_XML_MAX_KEYS) publicXml.clear()
+  const entry = { xml: build(), expiresAt: now + PUBLIC_XML_TTL_MS }
+  publicXml.set(key, entry)
+  entry.xml.catch(() => {
+    if (publicXml.get(key) === entry) publicXml.delete(key)
+  })
+  return entry.xml
+}
+
 /** Canonical origin: the configured public URL, never whatever Host header a client sent. */
 export function resolveSiteUrl(requestUrl: URL): string {
   return (process.env.APP_URL?.trim() || requestUrl.origin).replace(/\/+$/, "")

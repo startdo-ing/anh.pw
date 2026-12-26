@@ -1,6 +1,8 @@
 import type { APIRoute } from "astro"
 import { callAiChat, extractJsonFromResponse } from "../../../../lib/ai/client"
+import { AiConsentError, assertPrivateAiAllowed } from "../../../../lib/ai/guard"
 import { jsonData, jsonError } from "../../../../lib/api/jsonResponse"
+import { aiErrorResponse } from "../../../../lib/inbox/api"
 import { isJournalHorizon } from "../../../../lib/journal/periods"
 import { getJournalPeriodWorkspace, listRecentJournalEntries } from "../../../../lib/models/journal"
 
@@ -22,6 +24,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (typeof payload.periodKey !== "string" || !payload.periodKey.trim()) {
       return jsonError("Valid periodKey is required.")
     }
+
+    // Diary text, people, tasks and goals go into the prompt: the owner must have allowed that.
+    await assertPrivateAiAllowed()
 
     const [workspace, recent] = await Promise.all([
       getJournalPeriodWorkspace(payload.horizon, payload.periodKey.trim()),
@@ -143,6 +148,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     return jsonData({ ok: true, patterns, questions })
   } catch (err: unknown) {
+    if (err instanceof AiConsentError) return aiErrorResponse(err)
     console.error("[POST /api/notes/journal/coach] failed:", err)
     if (err instanceof SyntaxError) return jsonError("Invalid JSON body.", { status: 400 })
     const isValidation = err instanceof Error && err.message.startsWith("Invalid journal period")

@@ -72,6 +72,8 @@ export async function confirmProposal(
       executed = await tool.execute(proposal.args, {
         conversationId: proposal.conversationId,
         summary: proposal.preview.summary,
+        // Older proposals have no flag of their own, only the reason.
+        untrusted: proposal.preview.untrusted ?? proposal.preview.reason === "untrusted",
       })
     } catch (error) {
       console.error(`[Assistant] confirmed ${proposal.tool} threw:`, error)

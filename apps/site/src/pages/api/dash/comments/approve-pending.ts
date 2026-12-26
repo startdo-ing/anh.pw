@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
+import { adminLoginUrl } from "../../../../lib/auth/returnTo"
 import { flash, redirectTo } from "../../../../lib/auth/session"
 import {
   approveAllNotice,
@@ -11,13 +12,14 @@ import { approveAllPendingComments } from "../../../../lib/dash/commentBulkStore
 /**
  * Approve every comment that is waiting for review.
  *
- * Admin-only (the middleware guards /api/dash/*) and POST-only, so the cross-site request
+ * Admin-only (checked by the middleware and here) and POST-only, so the cross-site request
  * check in the middleware applies. Optional form field `before`: an ISO time, normally the
  * moment the list was rendered, so comments that arrived afterwards (which the owner has
  * not read) stay pending. At most APPROVE_ALL_MAX comments are approved per request, the
  * oldest first. Always answers with a redirect to the comments list.
  */
-export const POST: APIRoute = async ({ locals, request }) => {
+export const POST: APIRoute = async ({ locals, request, url }) => {
+  if (!locals.isAdmin) return redirectTo(adminLoginUrl(`${url.pathname}${url.search}`))
   const session = locals.session
   const back = commentsReturnPath(request.headers.get("referer"), request.url)
 

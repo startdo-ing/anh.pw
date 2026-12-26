@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test"
 import { db } from "@anh-pw/db"
-import { aiUsage, jobRuns } from "@anh-pw/db/schema"
+import { aiUsage, assistantActions, jobRuns } from "@anh-pw/db/schema"
 import { and, eq, like } from "drizzle-orm"
 import { DEFAULT_NOTES_SETTINGS } from "../notes/settings/schema"
 import {
@@ -11,7 +11,12 @@ import {
   runDueJobs,
   startJobRunner,
 } from "./jobs"
-import { AI_USAGE_RETENTION_DAYS, JOB_RUNS_RETENTION_DAYS, pruneLogs } from "./pruneLogsJob"
+import {
+  ACTION_LOG_RETENTION_DAYS,
+  AI_USAGE_RETENTION_DAYS,
+  JOB_RUNS_RETENTION_DAYS,
+  pruneLogs,
+} from "./pruneLogsJob"
 import { JOB_REGISTRY } from "./registry"
 
 const RUN = `test-jobs-${Date.now()}`
@@ -29,6 +34,7 @@ describe("job runner (db)", () => {
   afterAll(async () => {
     await db.delete(jobRuns).where(like(jobRuns.jobKey, `${RUN}%`))
     await db.delete(aiUsage).where(like(aiUsage.feature, `${RUN}%`))
+    await db.delete(assistantActions).where(like(assistantActions.source, `${RUN}%`))
   })
 
   test("only one caller can claim a period", async () => {
@@ -140,8 +146,19 @@ describe("job runner (db)", () => {
       { feature: `${RUN}-old`, createdAt: daysAgo(AI_USAGE_RETENTION_DAYS + 1) },
       { feature: `${RUN}-fresh`, createdAt: daysAgo(AI_USAGE_RETENTION_DAYS - 1) },
     ])
+    const action = { tool: "t", summary: "s", entityType: "test", undo: { op: "none" } }
+    await db.insert(assistantActions).values([
+      { ...action, source: `${RUN}-old`, createdAt: daysAgo(ACTION_LOG_RETENTION_DAYS + 1) },
+      { ...action, source: `${RUN}-fresh`, createdAt: daysAgo(ACTION_LOG_RETENTION_DAYS - 1) },
+    ])
 
     const removed = await pruneLogs(now)
+    expect(removed.actions).toBeGreaterThanOrEqual(1)
+    const actions = await db
+      .select()
+      .from(assistantActions)
+      .where(like(assistantActions.source, `${RUN}%`))
+    expect(actions.map((row) => row.source)).toEqual([`${RUN}-fresh`])
     expect(removed.jobRuns).toBeGreaterThanOrEqual(1)
     expect(removed.aiUsage).toBeGreaterThanOrEqual(1)
     expect(await runRow(key("old"), "p")).toBeNull()

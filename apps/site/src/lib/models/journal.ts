@@ -367,7 +367,8 @@ export async function getJournalPeriodWorkspace(
           )
       : Promise.resolve([]),
 
-    getLockedSpaceNames().catch(() => [] as string[]),
+    // `null`: the lock list could not be read, so no note that has a Space is shown or used.
+    getLockedSpaceNames().catch(() => null),
 
     // Non-deleted memos created or updated inside the period window
     db
@@ -397,8 +398,11 @@ export async function getJournalPeriodWorkspace(
     }).catch(() => [] as GoalSummaryDto[]),
   ])
 
-  const lockedSet = new Set(lockedSpaces)
-  const visibleMemos = rawPeriodMemos.filter((m) => !m.space || !lockedSet.has(m.space))
+  const normalizeSpace = (name: string) => name.trim().toLowerCase()
+  const lockedSet = lockedSpaces && new Set(lockedSpaces.map(normalizeSpace))
+  const visibleMemos = rawPeriodMemos.filter(
+    (m) => !m.space || (lockedSet !== null && !lockedSet.has(normalizeSpace(m.space))),
+  )
 
   const completedTasks: JournalMemoSnippetDto[] = []
   const capturedNotes: JournalMemoSnippetDto[] = []

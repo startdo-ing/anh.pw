@@ -18,7 +18,8 @@ import { getNotesSettings, updateNotesSettings } from "../notes/settings"
 
 const RUN = `mediatest${Date.now()}`
 const STARTED = new Date()
-const AI = "http://ai.fake.test/v1"
+// Loopback: the test endpoint accepts nothing else. The fake `fetch` below answers it.
+const AI = "http://127.0.0.1:59999/v1"
 const realFetch = globalThis.fetch
 const ENV_KEYS = [
   "R2_ACCOUNT_ID",

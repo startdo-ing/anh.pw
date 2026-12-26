@@ -1,3 +1,4 @@
+import { AiConsentError, assertPrivateAiAllowed } from "../ai/guard"
 import { hasTokenScope } from "../auth/apiTokenScopes"
 import {
   authenticateManagementToken,
@@ -41,6 +42,7 @@ import {
   isReservedSpaceName,
   parseNotesQueryParams,
 } from "../notes/listing"
+import { isLockedSpace } from "../notes/privateScope"
 import { crossPost, formatPosseResults } from "../posse/index"
 import { slugify } from "../slug"
 import { asStringArray, serializeContent, serializeMemo } from "./serialize"
@@ -415,6 +417,10 @@ export async function handlePromoteNote(
 
   if (data.useAi === true) {
     try {
+      if (await isLockedSpace(memo.space)) {
+        return jsonError(403, "This note is in a locked Space and is never sent to the AI.")
+      }
+      await assertPrivateAiAllowed()
       const { draftArticleFromMemo } = await import("../ai/smartContent")
       const draft = await draftArticleFromMemo(memo, {
         postType: type,
@@ -449,7 +455,7 @@ export async function handlePromoteNote(
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "AI drafting failed"
-      return jsonError(502, msg)
+      return jsonError(err instanceof AiConsentError ? 403 : 502, msg)
     }
   }
 

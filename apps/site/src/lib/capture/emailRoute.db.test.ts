@@ -149,4 +149,15 @@ describe("POST /api/agent/inbound/email (db)", () => {
     // Still out of the ordinary lists.
     expect(await listMemos({ search: RUN, limit: 50 })).toHaveLength(0)
   })
+
+  test("the limit counts mail before it is parsed, and strangers cannot use it up", async () => {
+    for (let i = 0; i < 40; i++) {
+      expect((await call({ from: "stranger@example.com", text: "x" }, auth)).status).toBe(403)
+    }
+    // An empty mail is refused by the parser (422): it still counts.
+    let last = 0
+    for (let i = 0; i < 31 && last !== 429; i++) last = (await call({ from: SENDER }, auth)).status
+    expect(last).toBe(429)
+    expect(await captured()).toHaveLength(1)
+  })
 })

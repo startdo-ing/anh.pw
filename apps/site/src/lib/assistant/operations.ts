@@ -54,6 +54,7 @@ import { extractMemoTasks } from "../notes/taskList"
 import type { PersonSummaryDto, ScheduleItemDto } from "../relationships/peopleHelpers"
 import {
   type AssistantActionUndo,
+  PURGED_NOTE_OP,
   type RecordActionInput,
   recordAction,
   type UndoHandler,
@@ -817,6 +818,12 @@ function sameInstant(a: unknown, b: unknown): boolean {
 }
 
 export const coreUndoHandlers: Record<string, UndoHandler> = {
+  async [PURGED_NOTE_OP]() {
+    return refuse(
+      "The note was deleted permanently. What it said was removed from this log too, so the change cannot be undone.",
+    )
+  },
+
   /** Undo "create note": move it to the trash, unless it was edited since. */
   async "memo.trash"(undo) {
     const memo = await getMemoById(text(undo, "memoId"))

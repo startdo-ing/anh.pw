@@ -7,6 +7,7 @@ import {
   createMemo,
   createSpace,
   deleteMemoWithOutcome,
+  deleteSpace,
   getMemoById,
   MEMO_SPACES_SETTING_KEY,
   updateMemo,
@@ -28,7 +29,14 @@ import {
   LockedSpaceError,
   listMemosForAutomation,
 } from "../notes/privateScope"
-import { getAction, listActions, recordAction, toActionSummary, undoAction } from "./actionLog"
+import {
+  getAction,
+  listActions,
+  recordAction,
+  redactOrphanedNoteActions,
+  toActionSummary,
+  undoAction,
+} from "./actionLog"
 import {
   type ActionContext,
   createNoteLogged,
@@ -287,6 +295,61 @@ describe("logged note operations (db)", () => {
     const other = await note("Already gone")
     await deleteMemoWithOutcome(other.id)
     expect(mustFail(await trashNoteLogged(ctx, other.id)).code).toBe("invalid")
+  })
+
+  test("deleting a note permanently removes its text from the log; undo says why it cannot", async () => {
+    const doomed = `${RUN}-doomed`
+    await createSpace(doomed)
+    const erase = [
+      (id: string) => deleteMemoWithOutcome(id, { permanent: true }),
+      // With its Space: the bulk path, as when the trash is emptied.
+      async (id: string) => {
+        await updateMemo(id, { space: doomed })
+        await deleteSpace(doomed, true)
+      },
+    ]
+    for (const run of erase) {
+      const secret = `Diagnosis ${RUN}`
+      const created = mustOk(
+        await createNoteLogged(ctx, { content: `${secret}\n\n- [ ] ${secret}` }),
+      )
+      const id = created.memo.id
+      const ticked = mustOk(
+        await toggleTaskLogged(ctx, { memoId: id, taskIndex: 0, completed: true }),
+      )
+      const edited = mustOk(await updateNoteLogged(ctx, id, { content: `${secret} changed` }))
+      const kept = mustOk(await createNoteLogged(ctx, { content: `Kept ${RUN}` }))
+      memoIds.push(kept.memo.id)
+
+      await run(id)
+      expect(await getMemoById(id)).toBeNull()
+      for (const actionId of [created.actionId, ticked.actionId, edited.actionId]) {
+        const action = await getAction(actionId)
+        expect(action).toMatchObject({ before: null, after: null, entityId: id })
+        expect(JSON.stringify(action)).not.toContain("Diagnosis")
+        const outcome = await undoAction(actionId)
+        expect(outcome.ok).toBe(false)
+        expect(!outcome.ok && outcome.error).toContain("deleted permanently")
+      }
+      expect((await getAction(kept.actionId))?.after).toMatchObject({ content: `Kept ${RUN}` })
+    }
+  })
+
+  test("entries of notes deleted before the log was cleaned are redacted by the daily job", async () => {
+    const orphan = await recordAction({
+      source: RUN,
+      tool: "create_note",
+      summary: "Created note “Old secret”",
+      entityType: "memo",
+      entityId: crypto.randomUUID(),
+      after: { content: "Old secret" },
+      undo: { op: "memo.trash", memoId: "x", expectContent: "Old secret" },
+    })
+    const alive = mustOk(await createNoteLogged(ctx, { content: `Alive ${RUN}` }))
+    memoIds.push(alive.memo.id)
+    expect(await redactOrphanedNoteActions()).toBeGreaterThanOrEqual(1)
+    expect(JSON.stringify(await getAction(orphan.id))).not.toContain("Old secret")
+    expect((await getAction(alive.actionId))?.after).toMatchObject({ content: `Alive ${RUN}` })
   })
 
   test("toggle a checklist item: undo finds the same line even after the list moved", async () => {

@@ -3,6 +3,7 @@
  * configured" instead of offering something that cannot work. Booleans only.
  */
 import { getAiConfig } from "../ai/config"
+import { getLoopbackTestEndpoint } from "../ai/testEndpoint"
 import { getNotesSettingsOrDefaults } from "../notes/settings"
 import { isTelegramConfigured } from "../telegram/bot"
 import { EMAIL_MIN_SECRET_LENGTH } from "./email"
@@ -46,8 +47,7 @@ export function isInboundEmailConfigured(): boolean {
 export async function getCaptureStatus(): Promise<CaptureStatus> {
   const [settings, ai] = await Promise.all([getNotesSettingsOrDefaults(), getAiConfig()])
   // The local test endpoint (never honoured in production) counts as a configured provider.
-  const testEndpoint =
-    process.env.NODE_ENV !== "production" && Boolean(process.env.INBOX_AI_TEST_ENDPOINT?.trim())
+  const testEndpoint = getLoopbackTestEndpoint("INBOX_AI_TEST_ENDPOINT") !== null
   const aiConfigured = Boolean(ai.apiKey) || testEndpoint
   return {
     inboxEnabled: settings.inbox.enabled,

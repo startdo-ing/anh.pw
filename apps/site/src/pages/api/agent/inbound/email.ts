@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import {
+  checkInboundSender,
   EMAIL_MAX_BODY_BYTES,
   EMAIL_SECRET_HEADER,
   readInboundEmail,
@@ -22,7 +23,7 @@ import { notify } from "../../../../lib/notify"
  * - The only thing it can do is add one private note to the Inbox.
  */
 
-// Wrong secrets: 10 per 10 minutes per client. Accepted mail: 30 per 10 minutes in total.
+// Wrong secrets: 10 per 10 minutes per client. Mail from allowed senders: 30 per 10 minutes in total.
 const failureLimiter = createRateLimiter({ max: 10, windowMs: 10 * 60_000, maxBuckets: 2_000 })
 const acceptLimiter = createRateLimiter({ max: 30, windowMs: 10 * 60_000, maxBuckets: 4 })
 
@@ -72,15 +73,21 @@ export const POST: APIRoute = async (context) => {
   }
 
   const settings = await getNotesSettingsOrDefaults()
-  const mail = readInboundEmail(payload, settings.capture.emailAllowedSenders)
-  if (!mail.ok) return answer(mail.status, mail.error)
+  const allowedSenders = settings.capture.emailAllowedSenders
+  const sender = checkInboundSender(payload, allowedSenders)
+  if (!sender.ok) return answer(sender.status, sender.error)
 
+  // Counted before the message is parsed, so parsing is limited too; and after the
+  // sender check, so strangers' mail cannot use up the owner's allowance.
   const limit = acceptLimiter.hit("all")
   if (!limit.allowed) {
     return answer(429, "Too many messages. Try again later.", {
       "Retry-After": retryAfterSeconds(limit),
     })
   }
+
+  const mail = readInboundEmail(payload, allowedSenders)
+  if (!mail.ok) return answer(mail.status, mail.error)
 
   const result = await captureToInbox({
     kind: "email",

@@ -7,26 +7,11 @@
  * private data anywhere but this machine.
  */
 import type { AiConfig } from "../ai/config"
-
-function isProductionBuild(): boolean {
-  // Vite replaces `import.meta.env.PROD` at build time; it must be written exactly like this.
-  return import.meta.env.PROD === true || process.env.NODE_ENV === "production"
-}
-
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"])
+import { getLoopbackTestEndpoint } from "../ai/testEndpoint"
 
 /** The local test endpoint, or `null` (always `null` in production). */
 export function getAssistantTestEndpoint(): string | null {
-  if (isProductionBuild()) return null
-  const raw = process.env.ASSISTANT_AI_TEST_ENDPOINT?.trim()
-  if (!raw) return null
-  try {
-    const url = new URL(raw)
-    if (url.protocol !== "http:" || !LOOPBACK_HOSTS.has(url.hostname)) return null
-    return url.toString().replace(/\/$/, "")
-  } catch {
-    return null
-  }
+  return getLoopbackTestEndpoint("ASSISTANT_AI_TEST_ENDPOINT")
 }
 
 /** Passed to `callAiMessages` so the test endpoint replaces the stored provider. */

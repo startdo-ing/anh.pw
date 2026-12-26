@@ -202,6 +202,55 @@ export function buildHistoryMessages(
   return kept.flat()
 }
 
+const GONE_ANSWER =
+  "(This part of the conversation used a note that has since been deleted or moved to a locked Space. It is not available any more; look things up again if they are needed.)"
+
+/** Every note the stored tool results and answers of a conversation mention. */
+export function mentionedNoteIds(history: readonly StoredMessage[]): string[] {
+  const ids = new Set<string>()
+  for (const row of history) {
+    for (const source of row.meta.sources ?? []) if (source.type === "note") ids.add(source.id)
+  }
+  return [...ids]
+}
+
+/**
+ * The history without what came from notes the assistant may no longer read. A
+ * turn that touched one keeps only the owner's question: its tool results, the
+ * arguments the model wrote and its answer may all repeat the note.
+ */
+export function withoutUnavailableNotes(
+  history: readonly StoredMessage[],
+  unavailable: ReadonlySet<string>,
+): StoredMessage[] {
+  if (unavailable.size === 0) return [...history]
+  const turns: StoredMessage[][] = []
+  for (const row of history) {
+    if (row.role === "user" || turns.length === 0) turns.push([row])
+    else turns[turns.length - 1].push(row)
+  }
+  return turns.flatMap((rows) => {
+    const touched = rows.some((row) =>
+      row.meta.sources?.some((source) => source.type === "note" && unavailable.has(source.id)),
+    )
+    if (!touched) return rows
+    const last = rows[rows.length - 1]
+    const untrusted = rows.some((row) => row.meta.untrusted === true)
+    return [
+      ...rows.filter((row) => row.role === "user"),
+      {
+        ...last,
+        role: "assistant" as const,
+        content: GONE_ANSWER,
+        toolCalls: null,
+        toolCallId: null,
+        toolName: null,
+        meta: untrusted ? { untrusted: true } : {},
+      },
+    ]
+  })
+}
+
 // ─── Citations ───────────────────────────────────────────────────────────────
 
 const CITATION_RE = /\[(note|event|person|goal|journal):\s*([0-9a-f][0-9a-f-]{5,35})\]/gi
@@ -360,7 +409,8 @@ export async function runTurn(input: RunTurnInput): Promise<TurnOutcome> {
   const aiTools = [...tools.values()].map(toAiTool)
 
   // Text from outside that this conversation has read: once true, every write asks first.
-  let tainted = input.history.some((row) => row.role === "tool" && row.meta.untrusted === true)
+  // Read from every row: `withoutUnavailableNotes` keeps the mark on what it leaves of a turn.
+  let tainted = input.history.some((row) => row.meta.untrusted === true)
   const knownSources: SourceRef[] = []
   for (const row of input.history) {
     if (row.role === "tool" && row.meta.sources) knownSources.push(...row.meta.sources)
@@ -452,7 +502,7 @@ export async function runTurn(input: RunTurnInput): Promise<TurnOutcome> {
         toolCallId: call.id,
         tool: tool.name,
         args: plan.args,
-        preview: { ...plan.preview, reason },
+        preview: { ...plan.preview, reason, untrusted: tainted },
       })
       proposedKeys.add(key)
       proposalCount += 1

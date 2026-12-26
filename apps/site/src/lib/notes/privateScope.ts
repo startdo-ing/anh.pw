@@ -7,6 +7,9 @@
  * - notes in the trash are never returned,
  * - asking for a locked Space by name is an error, not an empty list.
  */
+import { db } from "@anh-pw/db"
+import { memos } from "@anh-pw/db/schema"
+import { inArray } from "drizzle-orm"
 import {
   getLockedSpaceNames,
   getMemoById,
@@ -14,6 +17,8 @@ import {
   listMemos,
   type MemoItem,
 } from "../models/memos"
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export class LockedSpaceError extends Error {
   readonly code = "locked_space"
@@ -77,4 +82,25 @@ export async function getMemoForAutomation(id: string): Promise<MemoItem | null>
   const memo = await getMemoById(id)
   if (!memo || memo.deletedAt) return null
   return (await isLockedSpace(memo.space)) ? null : memo
+}
+
+/** Which of these notes an automated feature may not read (any more): deleted, in the trash, or locked. */
+export async function findUnavailableNotes(ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const [rows, locked] = await Promise.all([
+    db
+      .select({ id: memos.id, space: memos.space, deletedAt: memos.deletedAt })
+      .from(memos)
+      .where(
+        inArray(
+          memos.id,
+          ids.filter((id) => UUID_RE.test(id)),
+        ),
+      ),
+    getLockedSpaceSet(),
+  ])
+  const readable = new Set(
+    rows.filter((row) => !row.deletedAt && !locked.has(normalize(row.space))).map((row) => row.id),
+  )
+  return new Set(ids.filter((id) => !readable.has(id)))
 }

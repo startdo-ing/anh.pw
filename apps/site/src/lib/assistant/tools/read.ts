@@ -405,6 +405,9 @@ const listSchedule: ReadTool = {
         })),
       },
       sources,
+      // An event does not record where it came from, and its title may have been taken
+      // from a mail or a shared page. Birthdays are built from the owner's own people.
+      untrusted: top.some((occurrence) => Boolean(occurrence.scheduleItemId)),
     }
   },
 }
@@ -518,6 +521,8 @@ const findPeople: ReadTool = {
         })),
       },
       sources,
+      // Meeting titles, as in list_schedule.
+      untrusted: [...meetings.values()].some((entry) => Boolean(entry.last || entry.next)),
     }
   },
 }

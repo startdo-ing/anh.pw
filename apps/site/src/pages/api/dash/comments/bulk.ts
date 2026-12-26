@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro"
 import { FLASH_ERROR_KEY, FLASH_NOTICE_KEY } from "../../../../lib/auth/constants"
+import { adminLoginUrl } from "../../../../lib/auth/returnTo"
 import { flash, redirectTo } from "../../../../lib/auth/session"
 import {
   commentBulkNotice,
@@ -15,12 +16,13 @@ import {
 /**
  * Approve, mark as spam or delete the selected comments.
  *
- * Admin-only (the middleware guards /api/dash/*) and POST-only, so the cross-site request
+ * Admin-only (checked by the middleware and here) and POST-only, so the cross-site request
  * check in the middleware applies. Form fields: `action` (approve | spam | delete) and one
  * `ids` field per comment. Every id must be a UUID and a request may name at most
  * COMMENT_BULK_MAX comments. Always answers with a redirect to the comments list.
  */
-export const POST: APIRoute = async ({ locals, request }) => {
+export const POST: APIRoute = async ({ locals, request, url }) => {
+  if (!locals.isAdmin) return redirectTo(adminLoginUrl(`${url.pathname}${url.search}`))
   const session = locals.session
   const back = commentsReturnPath(request.headers.get("referer"), request.url)
 

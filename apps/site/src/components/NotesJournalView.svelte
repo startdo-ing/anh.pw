@@ -213,6 +213,8 @@
   let coachPatterns = $state.raw<string[]>([])
   let coachQuestions = $state.raw<string[]>([])
   let coachError = $state<string | null>(null)
+  /** The coach was refused because AI may not read private notes: offer the setting. */
+  let coachNeedsConsent = $state(false)
 
   // Live Goal Check-in Widget state (inside Evidence Pane)
   let activeCheckinGoalId = $state<string | null>(null)
@@ -587,6 +589,7 @@
     if (isCoachLoading) return
     isCoachLoading = true
     coachError = null
+    coachNeedsConsent = false
     try {
       const res = await fetch("/api/notes/journal/coach", {
         method: "POST",
@@ -604,8 +607,15 @@
         questions?: string[]
         message?: string
         error?: string
+        code?: string
       }
       if (!res.ok || !data.ok) {
+        if (data.code === "ai_consent") {
+          coachNeedsConsent = true
+          coachError =
+            "The coach sends your diary and tasks for this period to the AI provider. Switch on “Allow AI to read my private notes” first."
+          return
+        }
         coachError = data.message ?? data.error ?? "AI Reflection Coach is unavailable right now."
         return
       }
@@ -1426,7 +1436,10 @@
           {#if !collapsedSections.coach}
             <div class="ev-group-body">
               {#if coachError}
-                <p class="ev-coach-error">{coachError}</p>
+                <p class="ev-coach-error" role="status">{coachError}</p>
+                {#if coachNeedsConsent}
+                  <a class="ev-coach-settings" href="/notes/settings?section=ai">Open AI settings</a>
+                {/if}
               {:else if coachPatterns.length > 0 || coachQuestions.length > 0}
                 {#if coachPatterns.length > 0}
                   <ul class="ev-coach-patterns">
@@ -2655,6 +2668,15 @@
   .ev-coach-error {
     margin: 0;
     font-size: 0.78rem;
+    color: var(--color-tertiary);
+  }
+
+  .ev-coach-settings {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    font-size: 0.82rem;
+    font-weight: 700;
     color: var(--color-tertiary);
   }
 

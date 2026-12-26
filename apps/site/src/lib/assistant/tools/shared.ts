@@ -57,6 +57,8 @@ export interface WriteExecuteContext {
   conversationId: string
   /** The plain sentence shown on the confirm card; stored as the action-log summary. */
   summary: string
+  /** The conversation had read text from outside when this write was proposed. */
+  untrusted?: boolean
 }
 
 export interface WriteTool {
@@ -210,7 +212,8 @@ export function quote(text: string): string {
 
 /**
  * True when a note's text came from outside: a capture (Telegram, email, share,
- * clipper) or one that carries fetched link details. Such text may try to give
+ * clipper), a note the assistant wrote after reading such text, or one that
+ * carries fetched link details. Such text may try to give
  * instructions, so a turn that read it may not write without a confirmation.
  */
 export function isCapturedMemo(memo: Pick<MemoItem, "metadata">): boolean {

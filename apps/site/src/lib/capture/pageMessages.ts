@@ -8,6 +8,7 @@ export const CAPTURE_PAGE_KEYS = [
   "capture.preview",
   "capture.field.note",
   "capture.field.notePlaceholder",
+  "capture.getPreview",
   "capture.fetching",
   "capture.fetchFailed",
   "capture.selection",

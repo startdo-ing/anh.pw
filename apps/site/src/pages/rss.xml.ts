@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro"
-import { loadSyndicationEntries, resolveSiteUrl } from "../lib/home/publicIndex"
+import { cachedPublicXml, loadSyndicationEntries, resolveSiteUrl } from "../lib/home/publicIndex"
 import { buildRssXml } from "../lib/home/syndication"
 import { CACHE_FEED } from "../lib/http/cacheControl"
 import { createTranslator, DEFAULT_LOCALE, isLocale, localeToHtmlLang } from "../lib/i18n"
@@ -11,23 +11,25 @@ export const GET: APIRoute = async ({ url }) => {
   const i18n = createTranslator(locale)
   const siteUrl = resolveSiteUrl(url)
 
-  let entries: Awaited<ReturnType<typeof loadSyndicationEntries>> = []
+  const selfUrl = `${siteUrl}/rss.xml${isLocale(langParam) ? `?lang=${locale}` : ""}`
+
+  let xml: string
   try {
-    entries = await loadSyndicationEntries({ siteUrl, locale })
+    xml = await cachedPublicXml(selfUrl, async () =>
+      buildRssXml({
+        title: i18n.t("site.title"),
+        description: i18n.t("site.description"),
+        siteUrl,
+        selfUrl,
+        language: localeToHtmlLang(locale),
+        author: "Brian Cao (Cao Hồng Anh)",
+        entries: await loadSyndicationEntries({ siteUrl, locale }),
+      }),
+    )
   } catch (err) {
     console.error("[rss.xml] Failed to load entries:", err)
     return new Response("Feed temporarily unavailable", { status: 503 })
   }
-
-  const xml = buildRssXml({
-    title: i18n.t("site.title"),
-    description: i18n.t("site.description"),
-    siteUrl,
-    selfUrl: `${siteUrl}/rss.xml${isLocale(langParam) ? `?lang=${locale}` : ""}`,
-    language: localeToHtmlLang(locale),
-    author: "Brian Cao (Cao Hồng Anh)",
-    entries,
-  })
 
   return new Response(xml, {
     headers: { "Content-Type": "application/rss+xml; charset=utf-8", "Cache-Control": CACHE_FEED },

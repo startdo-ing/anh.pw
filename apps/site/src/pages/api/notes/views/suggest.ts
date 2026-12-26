@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro"
 import { callAiChat, extractJsonFromResponse } from "../../../../lib/ai/client"
 import { jsonError } from "../../../../lib/api/jsonResponse"
+import { asObject, readJsonBody } from "../../../../lib/api/ownerApi"
 import { createRateLimiter, retryAfterSeconds } from "../../../../lib/http/rateLimit"
 import { todayKeyInNotesZone } from "../../../../lib/notes/pulse"
 import {
@@ -12,6 +13,9 @@ import {
 
 // Admin-only already; this only stops a stuck client from looping on the AI provider.
 const suggestLimiter = createRateLimiter({ max: 30, windowMs: 10 * 60 * 1000, maxBuckets: 8 })
+
+/** A question and the property names, types and options of one Space. */
+const MAX_BODY_BYTES = 64 * 1024
 
 /** "Ask this Space": plain-language request → filter / sort / grouping for a view. */
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -25,12 +29,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     })
   }
 
-  let body: Record<string, unknown>
-  try {
-    body = (await request.json()) as Record<string, unknown>
-  } catch {
-    return jsonError("Invalid JSON body.", { status: 400 })
-  }
+  const read = await readJsonBody(request, MAX_BODY_BYTES)
+  if (!read.ok) return read.response
+  const body = asObject(read.value)
 
   const space = typeof body.space === "string" ? body.space.trim() : ""
   const question = typeof body.question === "string" ? body.question.trim() : ""

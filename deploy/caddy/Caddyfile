@@ -116,12 +116,23 @@ anh.pw {
     }
   }
 
+  # The token in /calendar/feed/<token>.ics is the credential: these requests are never logged.
+  # (Directive name since Caddy 2.8; it was `skip_log` before.)
+  log_skip /calendar/feed/*
+
   log {
     output file /var/log/caddy/startdoing.anh.pw.access.log {
       roll_size 50mb
       roll_keep 7
     }
-    format json
+    # The query of /notes/capture is the text being saved; that of /auth/* holds sign-in codes and,
+    # when signed out, the same captured text as the return address. Drop both wherever they are logged.
+    format filter {
+      request>uri regexp "^(/notes/capture/?|/auth/[^?]*)[?].*$" "${1}?redacted"
+      request>headers>Referer regexp "^(https?://[^/?]+(?:/notes/capture/?|/auth/[^?]*))[?].*$" "${1}?redacted"
+      resp_headers>Location regexp "^((?:https?://[^/?]+)?(?:/notes/capture/?|/auth/[^?]*))[?].*$" "${1}?redacted"
+      wrap json
+    }
     level INFO
   }
 }

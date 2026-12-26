@@ -32,6 +32,8 @@ export function verifyInboundSecret(
   return timingSafeEqual(a, b)
 }
 
+export type InboundEmailRefusal = { ok: false; status: 400 | 403 | 422; error: string }
+
 export type InboundEmailResult =
   | {
       ok: true
@@ -40,7 +42,7 @@ export type InboundEmailResult =
       /** The note text. */
       content: string
     }
-  | { ok: false; status: 400 | 403 | 422; error: string }
+  | InboundEmailRefusal
 
 function decodeRaw(raw: string): string | null {
   try {
@@ -78,6 +80,26 @@ export function trimMailText(text: string): string {
 }
 
 /**
+ * The cheap half of the checks: is this a mail from somebody on the allow-list?
+ * The route runs it before it counts the mail and before it parses the body.
+ */
+export function checkInboundSender(
+  payload: unknown,
+  allowedSenders: readonly string[],
+): { ok: true; from: string; data: Record<string, unknown> } | InboundEmailRefusal {
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    return { ok: false, status: 400, error: "Expected a JSON object." }
+  }
+  const data = payload as Record<string, unknown>
+  const from = normalizeEmailAddress(typeof data.from === "string" ? extractAddress(data.from) : "")
+  if (!from) return { ok: false, status: 400, error: "A sender address is required." }
+  if (!allowedSenders.some((address) => address.toLowerCase() === from)) {
+    return { ok: false, status: 403, error: "This sender is not on the allow-list." }
+  }
+  return { ok: true, from, data }
+}
+
+/**
  * Validates one inbound mail against the allow-list and builds the note text.
  * `allowedSenders` are lower-case addresses from settings.
  */
@@ -85,17 +107,10 @@ export function readInboundEmail(
   payload: unknown,
   allowedSenders: readonly string[],
 ): InboundEmailResult {
-  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
-    return { ok: false, status: 400, error: "Expected a JSON object." }
-  }
-  const data = payload as Record<string, unknown>
-  const from = normalizeEmailAddress(typeof data.from === "string" ? extractAddress(data.from) : "")
-  if (!from) return { ok: false, status: 400, error: "A sender address is required." }
-
+  const sender = checkInboundSender(payload, allowedSenders)
+  if (!sender.ok) return sender
+  const { from, data } = sender
   const allowed = new Set(allowedSenders.map((address) => address.toLowerCase()))
-  if (!allowed.has(from)) {
-    return { ok: false, status: 403, error: "This sender is not on the allow-list." }
-  }
 
   let subject = typeof data.subject === "string" ? data.subject : ""
   let text = typeof data.text === "string" ? data.text : ""
@@ -106,7 +121,7 @@ export function readInboundEmail(
     if (raw === null) return { ok: false, status: 400, error: "The raw message is not base64." }
     const parsed = parseRawMail(raw)
     // The visible sender must be allowed too, not just the envelope sender.
-    if (parsed.from && !allowed.has(parsed.from)) {
+    if (parsed.hasFrom && !allowed.has(parsed.from)) {
       return { ok: false, status: 403, error: "This sender is not on the allow-list." }
     }
     // The message's own subject wins: a header copied by the worker may still be MIME-encoded.

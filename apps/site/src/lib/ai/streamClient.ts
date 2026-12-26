@@ -2,6 +2,16 @@ import type { AiStreamEvent, AiStreamStage } from "./streamResponse"
 
 export type { AiStreamStage } from "./streamResponse"
 
+/** A refused AI action. `code` ("ai_consent", "locked_space"…) lets the UI offer the way out. */
+export class AiActionError extends Error {
+  readonly code: string | null
+  constructor(message: string, code: string | null = null) {
+    super(message)
+    this.name = "AiActionError"
+    this.code = code
+  }
+}
+
 function friendlyHttpError(status: number, rawBody: string, fallback: string): string {
   if (status === 504) {
     return "The server timed out waiting for the AI response (504). Please try again."
@@ -109,10 +119,10 @@ export async function fetchAiAction<T extends Record<string, unknown>>(
   }
 
   const rawText = await res.text().catch(() => "")
-  let parsed: (Partial<T> & { ok?: boolean; error?: string }) | null = null
+  let parsed: (Partial<T> & { ok?: boolean; error?: string; code?: string }) | null = null
   if (rawText) {
     try {
-      parsed = JSON.parse(rawText) as Partial<T> & { ok?: boolean; error?: string }
+      parsed = JSON.parse(rawText) as Partial<T> & { ok?: boolean; error?: string; code?: string }
     } catch {
       parsed = null
     }
@@ -120,7 +130,7 @@ export async function fetchAiAction<T extends Record<string, unknown>>(
 
   if (!res.ok || !parsed || parsed.ok !== true) {
     const message = parsed?.error || friendlyHttpError(res.status, rawText, fallback)
-    throw new Error(message)
+    throw new AiActionError(message, typeof parsed?.code === "string" ? parsed.code : null)
   }
 
   return parsed as T & { ok: true }
