@@ -13,7 +13,7 @@ describe("notes primary view tabs", () => {
     expect([...NOTES_MAIN_VIEWS]).toEqual(["timeline", "tasks", "calendar"])
   })
 
-  test("lists every primary view once, with overflow views after the main set", () => {
+  test("lists every tab view once (excluding assistant, which uses the floating button)", () => {
     expect([...NOTES_PRIMARY_VIEWS]).toEqual([
       "timeline",
       "journal",
@@ -23,12 +23,12 @@ describe("notes primary view tabs", () => {
       "calendar",
       "life",
       "inbox",
-      "assistant",
       "habits",
       "money",
       "attachments",
       "trash",
     ])
+    expect(NOTES_PRIMARY_VIEWS).not.toContain("assistant")
     expect(new Set(NOTES_PRIMARY_VIEWS).size).toBe(NOTES_PRIMARY_VIEWS.length)
   })
 

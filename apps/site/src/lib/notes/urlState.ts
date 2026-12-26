@@ -110,6 +110,10 @@ const VALID_VIEWS = new Set<NotesPrimaryView>([
   "habits",
   "money",
 ])
+
+export function isValidNotesPrimaryView(raw: string | null | undefined): raw is NotesPrimaryView {
+  return typeof raw === "string" && VALID_VIEWS.has(raw as NotesPrimaryView)
+}
 const VALID_LAYOUTS = new Set<NotesViewMode>(["single", "2-col", "3-col", "auto"])
 const VALID_TASK_SCOPES = new Set<TaskScope>([
   "agenda",

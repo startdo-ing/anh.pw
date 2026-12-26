@@ -1346,9 +1346,10 @@
                   {messages["home.backToTop"]}
                 </button>
               {/if}
-              <button type="button" class="site-btn site-btn--sm" onclick={rollRandomGem}>
+              <button type="button" class="site-btn site-btn--surprise site-btn--sm" onclick={rollRandomGem}>
                 <SiteIcon name="dice" size={15} />
-                {messages["home.surpriseMe"]}
+                <span>{messages["home.surpriseMe"]}</span>
+                <kbd class="site-btn__kbd" aria-hidden="true">R</kbd>
               </button>
               <a class="site-btn site-btn--quiet site-btn--sm" href="/rss.xml" title={messages["home.feedHint"]}>
                 <SiteIcon name="rss" size={15} />

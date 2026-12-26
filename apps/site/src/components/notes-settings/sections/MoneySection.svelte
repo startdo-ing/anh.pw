@@ -71,148 +71,176 @@
     </SettingField>
   </div>
 
-  <div class="settings-card vault" data-vault-status={vaultState}>
-    <h3>{messages["life.settings.vault.title"]}</h3>
-    <p class="vault-desc">{messages["life.settings.vault.desc"]}</p>
-    {#if vaultState === "loading"}
-      <p class="vault-desc" role="status">{messages["life.settings.vault.loading"]}</p>
-    {:else if vaultState === "error" || !vault}
-      <p class="vault-desc vault-warn" role="alert">{messages["life.settings.vault.failed"]}</p>
-    {:else}
-      <dl>
-        <div>
-          <dt>{messages["life.settings.vault.key"]}</dt>
-          <dd>
-            <span class="vault-key" data-key={vault.keyState}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                {#if vault.keyState === "ok"}
-                  <path d="M20 6 9 17l-5-5" />
-                {:else}
-                  <path d="M12 6v8M12 18v.500" />
-                {/if}
-              </svg>
-              {messages[KEY_LABEL[vault.keyState]]}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>{messages["life.settings.vault.location"]}</dt>
-          <dd><code>{vault.directory}</code></dd>
-        </div>
-        <div>
-          <dt>{messages["life.settings.vault.documents"]}</dt>
-          <dd>{vault.documentCount}</dd>
-        </div>
-        <div>
-          <dt>{messages["life.settings.vault.files"]}</dt>
-          <dd>{vault.fileCount}</dd>
-        </div>
-        <div>
-          <dt>{messages["life.settings.vault.size"]}</dt>
-          <dd>{formatVaultBytes(vault.totalBytes)}</dd>
-        </div>
-      </dl>
-      {#if vault.filesOnDisk !== vault.fileCount}
-        <p class="vault-desc vault-warn" role="alert">
-          {messages["life.settings.vault.mismatch"]
-            .replace("{disk}", String(vault.filesOnDisk))
-            .replace("{db}", String(vault.fileCount))}
-        </p>
+  <section class="settings-card" data-vault-status={vaultState} aria-labelledby="{uid}-vault-title">
+    <h3 class="settings-card__title" id="{uid}-vault-title">{messages["life.settings.vault.title"]}</h3>
+    <div class="vault">
+      <p class="vault-desc">{messages["life.settings.vault.desc"]}</p>
+      {#if vaultState === "loading"}
+        <p class="vault-desc" role="status">{messages["life.settings.vault.loading"]}</p>
+      {:else if vaultState === "error" || !vault}
+        <p class="vault-desc vault-warn" role="alert">{messages["life.settings.vault.failed"]}</p>
+      {:else}
+        <dl class="vault-stats">
+          <div>
+            <dt>{messages["life.settings.vault.key"]}</dt>
+            <dd>
+              <span class="vault-key" data-key={vault.keyState}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  {#if vault.keyState === "ok"}
+                    <path d="M20 6 9 17l-5-5" />
+                  {:else}
+                    <path d="M12 6v8M12 18v.500" />
+                  {/if}
+                </svg>
+                {messages[KEY_LABEL[vault.keyState]]}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>{messages["life.settings.vault.location"]}</dt>
+            <dd><code class="vault-path">{vault.directory}</code></dd>
+          </div>
+          <div>
+            <dt>{messages["life.settings.vault.documents"]}</dt>
+            <dd>{vault.documentCount}</dd>
+          </div>
+          <div>
+            <dt>{messages["life.settings.vault.files"]}</dt>
+            <dd>{vault.fileCount}</dd>
+          </div>
+          <div>
+            <dt>{messages["life.settings.vault.size"]}</dt>
+            <dd>{formatVaultBytes(vault.totalBytes)}</dd>
+          </div>
+        </dl>
+        {#if vault.filesOnDisk !== vault.fileCount}
+          <p class="vault-desc vault-warn" role="alert">
+            {messages["life.settings.vault.mismatch"]
+              .replace("{disk}", String(vault.filesOnDisk))
+              .replace("{db}", String(vault.fileCount))}
+          </p>
+        {/if}
+        <p class="vault-desc">{messages["life.settings.vault.keyHint"]}</p>
       {/if}
-      <p class="vault-desc">{messages["life.settings.vault.keyHint"]}</p>
-    {/if}
-    <a class="vault-link" href={buildModuleViewHref("money", { tab: "documents" })}>
-      {messages["life.settings.vault.open"]}
-      <span aria-hidden="true">→</span>
-    </a>
-  </div>
+      <div class="vault-actions">
+        <a class="settings-btn vault-link" href={buildModuleViewHref("money", { tab: "documents" })}>
+          {messages["life.settings.vault.open"]}
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </section>
 </SettingsSection>
 
 <style>
-  .money-currency {
-    width: 6rem;
+  :global(.setting-field__control) input[type="text"].money-currency {
+    width: 6.5rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
   }
 
   .vault {
-    display: grid;
-    gap: 0.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem 1rem;
+    min-width: 0;
   }
-  .vault h3 {
-    margin: 0;
-    font-size: 0.95rem;
-    font-weight: 700;
-  }
+
   .vault-desc {
     margin: 0;
     color: var(--color-secondary);
     font-size: 0.84rem;
     line-height: 1.5;
+    text-wrap: pretty;
   }
+
   .vault-warn {
     color: var(--color-accent-rose);
     font-weight: 600;
   }
-  .vault dl {
-    display: grid;
-    gap: 0;
+
+  .vault-stats {
+    display: flex;
+    flex-direction: column;
     margin: 0;
-  }
-  .vault dl > div {
-    display: grid;
-    grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
-    gap: 0.75rem;
-    padding: 0.45rem 0;
     border-top: 1px solid var(--color-border);
-    font-size: 0.88rem;
+    border-bottom: 1px solid var(--color-border);
   }
-  .vault dt {
+
+  .vault-stats > div {
+    display: grid;
+    grid-template-columns: minmax(7.5rem, 11rem) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.35rem 0.75rem;
+    padding: 0.55rem 0;
+    font-size: 0.86rem;
+  }
+
+  .vault-stats > div + div {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .vault-stats dt {
     color: var(--color-secondary);
+    font-weight: 500;
   }
-  .vault dd {
+
+  .vault-stats dd {
     margin: 0;
+    color: var(--color-primary);
     font-variant-numeric: tabular-nums;
+    min-width: 0;
     overflow-wrap: anywhere;
   }
-  .vault code {
-    font-size: 0.8rem;
+
+  .vault-path {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0.15rem 0.45rem;
+    border-radius: var(--radius-sm, 4px);
+    background: var(--color-surface-subtle);
+    border: 1px solid var(--color-border);
+    color: var(--color-primary);
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
   }
+
   .vault-key {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.1rem 0.5rem;
-    border-radius: 99px;
+    gap: 0.35rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: var(--radius-sm, 4px);
     background: var(--color-accent-rose-soft);
     color: var(--color-accent-rose);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
+    line-height: 1.3;
   }
+
   .vault-key[data-key="ok"] {
     background: var(--color-accent-emerald-soft);
     color: var(--color-accent-emerald);
   }
-  .vault-link {
-    display: inline-flex;
+
+  .vault-actions {
+    display: flex;
     align-items: center;
-    gap: 0.4rem;
+    padding-top: 0.15rem;
+  }
+
+  .vault-link {
     width: fit-content;
-    min-height: 40px;
-    padding: 0 0.9rem;
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-md, 6px);
-    background: var(--color-surface);
-    color: var(--color-primary);
-    font-size: 0.86rem;
-    font-weight: 600;
-    text-decoration: none;
   }
-  .vault-link:hover {
-    background: var(--color-surface-hover);
-  }
-  .vault-link:focus-visible {
-    outline: 2px solid var(--color-tertiary);
-    outline-offset: 2px;
+
+  @media (max-width: 520px) {
+    .vault-stats > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.2rem;
+    }
   }
 </style>

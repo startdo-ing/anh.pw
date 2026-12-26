@@ -6,6 +6,7 @@ import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
 import { createTranslator } from "../../lib/i18n"
 import { getNotesSettings } from "../../lib/notes/settings"
 import { getNotesSettingsStatus } from "../../lib/notes/settings/status"
+import { DEFAULT_NOTES_BACK_HREF, parseNotesReturnHref } from "../../lib/notes/settings/ui"
 
 // Owner only. The middleware already requires a signed-in admin for this path;
 // this check keeps the page private even if that list is ever edited.
@@ -20,6 +21,9 @@ Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")
 const { t } = createTranslator(Astro.locals.locale)
 const initialSettings = await getNotesSettings()
 const initialStatus = getNotesSettingsStatus()
+const initialBackHref =
+  parseNotesReturnHref(Astro.request.headers.get("referer"), Astro.url.origin) ??
+  DEFAULT_NOTES_BACK_HREF
 ---
 
 <BaseLayout
@@ -36,6 +40,7 @@ const initialStatus = getNotesSettingsStatus()
     initialSettings={initialSettings}
     initialStatus={initialStatus}
     initialSearch={Astro.url.search}
+    initialBackHref={initialBackHref}
     locale={Astro.locals.locale}
   />
 </BaseLayout>

@@ -14,10 +14,14 @@
   import type { NotesSettings, NotesSettingsPatch } from "../../lib/notes/settings/schema"
   import {
     buildSettingsHref,
+    DEFAULT_NOTES_BACK_HREF,
+    NOTES_LAST_MAIN_PAGE_STORAGE_KEY,
     type NotesSettingsSectionProps,
     type NotesSettingsStatus,
     parseSectionParams,
     parseSettingsSection,
+    resolveSettingsBackHref,
+    SETTINGS_BACK_STORAGE_KEY,
     SETTINGS_SECTION_GROUPS,
     type SettingsSaveResult,
     type SettingsSectionId,
@@ -40,10 +44,17 @@
     initialSettings: NotesSettings
     initialStatus: NotesSettingsStatus
     initialSearch?: string
+    initialBackHref?: string
     locale: Locale
   }
 
-  const { initialSettings, initialStatus, initialSearch = "", locale }: Props = $props()
+  const {
+    initialSettings,
+    initialStatus,
+    initialSearch = "",
+    initialBackHref = DEFAULT_NOTES_BACK_HREF,
+    locale,
+  }: Props = $props()
 
   const SECTION_COMPONENTS: Record<SettingsSectionId, Component<NotesSettingsSectionProps>> = {
     ai: AiSection,
@@ -73,6 +84,8 @@
   )
   // svelte-ignore state_referenced_locally
   let sectionParams = $state.raw<Record<string, string>>(parseSectionParams(initialSearch))
+  // svelte-ignore state_referenced_locally
+  let backHref = $state(initialBackHref)
 
   let contentEl = $state<HTMLElement | null>(null)
   let navEl = $state<HTMLElement | null>(null)
@@ -97,6 +110,27 @@
     const known = window.history.state?.settingsIndex
     if (typeof known === "number") historyIndex = known
     else window.history.replaceState({ ...window.history.state, settingsIndex: 0 }, "")
+
+    try {
+      const resolved = resolveSettingsBackHref({
+        referrer: document.referrer,
+        origin: window.location.origin,
+        storedBackHref: sessionStorage.getItem(SETTINGS_BACK_STORAGE_KEY),
+        lastMainPage: sessionStorage.getItem(NOTES_LAST_MAIN_PAGE_STORAGE_KEY),
+      })
+      backHref = resolved.href
+      if (resolved.persist) {
+        sessionStorage.setItem(SETTINGS_BACK_STORAGE_KEY, resolved.persist)
+      } else {
+        sessionStorage.removeItem(SETTINGS_BACK_STORAGE_KEY)
+      }
+    } catch {
+      const resolved = resolveSettingsBackHref({
+        referrer: document.referrer,
+        origin: window.location.origin,
+      })
+      backHref = resolved.href
+    }
   })
 
   function writeAddress(replace: boolean) {
@@ -186,7 +220,7 @@
 
 <div class="notes-settings">
   <header class="notes-settings__top">
-    <a class="notes-settings__back" href="/notes">
+    <a class="notes-settings__back" href={backHref}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="m15 18-6-6 6-6" />
       </svg>

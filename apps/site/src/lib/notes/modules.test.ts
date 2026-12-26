@@ -49,11 +49,16 @@ function serializable(overrides: Partial<NotesUrlSerializableState>): NotesUrlSe
 }
 
 describe("notes module views", () => {
-  test("every module view is a primary view with a settings section", () => {
+  test("every module view is a valid /notes view with a settings section", () => {
     expect([...NOTES_MODULE_VIEWS]).toEqual(["assistant", "inbox", "habits", "money"])
     for (const view of NOTES_MODULE_VIEWS) {
       expect(isNotesModuleView(view)).toBe(true)
-      expect(NOTES_PRIMARY_VIEWS).toContain(view)
+      if (view === "assistant") {
+        // Assistant is opened via the floating quick-access button, not listed in main view tabs.
+        expect(NOTES_PRIMARY_VIEWS).not.toContain(view)
+      } else {
+        expect(NOTES_PRIMARY_VIEWS).toContain(view)
+      }
       expect(NOTES_SETTINGS_KEYS).toContain(MODULE_SETTINGS_SECTION[view])
       expect(parseNotesUrlState(`?view=${view}`).view).toBe(view)
     }

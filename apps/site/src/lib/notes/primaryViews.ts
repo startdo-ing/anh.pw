@@ -9,7 +9,6 @@ export const NOTES_PRIMARY_VIEWS = [
   "calendar",
   "life",
   "inbox",
-  "assistant",
   "habits",
   "money",
   "attachments",

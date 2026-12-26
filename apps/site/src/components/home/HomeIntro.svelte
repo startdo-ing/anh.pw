@@ -170,9 +170,10 @@
         </a>
       </li>
       <li>
-        <button type="button" class="site-btn" onclick={onRandom}>
+        <button type="button" class="site-btn site-btn--surprise" onclick={onRandom}>
           <SiteIcon name="dice" size={15} />
-          {messages["home.surpriseMe"]}
+          <span>{messages["home.surpriseMe"]}</span>
+          <kbd class="site-btn__kbd" aria-hidden="true">R</kbd>
         </button>
       </li>
       <li>
