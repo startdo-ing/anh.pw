@@ -16,11 +16,14 @@
     allDayOccurrencesOnDate,
     assignEventColors,
     CALENDAR_EVENT_HUES,
+    CALENDAR_ROW_METRICS_COMPACT,
+    CALENDAR_ROW_METRICS_DESKTOP,
     chunkCalendarWeeks,
     collectAllDaySpans,
     dateInRange,
+    estimateCalendarRowHeight,
     eventHueFor,
-    layoutCalendarWeeksAllDayBars,
+    layoutCalendarWeeksDynamic,
     normalizeDateRange,
     scheduleColorIdentity,
     timedOccurrencesByDate,
@@ -391,15 +394,31 @@
 
   const weekRows = $derived(Math.max(1, Math.ceil(calendarCells.length / 7)))
   const calendarWeeks = $derived(chunkCalendarWeeks(calendarCells))
+
+  let gridHeight = $state(0)
+  let viewportWidth = $state(0)
+  const isCompactViewport = $derived(viewportWidth > 0 && viewportWidth <= 899)
+  const rowHeight = $derived(estimateCalendarRowHeight(gridHeight, weekRows, isCompactViewport))
+
   const weekLayouts = $derived.by(() =>
-    layoutCalendarWeeksAllDayBars(
-      calendarWeeks.map((week) => week.map((cell) => cell.dateStr)),
+    layoutCalendarWeeksDynamic(
+      calendarWeeks.map((week) =>
+        week.map((cell) => ({
+          dateStr: cell.dateStr,
+          isToday: cell.isToday,
+          hasHolidayPill: Boolean(showLunar && cell.lunar.holiday),
+          timedCount: (timedByDate[cell.dateStr] ?? []).length,
+          noteCount: cell.notes.length,
+          unloadedNoteCount: Math.max(0, cell.count - cell.notes.length),
+        })),
+      ),
       allDaySpans,
+      {
+        rowHeight,
+        metrics: isCompactViewport ? CALENDAR_ROW_METRICS_COMPACT : CALENDAR_ROW_METRICS_DESKTOP,
+      },
     ),
   )
-
-  const TIMED_CHIP_LIMIT = 3
-  const NOTE_SNIPPET_LIMIT = 2
 
   let dragPointerId = $state<number | null>(null)
   let dragAnchorDate = $state<string | null>(null)
@@ -499,14 +518,6 @@
     return timedByDate[dateStr] ?? []
   }
 
-  function dayOverflowCount(dateStr: string, weekIndex: number, noteCount: number): number {
-    const timed = dayTimedItems(dateStr)
-    const notesHidden = Math.max(0, noteCount - NOTE_SNIPPET_LIMIT)
-    const timedHidden = Math.max(0, timed.length - TIMED_CHIP_LIMIT)
-    const allDayHidden = weekLayouts[weekIndex]?.overflowByDate[dateStr] ?? 0
-    return notesHidden + timedHidden + allDayHidden
-  }
-
   const selectedDayNotes = $derived.by(() => {
     if (!selectedDateStr) return []
     return memosByDate[selectedDateStr] ?? []
@@ -543,6 +554,7 @@
 </script>
 
 <svelte:window
+  bind:innerWidth={viewportWidth}
   onkeydown={(e) => {
     if (e.key !== "Escape" || hasUpperModalOpen || e.defaultPrevented) return
     // The external event's own dialog is on top: leave Escape to it.
@@ -662,6 +674,7 @@
       tabindex="-1"
       aria-label="{monthTitle} notes"
       style:--cal-rows={weekRows}
+      bind:clientHeight={gridHeight}
       onpointerdown={handleGridPointerDown}
       onpointermove={handleGridPointerMove}
       onpointerup={handleGridPointerUp}
@@ -787,7 +800,10 @@
           <div class="cal-week-bodies">
             {#each week as cell, dayIndex (cell.dateStr)}
               {@const timedItems = dayTimedItems(cell.dateStr)}
-              {@const overflowCount = dayOverflowCount(cell.dateStr, weekIndex, cell.count)}
+              {@const dayBody = layout?.dayBodies[cell.dateStr]}
+              {@const visibleTimedCount = dayBody?.visibleTimedCount ?? timedItems.length}
+              {@const visibleNoteCount = dayBody?.visibleNoteCount ?? cell.notes.length}
+              {@const overflowCount = dayBody?.overflowCount ?? 0}
               <div
                 class={[
                   "cal-day-body",
@@ -810,7 +826,7 @@
                       🏮 {cell.lunar.holiday}
                     </span>
                   {/if}
-                  {#each timedItems.slice(0, TIMED_CHIP_LIMIT) as occ (occ.occurrenceKey)}
+                  {#each timedItems.slice(0, visibleTimedCount) as occ (occ.occurrenceKey)}
                     <button
                       type="button"
                       class="cal-schedule-chip"
@@ -833,7 +849,7 @@
                       </span>
                     </button>
                   {/each}
-                  {#each cell.notes.slice(0, NOTE_SNIPPET_LIMIT) as memo (memo.id)}
+                  {#each cell.notes.slice(0, visibleNoteCount) as memo (memo.id)}
                     <button
                       type="button"
                       class="cal-note-snippet"
@@ -1451,7 +1467,13 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    overflow: hidden;
     border-bottom: 1px solid var(--color-border, #e2e8f0);
+  }
+
+  .cal-week-heads,
+  .cal-week-allday {
+    flex-shrink: 0;
   }
 
   .cal-week-bodies {
@@ -1725,6 +1747,7 @@
 
   .cal-lunar-holiday-pill {
     display: block;
+    flex-shrink: 0;
     font-size: 0.67rem;
     font-weight: 600;
     line-height: 1.25;
@@ -1741,6 +1764,7 @@
      events own the solid fills, so the two kinds are easy to tell apart. */
   .cal-schedule-chip {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 0.3rem;
     width: 100%;
@@ -2004,6 +2028,7 @@
 
   .cal-more-indicator {
     display: block;
+    flex-shrink: 0;
     width: 100%;
     padding: 0;
     border: none;
@@ -2011,6 +2036,7 @@
     text-align: left;
     font-size: 0.7rem;
     font-weight: 600;
+    line-height: 1.25;
     color: var(--color-tertiary);
     cursor: pointer;
   }

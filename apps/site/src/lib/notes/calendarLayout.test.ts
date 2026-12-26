@@ -3,12 +3,19 @@ import type { ProjectedScheduleOccurrence } from "../relationships/scheduleResol
 import {
   allDayOccurrencesOnDate,
   assignEventColors,
+  CALENDAR_DEFAULT_ROW_HEIGHT,
   CALENDAR_EVENT_COLOR_NAMES,
   CALENDAR_EVENT_HUES,
+  CALENDAR_ROW_METRICS_COMPACT,
+  CALENDAR_ROW_METRICS_DESKTOP,
+  type CalendarDayContentInput,
   collectAllDaySpans,
   dateInRange,
+  estimateCalendarRowHeight,
   eventHueFor,
+  layoutCalendarDayBody,
   layoutCalendarWeeksAllDayBars,
+  layoutCalendarWeeksDynamic,
   layoutWeekAllDayBars,
   normalizeDateRange,
   pickEventColor,
@@ -757,5 +764,272 @@ describe("event colours", () => {
       // Consecutive slots (what the migration's backfill hands out) are far apart.
       expect(hueGap(i, (i + 1) % CALENDAR_EVENT_HUES.length)).toBeGreaterThanOrEqual(60)
     }
+  })
+})
+
+describe("dynamic row-height capacity layout", () => {
+  function day(
+    dateStr: string,
+    overrides: Partial<Omit<CalendarDayContentInput, "dateStr">> = {},
+  ): CalendarDayContentInput {
+    return {
+      dateStr,
+      isToday: false,
+      hasHolidayPill: false,
+      timedCount: 0,
+      noteCount: 0,
+      ...overrides,
+    }
+  }
+
+  test("estimateCalendarRowHeight handles SSR fallback, desktop minimum, and compact mobile", () => {
+    expect(estimateCalendarRowHeight(0, 5, false)).toBe(CALENDAR_DEFAULT_ROW_HEIGHT)
+    expect(estimateCalendarRowHeight(Number.NaN, 5, false)).toBe(CALENDAR_DEFAULT_ROW_HEIGHT)
+    expect(estimateCalendarRowHeight(875, 5, false)).toBe(175)
+    expect(estimateCalendarRowHeight(400, 6, false)).toBe(96)
+    expect(estimateCalendarRowHeight(400, 6, true)).toBe(66)
+  })
+
+  test("renders all 4 overlapping multi-day events + holiday pills on tall desktop rows with zero overflow", () => {
+    const spans = collectAllDaySpans([
+      occ({
+        occurrenceKey: "event:bb:2027-01-30",
+        scheduleItemId: "bb",
+        title: "BB Nghỉ Tết",
+        occurrenceDateStr: "2027-01-30",
+        spanStartDateStr: "2027-01-30",
+        spanEndDateStr: "2027-02-10",
+      }),
+      occ({
+        occurrenceKey: "event:boibo:2027-02-04",
+        scheduleItemId: "boibo",
+        title: "BỐI + BƠ NGHỈ TẾT",
+        occurrenceDateStr: "2027-02-04",
+        spanStartDateStr: "2027-02-04",
+        spanEndDateStr: "2027-02-10",
+      }),
+      occ({
+        occurrenceKey: "event:tet:2027-02-04",
+        scheduleItemId: "tet",
+        title: "TẾT NGUYÊN ĐÁN 2027",
+        occurrenceDateStr: "2027-02-04",
+        spanStartDateStr: "2027-02-04",
+        spanEndDateStr: "2027-02-10",
+      }),
+      occ({
+        occurrenceKey: "event:mechau:2027-02-05",
+        scheduleItemId: "mechau",
+        title: "MẸ CHÂU NGHỈ TẾT",
+        occurrenceDateStr: "2027-02-05",
+        spanStartDateStr: "2027-02-05",
+        spanEndDateStr: "2027-02-11",
+      }),
+    ])
+
+    const week1 = [
+      day("2027-01-31"),
+      day("2027-02-01"),
+      day("2027-02-02"),
+      day("2027-02-03"),
+      day("2027-02-04"),
+      day("2027-02-05", { hasHolidayPill: true }),
+      day("2027-02-06", { hasHolidayPill: true }),
+    ]
+    const week2 = [
+      day("2027-02-07", { hasHolidayPill: true }),
+      day("2027-02-08"),
+      day("2027-02-09"),
+      day("2027-02-10"),
+      day("2027-02-11"),
+      day("2027-02-12"),
+      day("2027-02-13"),
+    ]
+
+    const [layout1, layout2] = layoutCalendarWeeksDynamic([week1, week2], spans, {
+      rowHeight: 175,
+    })
+
+    const orderedTitles = (layout: typeof layout1) =>
+      layout?.bars
+        .slice()
+        .sort((a, b) => a.lane - b.lane)
+        .map((bar) => [bar.lane, bar.span.occurrence.title])
+
+    expect(layout1?.laneCount).toBe(4)
+    expect(layout2?.laneCount).toBe(4)
+    expect(orderedTitles(layout1)).toEqual([
+      [0, "BB Nghỉ Tết"],
+      [1, "BỐI + BƠ NGHỈ TẾT"],
+      [2, "TẾT NGUYÊN ĐÁN 2027"],
+      [3, "MẸ CHÂU NGHỈ TẾT"],
+    ])
+    expect(orderedTitles(layout2)).toEqual([
+      [0, "BB Nghỉ Tết"],
+      [1, "BỐI + BƠ NGHỈ TẾT"],
+      [2, "TẾT NGUYÊN ĐÁN 2027"],
+      [3, "MẸ CHÂU NGHỈ TẾT"],
+    ])
+    expect(layout1?.dayBodies["2027-02-05"]?.overflowCount).toBe(0)
+    expect(layout2?.dayBodies["2027-02-07"]?.overflowCount).toBe(0)
+  })
+
+  test("scales timed chips and note snippets up to fill tall cells instead of capping at 3/2", () => {
+    const week = [
+      day("2027-02-14"),
+      day("2027-02-15", { timedCount: 6 }),
+      day("2027-02-16", { noteCount: 4 }),
+      day("2027-02-17", { timedCount: 3, noteCount: 3 }),
+      day("2027-02-18"),
+      day("2027-02-19"),
+      day("2027-02-20"),
+    ]
+
+    const [layout] = layoutCalendarWeeksDynamic([week], [], { rowHeight: 185 })
+    // 185 - 27 (head) - 9 (body padding) = 149px available.
+    // 6 timed chips = 6 * 20 + 5 * 4 = 140px <= 149px -> all 6 render with 0 overflow!
+    expect(layout?.dayBodies["2027-02-15"]).toEqual({
+      visibleTimedCount: 6,
+      visibleNoteCount: 0,
+      overflowCount: 0,
+    })
+    // 4 notes = 4 * 36 + 3 * 4 = 156px > 149px -> 3 notes (116px) + gap (4) + more (16) = 136px <= 149px.
+    expect(layout?.dayBodies["2027-02-16"]).toEqual({
+      visibleTimedCount: 0,
+      visibleNoteCount: 3,
+      overflowCount: 1,
+    })
+    // 3 timed (68px) + 1 note (+4+36=108px) + more (+4+16=128px) <= 149px; 2nd note would be 168px.
+    expect(layout?.dayBodies["2027-02-17"]).toEqual({
+      visibleTimedCount: 3,
+      visibleNoteCount: 1,
+      overflowCount: 2,
+    })
+  })
+
+  test("reserves space for holiday pill and +N more when many all-day events overflow", () => {
+    const spans = collectAllDaySpans(
+      Array.from({ length: 7 }, (_, i) =>
+        occ({
+          occurrenceKey: `event:e${i}:2027-02-05`,
+          scheduleItemId: `e${i}`,
+          title: `Event ${i}`,
+          occurrenceDateStr: "2027-02-05",
+          spanStartDateStr: "2027-02-05",
+          spanEndDateStr: "2027-02-06",
+        }),
+      ),
+    )
+
+    const weekWithHoliday = [
+      day("2027-01-31"),
+      day("2027-02-01"),
+      day("2027-02-02"),
+      day("2027-02-03"),
+      day("2027-02-04"),
+      day("2027-02-05", { hasHolidayPill: true }),
+      day("2027-02-06"),
+    ]
+
+    const [layout] = layoutCalendarWeeksDynamic([weekWithHoliday], spans, { rowHeight: 170 })
+    // available = 170 - 27 - 9 = 134px.
+    // On 2027-02-05 we need holiday (20) + gap (4) + more (16) = 40px when overflowing.
+    // 5 lanes = 110px -> rem 24px (< 40px, rejected). 4 lanes = 88px -> rem 46px (>= 40px, accepted).
+    expect(layout?.laneCount).toBe(4)
+    expect(layout?.bodyAvailableHeight).toBe(46)
+    expect(layout?.dayBodies["2027-02-05"]?.overflowCount).toBe(3)
+    expect(layout?.dayBodies["2027-02-06"]?.overflowCount).toBe(3)
+  })
+
+  test("layoutCalendarDayBody shows all items on exact fit and only reserves +more when overflowing", () => {
+    // Exact fit for 2 timed chips: 20 + 4 + 20 = 44px -> renders both with no "+1 more".
+    expect(
+      layoutCalendarDayBody({
+        bodyAvailableHeight: 44,
+        hasHolidayPill: false,
+        allDayOverflow: 0,
+        timedCount: 2,
+        noteCount: 0,
+        metrics: CALENDAR_ROW_METRICS_DESKTOP,
+      }),
+    ).toEqual({
+      visibleTimedCount: 2,
+      visibleNoteCount: 0,
+      overflowCount: 0,
+    })
+
+    // 3 timed chips in 44px cannot all fit: 1 timed (20) + gap (4) + more (16) = 40px <= 44px.
+    expect(
+      layoutCalendarDayBody({
+        bodyAvailableHeight: 44,
+        hasHolidayPill: false,
+        allDayOverflow: 0,
+        timedCount: 3,
+        noteCount: 0,
+        metrics: CALENDAR_ROW_METRICS_DESKTOP,
+      }),
+    ).toEqual({
+      visibleTimedCount: 1,
+      visibleNoteCount: 0,
+      overflowCount: 2,
+    })
+
+    // Unloaded heatmap notes still trigger "+N more" even when loaded notes fit.
+    expect(
+      layoutCalendarDayBody({
+        bodyAvailableHeight: 80,
+        hasHolidayPill: false,
+        allDayOverflow: 0,
+        timedCount: 0,
+        noteCount: 1,
+        unloadedNoteCount: 3,
+        metrics: CALENDAR_ROW_METRICS_DESKTOP,
+      }),
+    ).toEqual({
+      visibleTimedCount: 0,
+      visibleNoteCount: 1,
+      overflowCount: 3,
+    })
+  })
+
+  test("adapts gracefully to desktop minimum row height (96px) and compact mobile rows", () => {
+    const spans = collectAllDaySpans(
+      Array.from({ length: 4 }, (_, i) =>
+        occ({
+          occurrenceKey: `event:m${i}:2027-02-01`,
+          scheduleItemId: `m${i}`,
+          title: `Multi ${i}`,
+          occurrenceDateStr: "2027-02-01",
+          spanStartDateStr: "2027-02-01",
+          spanEndDateStr: "2027-02-04",
+        }),
+      ),
+    )
+
+    const week = [
+      day("2027-01-31"),
+      day("2027-02-01"),
+      day("2027-02-02"),
+      day("2027-02-03"),
+      day("2027-02-04"),
+      day("2027-02-05"),
+      day("2027-02-06"),
+    ]
+
+    // Desktop 96px row: available = 96 - 27 - 9 = 60px.
+    // 2 lanes = 44px, rem = 16px (>= 16px moreIndicatorHeight) -> 2 bars + "+2 more".
+    const [desktopTight] = layoutCalendarWeeksDynamic([week], spans, {
+      rowHeight: 96,
+      metrics: CALENDAR_ROW_METRICS_DESKTOP,
+    })
+    expect(desktopTight?.laneCount).toBe(2)
+    expect(desktopTight?.dayBodies["2027-02-01"]?.overflowCount).toBe(2)
+
+    // Compact mobile 116px row: available = 116 - 21 - 5 = 90px; 4 * 18 = 72px <= 90px -> all 4 fit!
+    const [mobileTall] = layoutCalendarWeeksDynamic([week], spans, {
+      rowHeight: 116,
+      metrics: CALENDAR_ROW_METRICS_COMPACT,
+    })
+    expect(mobileTall?.laneCount).toBe(4)
+    expect(mobileTall?.dayBodies["2027-02-01"]?.overflowCount).toBe(0)
   })
 })

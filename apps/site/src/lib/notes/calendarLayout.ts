@@ -230,6 +230,309 @@ export function chunkCalendarWeeks<T>(cells: readonly T[]): T[][] {
   return weeks
 }
 
+// ─── Dynamic row-height capacity layout ──────────────────────────────────────
+
+export interface CalendarRowMetrics {
+  /** Height of `.cal-day-head` + `.cal-week` bottom border when no day in the week is today (px). */
+  headerHeight: number
+  /** Height of `.cal-day-head` + `.cal-week` bottom border when the week contains today (px). */
+  todayHeaderHeight: number
+  /** Vertical padding of `.cal-day-body` (top + bottom, px). */
+  bodyPaddingY: number
+  /** Height of one all-day lane in `.cal-week-allday` (px). */
+  allDayLaneHeight: number
+  /** Vertical gap between stacked items in `.cal-cell-snippets` (px). */
+  snippetGap: number
+  /** Height of `.cal-lunar-holiday-pill` (px). */
+  holidayPillHeight: number
+  /** Height of one `.cal-schedule-chip` (px). */
+  timedChipHeight: number
+  /** Height of one `.cal-note-snippet` (px). */
+  noteSnippetHeight: number
+  /** Height of `.cal-more-indicator` (px). */
+  moreIndicatorHeight: number
+}
+
+export const CALENDAR_ROW_METRICS_DESKTOP: CalendarRowMetrics = {
+  headerHeight: 27,
+  todayHeaderHeight: 33,
+  bodyPaddingY: 9,
+  allDayLaneHeight: 22,
+  snippetGap: 4,
+  holidayPillHeight: 20,
+  timedChipHeight: 20,
+  noteSnippetHeight: 36,
+  moreIndicatorHeight: 16,
+}
+
+export const CALENDAR_ROW_METRICS_COMPACT: CalendarRowMetrics = {
+  headerHeight: 21,
+  todayHeaderHeight: 25,
+  bodyPaddingY: 5,
+  allDayLaneHeight: 18,
+  snippetGap: 2,
+  holidayPillHeight: 20,
+  timedChipHeight: 18,
+  noteSnippetHeight: 16,
+  moreIndicatorHeight: 13,
+}
+
+/** Fallback row height used during SSR / before client layout measurement. */
+export const CALENDAR_DEFAULT_ROW_HEIGHT = 136
+/** Desktop CSS minimum row height (`minmax(96px, 1fr)`). */
+export const CALENDAR_DESKTOP_MIN_ROW_HEIGHT = 96
+
+export interface CalendarDayContentInput {
+  dateStr: string
+  isToday: boolean
+  hasHolidayPill: boolean
+  timedCount: number
+  /** Renderable notes loaded for this day (`cell.notes.length`). */
+  noteCount: number
+  /** Additional notes known from the heatmap that are not yet loaded. */
+  unloadedNoteCount?: number
+}
+
+export interface CalendarDayBodyLayout {
+  visibleTimedCount: number
+  visibleNoteCount: number
+  overflowCount: number
+}
+
+export interface CalendarDynamicWeekLayout extends CalendarWeekLayout {
+  /** Number of all-day lanes permitted for this week given its measured row height. */
+  maxAllDayLanes: number
+  /** Vertical height available inside `.cal-cell-snippets` after header, padding, and all-day lanes (px). */
+  bodyAvailableHeight: number
+  /** Per-day visible timed/note counts and `+N more` overflow count, keyed by `dateStr`. */
+  dayBodies: Record<string, CalendarDayBodyLayout>
+}
+
+export function estimateCalendarRowHeight(
+  gridHeight: number,
+  weekRows: number,
+  isCompact: boolean,
+): number {
+  const rows = Math.max(1, weekRows)
+  if (!Number.isFinite(gridHeight) || gridHeight <= 0) {
+    return CALENDAR_DEFAULT_ROW_HEIGHT
+  }
+  const measured = Math.floor(gridHeight / rows)
+  return isCompact ? Math.max(0, measured) : Math.max(CALENDAR_DESKTOP_MIN_ROW_HEIGHT, measured)
+}
+
+export function layoutCalendarDayBody(params: {
+  bodyAvailableHeight: number
+  hasHolidayPill: boolean
+  allDayOverflow: number
+  timedCount: number
+  noteCount: number
+  unloadedNoteCount?: number
+  metrics?: CalendarRowMetrics
+}): CalendarDayBodyLayout {
+  const metrics = params.metrics ?? CALENDAR_ROW_METRICS_DESKTOP
+  const available = Math.max(0, params.bodyAvailableHeight)
+  const gap = metrics.snippetGap
+  const timedCount = Math.max(0, params.timedCount)
+  const noteCount = Math.max(0, params.noteCount)
+  const unloadedNoteCount = Math.max(0, params.unloadedNoteCount ?? 0)
+  const allDayOverflow = Math.max(0, params.allDayOverflow)
+  const fixedOverflow = allDayOverflow + unloadedNoteCount
+
+  let usedHeight = params.hasHolidayPill ? metrics.holidayPillHeight : 0
+  let itemCount = params.hasHolidayPill ? 1 : 0
+
+  const stackCost = (count: number, itemHeight: number, currentItems: number): number => {
+    if (count <= 0) return 0
+    const leadingGap = currentItems > 0 ? gap : 0
+    return leadingGap + count * itemHeight + (count - 1) * gap
+  }
+
+  // Fast path: when there is no pre-existing overflow, show every timed event
+  // and note snippet if they all fit without needing a "+N more" row.
+  if (fixedOverflow === 0) {
+    const timedCost = stackCost(timedCount, metrics.timedChipHeight, itemCount)
+    const noteCost = stackCost(noteCount, metrics.noteSnippetHeight, itemCount + timedCount)
+    if (usedHeight + timedCost + noteCost <= available) {
+      return {
+        visibleTimedCount: timedCount,
+        visibleNoteCount: noteCount,
+        overflowCount: 0,
+      }
+    }
+  }
+
+  // Otherwise reserve room for the "+N more" button at the bottom and greedily
+  // pack timed events first, then note snippets.
+  let visibleTimedCount = 0
+  for (let i = 0; i < timedCount; i += 1) {
+    const nextUsed = usedHeight + (itemCount > 0 ? gap : 0) + metrics.timedChipHeight
+    if (nextUsed + gap + metrics.moreIndicatorHeight > available) break
+    usedHeight = nextUsed
+    itemCount += 1
+    visibleTimedCount += 1
+  }
+
+  let visibleNoteCount = 0
+  if (visibleTimedCount === timedCount) {
+    for (let i = 0; i < noteCount; i += 1) {
+      const nextUsed = usedHeight + (itemCount > 0 ? gap : 0) + metrics.noteSnippetHeight
+      if (nextUsed + gap + metrics.moreIndicatorHeight > available) break
+      usedHeight = nextUsed
+      itemCount += 1
+      visibleNoteCount += 1
+    }
+  }
+
+  const overflowCount =
+    fixedOverflow + (timedCount - visibleTimedCount) + (noteCount - visibleNoteCount)
+
+  return {
+    visibleTimedCount,
+    visibleNoteCount,
+    overflowCount,
+  }
+}
+
+function minimumBodyHeightForDay(
+  day: CalendarDayContentInput,
+  allDayOverflow: number,
+  metrics: CalendarRowMetrics,
+): number {
+  const unloadedNoteCount = Math.max(0, day.unloadedNoteCount ?? 0)
+  const hasOverflowOrBody =
+    allDayOverflow > 0 || unloadedNoteCount > 0 || day.timedCount > 0 || day.noteCount > 0
+  if (day.hasHolidayPill && hasOverflowOrBody) {
+    return metrics.holidayPillHeight + metrics.snippetGap + metrics.moreIndicatorHeight
+  }
+  if (day.hasHolidayPill) {
+    return metrics.holidayPillHeight
+  }
+  if (hasOverflowOrBody) {
+    return metrics.moreIndicatorHeight
+  }
+  return 0
+}
+
+function fitsWeekMinimumBody(
+  layout: CalendarWeekLayout,
+  weekDays: readonly CalendarDayContentInput[],
+  availableHeight: number,
+  metrics: CalendarRowMetrics,
+): boolean {
+  const bodyAvailableHeight = availableHeight - layout.laneCount * metrics.allDayLaneHeight
+  if (bodyAvailableHeight < 0) return false
+  for (const day of weekDays) {
+    const allDayOverflow = layout.overflowByDate[day.dateStr] ?? 0
+    if (bodyAvailableHeight < minimumBodyHeightForDay(day, allDayOverflow, metrics)) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * Dynamically lays out all-day lanes and per-day body items across all weeks in
+ * the visible calendar grid using the measured week-row height, while keeping
+ * multi-day all-day event lane order consistent across consecutive weeks.
+ */
+export function layoutCalendarWeeksDynamic(
+  weeks: readonly (readonly CalendarDayContentInput[])[],
+  spans: readonly CalendarAllDaySpan[],
+  options: {
+    rowHeight: number
+    metrics?: CalendarRowMetrics
+  },
+): CalendarDynamicWeekLayout[] {
+  const metrics = options.metrics ?? CALENDAR_ROW_METRICS_DESKTOP
+  const rowHeight = Math.max(0, options.rowHeight)
+  let previousWeekLanes: Map<string, number> | undefined
+
+  return weeks.map((weekDays) => {
+    const weekDateStrs = weekDays.map((day) => day.dateStr)
+    const hasToday = weekDays.some((day) => day.isToday)
+    const headerHeight = hasToday ? metrics.todayHeaderHeight : metrics.headerHeight
+    const availableHeight = Math.max(0, rowHeight - headerHeight - metrics.bodyPaddingY)
+
+    const unbounded = layoutWeekAllDayBars(
+      weekDateStrs,
+      spans,
+      Number.POSITIVE_INFINITY,
+      previousWeekLanes,
+    )
+
+    let chosenLayout: CalendarWeekLayout
+    let maxAllDayLanes: number
+
+    if (unbounded.laneCount === 0) {
+      chosenLayout = unbounded
+      maxAllDayLanes = 0
+    } else {
+      const hardMaxLanes = Math.floor(availableHeight / metrics.allDayLaneHeight)
+      const topCandidate = Math.min(unbounded.laneCount, hardMaxLanes)
+      let selected: CalendarWeekLayout | null = null
+      let selectedLanes = 0
+
+      for (let lanes = topCandidate; lanes >= 1; lanes -= 1) {
+        const candidate =
+          lanes === unbounded.laneCount
+            ? unbounded
+            : layoutWeekAllDayBars(weekDateStrs, spans, lanes, previousWeekLanes)
+        if (fitsWeekMinimumBody(candidate, weekDays, availableHeight, metrics)) {
+          selected = candidate
+          selectedLanes = lanes
+          break
+        }
+      }
+
+      if (!selected) {
+        // Ultra-cramped fallback: still show 1 all-day bar if one physically fits.
+        selectedLanes = hardMaxLanes >= 1 ? 1 : 0
+        selected =
+          selectedLanes === unbounded.laneCount
+            ? unbounded
+            : layoutWeekAllDayBars(weekDateStrs, spans, selectedLanes, previousWeekLanes)
+      }
+
+      chosenLayout = selected
+      maxAllDayLanes = selectedLanes
+    }
+
+    const nextPreviousWeekLanes = new Map<string, number>()
+    for (const bar of chosenLayout.bars) {
+      if (bar.continuesRight) {
+        nextPreviousWeekLanes.set(bar.span.key, bar.lane)
+      }
+    }
+    previousWeekLanes = nextPreviousWeekLanes.size > 0 ? nextPreviousWeekLanes : undefined
+
+    const bodyAvailableHeight = Math.max(
+      0,
+      availableHeight - chosenLayout.laneCount * metrics.allDayLaneHeight,
+    )
+
+    const dayBodies: Record<string, CalendarDayBodyLayout> = {}
+    for (const day of weekDays) {
+      dayBodies[day.dateStr] = layoutCalendarDayBody({
+        bodyAvailableHeight,
+        hasHolidayPill: day.hasHolidayPill,
+        allDayOverflow: chosenLayout.overflowByDate[day.dateStr] ?? 0,
+        timedCount: day.timedCount,
+        noteCount: day.noteCount,
+        unloadedNoteCount: day.unloadedNoteCount,
+        metrics,
+      })
+    }
+
+    return {
+      ...chosenLayout,
+      maxAllDayLanes,
+      bodyAvailableHeight,
+      dayBodies,
+    }
+  })
+}
+
 // ─── Event colours ────────────────────────────────────────────────────────────
 //
 // Each schedule item stores a colour (an index into the palette below). It is
