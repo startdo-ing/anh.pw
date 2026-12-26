@@ -69,7 +69,9 @@ export function collectAllDaySpans(
   spans.sort((a, b) => {
     if (a.startDateStr !== b.startDateStr) return a.startDateStr.localeCompare(b.startDateStr)
     if (a.endDateStr !== b.endDateStr) return b.endDateStr.localeCompare(a.endDateStr)
-    return a.occurrence.title.localeCompare(b.occurrence.title)
+    const byTitle = a.occurrence.title.localeCompare(b.occurrence.title)
+    if (byTitle !== 0) return byTitle
+    return a.key.localeCompare(b.key)
   })
   return spans
 }
@@ -110,6 +112,7 @@ export function layoutWeekAllDayBars(
   weekDateStrs: readonly string[],
   spans: readonly CalendarAllDaySpan[],
   maxLanes = CALENDAR_ALL_DAY_MAX_LANES,
+  previousWeekLanes?: ReadonlyMap<string, number>,
 ): CalendarWeekLayout {
   const weekStart = weekDateStrs[0]
   const weekEnd = weekDateStrs[weekDateStrs.length - 1]
@@ -125,15 +128,35 @@ export function layoutWeekAllDayBars(
       const visibleEnd = span.endDateStr > weekEnd ? weekEnd : span.endDateStr
       const startCol = weekDateStrs.indexOf(visibleStart)
       const endCol = weekDateStrs.indexOf(visibleEnd)
-      return { span, startCol, endCol, visibleStart, visibleEnd }
+      const continuesLeft = span.startDateStr < weekStart
+      const continuesRight = span.endDateStr > weekEnd
+      return { span, startCol, endCol, visibleStart, visibleEnd, continuesLeft, continuesRight }
     })
     .filter((item) => item.startCol >= 0 && item.endCol >= 0)
     .sort((a, b) => {
+      // Events continuing visibly from the previous week stay in their exact
+      // top-to-bottom lane order so multi-day bars never jump between rows.
+      const aPrevLane = a.continuesLeft ? previousWeekLanes?.get(a.span.key) : undefined
+      const bPrevLane = b.continuesLeft ? previousWeekLanes?.get(b.span.key) : undefined
+      if (aPrevLane !== undefined || bPrevLane !== undefined) {
+        if (aPrevLane === undefined) return 1
+        if (bPrevLane === undefined) return -1
+        if (aPrevLane !== bPrevLane) return aPrevLane - bPrevLane
+      }
+
       if (a.startCol !== b.startCol) return a.startCol - b.startCol
-      const aSpan = a.endCol - a.startCol
-      const bSpan = b.endCol - b.startCol
-      if (aSpan !== bSpan) return bSpan - aSpan
-      return a.span.occurrence.title.localeCompare(b.span.occurrence.title)
+
+      // Break ties by the full event span rather than the week-clipped segment
+      // so order stays consistent across weeks and month boundaries.
+      if (a.span.startDateStr !== b.span.startDateStr) {
+        return a.span.startDateStr.localeCompare(b.span.startDateStr)
+      }
+      if (a.span.endDateStr !== b.span.endDateStr) {
+        return b.span.endDateStr.localeCompare(a.span.endDateStr)
+      }
+      const byTitle = a.span.occurrence.title.localeCompare(b.span.occurrence.title)
+      if (byTitle !== 0) return byTitle
+      return a.span.key.localeCompare(b.span.key)
     })
 
   const laneOccupancy: Array<Array<{ startCol: number; endCol: number }>> = []
@@ -168,8 +191,8 @@ export function layoutWeekAllDayBars(
       startCol: item.startCol,
       endCol: item.endCol,
       lane,
-      continuesLeft: item.span.startDateStr < weekStart,
-      continuesRight: item.span.endDateStr > weekEnd,
+      continuesLeft: item.continuesLeft,
+      continuesRight: item.continuesRight,
     })
   }
 
@@ -178,6 +201,25 @@ export function layoutWeekAllDayBars(
     laneCount: bars.reduce((max, bar) => Math.max(max, bar.lane + 1), 0),
     overflowByDate,
   }
+}
+
+export function layoutCalendarWeeksAllDayBars(
+  weeksDateStrs: readonly (readonly string[])[],
+  spans: readonly CalendarAllDaySpan[],
+  maxLanes = CALENDAR_ALL_DAY_MAX_LANES,
+): CalendarWeekLayout[] {
+  let previousWeekLanes: Map<string, number> | undefined
+  return weeksDateStrs.map((weekDateStrs) => {
+    const layout = layoutWeekAllDayBars(weekDateStrs, spans, maxLanes, previousWeekLanes)
+    const nextPreviousWeekLanes = new Map<string, number>()
+    for (const bar of layout.bars) {
+      if (bar.continuesRight) {
+        nextPreviousWeekLanes.set(bar.span.key, bar.lane)
+      }
+    }
+    previousWeekLanes = nextPreviousWeekLanes.size > 0 ? nextPreviousWeekLanes : undefined
+    return layout
+  })
 }
 
 export function chunkCalendarWeeks<T>(cells: readonly T[]): T[][] {

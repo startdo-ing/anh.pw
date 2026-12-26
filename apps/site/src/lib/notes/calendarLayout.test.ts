@@ -8,6 +8,7 @@ import {
   collectAllDaySpans,
   dateInRange,
   eventHueFor,
+  layoutCalendarWeeksAllDayBars,
   layoutWeekAllDayBars,
   normalizeDateRange,
   pickEventColor,
@@ -201,6 +202,263 @@ describe("calendarLayout", () => {
       ["Charlie", 2, 5, 5],
     ])
     expect(layout.overflowByDate["2027-02-05"]).toBe(1)
+  })
+
+  test("keeps multi-day all-day event order consistent across consecutive week rows", () => {
+    const spans = collectAllDaySpans([
+      occ({
+        occurrenceKey: "event:bb:2027-01-30",
+        scheduleItemId: "bb",
+        title: "BB Nghỉ Tết",
+        occurrenceDateStr: "2027-01-30",
+        spanStartDateStr: "2027-01-30",
+        spanEndDateStr: "2027-02-10",
+      }),
+      occ({
+        occurrenceKey: "event:boibo:2027-02-04",
+        scheduleItemId: "boibo",
+        title: "BỐI + BƠ NGHỈ TẾT",
+        occurrenceDateStr: "2027-02-04",
+        spanStartDateStr: "2027-02-04",
+        spanEndDateStr: "2027-02-10",
+      }),
+      occ({
+        occurrenceKey: "event:tet:2027-02-04",
+        scheduleItemId: "tet",
+        title: "TẾT NGUYÊN ĐÁN 2027",
+        occurrenceDateStr: "2027-02-04",
+        spanStartDateStr: "2027-02-04",
+        spanEndDateStr: "2027-02-10",
+      }),
+      occ({
+        occurrenceKey: "event:mechau:2027-02-05",
+        scheduleItemId: "mechau",
+        title: "MẸ CHÂU NGHỈ TẾT",
+        occurrenceDateStr: "2027-02-05",
+        spanStartDateStr: "2027-02-05",
+        spanEndDateStr: "2027-02-11",
+      }),
+    ])
+
+    const week1 = [
+      "2027-01-31",
+      "2027-02-01",
+      "2027-02-02",
+      "2027-02-03",
+      "2027-02-04",
+      "2027-02-05",
+      "2027-02-06",
+    ]
+    const week2 = [
+      "2027-02-07",
+      "2027-02-08",
+      "2027-02-09",
+      "2027-02-10",
+      "2027-02-11",
+      "2027-02-12",
+      "2027-02-13",
+    ]
+
+    const [layout1, layout2] = layoutCalendarWeeksAllDayBars([week1, week2], spans, 3)
+    const lanes = (layout: typeof layout1) =>
+      layout?.bars
+        .slice()
+        .sort((a, b) => a.lane - b.lane)
+        .map((bar) => [bar.lane, bar.span.occurrence.title])
+
+    expect(lanes(layout1)).toEqual([
+      [0, "BB Nghỉ Tết"],
+      [1, "BỐI + BƠ NGHỈ TẾT"],
+      [2, "TẾT NGUYÊN ĐÁN 2027"],
+    ])
+    expect(lanes(layout2)).toEqual([
+      [0, "BB Nghỉ Tết"],
+      [1, "BỐI + BƠ NGHỈ TẾT"],
+      [2, "TẾT NGUYÊN ĐÁN 2027"],
+    ])
+    expect(layout1?.overflowByDate["2027-02-05"]).toBe(1)
+    expect(layout2?.overflowByDate["2027-02-07"]).toBe(1)
+    expect(layout2?.overflowByDate["2027-02-11"]).toBe(1)
+  })
+
+  test("preserves previous week's lane order even when a later-starting event packed into lane 0", () => {
+    const spans = collectAllDaySpans([
+      occ({
+        occurrenceKey: "event:a:2027-01-31",
+        scheduleItemId: "a",
+        title: "Short early",
+        occurrenceDateStr: "2027-01-31",
+        spanStartDateStr: "2027-01-31",
+        spanEndDateStr: "2027-02-01",
+      }),
+      occ({
+        occurrenceKey: "event:b:2027-02-01",
+        scheduleItemId: "b",
+        title: "Mid-start long",
+        occurrenceDateStr: "2027-02-01",
+        spanStartDateStr: "2027-02-01",
+        spanEndDateStr: "2027-02-10",
+      }),
+      occ({
+        occurrenceKey: "event:c:2027-02-02",
+        scheduleItemId: "c",
+        title: "Later-start packed on top",
+        occurrenceDateStr: "2027-02-02",
+        spanStartDateStr: "2027-02-02",
+        spanEndDateStr: "2027-02-10",
+      }),
+    ])
+
+    const week1 = [
+      "2027-01-31",
+      "2027-02-01",
+      "2027-02-02",
+      "2027-02-03",
+      "2027-02-04",
+      "2027-02-05",
+      "2027-02-06",
+    ]
+    const week2 = [
+      "2027-02-07",
+      "2027-02-08",
+      "2027-02-09",
+      "2027-02-10",
+      "2027-02-11",
+      "2027-02-12",
+      "2027-02-13",
+    ]
+
+    const [layout1, layout2] = layoutCalendarWeeksAllDayBars([week1, week2], spans, 3)
+    const week1Right = layout1?.bars
+      .filter((bar) => bar.continuesRight)
+      .sort((a, b) => a.lane - b.lane)
+      .map((bar) => bar.span.occurrence.title)
+    const week2Left = layout2?.bars
+      .filter((bar) => bar.continuesLeft)
+      .sort((a, b) => a.lane - b.lane)
+      .map((bar) => bar.span.occurrence.title)
+
+    expect(week1Right).toEqual(["Later-start packed on top", "Mid-start long"])
+    expect(week2Left).toEqual(["Later-start packed on top", "Mid-start long"])
+  })
+
+  test("compacts continuing events without leaving empty top lanes while keeping relative order", () => {
+    const spans = collectAllDaySpans([
+      occ({
+        occurrenceKey: "event:ends:2027-01-31",
+        scheduleItemId: "ends",
+        title: "Ends Saturday",
+        occurrenceDateStr: "2027-01-31",
+        spanStartDateStr: "2027-01-31",
+        spanEndDateStr: "2027-02-06",
+      }),
+      occ({
+        occurrenceKey: "event:mid:2027-02-04",
+        scheduleItemId: "mid",
+        title: "Continues Middle",
+        occurrenceDateStr: "2027-02-04",
+        spanStartDateStr: "2027-02-04",
+        spanEndDateStr: "2027-02-09",
+      }),
+      occ({
+        occurrenceKey: "event:bot:2027-02-04",
+        scheduleItemId: "bot",
+        title: "Continues Bottom",
+        occurrenceDateStr: "2027-02-04",
+        spanStartDateStr: "2027-02-04",
+        spanEndDateStr: "2027-02-10",
+      }),
+      occ({
+        occurrenceKey: "event:ovf:2027-02-05",
+        scheduleItemId: "ovf",
+        title: "Overflowed Then Appears",
+        occurrenceDateStr: "2027-02-05",
+        spanStartDateStr: "2027-02-05",
+        spanEndDateStr: "2027-02-12",
+      }),
+    ])
+
+    const week1 = [
+      "2027-01-31",
+      "2027-02-01",
+      "2027-02-02",
+      "2027-02-03",
+      "2027-02-04",
+      "2027-02-05",
+      "2027-02-06",
+    ]
+    const week2 = [
+      "2027-02-07",
+      "2027-02-08",
+      "2027-02-09",
+      "2027-02-10",
+      "2027-02-11",
+      "2027-02-12",
+      "2027-02-13",
+    ]
+
+    const [layout1, layout2] = layoutCalendarWeeksAllDayBars([week1, week2], spans, 3)
+    expect(
+      layout1?.bars
+        .slice()
+        .sort((a, b) => a.lane - b.lane)
+        .map((bar) => [bar.lane, bar.span.occurrence.title]),
+    ).toEqual([
+      [0, "Ends Saturday"],
+      [1, "Continues Bottom"],
+      [2, "Continues Middle"],
+    ])
+    expect(
+      layout2?.bars
+        .slice()
+        .sort((a, b) => a.lane - b.lane)
+        .map((bar) => [bar.lane, bar.span.occurrence.title]),
+    ).toEqual([
+      [0, "Continues Bottom"],
+      [1, "Continues Middle"],
+      [2, "Overflowed Then Appears"],
+    ])
+  })
+
+  test("orders multiple pre-existing spans consistently on the first visible week using full dates", () => {
+    const spans = collectAllDaySpans([
+      occ({
+        occurrenceKey: "event:earlier:2027-01-25",
+        scheduleItemId: "earlier",
+        title: "Started Jan 25",
+        occurrenceDateStr: "2027-01-25",
+        spanStartDateStr: "2027-01-25",
+        spanEndDateStr: "2027-02-03",
+      }),
+      occ({
+        occurrenceKey: "event:later:2027-01-29",
+        scheduleItemId: "later",
+        title: "Started Jan 29",
+        occurrenceDateStr: "2027-01-29",
+        spanStartDateStr: "2027-01-29",
+        spanEndDateStr: "2027-02-05",
+      }),
+    ])
+
+    const firstWeekOfFeb = [
+      "2027-01-31",
+      "2027-02-01",
+      "2027-02-02",
+      "2027-02-03",
+      "2027-02-04",
+      "2027-02-05",
+      "2027-02-06",
+    ]
+    const layout = layoutWeekAllDayBars(firstWeekOfFeb, spans, 3)
+    expect(
+      layout.bars
+        .slice()
+        .sort((a, b) => a.lane - b.lane)
+        .map((bar) => [bar.lane, bar.span.occurrence.title]),
+    ).toEqual([
+      [0, "Started Jan 25"],
+      [1, "Started Jan 29"],
+    ])
   })
 })
 

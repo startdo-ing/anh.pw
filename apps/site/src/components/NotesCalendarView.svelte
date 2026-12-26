@@ -20,7 +20,7 @@
     collectAllDaySpans,
     dateInRange,
     eventHueFor,
-    layoutWeekAllDayBars,
+    layoutCalendarWeeksAllDayBars,
     normalizeDateRange,
     scheduleColorIdentity,
     timedOccurrencesByDate,
@@ -392,11 +392,9 @@
   const weekRows = $derived(Math.max(1, Math.ceil(calendarCells.length / 7)))
   const calendarWeeks = $derived(chunkCalendarWeeks(calendarCells))
   const weekLayouts = $derived.by(() =>
-    calendarWeeks.map((week) =>
-      layoutWeekAllDayBars(
-        week.map((cell) => cell.dateStr),
-        allDaySpans,
-      ),
+    layoutCalendarWeeksAllDayBars(
+      calendarWeeks.map((week) => week.map((cell) => cell.dateStr)),
+      allDaySpans,
     ),
   )
 
