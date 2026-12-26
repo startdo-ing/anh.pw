@@ -236,6 +236,9 @@ async function loadWritableMemo(memoId: string): Promise<MemoGate> {
 }
 
 export interface CreateNoteInput {
+  /** See `createMemo`: set for notes written offline. */
+  id?: string
+  createdAt?: Date
   content: string
   space?: string | null
   metadata?: MemoMetadata
@@ -255,6 +258,8 @@ export async function createNoteLogged(
       return fail("locked_space", "Automated features may not add notes to a locked Space.")
     }
     const memo = await createMemo({
+      id: input.id,
+      createdAt: input.createdAt,
       content: input.content,
       visibility: "private",
       space: input.space ?? null,

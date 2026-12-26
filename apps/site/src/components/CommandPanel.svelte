@@ -250,7 +250,13 @@
     },
   ])
 
-  function adminSignOut() {
+  async function adminSignOut() {
+    // Everything private leaves this device with the session.
+    const { purgeDevice, readDeviceStatus } = await import("../lib/offline/client")
+    const waiting = (await readDeviceStatus().catch(() => null))?.waiting ?? 0
+    const question = messages["offline.signOut.confirm"].replace("{count}", String(waiting))
+    if (waiting > 0 && !window.confirm(question)) return
+    await purgeDevice().catch(() => {})
     const form = document.createElement("form")
     form.method = "POST"
     form.action = "/auth/logout"

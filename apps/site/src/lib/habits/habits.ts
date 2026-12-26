@@ -14,6 +14,9 @@ import {
   type HabitRate,
   type HabitSchedule,
   type HabitStreak,
+  isDayComplete,
+  isDueOn,
+  weekProgress,
 } from "./streaks"
 
 /** Built-in icons, drawn as inline SVG by `HabitIcon.svelte`. "" is the default mark. */
@@ -281,6 +284,25 @@ export function backfillDays(todayKey: string): string[] {
 }
 
 /** The one-day view of a habit, from its full summary (after a check-in). */
+/** A habit on one day, from its check-ins. */
+export function habitDayState(
+  habit: HabitDto,
+  checkins: HabitCheckins,
+  dateKey: string,
+): HabitDayState {
+  const schedule = habitSchedule(habit)
+  const dayCount = checkins.get(dateKey) ?? 0
+  const week = weekProgress(schedule, checkins, dateKey)
+  return {
+    count: dayCount,
+    target: habit.dailyTarget,
+    done: isDayComplete(schedule, dayCount),
+    due: !habit.archived && isDueOn(schedule, checkins, dateKey),
+    weekDone: week.done,
+    weekTarget: week.target,
+  }
+}
+
 export function dayItemFromSummary(habit: HabitSummary): HabitDayItem {
   return {
     id: habit.id,

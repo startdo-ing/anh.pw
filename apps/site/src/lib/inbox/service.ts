@@ -35,6 +35,9 @@ import {
 // ─── Capture ─────────────────────────────────────────────────────────────────
 
 export interface CaptureToInboxInput {
+  /** See `createMemo`: set for notes written offline. */
+  id?: string
+  createdAt?: Date
   kind: InboxSourceKind
   /** The note text (markdown). */
   content: string
@@ -91,7 +94,12 @@ export async function captureToInbox(input: CaptureToInboxInput): Promise<Captur
     source: "capture",
     summary: input.summary ?? `Captured a note from ${SOURCE_LABEL[input.kind]}`,
   }
-  const result = await createNoteLogged(ctx, { content, metadata })
+  const result = await createNoteLogged(ctx, {
+    id: input.id,
+    createdAt: input.createdAt,
+    content,
+    metadata,
+  })
   if (!result.ok) return result
   invalidateInboxCaches()
   return { ...result, inInbox }

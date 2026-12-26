@@ -10,6 +10,7 @@
   import { tick, untrack } from "svelte"
   import type { GoalSummaryDto } from "../lib/goals/goalHelpers"
   import { fetchHabitsToday, lifeRequest, setCheckinRequest } from "../lib/habits/client"
+  import { offlineFetch as fetch } from "../lib/offline/client"
   import { dayItemFromSummary, type HabitDayItem } from "../lib/habits/habits"
   import { createTranslator, type Locale } from "../lib/i18n"
   import { type MoneyItem, nextRenewals } from "../lib/money/spend"

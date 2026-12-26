@@ -290,6 +290,18 @@ export function extractMemoTasks(content: string): MemoTaskItem[] {
   return tasks
 }
 
+/**
+ * Where a task is now: at `index` when its text still matches, otherwise the one
+ * other line with the same text. `null` when it is gone or ambiguous.
+ */
+export function locateTask(content: string, index: number, text: string): number | null {
+  const tasks = extractMemoTasks(content)
+  const wanted = text.trim()
+  if (tasks[index]?.text === wanted) return index
+  const matches = tasks.filter((task) => task.text === wanted)
+  return matches.length === 1 ? matches[0].index : null
+}
+
 const INTERACTIVE_OR_IGNORED_SELECTOR =
   "a, button, input, textarea, select, summary, pre, .copy-code-btn, .inline-tag-pill"
 

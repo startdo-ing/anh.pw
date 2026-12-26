@@ -26,13 +26,39 @@ import {
   listPeople,
   listScheduleItemsWithPeople,
 } from "../../lib/models/relationships"
-import { getNotesSettingsOrDefaults } from "../../lib/notes/settings"
+import { getNotesSettingsOrDefaults, parseNotesSettings } from "../../lib/notes/settings"
 import { parseNotesUrlState } from "../../lib/notes/urlState"
+import { SHELL_REQUEST_HEADER } from "../../lib/offline/cachePolicy"
 
 Astro.response.headers.set("Cache-Control", CACHE_NO_STORE)
 
 const initialUrlSearch = Astro.url.search
 const urlState = parseNotesUrlState(Astro.url.searchParams)
+
+// The service worker asks for this page without the owner's data and keeps that copy
+// for opening /notes offline. It must never contain a note, a name or a count.
+const isShell = Astro.request.headers.get(SHELL_REQUEST_HEADER) === "1"
+if (isShell) Astro.response.headers.set(SHELL_REQUEST_HEADER, "1")
+
+async function loadShellData() {
+  const { inbox, habits, offline } = await getNotesSettingsOrDefaults()
+  const stats: Awaited<ReturnType<typeof getMemosStats>> = {
+    total: 0,
+    pinnedCount: 0,
+    tasksCount: 0,
+    trashCount: 0,
+    tags: [],
+    spaces: [],
+    heatmap: {},
+  }
+  // Only the switches that decide which tabs exist.
+  const settings = parseNotesSettings({
+    inbox: { enabled: inbox.enabled },
+    habits: { enabled: habits.enabled },
+    offline: { enabled: offline.enabled },
+  })
+  return { stats, settings }
+}
 const lockedSpaces = urlState.space ? [] : await getLockedSpaceNames()
 const filterOptions = {
   tag: urlState.tag ?? undefined,
@@ -50,20 +76,7 @@ const initialCalendarMonth =
     ? `${urlState.monthYear}-${String(urlState.monthZero + 1).padStart(2, "0")}`
     : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
 
-const [
-  initialMemos,
-  initialFilteredTotal,
-  initialStats,
-  initialAttachments,
-  initialCalendar,
-  initialTasks,
-  initialTrash,
-  initialRelationships,
-  initialJournal,
-  initialGoals,
-  initialLife,
-  initialNotesSettings,
-] = await Promise.all([
+const loadOwnerData = () => Promise.all([
   listMemos({ ...filterOptions, excludeCompleted: true, limit: 50 }),
   countMemos({ ...filterOptions, excludeCompleted: true }),
   getMemosStats(),
@@ -151,6 +164,21 @@ const [
     : Promise.resolve(undefined),
   getNotesSettingsOrDefaults(),
 ])
+
+const shell = isShell ? await loadShellData() : null
+const owner = shell ? null : await loadOwnerData()
+const initialMemos = owner?.[0] ?? []
+const initialFilteredTotal = owner?.[1] ?? 0
+const initialStats = owner?.[2] ?? (shell as NonNullable<typeof shell>).stats
+const initialAttachments = owner?.[3]
+const initialCalendar = owner?.[4]
+const initialTasks = owner?.[5]
+const initialTrash = owner?.[6]
+const initialRelationships = owner?.[7]
+const initialJournal = owner?.[8]
+const initialGoals = owner?.[9]
+const initialLife = owner?.[10]
+const initialNotesSettings = owner?.[11] ?? (shell as NonNullable<typeof shell>).settings
 const initialRefContents = [
   ...initialMemos.map((m) => m.content),
   ...(initialTasks?.memos.map((m) => m.content) ?? []),
@@ -197,6 +225,7 @@ const initialResolvedRefs =
     locale={Astro.locals.locale}
     isAdmin={Astro.locals.isAdmin === true}
     initialPath={Astro.url.pathname}
+    isShell={isShell}
     client:load
   />
   <KnowledgeGraphOverlay client:load containerSelector=".notes-container" locale={Astro.locals.locale} />

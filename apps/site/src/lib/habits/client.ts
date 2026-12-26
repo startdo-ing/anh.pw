@@ -2,6 +2,8 @@
  * Browser calls to the habits API. Also exports the small JSON request helper
  * the Money and vault views use.
  */
+
+import { offlineFetch } from "../offline/client"
 import type { HabitDayItem, HabitInput, HabitSummary } from "./habits"
 
 export type ApiResult<T> =
@@ -12,7 +14,7 @@ export type ApiResult<T> =
 export async function lifeRequest<T>(url: string, init: RequestInit = {}): Promise<ApiResult<T>> {
   let response: Response
   try {
-    response = await fetch(url, {
+    response = await offlineFetch(url, {
       ...init,
       headers: { Accept: "application/json", ...init.headers },
     })

@@ -246,6 +246,19 @@
   import NotesPrimaryViewTabs from "./NotesPrimaryViewTabs.svelte"
   import NotesModuleHost from "./notes-modules/NotesModuleHost.svelte"
   import NotificationBell from "./notes/NotificationBell.svelte"
+  import OfflineStatus from "./offline/OfflineStatus.svelte"
+  import OfflineViewNotice from "./offline/OfflineViewNotice.svelte"
+  import { INBOX_COUNT_EVENT } from "../lib/inbox/model"
+  import { notesViewLabels, notesViewTitles } from "../lib/notes/viewLabels"
+  // Every request below goes through the offline layer: plain `fetch` while connected,
+  // the copy on this device and the queue of unsent changes when not.
+  import {
+    getOfflineState,
+    isViewInCopy,
+    offlineFetch as fetch,
+    type OfflineState,
+  } from "../lib/offline/client"
+  import { adoptMatchingWorker, hasTypedText, notifyWorkerReady } from "../lib/offline/update"
 
   interface Props {
     initialMemos: MemoItem[]
@@ -286,6 +299,8 @@
     locale?: string
     isAdmin?: boolean
     initialPath?: string
+    /** Rendered without the owner's data, to be cached by the service worker. */
+    isShell?: boolean
   }
 
   const {
@@ -306,6 +321,7 @@
     locale,
     isAdmin = false,
     initialPath = "/notes",
+    isShell = false,
   }: Props = $props()
 
   untrack(() => {
@@ -323,6 +339,9 @@
 
   const resolvedLocale = $derived(resolveLocale(locale, undefined))
   const messages = $derived(getMessages(resolvedLocale))
+
+  const viewLabels = $derived(notesViewLabels(messages))
+  const viewTitles = $derived(notesViewTitles(messages))
 
   const calendarNow = new Date()
   const initialUrlState = parseNotesUrlState(
@@ -354,6 +373,41 @@
 
   // Primary Views: timeline | tasks | calendar | attachments
   let activeView = $state<NotesPrimaryView>(initialUrlState.view)
+
+  // Offline: what the device knows, and the view that has to wait for a connection.
+  let offline = $state.raw<OfflineState>(getOfflineState())
+  let offlineView = $state<NotesPrimaryView | null>(null)
+  let inboxCount = $state(0)
+  let shellBooting = false
+
+  function handleOfflineChange(next: OfflineState) {
+    const cameBack = offline.offline && !next.offline
+    const lost = !offline.offline && next.offline
+    offline = next
+    // Opened from the cached page while the server is down: only the first request shows it.
+    if (lost && shellBooting && !isViewInCopy(activeView)) offlineView = activeView
+    if (cameBack && offlineView) {
+      const view = offlineView
+      offlineView = null
+      if (view === activeView) void loadViewData(view)
+    }
+  }
+
+  function handleOfflineSynced() {
+    lastAutoRefreshAt = 0
+    void refreshCurrentViewData()
+  }
+
+  async function loadInboxCount() {
+    const res = await fetch("/api/notes/inbox/count").catch(() => null)
+    if (!res?.ok) return
+    const data = (await res.json()) as { count?: unknown }
+    inboxCount = Number(data.count) || 0
+  }
+
+  function handleInboxCount(event: Event) {
+    inboxCount = Number((event as CustomEvent<{ count?: unknown }>).detail?.count) || 0
+  }
 
   // Module views (assistant, inbox, habits, money): each owns its data; this app
   // only keeps their `m_*` URL parameters and tells them where they are.
@@ -2321,6 +2375,16 @@
   }
 
     onMount(() => {
+    if (isShell) {
+      shellBooting = true
+      setTimeout(() => (shellBooting = false), 10_000)
+      // The cached page knows neither the address nor any note yet.
+      applyUrlStateFromSearch(window.location.search)
+      void loadViewData(activeView)
+    }
+    void loadInboxCount()
+    window.addEventListener(INBOX_COUNT_EVENT, handleInboxCount)
+    notifyWorkerReady()
     if (!hasLoadedRelationships) {
       void fetchRelationships({ silent: true })
     }
@@ -2525,6 +2589,7 @@
       window.removeEventListener("appinstalled", handleAppInstalled)
       window.removeEventListener(NOTES_CLIPBOARD_EVENT, handleClipboardShortcutEvent)
       window.removeEventListener(NOTES_OPEN_VIEW_EVENT, handleOpenViewEvent)
+      window.removeEventListener(INBOX_COUNT_EVENT, handleInboxCount)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       window.removeEventListener("focus", handleWindowFocus)
       window.removeEventListener("online", handleWindowOnline)
@@ -2564,6 +2629,13 @@
     if (view !== "goals") selectedGoalId = null
     isMobileSidebarOpen = false
     syncUrl("push")
+    await loadViewData(view)
+  }
+
+  /** Loads what a view shows, or says that it needs a connection. */
+  async function loadViewData(view: NotesPrimaryView) {
+    offlineView = getOfflineState().offline && !isViewInCopy(view) ? view : null
+    if (offlineView) return
     if (view === "people") {
       void fetchRelationships({ silent: hasLoadedRelationships })
     } else if (view === "goals") {
@@ -2645,7 +2717,7 @@
       if (data.stats) stats = data.stats
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
-      if (seq !== latestTrashSeq) return
+      if (seq !== latestTrashSeq || offlineView === "trash") return
       toast.error("Could not load Recycle Bin")
     } finally {
       if (seq === latestTrashSeq) {
@@ -2737,7 +2809,8 @@
       const res = await fetch(`/api/notes/${memo.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ metadata: nextMetadata }),
+        // `taskPatch` alone is what waits offline when only the status changed.
+        body: JSON.stringify({ metadata: nextMetadata, taskPatch: patch }),
       })
       if (!res.ok) throw new Error("Failed to update task")
       const data = await res.json()
@@ -2853,7 +2926,7 @@
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
       if (seq !== latestAttachmentsSeq) return
-      if (!options.silent) {
+      if (!options.silent && offlineView !== "attachments") {
         toast.error("Could not load attachments")
       }
     } finally {
@@ -3031,6 +3104,11 @@
 
   function handleDraftChange(val: string) {
     newContent = val
+    // Text for a locked Space stays out of the browser's storage.
+    if ([newSpace, activeSpace].some((space) => space && lockedSpaceSet.has(space))) {
+      localStorage.removeItem("notes_draft_content")
+      return
+    }
     localStorage.setItem("notes_draft_content", val)
   }
 
@@ -3059,6 +3137,7 @@
         isScheduleModalOpen ||
         isGoalModalOpen ||
         isJournalDirty ||
+        hasTypedText(feedScrollEl) ||
         isSubmitting ||
         isSaving ||
         isUploadingImage ||
@@ -3101,8 +3180,10 @@
     notifyPwaUpdate(updateKey, versionLabel)
   }
 
-  function setWaitingServiceWorker(worker: ServiceWorker | null) {
+  async function setWaitingServiceWorker(worker: ServiceWorker | null) {
     if (!worker) return
+    // This page already is the new version (it came from the network): nothing to reload.
+    if (await adoptMatchingWorker(worker)) return
     waitingWorker = worker
     const key = remoteRelease ? `release:${remoteRelease.sha}:${remoteRelease.version}` : "sw-waiting"
     handleDetectedPwaUpdate(key, remoteRelease ? formatUpdateLabel(remoteRelease) : undefined)
@@ -4160,7 +4241,7 @@
 
   async function refreshCurrentViewData(options: { manual?: boolean } = {}) {
     const isManual = Boolean(options.manual)
-    if (isRefreshingData) return
+    if (isRefreshingData || (offline.offline && offlineView === activeView)) return
     if (!isManual && Date.now() - lastAutoRefreshAt < AUTO_REFRESH_COOLDOWN_MS) {
       return
     }
@@ -4621,6 +4702,11 @@
   }
 
   function startEdit(memo: MemoItem, options: { skipUrlSync?: boolean } = {}) {
+    if (offline.offline) {
+      toast.info(messages["offline.edit.readOnly"], { id: "offline-read-only" })
+      void openNoteRightDrawer(memo.id, options)
+      return
+    }
     lastFocusedBeforeNoteModal =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     pendingEditMemoId = null
@@ -5434,7 +5520,7 @@
   {/snippet}
 
   {#snippet primaryViewTabsControl()}
-    <div class="primary-view-tabs" role="tablist" aria-label="Notes view mode">
+    <div class="primary-view-tabs" role="tablist" aria-label={messages["notesView.listLabel"]}>
       <button
         type="button"
         data-view="timeline"
@@ -5442,8 +5528,8 @@
         class:active={activeView === "timeline"}
         role="tab"
         aria-selected={activeView === "timeline"}
-        title="Timeline"
-        aria-label="Timeline view"
+        title={viewTitles.timeline}
+        aria-label={viewLabels.timeline}
         onclick={() => switchPrimaryView("timeline")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5452,7 +5538,7 @@
           <path d="M12 19V5" />
           <path d="m16 6 4 13" />
         </svg>
-        <span class="primary-view-label">Timeline</span>
+        <span class="primary-view-label">{viewLabels.timeline}</span>
       </button>
 
       <button
@@ -5462,14 +5548,14 @@
         class:active={activeView === "journal"}
         role="tab"
         aria-selected={activeView === "journal"}
-        title="Diary & Self-Reflections (Day · Week · Month · Quarter · Year)"
-        aria-label="Journal and Self-Reflections view"
+        title={viewTitles.journal}
+        aria-label={viewLabels.journal}
         onclick={() => switchPrimaryView("journal")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
         </svg>
-        <span class="primary-view-label">Journal</span>
+        <span class="primary-view-label">{viewLabels.journal}</span>
       </button>
 
       <button
@@ -5479,8 +5565,8 @@
         class:active={activeView === "people"}
         role="tab"
         aria-selected={activeView === "people"}
-        title="Relationship Management (People, MRs & Events)"
-        aria-label="People and Relationship Management view"
+        title={viewTitles.people}
+        aria-label={viewLabels.people}
         onclick={() => switchPrimaryView("people")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5489,7 +5575,7 @@
           <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
-        <span class="primary-view-label">People</span>
+        <span class="primary-view-label">{viewLabels.people}</span>
       </button>
 
       <button
@@ -5499,8 +5585,8 @@
         class:active={activeView === "goals"}
         role="tab"
         aria-selected={activeView === "goals"}
-        title="Personal Goals Compass"
-        aria-label="Personal Goals view"
+        title={viewTitles.goals}
+        aria-label={viewLabels.goals}
         onclick={() => switchPrimaryView("goals")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5508,7 +5594,7 @@
           <circle cx="12" cy="12" r="6" />
           <circle cx="12" cy="12" r="2" />
         </svg>
-        <span class="primary-view-label">Goals</span>
+        <span class="primary-view-label">{viewLabels.goals}</span>
       </button>
 
       <button
@@ -5518,8 +5604,8 @@
         class:active={activeView === "tasks"}
         role="tab"
         aria-selected={activeView === "tasks"}
-        title="Tasks & Agenda"
-        aria-label="Tasks and Agenda view"
+        title={viewTitles.tasks}
+        aria-label={viewLabels.tasks}
         onclick={() => switchPrimaryView("tasks")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5529,7 +5615,7 @@
           <path d="M13 12h8" />
           <path d="M13 18h8" />
         </svg>
-        <span class="primary-view-label">Tasks</span>
+        <span class="primary-view-label">{viewLabels.tasks}</span>
       </button>
 
       <button
@@ -5539,8 +5625,8 @@
         class:active={activeView === "calendar"}
         role="tab"
         aria-selected={activeView === "calendar"}
-        title="Calendar"
-        aria-label="Calendar view"
+        title={viewTitles.calendar}
+        aria-label={viewLabels.calendar}
         onclick={() => switchPrimaryView("calendar")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5549,7 +5635,7 @@
           <line x1="8" y1="2" x2="8" y2="6" />
           <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
-        <span class="primary-view-label">Calendar</span>
+        <span class="primary-view-label">{viewLabels.calendar}</span>
       </button>
 
       <button
@@ -5559,8 +5645,8 @@
         class:active={activeView === "life"}
         role="tab"
         aria-selected={activeView === "life"}
-        title="Life Calendar (Years, Months, Weeks & Days)"
-        aria-label="Life Calendar view"
+        title={viewTitles.life}
+        aria-label={viewLabels.life}
         onclick={() => switchPrimaryView("life")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5569,7 +5655,7 @@
           <rect x="3" y="14" width="7" height="7" rx="1" />
           <rect x="14" y="14" width="7" height="7" rx="1" />
         </svg>
-        <span class="primary-view-label">{messages["life.navLabel"]}</span>
+        <span class="primary-view-label">{viewLabels.life}</span>
       </button>
 
       {#if !hiddenModuleViews.includes("inbox") || activeView === "inbox"}
@@ -5580,15 +5666,21 @@
           class:active={activeView === "inbox"}
           role="tab"
           aria-selected={activeView === "inbox"}
-          title={messages["notesView.inbox.title"]}
-          aria-label={messages["notesView.inbox"]}
+          title={viewTitles.inbox}
+          aria-label={inboxCount > 0
+            ? `${viewLabels.inbox}, ${messages["notesView.inbox.count"].replace("{count}", String(inboxCount))}`
+            : viewLabels.inbox}
           onclick={() => switchPrimaryView("inbox")}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
             <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
           </svg>
-          <span class="primary-view-label">{messages["notesView.inbox"]}</span>
+          <span class="primary-view-label">{viewLabels.inbox}
+            {#if inboxCount > 0}
+              <span class="primary-view-count" data-inbox-count>{inboxCount > 99 ? "99+" : inboxCount}</span>
+            {/if}
+          </span>
         </button>
       {/if}
 
@@ -5600,14 +5692,14 @@
           class:active={activeView === "assistant"}
           role="tab"
           aria-selected={activeView === "assistant"}
-          title={messages["notesView.assistant.title"]}
-          aria-label={messages["notesView.assistant"]}
+          title={viewTitles.assistant}
+          aria-label={viewLabels.assistant}
           onclick={() => switchPrimaryView("assistant")}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z" />
           </svg>
-          <span class="primary-view-label">{messages["notesView.assistant"]}</span>
+          <span class="primary-view-label">{viewLabels.assistant}</span>
         </button>
       {/if}
 
@@ -5619,8 +5711,8 @@
           class:active={activeView === "habits"}
           role="tab"
           aria-selected={activeView === "habits"}
-          title={messages["notesView.habits.title"]}
-          aria-label={messages["notesView.habits"]}
+          title={viewTitles.habits}
+          aria-label={viewLabels.habits}
           onclick={() => switchPrimaryView("habits")}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5629,7 +5721,7 @@
             <path d="m7 22-4-4 4-4" />
             <path d="M21 13v1a4 4 0 0 1-4 4H3" />
           </svg>
-          <span class="primary-view-label">{messages["notesView.habits"]}</span>
+          <span class="primary-view-label">{viewLabels.habits}</span>
         </button>
       {/if}
 
@@ -5641,15 +5733,15 @@
           class:active={activeView === "money"}
           role="tab"
           aria-selected={activeView === "money"}
-          title={messages["notesView.money.title"]}
-          aria-label={messages["notesView.money"]}
+          title={viewTitles.money}
+          aria-label={viewLabels.money}
           onclick={() => switchPrimaryView("money")}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
             <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
           </svg>
-          <span class="primary-view-label">{messages["notesView.money"]}</span>
+          <span class="primary-view-label">{viewLabels.money}</span>
         </button>
       {/if}
 
@@ -5660,14 +5752,14 @@
         class:active={activeView === "attachments"}
         role="tab"
         aria-selected={activeView === "attachments"}
-        title="Attachments"
-        aria-label="Attachments view"
+        title={viewTitles.attachments}
+        aria-label={viewLabels.attachments}
         onclick={() => switchPrimaryView("attachments")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
         </svg>
-        <span class="primary-view-label">Attachments</span>
+        <span class="primary-view-label">{viewLabels.attachments}</span>
       </button>
 
       <button
@@ -5677,8 +5769,8 @@
         class:active={activeView === "trash"}
         role="tab"
         aria-selected={activeView === "trash"}
-        title="Recycle Bin"
-        aria-label="Recycle Bin view"
+        title={viewTitles.trash}
+        aria-label={viewLabels.trash}
         onclick={() => switchPrimaryView("trash")}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5687,7 +5779,7 @@
           <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
         </svg>
         <span class="primary-view-label">
-          Trash
+          {viewLabels.trash}
           {#if (stats.trashCount ?? 0) > 0}
             <span class="primary-view-count">{stats.trashCount}</span>
           {/if}
@@ -5853,20 +5945,11 @@
         <NotesPrimaryViewTabs
           {activeView}
           trashCount={stats.trashCount ?? 0}
-          lifeLabel={messages["life.navLabel"]}
+          {inboxCount}
           hiddenViews={hiddenModuleViews}
-          labels={{
-            assistant: messages["notesView.assistant"],
-            inbox: messages["notesView.inbox"],
-            habits: messages["notesView.habits"],
-            money: messages["notesView.money"],
-          }}
-          titles={{
-            assistant: messages["notesView.assistant.title"],
-            inbox: messages["notesView.inbox.title"],
-            habits: messages["notesView.habits.title"],
-            money: messages["notesView.money.title"],
-          }}
+          labels={viewLabels}
+          titles={viewTitles}
+          {messages}
           onSelect={(view) => switchPrimaryView(view)}
         />
       </div>
@@ -6027,6 +6110,14 @@
       </div>
     </div>
   </header>
+
+  <OfflineStatus
+    enabled={initialNotesSettings?.offline.enabled ?? false}
+    locale={resolvedLocale}
+    {messages}
+    onStateChange={handleOfflineChange}
+    onSynced={handleOfflineSynced}
+  />
 
   <!-- Main Layout: Left Sidebar + Content Feed -->
   <div class="notes-layout">
@@ -6581,6 +6672,12 @@
             </button>
           </div>
         </section>
+      {:else if offlineView === activeView}
+        <OfflineViewNotice
+          name={viewLabels[activeView]}
+          {messages}
+          onBack={() => void switchPrimaryView("timeline")}
+        />
       {:else if activeView === "tasks"}
         <NotesTasksView
           memos={tasksMemos}

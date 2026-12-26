@@ -5,6 +5,7 @@ import {
   countMemos,
   createMemo,
   getLockedSpaceNames,
+  getMemoById,
   getMemosMonthStats,
   getMemosStats,
   getMemosTasksStats,
@@ -13,6 +14,8 @@ import {
 } from "../../../lib/models/memos"
 import { listLinkedPeopleForMemos } from "../../../lib/models/relationships"
 import { parseNotesQueryParams } from "../../../lib/notes/listing"
+import { withIdempotency } from "../../../lib/offline/idempotency"
+import { parseWrittenAt } from "../../../lib/offline/types"
 
 export const GET: APIRoute = async ({ url, locals }) => {
   if (!locals.isAdmin) {
@@ -104,6 +107,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       streamScope?: unknown
       personIds?: unknown
       metadata?: unknown
+      writtenAt?: unknown
     }
 
     const content = typeof body.content === "string" ? body.content.trim() : ""
@@ -129,19 +133,33 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ? (body.metadata as Record<string, unknown>)
         : undefined
 
-    const memo = await createMemo({
-      content,
-      visibility,
-      maturity,
-      password,
-      isPinned,
-      space,
-      streamScope,
-      personIds,
-      metadata,
+    // With an Idempotency-Key the key is also the note's id, so even a write that
+    // died before its key was marked done cannot leave a second note behind.
+    return await withIdempotency(request, {
+      scope: "note.create",
+      async run(key) {
+        const existing = key ? await getMemoById(key) : null
+        const memo =
+          existing ??
+          (await createMemo({
+            id: key ?? undefined,
+            createdAt: key ? parseWrittenAt(body.writtenAt) : undefined,
+            content,
+            visibility,
+            maturity,
+            password,
+            isPinned,
+            space,
+            streamScope,
+            personIds,
+            metadata,
+          }))
+        return { response: Response.json({ ok: true, memo }, { status: 201 }), entityId: memo.id }
+      },
+      async replay(id) {
+        return Response.json({ ok: true, memo: id ? await getMemoById(id) : null, replayed: true })
+      },
     })
-
-    return Response.json({ ok: true, memo }, { status: 201 })
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to create memo."
     return jsonError(msg, { status: 500 })
