@@ -225,7 +225,13 @@
   {/if}
 {/snippet}
 
-<article class="fc hit-area-card" data-type={item.type} data-layout={layout} data-side={mediaOnSide ? "true" : undefined}>
+<article
+  class="fc hit-area-card"
+  data-type={item.type}
+  data-layout={layout}
+  data-side={mediaOnSide ? "true" : undefined}
+  data-pinned={item.isPinned ? "true" : undefined}
+>
   {#if !mediaOnSide}
     {@render mediaBlock()}
   {/if}
@@ -241,13 +247,17 @@
             rel="noopener noreferrer"
             title={item.externalUrl}
           >
-            <SiteIcon name="link" size={14} />
+            <span class="fc__badge" aria-hidden="true">
+              <SiteIcon name="link" size={12} />
+            </span>
             <span class="fc__source-host">{externalHost}</span>
             <SiteIcon name="external" size={12} />
           </a>
         {:else}
           <span class="fc__kind">
-            <SiteIcon name={KIND_ICON[item.type]} size={14} />
+            <span class="fc__badge" aria-hidden="true">
+              <SiteIcon name={KIND_ICON[item.type]} size={12} />
+            </span>
             <span class="fc__kind-label">
               {item.type === "note" && item.space ? item.space : messages[`type.${item.type}`]}
             </span>
@@ -366,8 +376,7 @@
 </article>
 
 <style>
-  /* One card family: same surface, ring, radius and padding for every kind of entry.
-     Kinds differ by their content (media, serif quote, mono snippet), never by a coloured edge. */
+  /* Cohesive editorial card family with restrained semantic identity per content kind. */
   .fc {
     position: relative;
     display: flex;
@@ -375,22 +384,67 @@
     width: 100%;
     min-width: 0;
     overflow: hidden;
-    border-radius: var(--radius-xl);
+    border-radius: 10px;
     background: var(--color-surface);
-    box-shadow: var(--ring-card);
+    box-shadow: var(--ring-card), var(--shadow-card);
     cursor: pointer;
-    transition: box-shadow 160ms ease;
+    transition:
+      transform 200ms var(--ease-out),
+      box-shadow 200ms var(--ease-out),
+      background-color 150ms ease;
+  }
+
+  /* Subtle editorial surface variety per kind */
+  .fc[data-type="quote"] {
+    background: linear-gradient(
+      158deg,
+      color-mix(in oklab, var(--color-accent-amber) 6%, var(--color-surface)) 0%,
+      var(--color-surface) 78%
+    );
+  }
+
+  .fc[data-type="article"] {
+    box-shadow:
+      inset 0 2px 0 color-mix(in oklab, var(--color-accent-emerald) 65%, transparent),
+      var(--ring-card),
+      var(--shadow-card);
+  }
+
+  .fc[data-pinned="true"] {
+    box-shadow:
+      inset 0 2px 0 color-mix(in oklab, var(--color-accent-amber) 75%, transparent),
+      var(--ring-card),
+      var(--shadow-card);
   }
 
   @media (hover: hover) and (pointer: fine) {
     .fc:hover {
+      transform: translateY(-2px);
       box-shadow:
         var(--ring-card-hover),
-        0 10px 28px -18px color-mix(in srgb, var(--color-primary) 45%, transparent);
+        0 12px 26px -18px color-mix(in srgb, var(--color-primary) 34%, transparent);
+    }
+
+    .fc[data-type="article"]:hover {
+      box-shadow:
+        inset 0 2px 0 var(--color-accent-emerald),
+        var(--ring-card-hover),
+        0 12px 26px -18px color-mix(in srgb, var(--color-primary) 34%, transparent);
+    }
+
+    .fc[data-pinned="true"]:hover {
+      box-shadow:
+        inset 0 2px 0 var(--color-accent-amber),
+        var(--ring-card-hover),
+        0 12px 26px -18px color-mix(in srgb, var(--color-primary) 34%, transparent);
     }
 
     .fc:hover .fc__title a {
       color: var(--color-tertiary);
+    }
+
+    .fc:hover .fc__media img {
+      transform: scale(1.03);
     }
 
     .fc:hover .fc__play {
@@ -400,6 +454,7 @@
   }
 
   .fc:has(:global(.hit-area-stretch.is-pressed)) {
+    transform: translateY(0);
     background: var(--color-surface-subtle);
     box-shadow: var(--ring-card-hover);
   }
@@ -430,6 +485,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    transition: transform 360ms var(--ease-out);
   }
 
   .fc__media--gallery {
@@ -452,10 +508,10 @@
     bottom: 14px;
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     padding-left: 2px;
-    border-radius: 50%;
+    border-radius: 8px;
     background: color-mix(in srgb, #fff 92%, transparent);
     color: #1c1917;
     box-shadow: 0 2px 10px color-mix(in srgb, #000 22%, transparent);
@@ -469,14 +525,14 @@
     display: flex;
     gap: 20px;
     min-width: 0;
-    padding: 16px 18px 17px;
+    padding: 15px 17px 16px;
   }
 
   .fc__main {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 8px;
+    gap: 9px;
     min-width: 0;
   }
 
@@ -487,15 +543,26 @@
     min-width: 0;
     min-height: 24px;
     color: var(--color-secondary);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     line-height: 1.2;
+  }
+
+  .fc__badge {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    flex-shrink: 0;
+    background: color-mix(in oklab, var(--type-color, var(--color-tertiary)) 13%, var(--color-surface));
+    color: var(--type-color, var(--color-tertiary));
   }
 
   .fc__kind,
   .fc__source {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     min-width: 0;
     color: var(--color-secondary);
     font-weight: 500;
@@ -518,11 +585,17 @@
   .fc__source-host {
     overflow: hidden;
     text-overflow: ellipsis;
+    font-family: var(--font-family-mono);
+    font-size: 0.75rem;
+    color: var(--color-primary);
+    opacity: 0.85;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .fc__source:hover {
+    .fc__source:hover,
+    .fc__source:hover .fc__source-host {
       color: var(--color-tertiary);
+      opacity: 1;
     }
   }
 
@@ -545,11 +618,11 @@
     gap: 4px;
     flex-shrink: 0;
     margin-left: 2px;
-    padding: 2px 7px 2px 5px;
-    border-radius: 999px;
+    padding: 2px 6px 2px 5px;
+    border-radius: 5px;
     background: var(--color-accent-amber-soft);
     color: var(--color-accent-amber);
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -565,8 +638,11 @@
 
   .fc__date {
     margin-right: 4px;
+    font-family: var(--font-family-mono);
+    font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    opacity: 0.82;
   }
 
   .fc__act {
@@ -574,14 +650,14 @@
     z-index: 2;
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    margin: -2px 0;
+    width: 26px;
+    height: 26px;
+    margin: -1px 0;
     padding: 0;
-    border-radius: 50%;
+    border-radius: 6px;
     background: transparent;
     color: var(--color-secondary);
-    opacity: 0.75;
+    opacity: 0.72;
   }
 
   .fc__act::before {
@@ -604,23 +680,25 @@
   }
 
   .fc__meta-end .fc__act:last-child {
-    margin-right: -6px;
+    margin-right: -4px;
   }
 
   /* ── Type ── */
   .fc__title {
     margin: 0;
-    font-size: 1.04rem;
+    font-size: 1.03rem;
     font-weight: 620;
-    line-height: 1.36;
-    letter-spacing: -0.012em;
+    line-height: 1.35;
+    letter-spacing: -0.014em;
     overflow-wrap: anywhere;
     text-wrap: pretty;
   }
 
   .fc[data-type="article"] .fc__title {
-    font-size: 1.16rem;
-    line-height: 1.3;
+    font-family: var(--font-family-serif);
+    font-size: 1.28rem;
+    font-weight: 500;
+    line-height: 1.24;
     letter-spacing: -0.018em;
   }
 
@@ -638,8 +716,8 @@
   .fc__excerpt {
     margin: 0;
     color: var(--color-secondary);
-    font-size: 0.92rem;
-    line-height: 1.55;
+    font-size: 0.9rem;
+    line-height: 1.56;
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -650,16 +728,18 @@
 
   .fc__quote {
     margin: 2px 0 0;
-    padding: 0;
+    padding: 2px 0 2px 12px;
     border: 0;
+    border-left: 2px solid color-mix(in oklab, var(--color-accent-amber) 55%, transparent);
   }
 
   .fc__quote p {
     margin: 0;
     color: var(--color-primary);
     font-family: var(--font-family-serif);
+    font-style: italic;
     font-size: 1.22rem;
-    line-height: 1.45;
+    line-height: 1.44;
     letter-spacing: -0.005em;
     overflow-wrap: anywhere;
     text-wrap: pretty;
@@ -681,7 +761,8 @@
 
   .fc__attribution {
     margin: 0;
-    font-size: 0.88rem;
+    padding-left: 14px;
+    font-size: 0.84rem;
     font-weight: 500;
     line-height: 1.4;
   }
@@ -700,11 +781,12 @@
     padding: 10px 12px;
     max-height: 9.5em;
     overflow: hidden;
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    border-radius: 7px;
     background: var(--color-neutral);
     color: var(--color-primary);
     font-family: var(--font-family-mono);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -716,12 +798,12 @@
     padding: 0;
   }
 
-  /* ── Tags: quiet text, no chips ── */
+  /* ── Tags: subtle crisp micro-tags ── */
   .fc__tags {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 12px;
+    align-items: center;
+    gap: 5px 6px;
     margin: 2px 0 0;
     padding: 0;
     list-style: none;
@@ -730,21 +812,24 @@
   .fc__tag {
     position: relative;
     z-index: 2;
-    padding: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: color-mix(in oklab, var(--color-secondary) 7%, transparent);
     color: var(--color-secondary);
-    font-size: 0.8rem;
-    font-weight: 450;
-    line-height: 1.5;
-    opacity: 0.85;
+    font-size: 0.74rem;
+    font-weight: 500;
+    line-height: 1.35;
+    opacity: 0.92;
     transform: none;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
   }
 
   .fc__tag::before {
     content: "";
     position: absolute;
-    inset: -11px -6px;
+    inset: -8px -4px;
   }
 
   .fc__tag:active {
@@ -754,41 +839,44 @@
   @media (hover: hover) and (pointer: fine) {
     .fc__tag:hover {
       opacity: 1;
+      background: var(--color-tertiary-soft);
       color: var(--color-tertiary);
     }
   }
 
   .fc__tag[data-active="true"] {
     opacity: 1;
+    background: var(--color-tertiary-soft);
     color: var(--color-tertiary);
     font-weight: 600;
   }
 
   .fc__tag-more {
     color: var(--color-secondary);
-    font-size: 0.8rem;
-    line-height: 1.5;
-    opacity: 0.7;
+    font-family: var(--font-family-mono);
+    font-size: 0.72rem;
+    line-height: 1.4;
+    opacity: 0.75;
   }
 
   /* ── List layout: one wide column, thumbnails on the side ── */
   .fc[data-layout="list"] .fc__body {
-    padding: 20px 22px 21px;
+    padding: 19px 21px 20px;
   }
 
   .fc[data-layout="list"] .fc__title {
-    font-size: 1.14rem;
+    font-size: 1.12rem;
   }
 
   .fc[data-layout="list"][data-type="article"] .fc__title {
-    font-size: 1.3rem;
+    font-size: 1.42rem;
   }
 
   .fc[data-side="true"] .fc__media {
     align-self: flex-start;
     width: 168px;
     aspect-ratio: 4 / 3;
-    border-radius: var(--radius-lg);
+    border-radius: 7px;
   }
 
   .fc[data-side="true"] .fc__play {
@@ -801,7 +889,7 @@
   @media (max-width: 560px) {
     .fc__body,
     .fc[data-layout="list"] .fc__body {
-      padding: 15px 16px 16px;
+      padding: 14px 15px 15px;
       gap: 14px;
     }
 
@@ -827,9 +915,9 @@
     }
 
     .fc__act {
-      width: 36px;
-      height: 36px;
-      margin: -6px 0;
+      width: 34px;
+      height: 34px;
+      margin: -5px 0;
       opacity: 0.9;
     }
 
@@ -840,8 +928,10 @@
 
   @media (prefers-reduced-motion: reduce) {
     .fc,
+    .fc__media img,
     .fc__title a,
-    .fc__play {
+    .fc__play,
+    .fc__tag {
       transition: none;
     }
   }

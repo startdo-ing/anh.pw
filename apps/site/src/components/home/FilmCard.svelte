@@ -104,11 +104,13 @@
     width: 100%;
     min-width: 0;
     overflow: hidden;
-    border-radius: var(--radius-xl);
+    border-radius: 10px;
     background: var(--color-surface);
-    box-shadow: var(--ring-card);
+    box-shadow: var(--ring-card), var(--shadow-card);
     cursor: pointer;
-    transition: box-shadow 160ms ease;
+    transition:
+      transform 200ms var(--ease-out),
+      box-shadow 200ms var(--ease-out);
   }
 
   .film__poster {
@@ -124,6 +126,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    transition: transform 380ms var(--ease-out);
   }
 
   .film__poster-empty {
@@ -139,10 +142,10 @@
     bottom: 14px;
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     padding-left: 2px;
-    border-radius: 50%;
+    border-radius: 8px;
     background: color-mix(in srgb, #fff 92%, transparent);
     color: #1c1917;
     box-shadow: 0 2px 10px color-mix(in srgb, #000 22%, transparent);
@@ -213,7 +216,7 @@
     width: 28px;
     height: 28px;
     padding: 0;
-    border-radius: 50%;
+    border-radius: 6px;
     background: transparent;
     color: var(--color-secondary);
     opacity: 0.8;
@@ -264,9 +267,14 @@
 
   @media (hover: hover) and (pointer: fine) {
     .film:hover {
+      transform: translateY(-2px);
       box-shadow:
         var(--ring-card-hover),
-        0 10px 28px -18px color-mix(in srgb, var(--color-primary) 45%, transparent);
+        0 12px 26px -18px color-mix(in srgb, var(--color-primary) 34%, transparent);
+    }
+
+    .film:hover .film__poster img {
+      transform: scale(1.04);
     }
 
     .film:hover .film__title a {
@@ -317,6 +325,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .film,
+    .film__poster img,
     .film__title a,
     .film__play {
       transition: none;

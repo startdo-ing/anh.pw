@@ -159,9 +159,9 @@
     gap: 14px;
     min-width: 0;
     padding: 20px 22px 22px;
-    border-radius: var(--radius-xl);
+    border-radius: 10px;
     background: var(--color-surface);
-    box-shadow: var(--ring-card);
+    box-shadow: var(--ring-card), var(--shadow-card);
   }
 
   .play__card--wide {
@@ -208,17 +208,17 @@
     display: inline-flex;
     gap: 2px;
     padding: 3px;
-    border-radius: 999px;
+    border-radius: 8px;
     background: var(--color-neutral);
   }
 
   .play__theme {
-    min-height: 34px;
-    padding: 0 12px;
-    border-radius: 999px;
+    min-height: 32px;
+    padding: 0 11px;
+    border-radius: 5px;
     background: transparent;
     color: var(--color-secondary);
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     font-weight: 500;
     opacity: 1;
   }

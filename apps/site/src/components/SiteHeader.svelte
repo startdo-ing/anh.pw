@@ -499,7 +499,7 @@
     outline-color: var(--color-tertiary);
   }
 
-  /* Primary nav: sentence case, the current page is a filled pill (no underline bar). */
+  /* Primary nav: sentence case, subtle editorial active tab. */
   .site-nav {
     display: flex;
     align-items: center;
@@ -513,7 +513,7 @@
     flex-shrink: 0;
     height: 34px;
     padding: 0 11px;
-    border-radius: 999px;
+    border-radius: 7px;
     color: var(--color-secondary);
     font-size: 0.89rem;
     font-weight: 500;

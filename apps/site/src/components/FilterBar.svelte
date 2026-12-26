@@ -107,9 +107,13 @@
           <a
             class="tab"
             href={getPathForFilterType(tab.type)}
+            data-type={tab.type !== "all" ? tab.type : undefined}
             aria-current={current ? "page" : undefined}
             onclick={(e) => intercept(e, () => onTypeChange(tab.type))}
           >
+            {#if tab.type !== "all"}
+              <span class="tab__dot" aria-hidden="true"></span>
+            {/if}
             <span>{tab.label}</span>
             <span class="tab__count">{counts[tab.type] ?? 0}</span>
           </a>
@@ -195,7 +199,7 @@
   .tabs-bar__list {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     width: max-content;
     margin: 0;
     padding: 0;
@@ -206,7 +210,7 @@
     flex-shrink: 0;
     width: 1px;
     height: 18px;
-    margin: 0 8px;
+    margin: 0 6px;
     background: var(--color-border-strong);
   }
 
@@ -214,11 +218,11 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    height: 40px;
-    padding: 0 14px;
-    border-radius: 999px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 7px;
     color: var(--color-secondary);
-    font-size: 0.92rem;
+    font-size: 0.89rem;
     font-weight: 500;
     line-height: 1;
     text-decoration: none;
@@ -226,12 +230,24 @@
     touch-action: manipulation;
     transition:
       background-color 150ms ease,
-      color 150ms ease;
+      color 150ms ease,
+      box-shadow 150ms ease;
+  }
+
+  .tab__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 2px;
+    background: var(--type-color, var(--color-tertiary));
+    opacity: 0.72;
+    flex-shrink: 0;
+    transition: opacity 150ms ease;
   }
 
   .tab__count {
     color: var(--color-secondary);
-    font-size: 0.76rem;
+    font-family: var(--font-family-mono);
+    font-size: 0.72rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     opacity: 0.75;
@@ -243,22 +259,33 @@
       background: var(--color-surface-active);
       color: var(--color-primary);
     }
+
+    .tab:hover .tab__dot {
+      opacity: 1;
+    }
   }
 
   .tab:active {
     background: var(--color-surface-active);
   }
 
-  /* The current tab is a solid fill, so it reads at a glance without an accent bar. */
+  /* The current tab is a crisp deep ink fill with subtle sheen. */
   .tab[aria-current="page"] {
     background: var(--color-primary);
     color: var(--color-on-primary);
     font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      0 2px 6px -2px color-mix(in srgb, var(--color-primary) 35%, transparent);
+  }
+
+  .tab[aria-current="page"] .tab__dot {
+    opacity: 1;
   }
 
   .tab[aria-current="page"] .tab__count {
     color: var(--color-on-primary);
-    opacity: 0.7;
+    opacity: 0.72;
   }
 
   @media (prefers-reduced-motion: reduce) {
