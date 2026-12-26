@@ -46,6 +46,7 @@ export interface NotesUrlState {
   tag: string | null
   date: string | null
   q: string
+  page: number
   monthYear: number | null
   monthZero: number | null
   day: string | null
@@ -76,6 +77,7 @@ export interface NotesUrlSerializableState {
   tag: string | null
   date: string | null
   q: string
+  page?: number
   calendarYear: number
   calendarMonth: number
   day: string | null
@@ -129,6 +131,14 @@ const VALID_ATT_FILTERS = new Set<AttachmentFilter>([
 ])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MONTH_RE = /^(\d{4})-(\d{2})$/
+const POSITIVE_INT_RE = /^\d+$/
+
+function parsePageParam(raw: string | null): number {
+  const trimmed = raw?.trim() ?? ""
+  if (!trimmed || !POSITIVE_INT_RE.test(trimmed)) return 1
+  const parsed = Number.parseInt(trimmed, 10)
+  return Number.isFinite(parsed) && parsed >= 1 ? Math.min(parsed, 10_000) : 1
+}
 
 function parseFilterTokens(raw: string | null): Set<string> {
   const tokens = new Set<string>()
@@ -177,6 +187,7 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
   const date = rawDate && DATE_RE.test(rawDate) ? rawDate : null
 
   const q = (params.get("q") ?? "").trim()
+  const page = view === "timeline" ? parsePageParam(params.get("page")) : 1
 
   const rawMonth = params.get("month")?.trim() || null
   let monthYear: number | null = null
@@ -254,6 +265,7 @@ export function parseNotesUrlState(input: string | URLSearchParams): NotesUrlSta
     tag,
     date,
     q,
+    page,
     monthYear,
     monthZero,
     day,
@@ -314,6 +326,14 @@ export function buildNotesUrlSearchParams(
   const trimmedQ = state.q.trim()
   if (trimmedQ) {
     params.set("q", trimmedQ)
+  }
+  if (
+    state.view === "timeline" &&
+    typeof state.page === "number" &&
+    Number.isFinite(state.page) &&
+    Math.floor(state.page) > 1
+  ) {
+    params.set("page", String(Math.min(Math.floor(state.page), 10_000)))
   }
   if (
     state.calendarYear !== referenceDate.getFullYear() ||

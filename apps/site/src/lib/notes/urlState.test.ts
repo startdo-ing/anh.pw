@@ -17,6 +17,7 @@ describe("notes URL view-state helpers", () => {
       tag: null,
       date: null,
       q: "",
+      page: 1,
       monthYear: null,
       monthZero: null,
       day: null,
@@ -51,6 +52,7 @@ describe("notes URL view-state helpers", () => {
       tag: "roadmap",
       date: null,
       q: "",
+      page: 1,
       monthYear: 2026,
       monthZero: 10,
       day: "2026-11-11",
@@ -471,5 +473,48 @@ describe("notes URL view-state helpers", () => {
       new Date("2026-11-30T00:00:00+07:00"),
     )
     expect(serialized.toString()).toBe("view=goals&goal=goal-42")
+  })
+
+  test("parses and serializes timeline page parameter cleanly", () => {
+    expect(parseNotesUrlState("?page=3").page).toBe(3)
+    expect(parseNotesUrlState("?view=timeline&page=5").page).toBe(5)
+    expect(parseNotesUrlState("?view=calendar&page=3").page).toBe(1)
+    expect(parseNotesUrlState("?page=0").page).toBe(1)
+    expect(parseNotesUrlState("?page=-2").page).toBe(1)
+    expect(parseNotesUrlState("?page=abc").page).toBe(1)
+    expect(parseNotesUrlState("?page=2.5").page).toBe(1)
+    expect(parseNotesUrlState("?page=999999").page).toBe(10_000)
+
+    const refDate = new Date("2026-11-30T00:00:00+07:00")
+    const baseState = {
+      view: "timeline" as const,
+      layout: "auto" as const,
+      onlyPinned: false,
+      onlyTasks: false,
+      taskScope: "agenda" as const,
+      taskPriority: null,
+      space: null,
+      tag: null,
+      date: null,
+      q: "",
+      calendarYear: 2026,
+      calendarMonth: 10,
+      day: null,
+      att: "all" as const,
+      preview: null,
+      noteId: null,
+      dialog: null,
+      editId: null,
+      sidebarCollapsed: false,
+    }
+
+    expect(buildNotesUrlSearchParams({ ...baseState, page: 1 }, refDate).toString()).toBe("")
+    expect(buildNotesUrlSearchParams({ ...baseState, page: 4 }, refDate).toString()).toBe("page=4")
+    expect(
+      buildNotesUrlSearchParams({ ...baseState, view: "calendar", page: 4 }, refDate).toString(),
+    ).toBe("view=calendar")
+    expect(
+      parseNotesUrlState(buildNotesUrlSearchParams({ ...baseState, page: 4 }, refDate)).page,
+    ).toBe(4)
   })
 })

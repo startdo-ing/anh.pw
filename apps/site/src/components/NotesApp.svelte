@@ -55,6 +55,7 @@
     writeAutoReloadGuard,
     writePendingPwaUpdate,
   } from "../lib/notes/pwaUpdate"
+  import { paginate } from "../lib/dash/listParams"
   import { getMessages, resolveLocale } from "../lib/i18n"
   import {
     buildNotesQueryParams,
@@ -63,8 +64,6 @@
     filterAndSortMemos,
     getUnspacedNoteCount,
     isMemoContentOverflowing,
-    mergeAndSortMemos,
-    mergePreservingPagedTail,
     NOTES_PAGE_SIZE,
     partitionMobilePinnedMemos,
     resolveActiveSidebarStats,
@@ -237,13 +236,13 @@
     restorePersonMentionPlaceholders,
     substitutePersonMentionPlaceholders,
   } from "../lib/relationships/mentions"
+  import NotesPaginationBar from "./NotesPaginationBar.svelte"
   import NotesTasksView from "./NotesTasksView.svelte"
   import NotesTrashView from "./NotesTrashView.svelte"
   import PersonDossierDrawer from "./PersonDossierDrawer.svelte"
   import PersonEditorModal from "./PersonEditorModal.svelte"
   import PersonMentionHoverCard from "./PersonMentionHoverCard.svelte"
   import PinnedNotesSheet from "./PinnedNotesSheet.svelte"
-  import VirtualWindow from "./VirtualWindow.svelte"
   import ScheduleItemModal from "./ScheduleItemModal.svelte"
   import NotesAppUtilities from "./NotesAppUtilities.svelte"
   import NotesPrimaryViewTabs from "./NotesPrimaryViewTabs.svelte"
@@ -267,6 +266,7 @@
     initialMemos: MemoItem[]
     initialStats: MemosStats
     initialFilteredTotal?: number
+    initialPage?: number
     initialUrlSearch?: string
     initialAttachments?: {
       items: NoteAttachmentItem[]
@@ -310,6 +310,7 @@
     initialMemos,
     initialStats,
     initialFilteredTotal,
+    initialPage,
     initialUrlSearch = "",
     initialAttachments,
     initialCalendar,
@@ -355,24 +356,25 @@
   let memos = $state.raw<MemoItem[]>(sortMemos(initialMemos))
   let stats = $state<MemosStats>(initialStats)
   let filteredTotal = $state<number>(initialFilteredTotal ?? initialStats.total)
+  let currentPage = $state<number>(
+    initialPage ??
+      paginate(initialFilteredTotal ?? initialStats.total, initialUrlState.page, NOTES_PAGE_SIZE)
+        .page,
+  )
   let newContent = $state("")
   let newVisibility = $state<"private" | "protected" | "public">("private")
   let newSpace = $state("")
   let newIsPinned = $state(false)
   let isSubmitting = $state(false)
   let isUploadingImage = $state(false)
-  let isLoadingMore = $state(false)
   let isFiltering = $state(false)
-  let loadMoreError = $state(false)
-  let hasExhaustedMore = $state(false)
+  let paginationError = $state(false)
 
   let latestFetchSeq = 0
   let activeFetchController: AbortController | null = null
-  let activeLoadMoreController: AbortController | null = null
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
   let feedScrollEl = $state<HTMLElement | null>(null)
-  let loadMoreSentinelEl = $state<HTMLDivElement | null>(null)
 
   // Primary Views: timeline | tasks | calendar | attachments
   let activeView = $state<NotesPrimaryView>(initialUrlState.view)
@@ -879,6 +881,7 @@
         tag: activeTag,
         date: activeDate,
         q: searchQuery,
+        page: activeView === "timeline" ? currentPage : 1,
         calendarYear,
         calendarMonth,
         day: calendarSelectedDate,
@@ -1132,8 +1135,7 @@
   function openTimelineDateFromLife(dateStr: string) {
     activeView = "timeline"
     activeDate = dateStr
-    syncUrl("push")
-    void fetchMemos()
+    applyFilterChange({ historyMode: "push" })
   }
 
   function setSelectedGoalId(goalId: string | null) {
@@ -2151,6 +2153,9 @@
       clearTimeout(searchDebounceTimer)
       searchDebounceTimer = null
     }
+    if (activeView === "timeline") {
+      currentPage = 1
+    }
     if (!options.skipUrlSync) {
       syncUrl(options.historyMode ?? "replace")
     }
@@ -2163,11 +2168,17 @@
     } else if (activeView === "trash") {
       void fetchTrashMemos()
     } else if (activeView === "timeline") {
-      void fetchMemos({ resetPagination: true, filtering: true })
+      if (feedScrollEl) {
+        feedScrollEl.scrollTo({ top: 0, behavior: "auto" })
+      }
+      void fetchMemos({ page: 1, filtering: true })
     }
   }
 
   function handleSearchInput() {
+    if (activeView === "timeline") {
+      currentPage = 1
+    }
     syncUrl("replace")
     if (activeView === "attachments") return
     if (searchDebounceTimer) {
@@ -2182,7 +2193,10 @@
       } else if (activeView === "trash") {
         void fetchTrashMemos()
       } else if (activeView === "timeline") {
-        void fetchMemos({ resetPagination: true, filtering: true })
+        if (feedScrollEl) {
+          feedScrollEl.scrollTo({ top: 0, behavior: "auto" })
+        }
+        void fetchMemos({ page: 1, filtering: true })
       }
     }, 220)
   }
@@ -2223,53 +2237,13 @@
       searchQuery,
     }),
   )
-  const hasMoreMemos = $derived(
-    !isLoading && !isFiltering && !hasExhaustedMore && filteredMemos.length < filteredTotal,
+  const timelinePagination = $derived(paginate(filteredTotal, currentPage, NOTES_PAGE_SIZE))
+  const showTimelinePagination = $derived(
+    activeView === "timeline" && !isPasscodeGateActive && offlineView !== activeView,
   )
   const hasMorePinnedOnServer = $derived(
-    hasMoreMemos && Boolean(filteredMemos[filteredMemos.length - 1]?.isPinned),
+    timelinePagination.hasNext && Boolean(filteredMemos[filteredMemos.length - 1]?.isPinned),
   )
-
-  const LOAD_MORE_ROOT_MARGIN_PX = 500
-  let scrollLoadCheckRaf: number | null = null
-
-  function isLoadMoreSentinelNearViewport(): boolean {
-    if (activeView !== "timeline" || !feedScrollEl || !loadMoreSentinelEl) return false
-    if (isFiltering || isLoading || isLoadingMore || loadMoreError || !hasMoreMemos) return false
-    const rootRect = feedScrollEl.getBoundingClientRect()
-    const sentinelRect = loadMoreSentinelEl.getBoundingClientRect()
-    if (rootRect.height <= 0) return false
-    return sentinelRect.top <= rootRect.bottom + LOAD_MORE_ROOT_MARGIN_PX
-  }
-
-  function scheduleLoadMoreCheck() {
-    if (scrollLoadCheckRaf !== null || typeof requestAnimationFrame === "undefined") return
-    scrollLoadCheckRaf = requestAnimationFrame(() => {
-      scrollLoadCheckRaf = null
-      if (isLoadMoreSentinelNearViewport()) {
-        void loadMoreMemos()
-      }
-    })
-  }
-
-  $effect(() => {
-    void mobilePinnedPartition.feedMemos.length
-    if (activeView !== "timeline" || !feedScrollEl || !loadMoreSentinelEl || !hasMoreMemos) return
-    if (typeof IntersectionObserver !== "undefined") {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          if (entries[0]?.isIntersecting) {
-            void loadMoreMemos()
-          }
-        },
-        { root: feedScrollEl, rootMargin: `${LOAD_MORE_ROOT_MARGIN_PX}px 0px` },
-      )
-      observer.observe(loadMoreSentinelEl)
-      scheduleLoadMoreCheck()
-      return () => observer.disconnect()
-    }
-    scheduleLoadMoreCheck()
-  })
 
   // Derived Column Count & Left-to-Right Fluid Masonry Data
   let columnCount = $derived.by(() => {
@@ -2287,6 +2261,16 @@
     return 4
   })
 
+  const columnsData = $derived.by(() => {
+    const count = columnCount
+    const cols: MemoItem[][] = Array.from({ length: count }, () => [])
+    const list = mobilePinnedPartition.feedMemos
+    list.forEach((memo, index) => {
+      cols[index % count]!.push(memo)
+    })
+    return cols
+  })
+
   function applyUrlStateFromSearch(search: string) {
     const next = parseNotesUrlState(search)
     const nextMonthYear = next.monthYear ?? calendarNow.getFullYear()
@@ -2300,6 +2284,7 @@
       activeTag !== next.tag ||
       activeDate !== next.date ||
       searchQuery !== next.q
+    const pageChanged = next.view === "timeline" && currentPage !== next.page
 
     activeView = next.view
     if (next.layout) {
@@ -2326,6 +2311,7 @@
     activeTag = next.tag
     activeDate = next.date
     searchQuery = next.q
+    currentPage = next.page
     calendarYear = nextMonthYear
     calendarMonth = nextMonthZero
     calendarSelectedDate = next.day
@@ -2380,7 +2366,7 @@
       closeNoteModal({ skipUrlSync: true })
     }
 
-    if (viewChanged || filtersChanged || (next.view === "calendar" && monthChanged)) {
+    if (viewChanged || filtersChanged || pageChanged || (next.view === "calendar" && monthChanged)) {
       if (next.view === "calendar") {
         void fetchCalendarMemos()
       } else if (next.view === "tasks") {
@@ -2390,7 +2376,10 @@
       } else if (isNotesModuleView(next.view)) {
         // Module views load their own data.
       } else {
-        void fetchMemos({ resetPagination: true, filtering: true })
+        if (pageChanged && feedScrollEl) {
+          feedScrollEl.scrollTo({ top: 0, behavior: "auto" })
+        }
+        void fetchMemos({ page: next.page, filtering: true })
       }
     }
   }
@@ -2620,17 +2609,12 @@
       if (updateInterval) clearInterval(updateInterval)
       if (updateFallbackTimer) clearTimeout(updateFallbackTimer)
       activeFetchController?.abort()
-      activeLoadMoreController?.abort()
       activeTasksController?.abort()
       activeCalendarController?.abort()
       activeAttachmentsController?.abort()
       activeTrashController?.abort()
       clipboardUploadController?.abort()
       if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
-      if (scrollLoadCheckRaf !== null && typeof cancelAnimationFrame !== "undefined") {
-        cancelAnimationFrame(scrollLoadCheckRaf)
-        scrollLoadCheckRaf = null
-      }
     }
   })
 
@@ -3359,17 +3343,16 @@
   }
 
   async function fetchMemos(
-    options: { silent?: boolean; resetPagination?: boolean; filtering?: boolean } = {},
+    options: { silent?: boolean; page?: number; filtering?: boolean } = {},
   ) {
     const seq = ++latestFetchSeq
     activeFetchController?.abort()
-    activeLoadMoreController?.abort()
-    activeLoadMoreController = null
-    isLoadingMore = false
-    loadMoreError = false
-    hasExhaustedMore = false
+    paginationError = false
     const controller = new AbortController()
     activeFetchController = controller
+
+    const targetPage = Math.max(1, Math.floor(options.page ?? currentPage) || 1)
+    const offset = (targetPage - 1) * NOTES_PAGE_SIZE
 
     if (options.filtering) {
       isFiltering = true
@@ -3378,10 +3361,10 @@
     }
 
     try {
-      const refreshLimit = options.resetPagination
-        ? NOTES_PAGE_SIZE
-        : Math.min(Math.max(memos.length, NOTES_PAGE_SIZE), 200)
-      const params = buildNotesQueryParams(getTimelineFilterOptions(), { limit: refreshLimit })
+      const params = buildNotesQueryParams(getTimelineFilterOptions(), {
+        limit: NOTES_PAGE_SIZE,
+        offset,
+      })
 
       const res = await fetch(`/api/notes?${params.toString()}`, {
         signal: controller.signal,
@@ -3390,89 +3373,69 @@
       const data = await res.json()
       if (seq !== latestFetchSeq) return
 
+      const nextTotal =
+        typeof data.filteredTotal === "number" ? data.filteredTotal : data.stats.total
+      const nextPageCount = Math.max(1, Math.ceil(Math.max(0, nextTotal) / NOTES_PAGE_SIZE))
+
+      if (targetPage > nextPageCount) {
+        currentPage = nextPageCount
+        filteredTotal = nextTotal
+        stats = data.stats
+        syncUrl("replace")
+        activeFetchController = null
+        await fetchMemos({ ...options, page: nextPageCount })
+        return
+      }
+
       const incomingMemos = Array.isArray(data.memos) ? (data.memos as MemoItem[]) : []
-      memos =
-        !options.resetPagination && memos.length > 200
-          ? mergePreservingPagedTail(memos, incomingMemos, 200)
-          : sortMemos(incomingMemos)
+      currentPage = targetPage
+      memos = sortMemos(incomingMemos)
       stats = data.stats
-      filteredTotal = typeof data.filteredTotal === "number" ? data.filteredTotal : data.stats.total
+      filteredTotal = nextTotal
+      paginationError = false
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
       if (seq !== latestFetchSeq) return
-      toast.error("Could not refresh notes")
+      paginationError = true
+      toast.error("Could not load notes")
     } finally {
       if (seq === latestFetchSeq) {
         isFiltering = false
         isLoading = false
         activeFetchController = null
-        await tick()
-        scheduleLoadMoreCheck()
       }
     }
   }
 
-  async function loadMoreMemos(options: { manual?: boolean } = {}) {
-    if (
-      isLoadingMore ||
-      isFiltering ||
-      hasExhaustedMore ||
-      filteredMemos.length >= filteredTotal
-    ) {
-      return
+  function goToPage(targetPage: number) {
+    const clamped = Math.min(
+      Math.max(1, Math.floor(targetPage) || 1),
+      timelinePagination.pageCount,
+    )
+    if (clamped === currentPage && !paginationError) return
+    currentPage = clamped
+    syncUrl("push")
+    if (feedScrollEl) {
+      feedScrollEl.scrollTo({ top: 0, behavior: "smooth" })
     }
-    if (!options.manual && loadMoreError) return
-
-    const seq = latestFetchSeq
-    activeLoadMoreController?.abort()
-    const controller = new AbortController()
-    activeLoadMoreController = controller
-    isLoadingMore = true
-    loadMoreError = false
-
-    try {
-      const params = buildNotesQueryParams(getTimelineFilterOptions(), {
-        limit: NOTES_PAGE_SIZE,
-        offset: filteredMemos.length,
-      })
-      const res = await fetch(`/api/notes?${params.toString()}`, {
-        signal: controller.signal,
-      })
-      if (!res.ok) throw new Error("Failed to load older notes")
-      const data = await res.json()
-      if (seq !== latestFetchSeq) return
-
-      const incomingMemos = Array.isArray(data.memos) ? (data.memos as MemoItem[]) : []
-      const prevCount = memos.length
-      memos = mergeAndSortMemos(memos, incomingMemos)
-      stats = data.stats
-      filteredTotal = typeof data.filteredTotal === "number" ? data.filteredTotal : data.stats.total
-
-      if (incomingMemos.length < NOTES_PAGE_SIZE || memos.length <= prevCount) {
-        hasExhaustedMore = true
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return
-      if (seq !== latestFetchSeq) return
-      loadMoreError = true
-      toast.error("Could not load older notes")
-    } finally {
-      if (activeLoadMoreController === controller) {
-        activeLoadMoreController = null
-        isLoadingMore = false
-      }
-      if (seq === latestFetchSeq && !loadMoreError && hasMoreMemos) {
-        await tick()
-        if (isLoadMoreSentinelNearViewport()) {
-          void loadMoreMemos()
-        }
-      }
-    }
+    void fetchMemos({ page: clamped, filtering: true })
   }
 
   function applyCreatedMemo(created: MemoItem) {
     const isCreatedInLockedSpace = Boolean(created.space && lockedSpaceSet.has(created.space))
-    memos = sortMemos([created, ...memos])
+    const matchesCurrentFilter =
+      filterAndSortMemos([created], getTimelineFilterOptions()).length > 0
+    if (matchesCurrentFilter) {
+      filteredTotal += 1
+      if (currentPage === 1) {
+        memos = sortMemos([created, ...memos]).slice(0, NOTES_PAGE_SIZE)
+      } else {
+        currentPage = 1
+        syncUrl("replace")
+        memos = [created]
+        feedScrollEl?.scrollTo({ top: 0, behavior: "smooth" })
+      }
+    }
     if (
       (activeView === "calendar" || calendarMemos.length > 0) &&
       (!isCreatedInLockedSpace || activeSpace === created.space)
@@ -3493,9 +3456,6 @@
         pinnedCount: created.isPinned ? stats.pinnedCount + 1 : stats.pinnedCount,
         tasksCount: isTaskMemo(created) ? stats.tasksCount + 1 : stats.tasksCount,
       }
-    }
-    if (filterAndSortMemos([created], getTimelineFilterOptions()).length > 0) {
-      filteredTotal += 1
     }
   }
 
@@ -4036,7 +3996,7 @@
       if (data?.memo) {
         syncMemoAcrossViews(data.memo)
       }
-      if (filterOnlyPinned) {
+      if (filterOnlyPinned || currentPage > 1 || timelinePagination.pageCount > 1) {
         void fetchMemos({ silent: true })
       }
     } catch {
@@ -6668,11 +6628,12 @@
       </div>
     </aside>
 
-    <!-- Center / Main: Feed / Calendar / Attachments (The ONLY element that scrolls!) -->
+    <!-- Center / Main: Feed / Calendar / Attachments + sticky bottom pagination -->
+    <div class="feed-pane">
     <main
       bind:this={feedScrollEl}
-      onscroll={scheduleLoadMoreCheck}
       class="feed-column"
+      class:has-pagination={showTimelinePagination}
       class:view-single={(activeView === "timeline" || activeView === "tasks" || activeView === "trash") && viewMode === "single"}
       class:view-calendar={activeView === "calendar"}
       class:view-life={activeView === "life"}
@@ -7081,21 +7042,19 @@
         {/if}
 
         {#if mobilePinnedPartition.isGrouped && mobilePinnedPartition.feedMemos.length === 0}
-          {#if !hasMoreMemos}
-            <div class="empty-state mobile-only-pinned-empty">
-              <p>
-                All {mobilePinnedPartition.pinnedMemos.length}
-                {mobilePinnedPartition.pinnedMemos.length === 1 ? "note" : "notes"} here are pinned.
-              </p>
-              <button
-                type="button"
-                class="mobile-only-pinned-btn"
-                onclick={() => (isPinnedSheetOpen = true)}
-              >
-                View pinned
-              </button>
-            </div>
-          {/if}
+          <div class="empty-state mobile-only-pinned-empty">
+            <p>
+              All {mobilePinnedPartition.pinnedMemos.length}
+              {mobilePinnedPartition.pinnedMemos.length === 1 ? "note" : "notes"} on this page are pinned.
+            </p>
+            <button
+              type="button"
+              class="mobile-only-pinned-btn"
+              onclick={() => (isPinnedSheetOpen = true)}
+            >
+              View pinned
+            </button>
+          </div>
         {:else}
           {#snippet timelineMemoCard(memo: MemoItem)}
                 {@const isNoteTruncated = overflowingMemoIds.has(memo.id)}
@@ -7419,55 +7378,34 @@
                 </article>
           {/snippet}
 
-          <VirtualWindow
-            items={mobilePinnedPartition.feedMemos}
-            getKey={(memo) => memo.id}
-            layout="masonry"
-            {columnCount}
-            scrollRoot={feedScrollEl}
-            estimateSize={260}
-            gap={16}
-            class={viewMode === "single" ? "masonry-grid view-single" : "masonry-grid"}
-            columnClass="masonry-col"
-            attachRoot={timelineHoverController.attachContainer}
+          <div
+            class="masonry-grid"
+            class:view-single={viewMode === "single"}
+            {@attach timelineHoverController.attachContainer}
           >
-            {#snippet item(memo)}
-              {@render timelineMemoCard(memo)}
-            {/snippet}
-          </VirtualWindow>
-        {/if}
-        {#if hasMoreMemos}
-          <div class="load-more-sentinel" bind:this={loadMoreSentinelEl} aria-hidden="true"></div>
-          <div class="load-more-row" aria-live="polite">
-            {#if isLoadingMore}
-              <div class="load-more-status">
-                <span class="load-more-spinner" aria-hidden="true"></span>
-                <span>Loading older notes ({filteredMemos.length} / {filteredTotal})...</span>
+            {#each columnsData as columnMemos, colIndex (colIndex)}
+              <div class="masonry-col">
+                {#each columnMemos as memo (memo.id)}
+                  {@render timelineMemoCard(memo)}
+                {/each}
               </div>
-            {:else if loadMoreError}
-              <button
-                type="button"
-                class="load-more-btn"
-                onclick={() => void loadMoreMemos({ manual: true })}
-              >
-                Retry loading older notes ({filteredMemos.length} / {filteredTotal})
-              </button>
-            {:else}
-              <button
-                type="button"
-                class="load-more-quiet"
-                onclick={() => void loadMoreMemos({ manual: true })}
-              >
-                Load older notes ({filteredMemos.length} / {filteredTotal})
-              </button>
-            {/if}
+            {/each}
           </div>
-        {:else if !isLoading && !isFiltering && mobilePinnedPartition.feedMemos.length > 0}
-          <div class="end-marker meta" role="status">{messages["feed.endMarker"]}</div>
         {/if}
       {/if}
       {/if}
     </main>
+
+    {#if showTimelinePagination}
+      <NotesPaginationBar
+        pagination={timelinePagination}
+        isLoading={isLoading || isFiltering}
+        hasError={paginationError}
+        onPageChange={(page) => goToPage(page)}
+        onRetry={() => void fetchMemos({ page: currentPage, filtering: true })}
+      />
+    {/if}
+    </div>
   </div>
 
   <!-- Mobile Note Card Context Menu -->
@@ -8609,7 +8547,6 @@
     {copiedNoteId}
     {copiedContentNoteId}
     hasMorePinned={hasMorePinnedOnServer}
-    {isLoadingMore}
     {renderMemoHtml}
     {formatRelativeDate}
     onClose={() => (isPinnedSheetOpen = false)}
@@ -8621,7 +8558,6 @@
     onCopyNote={(m) => copyNoteContent(m.id, m.content)}
     onContentClick={handleContentClick}
     onReorderTask={(m, from, target, pos) => handleReorderTask(m.id, from, target, pos)}
-    onLoadMore={() => void loadMoreMemos({ manual: true })}
   />
 
   <LinkContextMenu target={activeLinkMenu} onClose={closeLinkContextMenu} />
@@ -9462,12 +9398,23 @@
     background: rgba(255, 255, 255, 0.06) !important;
   }
 
+  /* Center Pane: scrolling main feed + always-stuck bottom pagination bar */
+  .feed-pane {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   /* Main Feed Column (Content Block): The ONLY element that scrolls! */
   .feed-column {
     --notes-listing-gap: 1rem;
     flex: 1;
     min-width: 0;
-    height: 100%;
+    min-height: 0;
+    width: 100%;
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
@@ -9478,6 +9425,9 @@
     box-sizing: border-box;
     background: color-mix(in srgb, var(--color-neutral, #f8fafc) 60%, transparent);
     transition: padding 0.2s ease;
+  }
+  .feed-column.has-pagination {
+    padding-bottom: 1.5rem;
   }
   :global(html[data-theme="dark"]) .feed-column,
   :global(html.dark) .feed-column {
@@ -9534,7 +9484,7 @@
 
   .feed-column.view-single .composer-card,
   .feed-column.view-single .active-filters,
-  .feed-column.view-single :global(.masonry-grid) {
+  .feed-column.view-single .masonry-grid {
     width: 100%;
     max-width: none;
   }
@@ -9671,6 +9621,10 @@
         max(3rem, env(safe-area-inset-bottom, 0px));
       gap: var(--notes-listing-gap);
       overscroll-behavior: contain;
+    }
+
+    .feed-column.has-pagination {
+      padding-bottom: 1rem;
     }
 
     .feed-column.view-calendar {
@@ -10678,19 +10632,19 @@
   }
 
   /* Feed Layouts: True Left-to-Right Fluid Masonry Grid */
-  :global(.masonry-grid) {
+  .masonry-grid {
     display: flex;
     gap: var(--notes-listing-gap, 1rem);
     align-items: flex-start;
     width: 100%;
   }
 
-  :global(.masonry-grid.view-single) {
+  .masonry-grid.view-single {
     width: 100%;
     max-width: none;
   }
 
-  :global(.masonry-col) {
+  .masonry-col {
     display: flex;
     flex-direction: column;
     gap: var(--notes-listing-gap, 1rem);
@@ -10699,11 +10653,11 @@
   }
 
   @media (max-width: 679px) {
-    :global(.masonry-grid) {
+    .masonry-grid {
       flex-direction: column;
     }
 
-    :global(.masonry-col) {
+    .masonry-col {
       width: 100%;
     }
   }
@@ -13286,133 +13240,6 @@
   :global(html.dark) .memo-card.pinned {
     border-color: #38bdf8;
     background: color-mix(in srgb, #0284c7 18%, var(--color-surface, #18181b));
-  }
-
-  .load-more-sentinel {
-    width: 100%;
-    height: 1px;
-    pointer-events: none;
-  }
-
-  .load-more-row {
-    display: flex;
-    justify-content: center;
-    padding: 0.75rem 0 0.25rem;
-  }
-
-  .load-more-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.45rem 0.95rem;
-    font-size: 0.85rem;
-    font-weight: 500;
-    color: var(--color-secondary, #64748b);
-  }
-
-  .load-more-spinner {
-    width: 14px;
-    height: 14px;
-    border: 2px solid color-mix(in srgb, var(--color-secondary, #64748b) 30%, transparent);
-    border-top-color: #0284c7;
-    border-radius: 9999px;
-    animation: loadMoreSpin 0.75s linear infinite;
-  }
-
-  @keyframes loadMoreSpin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  :global(html[data-theme="dark"]) .load-more-status,
-  :global(html.dark) .load-more-status {
-    color: #94a3b8;
-  }
-
-  :global(html[data-theme="dark"]) .load-more-spinner,
-  :global(html.dark) .load-more-spinner {
-    border-top-color: #38bdf8;
-  }
-
-  .load-more-btn,
-  button.load-more-btn {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    padding: 0.5rem 1.1rem !important;
-    font-size: 0.85rem !important;
-    font-weight: 600 !important;
-    border-radius: 6px !important;
-    border: 1px solid var(--color-border, #cbd5e1) !important;
-    background: var(--color-surface, #ffffff) !important;
-    color: var(--color-primary, #0f172a) !important;
-    cursor: pointer !important;
-    transition: background 0.15s ease, border-color 0.15s ease !important;
-  }
-  .load-more-btn:hover:not(:disabled),
-  button.load-more-btn:hover:not(:disabled) {
-    border-color: #0284c7 !important;
-    color: #0369a1 !important;
-    background: #f0f9ff !important;
-  }
-  .load-more-btn:disabled,
-  button.load-more-btn:disabled {
-    opacity: 0.6 !important;
-    cursor: wait !important;
-  }
-  :global(html[data-theme="dark"]) .load-more-btn,
-  :global(html[data-theme="dark"]) button.load-more-btn,
-  :global(html.dark) .load-more-btn,
-  :global(html.dark) button.load-more-btn {
-    background: #18181b !important;
-    border-color: rgba(255, 255, 255, 0.14) !important;
-    color: #f1f5f9 !important;
-  }
-
-  .load-more-quiet,
-  button.load-more-quiet {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    padding: 0.4rem 0.9rem !important;
-    font-size: 0.82rem !important;
-    font-weight: 500 !important;
-    border-radius: 6px !important;
-    border: none !important;
-    background: transparent !important;
-    color: var(--color-secondary, #64748b) !important;
-    cursor: pointer !important;
-    transition: background 0.15s ease, color 0.15s ease !important;
-  }
-  .load-more-quiet:hover,
-  button.load-more-quiet:hover {
-    color: var(--color-primary, #0f172a) !important;
-    background: color-mix(in srgb, var(--color-secondary, #64748b) 10%, transparent) !important;
-  }
-  :global(html[data-theme="dark"]) .load-more-quiet,
-  :global(html[data-theme="dark"]) button.load-more-quiet,
-  :global(html.dark) .load-more-quiet,
-  :global(html.dark) button.load-more-quiet {
-    color: #94a3b8 !important;
-  }
-  :global(html[data-theme="dark"]) .load-more-quiet:hover,
-  :global(html[data-theme="dark"]) button.load-more-quiet:hover,
-  :global(html.dark) .load-more-quiet:hover,
-  :global(html.dark) button.load-more-quiet:hover {
-    color: #f1f5f9 !important;
-    background: rgba(255, 255, 255, 0.08) !important;
-  }
-
-  .end-marker {
-    text-align: center;
-    padding: 1.25rem 0 0.5rem;
-    font-size: 0.85rem;
-    color: var(--color-secondary, #64748b);
-  }
-  :global(html[data-theme="dark"]) .end-marker,
-  :global(html.dark) .end-marker {
-    color: #94a3b8;
   }
 
   .mobile-pinned-strip {

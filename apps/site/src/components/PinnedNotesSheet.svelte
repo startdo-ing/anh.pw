@@ -7,7 +7,6 @@
   import { toast } from "../lib/toast"
   import { closeDialogSmoothly, copyToClipboard, wireDialogDismiss } from "../lib/ui/overlay"
   import LinkHoverCard from "./LinkHoverCard.svelte"
-  import VirtualWindow from "./VirtualWindow.svelte"
 
   interface Props {
     open: boolean
@@ -15,7 +14,6 @@
     copiedNoteId: string | null
     copiedContentNoteId?: string | null
     hasMorePinned?: boolean
-    isLoadingMore?: boolean
     renderMemoHtml: (content: string) => string
     formatRelativeDate: (isoStr: string | Date) => string
     onClose: () => void
@@ -32,7 +30,6 @@
       targetIndex: number,
       position: TaskDropPosition,
     ) => Promise<void> | void
-    onLoadMore?: () => void
   }
 
   const {
@@ -41,7 +38,6 @@
     copiedNoteId,
     copiedContentNoteId = null,
     hasMorePinned = false,
-    isLoadingMore = false,
     renderMemoHtml,
     formatRelativeDate,
     onClose,
@@ -53,7 +49,6 @@
     onCopyNote,
     onContentClick,
     onReorderTask,
-    onLoadMore,
   }: Props = $props()
 
   let dialogEl = $state<HTMLDialogElement | null>(null)
@@ -166,14 +161,7 @@
     </header>
 
     <div class="pinned-sheet-body" {@attach linkHoverController.attachContainer}>
-      <VirtualWindow
-        items={memos}
-        getKey={(memo) => memo.id}
-        layout="list"
-        estimateSize={180}
-        gap={12}
-      >
-        {#snippet item(memo)}
+      {#each memos as memo (memo.id)}
         {@const isContentCopied =
           copiedContentNoteId === memo.id || localCopiedId === memo.id}
         <article class="pinned-sheet-card">
@@ -294,19 +282,7 @@
             {@html renderMemoHtml(memo.content)}
           </div>
         </article>
-        {/snippet}
-      </VirtualWindow>
-
-      {#if hasMorePinned && onLoadMore}
-        <button
-          type="button"
-          class="pinned-load-more-btn"
-          disabled={isLoadingMore}
-          onclick={onLoadMore}
-        >
-          {isLoadingMore ? "Loading more pinned notes..." : "Load more pinned notes"}
-        </button>
-      {/if}
+      {/each}
     </div>
   </div>
 
@@ -682,26 +658,5 @@
     font-size: 0.92rem;
     line-height: 1.55;
     word-break: break-word;
-  }
-
-  .pinned-load-more-btn,
-  button.pinned-load-more-btn {
-    align-self: center !important;
-    padding: 0.45rem 0.9rem !important;
-    border-radius: 6px !important;
-    border: 1px solid var(--color-border, #cbd5e1) !important;
-    background: transparent !important;
-    color: var(--color-secondary, #475569) !important;
-    font-size: 0.8rem !important;
-    font-weight: 600 !important;
-    cursor: pointer !important;
-    touch-action: manipulation;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
-  .pinned-load-more-btn:disabled {
-    opacity: 0.6;
-    cursor: default !important;
   }
 </style>

@@ -3,6 +3,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro"
 import KnowledgeGraphOverlay from "../../components/KnowledgeGraphOverlay.svelte"
 import NotesApp from "../../components/NotesApp.svelte"
 import { CACHE_NO_STORE } from "../../lib/http/cacheControl"
+import { paginate } from "../../lib/dash/listParams"
 import { periodKeyForDate } from "../../lib/journal/periods"
 import { parseUniqueKnowledgeRefs } from "../../lib/knowledge/refs"
 import { listGoals } from "../../lib/models/goals"
@@ -26,6 +27,7 @@ import {
   listPeople,
   listScheduleItemsWithPeople,
 } from "../../lib/models/relationships"
+import { NOTES_PAGE_SIZE } from "../../lib/notes/listing"
 import { getNotesSettingsOrDefaults, parseNotesSettings } from "../../lib/notes/settings"
 import { parseNotesUrlState } from "../../lib/notes/urlState"
 import { SHELL_REQUEST_HEADER } from "../../lib/offline/cachePolicy"
@@ -76,8 +78,16 @@ const initialCalendarMonth =
     ? `${urlState.monthYear}-${String(urlState.monthZero + 1).padStart(2, "0")}`
     : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
 
+const requestedTimelinePage = urlState.view === "timeline" ? urlState.page : 1
+const requestedTimelineOffset = (requestedTimelinePage - 1) * NOTES_PAGE_SIZE
+
 const loadOwnerData = () => Promise.all([
-  listMemos({ ...filterOptions, excludeCompleted: true, limit: 50 }),
+  listMemos({
+    ...filterOptions,
+    excludeCompleted: true,
+    limit: NOTES_PAGE_SIZE,
+    offset: requestedTimelineOffset,
+  }),
   countMemos({ ...filterOptions, excludeCompleted: true }),
   getMemosStats(),
   urlState.view === "attachments"
@@ -167,8 +177,17 @@ const loadOwnerData = () => Promise.all([
 
 const shell = isShell ? await loadShellData() : null
 const owner = shell ? null : await loadOwnerData()
-const initialMemos = owner?.[0] ?? []
 const initialFilteredTotal = owner?.[1] ?? 0
+const initialPagination = paginate(initialFilteredTotal, requestedTimelinePage, NOTES_PAGE_SIZE)
+const initialMemos =
+  !shell && initialPagination.page !== requestedTimelinePage && initialFilteredTotal > 0
+    ? await listMemos({
+        ...filterOptions,
+        excludeCompleted: true,
+        limit: NOTES_PAGE_SIZE,
+        offset: initialPagination.offset,
+      })
+    : (owner?.[0] ?? [])
 const initialStats = owner?.[2] ?? (shell as NonNullable<typeof shell>).stats
 const initialAttachments = owner?.[3]
 const initialCalendar = owner?.[4]
@@ -211,6 +230,7 @@ const initialResolvedRefs =
     initialMemos={initialMemos}
     initialStats={initialStats}
     initialFilteredTotal={initialFilteredTotal}
+    initialPage={initialPagination.page}
     initialUrlSearch={initialUrlSearch}
     initialAttachments={initialAttachments}
     initialCalendar={initialCalendar}
