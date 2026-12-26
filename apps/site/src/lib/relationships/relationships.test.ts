@@ -5,8 +5,11 @@ import {
   formatBirthdayLabel,
   getInitials,
   inferLegacyCategoryFromTags,
+  isPersonGender,
   legacyCategoryToTag,
   normalizeAssetTags,
+  PERSON_GENDER_META,
+  PERSON_GENDERS,
   type PersonSummaryDto,
   type ScheduleItemDto,
 } from "./peopleHelpers"
@@ -17,6 +20,9 @@ function makePerson(overrides: Partial<PersonSummaryDto> = {}): PersonSummaryDto
     id: overrides.id ?? "p-1",
     name: overrides.name ?? "Lan Nguyen",
     nickname: overrides.nickname ?? null,
+    salutation: overrides.salutation ?? null,
+    gender: overrides.gender ?? null,
+    isPinned: overrides.isPinned ?? false,
     avatarUrl: overrides.avatarUrl ?? null,
     avatarMediaAssetId: overrides.avatarMediaAssetId ?? null,
     circle: overrides.circle ?? "close",
@@ -404,5 +410,40 @@ describe("scheduleResolver", () => {
     const tripIcs = buildScheduleIcs(trip)
     expect(tripIcs).toContain("DTSTART;VALUE=DATE:20261220\r\n")
     expect(tripIcs).toContain("DTEND;VALUE=DATE:20261223\r\n")
+  })
+})
+
+describe("isPersonGender", () => {
+  test("accepts valid gender values and rejects unknown values", () => {
+    for (const gender of PERSON_GENDERS) {
+      expect(isPersonGender(gender)).toBe(true)
+      expect(PERSON_GENDER_META[gender].label.length).toBeGreaterThan(0)
+      expect(PERSON_GENDER_META[gender].symbol.length).toBeGreaterThan(0)
+    }
+    expect(isPersonGender("")).toBe(false)
+    expect(isPersonGender("unknown")).toBe(false)
+    expect(isPersonGender(null)).toBe(false)
+    expect(isPersonGender(undefined)).toBe(false)
+  })
+
+  test("formatBirthdayLabel appends age when birthdayYear and todayDateStr are given", () => {
+    expect(
+      formatBirthdayLabel(
+        { birthdayMonth: 5, birthdayDay: 12, birthdayYear: 1995, birthdayIsLunar: false },
+        "2026-12-26",
+      ),
+    ).toBe("12/05/1995 (31)")
+    expect(
+      formatBirthdayLabel(
+        { birthdayMonth: 12, birthdayDay: 30, birthdayYear: 1995, birthdayIsLunar: false },
+        "2026-12-26",
+      ),
+    ).toBe("30/12/1995 (30)")
+    expect(
+      formatBirthdayLabel(
+        { birthdayMonth: 8, birthdayDay: 15, birthdayYear: 1990, birthdayIsLunar: true },
+        "2026-12-26",
+      ),
+    ).toBe("15/08/1990 ÂL (36)")
   })
 })

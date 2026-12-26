@@ -12,6 +12,7 @@
     MR_STATUS_META,
     normalizeAssetTags,
     PERSON_CIRCLE_META,
+    PERSON_GENDER_META,
     type PersonAssetDto,
     type PersonFactKind,
     type PersonJournalMentionDto,
@@ -129,7 +130,7 @@
   const peopleById = $derived(new Map(allPeople.map((p) => [p.id, p])))
 
   const warmth = $derived(person ? computePersonWarmth(person, todayDateStr) : null)
-  const bday = $derived(person ? formatBirthdayLabel(person) : null)
+  const bday = $derived(person ? formatBirthdayLabel(person, todayDateStr) : null)
   const introducer = $derived(
     person?.introducedByPersonId ? (peopleById.get(person.introducedByPersonId) ?? null) : null,
   )
@@ -923,7 +924,12 @@
             />
           </div>
           <div class="pd-head-text">
-            <h2 class="pd-name">{person.name}</h2>
+            <h2 class="pd-name">
+              {#if person.salutation}
+                <span class="pd-salutation">{person.salutation}</span>
+              {/if}
+              {person.name}
+            </h2>
             {#if person.nickname}
               <div class="pd-sub">Called: {person.nickname}</div>
             {/if}
@@ -1028,6 +1034,11 @@
               <p class="pd-muted">No visual cue recorded yet.</p>
             {/if}
             <div class="pd-meta-chips">
+              {#if person.gender}
+                <span class="pd-chip pd-gender-chip" data-gender={person.gender}>
+                  {PERSON_GENDER_META[person.gender].symbol} {PERSON_GENDER_META[person.gender].label}
+                </span>
+              {/if}
               <span class="pd-chip">
                 {PERSON_CIRCLE_META[person.circle].icon} {PERSON_CIRCLE_META[person.circle].label}
               </span>
@@ -1978,6 +1989,30 @@
   .pd-warmth[data-status="drifting"] {
     border-color: rgba(220, 38, 38, 0.4);
     color: #dc2626;
+  }
+
+  .pd-salutation {
+    font-weight: 600;
+    color: var(--color-secondary);
+    margin-right: 0.2rem;
+  }
+
+  .pd-gender-chip[data-gender="male"] {
+    background: var(--color-accent-cobalt-soft);
+    border-color: color-mix(in oklab, var(--color-accent-cobalt) 28%, transparent);
+    color: var(--color-accent-cobalt);
+  }
+
+  .pd-gender-chip[data-gender="female"] {
+    background: var(--color-accent-rose-soft);
+    border-color: color-mix(in oklab, var(--color-accent-rose) 28%, transparent);
+    color: var(--color-accent-rose);
+  }
+
+  .pd-gender-chip[data-gender="other"] {
+    background: var(--color-accent-violet-soft);
+    border-color: color-mix(in oklab, var(--color-accent-violet) 28%, transparent);
+    color: var(--color-accent-violet);
   }
 
   .pd-kv {

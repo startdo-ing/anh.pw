@@ -91,6 +91,9 @@ export function person(partial: Partial<PersonSummaryDto> & { name: string }): P
   return {
     id: nextId("person"),
     nickname: null,
+    salutation: null,
+    gender: null,
+    isPinned: false,
     avatarUrl: null,
     avatarMediaAssetId: null,
     circle: "close",

@@ -12,7 +12,11 @@
     getInitials,
     PERSON_CIRCLE_META,
     PERSON_CIRCLES,
+    PERSON_GENDER_META,
+    PERSON_GENDERS,
+    PERSON_SALUTATION_PRESETS,
     type PersonCircle,
+    type PersonGender,
     type PersonQuickFact,
     type PersonSummaryDto,
   } from "../lib/relationships/peopleHelpers"
@@ -93,6 +97,9 @@
   let editingId = $state<string | null>(null)
   let name = $state("")
   let nickname = $state("")
+  let salutation = $state("")
+  let gender = $state<PersonGender | "">("")
+  let isPinned = $state(false)
   let avatarUrl = $state("")
   let avatarMediaAssetId = $state<string | null>(null)
   let circle = $state<PersonCircle>("close")
@@ -128,6 +135,9 @@
     editingId = null
     name = prefillName
     nickname = ""
+    salutation = ""
+    gender = ""
+    isPinned = false
     avatarUrl = ""
     avatarMediaAssetId = null
     circle = "close"
@@ -153,6 +163,9 @@
     editingId = person.id
     name = person.name
     nickname = person.nickname ?? ""
+    salutation = person.salutation ?? ""
+    gender = person.gender ?? ""
+    isPinned = person.isPinned
     avatarUrl = person.avatarUrl ?? ""
     avatarMediaAssetId = person.avatarMediaAssetId ?? null
     circle = person.circle
@@ -246,6 +259,9 @@
     const payload = {
       name: cleanName,
       nickname: nickname.trim() || null,
+      salutation: salutation.trim() || null,
+      gender: gender || null,
+      isPinned,
       avatarUrl: avatarUrl.trim() || null,
       avatarMediaAssetId,
       circle,
@@ -456,10 +472,42 @@
               </div>
             </div>
 
-            <label class="pm-field">
-              <span>Avatar Image URL (optional)</span>
-              <input type="url" bind:value={avatarUrl} placeholder="https://..." />
-            </label>
+            <div class="pm-grid-2">
+              <label class="pm-field">
+                <span>How to Address (Xưng hô)</span>
+                <input
+                  type="text"
+                  list="person-salutation-presets"
+                  bind:value={salutation}
+                  placeholder="e.g. Anh, Chị, Em, Bạn, Dr."
+                />
+                <datalist id="person-salutation-presets">
+                  {#each PERSON_SALUTATION_PRESETS as preset (preset)}
+                    <option value={preset}></option>
+                  {/each}
+                </datalist>
+              </label>
+              <label class="pm-field">
+                <span>Gender</span>
+                <select bind:value={gender}>
+                  <option value="">— Unspecified —</option>
+                  {#each PERSON_GENDERS as g (g)}
+                    <option value={g}>{PERSON_GENDER_META[g].symbol} {PERSON_GENDER_META[g].label}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+
+            <div class="pm-grid-2">
+              <label class="pm-field">
+                <span>Avatar Image URL (optional)</span>
+                <input type="url" bind:value={avatarUrl} placeholder="https://..." />
+              </label>
+              <label class="pm-lunar-check" style="align-self: end; padding-bottom: 0.45rem;">
+                <input type="checkbox" bind:checked={isPinned} />
+                <span>📌 Pin to top of People page</span>
+              </label>
+            </div>
           {:else if activeSection === "context"}
             <!-- Name-Recall Memory Hook (Prominent!) -->
             <div class="pm-field pm-cue-field">

@@ -3,6 +3,21 @@ import { diffDaysIso, parseIsoDateParts } from "../lunar/vietnameseLunar"
 export const PERSON_CIRCLES = ["inner", "close", "family", "work", "acquaintance"] as const
 export type PersonCircle = (typeof PERSON_CIRCLES)[number]
 
+export const PERSON_GENDERS = ["male", "female", "other"] as const
+export type PersonGender = (typeof PERSON_GENDERS)[number]
+
+export const PERSON_SALUTATION_PRESETS = [
+  "Anh",
+  "Chị",
+  "Em",
+  "Bạn",
+  "Chú",
+  "Cô",
+  "Bác",
+  "Thầy",
+  "Dr.",
+] as const
+
 export const SCHEDULE_ITEM_KINDS = ["mr", "event"] as const
 export type ScheduleItemKind = (typeof SCHEDULE_ITEM_KINDS)[number]
 
@@ -126,6 +141,9 @@ export interface PersonSummaryDto {
   id: string
   name: string
   nickname: string | null
+  salutation: string | null
+  gender: PersonGender | null
+  isPinned: boolean
   avatarUrl: string | null
   avatarMediaAssetId: string | null
   circle: PersonCircle
@@ -192,6 +210,12 @@ export const PERSON_CIRCLE_META: Record<
   acquaintance: { label: "Acquaintance", icon: "👋", defaultCadenceDays: null },
 }
 
+export const PERSON_GENDER_META: Record<PersonGender, { label: string; symbol: string }> = {
+  male: { label: "Male", symbol: "♂" },
+  female: { label: "Female", symbol: "♀" },
+  other: { label: "Other", symbol: "⚧" },
+}
+
 export const MR_STATUS_META: Record<MrStatus, { label: string; icon: string }> = {
   draft: { label: "Draft", icon: "📝" },
   requested: { label: "Requested", icon: "📨" },
@@ -209,6 +233,10 @@ export const SCHEDULE_RECURRENCE_META: Record<ScheduleRecurrence, { label: strin
 
 export function isPersonCircle(value: unknown): value is PersonCircle {
   return typeof value === "string" && (PERSON_CIRCLES as readonly string[]).includes(value)
+}
+
+export function isPersonGender(value: unknown): value is PersonGender {
+  return typeof value === "string" && (PERSON_GENDERS as readonly string[]).includes(value)
 }
 
 export function isScheduleItemKind(value: unknown): value is ScheduleItemKind {
@@ -334,6 +362,7 @@ export function filterPeopleByContext<T extends PersonSummaryDto>(
       ? lookup.get(person.introducedByPersonId)
       : undefined
     const haystackParts = [
+      person.salutation ?? "",
       person.name,
       person.nickname ?? "",
       person.memoryCue,
@@ -360,15 +389,35 @@ export function getInitials(name: string): string {
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase()
 }
 
-export function formatBirthdayLabel(person: {
-  birthdayMonth: number | null
-  birthdayDay: number | null
-  birthdayYear: number | null
-  birthdayIsLunar: boolean
-}): string | null {
+export function formatBirthdayLabel(
+  person: {
+    birthdayMonth: number | null
+    birthdayDay: number | null
+    birthdayYear: number | null
+    birthdayIsLunar: boolean
+  },
+  todayDateStr?: string,
+): string | null {
   if (!person.birthdayMonth || !person.birthdayDay) return null
   const dd = String(person.birthdayDay).padStart(2, "0")
   const mm = String(person.birthdayMonth).padStart(2, "0")
   const yearSuffix = person.birthdayYear ? `/${person.birthdayYear}` : ""
-  return person.birthdayIsLunar ? `${dd}/${mm}${yearSuffix} ÂL` : `${dd}/${mm}${yearSuffix}`
+  const base = person.birthdayIsLunar ? `${dd}/${mm}${yearSuffix} ÂL` : `${dd}/${mm}${yearSuffix}`
+  if (person.birthdayYear && todayDateStr) {
+    const todayParts = parseIsoDateParts(todayDateStr)
+    if (todayParts) {
+      let age = todayParts.year - person.birthdayYear
+      if (
+        !person.birthdayIsLunar &&
+        (todayParts.month < person.birthdayMonth ||
+          (todayParts.month === person.birthdayMonth && todayParts.day < person.birthdayDay))
+      ) {
+        age -= 1
+      }
+      if (age >= 0 && age <= 130) {
+        return `${base} (${age})`
+      }
+    }
+  }
+  return base
 }

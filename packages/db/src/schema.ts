@@ -527,6 +527,9 @@ export const people = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     nickname: text("nickname"),
+    salutation: text("salutation"),
+    gender: text("gender").$type<"male" | "female" | "other">(),
+    isPinned: boolean("is_pinned").notNull().default(false),
     avatarUrl: text("avatar_url"),
     avatarMediaAssetId: uuid("avatar_media_asset_id").references(() => mediaAssets.id, {
       onDelete: "set null",

@@ -1320,6 +1320,36 @@
     }
   }
 
+  async function handleTogglePinPerson(person: PersonSummaryDto) {
+    const previousPerson = peopleList.find((p) => p.id === person.id) ?? person
+    const nextPinned = !previousPerson.isPinned
+    const optimisticPerson: PersonSummaryDto = {
+      ...previousPerson,
+      isPinned: nextPinned,
+    }
+    peopleList = peopleList.map((p) => (p.id === person.id ? optimisticPerson : p))
+    toast.success(nextPinned ? `Pinned ${person.name}` : `Unpinned ${person.name}`)
+
+    try {
+      const res = await fetch(`/api/notes/people/${person.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPinned: nextPinned }),
+      })
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        person?: PersonSummaryDto
+      } | null
+      if (!res.ok || !data?.ok || !data.person) {
+        throw new Error("Failed to update pin")
+      }
+      peopleList = peopleList.map((p) => (p.id === person.id ? data.person! : p))
+    } catch {
+      peopleList = peopleList.map((p) => (p.id === person.id ? previousPerson : p))
+      toast.error("Failed to update pin")
+    }
+  }
+
   async function handleDeletePerson(person: PersonSummaryDto) {
     if (typeof window !== "undefined" && !window.confirm(`Delete contact "${person.name}"?`)) {
       return
@@ -6667,6 +6697,7 @@
           onEditPerson={openEditPersonModal}
           onDeletePerson={handleDeletePerson}
           onTouchContact={handleTouchPersonContact}
+          onTogglePin={handleTogglePinPerson}
           onCreateMr={(defaults) => openCreateScheduleModal({ kind: "mr", ...defaults })}
           onCreateEvent={(defaults) => openCreateScheduleModal({ kind: "event", ...defaults })}
           onEditScheduleItem={openEditScheduleModal}

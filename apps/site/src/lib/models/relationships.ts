@@ -19,6 +19,7 @@ import {
   inferLegacyCategoryFromTags,
   isMrStatus,
   isPersonCircle,
+  isPersonGender,
   isScheduleItemKind,
   isScheduleRecurrence,
   legacyCategoryToTag,
@@ -29,6 +30,7 @@ import {
   type PersonAssetDto,
   type PersonCircle,
   type PersonFactKind,
+  type PersonGender,
   type PersonJournalMentionDto,
   type PersonQuickFact,
   type PersonSummaryDto,
@@ -146,6 +148,9 @@ function serializePerson(row: typeof people.$inferSelect): PersonSummaryDto {
     id: row.id,
     name: row.name,
     nickname: row.nickname ?? null,
+    salutation: row.salutation ?? null,
+    gender: isPersonGender(row.gender) ? row.gender : null,
+    isPinned: Boolean(row.isPinned),
     avatarUrl: row.avatarUrl ?? null,
     avatarMediaAssetId: row.avatarMediaAssetId ?? null,
     circle: row.circle,
@@ -190,6 +195,9 @@ export async function getPersonById(id: string): Promise<PersonSummaryDto | null
 export interface UpsertPersonInput {
   name: string
   nickname?: string | null
+  salutation?: string | null
+  gender?: PersonGender | null
+  isPinned?: boolean
   avatarUrl?: string | null
   avatarMediaAssetId?: string | null
   circle?: PersonCircle
@@ -242,6 +250,9 @@ export async function createPerson(input: UpsertPersonInput): Promise<PersonSumm
     .values({
       name,
       nickname: input.nickname?.trim().slice(0, 80) || null,
+      salutation: input.salutation?.trim().slice(0, 32) || null,
+      gender: isPersonGender(input.gender) ? input.gender : null,
+      isPinned: Boolean(input.isPinned),
       avatarUrl: sanitizeLinkImageUrl(input.avatarUrl),
       avatarMediaAssetId,
       circle,
@@ -300,6 +311,13 @@ export async function updatePerson(
     patch.name = clean
   }
   if (input.nickname !== undefined) patch.nickname = input.nickname?.trim().slice(0, 80) || null
+  if (input.salutation !== undefined) {
+    patch.salutation = input.salutation?.trim().slice(0, 32) || null
+  }
+  if (input.gender !== undefined) {
+    patch.gender = isPersonGender(input.gender) ? input.gender : null
+  }
+  if (input.isPinned !== undefined) patch.isPinned = Boolean(input.isPinned)
   if (input.avatarUrl !== undefined) patch.avatarUrl = sanitizeLinkImageUrl(input.avatarUrl)
   if (input.avatarMediaAssetId !== undefined) {
     patch.avatarMediaAssetId = isValidRelationshipUuid(input.avatarMediaAssetId)

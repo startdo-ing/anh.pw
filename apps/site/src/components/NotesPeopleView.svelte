@@ -12,6 +12,7 @@
     MR_STATUS_META,
     PERSON_CIRCLE_META,
     PERSON_CIRCLES,
+    PERSON_GENDER_META,
     type PersonCircle,
     type PersonSummaryDto,
     type ScheduleItemDto,
@@ -38,6 +39,7 @@
     onEditPerson: (person: PersonSummaryDto) => void
     onDeletePerson: (person: PersonSummaryDto) => Promise<void> | void
     onTouchContact: (person: PersonSummaryDto) => Promise<void> | void
+    onTogglePin?: (person: PersonSummaryDto) => Promise<void> | void
     onCreateMr: (defaults?: { dateStr?: string; personIds?: string[] }) => void
     onCreateEvent: (defaults?: { dateStr?: string; personIds?: string[] }) => void
     onEditScheduleItem: (item: ScheduleItemDto) => void
@@ -60,6 +62,7 @@
     onEditPerson,
     onDeletePerson,
     onTouchContact,
+    onTogglePin,
     onCreateMr,
     onCreateEvent,
     onEditScheduleItem,
@@ -69,10 +72,12 @@
   }: Props = $props()
 
   type PeopleDisplayMode = "cards" | "list" | "flashcards"
+  type PeopleSortMode = "name" | "catchup" | "recent" | "upcoming"
   type CircleFilter = "all" | "drifting" | PersonCircle
 
   let searchText = $state("")
   let displayMode = $state<PeopleDisplayMode>("cards")
+  let sortMode = $state<PeopleSortMode>("name")
   let circleFilter = $state<CircleFilter>("all")
   let tagFilter = $state<string | null>(null)
   let showPulseSection = $state(true)
@@ -93,6 +98,26 @@
     const map = new Map<string, ReturnType<typeof computePersonWarmth>>()
     for (const p of activePeople) {
       map.set(p.id, computePersonWarmth(p, todayDateStr))
+    }
+    return map
+  })
+
+  const nextOccurrenceByPersonId = $derived.by(() => {
+    const map = new Map<string, ProjectedScheduleOccurrence>()
+    for (const occ of upcomingOccurrences) {
+      if (occ.personId && !map.has(occ.personId)) {
+        map.set(occ.personId, occ)
+      }
+      if (occ.scheduleItemId) {
+        const linked = scheduleById.get(occ.scheduleItemId)
+        if (linked) {
+          for (const attendee of linked.attendees) {
+            if (!map.has(attendee.id)) {
+              map.set(attendee.id, occ)
+            }
+          }
+        }
+      }
     }
     return map
   })
@@ -129,7 +154,40 @@
     if (tagFilter) {
       list = list.filter((p) => p.tags.includes(tagFilter!))
     }
-    return list
+
+    const statusRank: Record<string, number> = {
+      drifting: 0,
+      due_soon: 1,
+      fresh: 2,
+      untracked: 3,
+    }
+
+    return [...list].sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1
+      if (sortMode === "catchup") {
+        const wa = warmthById.get(a.id)
+        const wb = warmthById.get(b.id)
+        const ra = statusRank[wa?.status ?? "untracked"] ?? 3
+        const rb = statusRank[wb?.status ?? "untracked"] ?? 3
+        if (ra !== rb) return ra - rb
+        const da = wa?.daysSinceContact ?? (wa?.status === "drifting" ? 99999 : -1)
+        const db = wb?.daysSinceContact ?? (wb?.status === "drifting" ? 99999 : -1)
+        if (da !== db) return db - da
+      } else if (sortMode === "recent") {
+        const ta = a.lastContactedAt ? Date.parse(a.lastContactedAt) : -1
+        const tb = b.lastContactedAt ? Date.parse(b.lastContactedAt) : -1
+        if (ta !== tb) return tb - ta
+      } else if (sortMode === "upcoming") {
+        const oa = nextOccurrenceByPersonId.get(a.id)
+        const ob = nextOccurrenceByPersonId.get(b.id)
+        if (oa && !ob) return -1
+        if (!oa && ob) return 1
+        if (oa && ob && oa.occurrenceDateStr !== ob.occurrenceDateStr) {
+          return oa.occurrenceDateStr.localeCompare(ob.occurrenceDateStr)
+        }
+      }
+      return a.name.localeCompare(b.name)
+    })
   })
 
   const flashcardDeck = $derived.by(() => {
@@ -262,6 +320,18 @@
     </div>
 
     <div class="people-toolbar-right">
+      <select
+        class="people-sort-select"
+        bind:value={sortMode}
+        aria-label="Sort contacts"
+        title="Sort contacts"
+      >
+        <option value="name">Sort: A–Z</option>
+        <option value="catchup">Sort: Needs catch-up</option>
+        <option value="recent">Sort: Recently met</option>
+        <option value="upcoming">Sort: Upcoming</option>
+      </select>
+
       <div class="people-mode-switch" role="tablist" aria-label="People display mode">
         <button
           type="button"
@@ -740,56 +810,125 @@
     >
       {#snippet item(person)}
         {@const warmth = warmthById.get(person.id)}
-        {@const bday = formatBirthdayLabel(person)}
+        {@const bday = formatBirthdayLabel(person, todayDateStr)}
         {@const introducer = person.introducedByPersonId ? peopleById.get(person.introducedByPersonId) : null}
+        {@const nextOcc = nextOccurrenceByPersonId.get(person.id) ?? null}
+        {@const cuePreview = person.memoryCue ? stripMarkdownForPreview(person.memoryCue, 140) : ""}
         <article
           class="person-card"
+          data-gender={person.gender ?? "unspecified"}
+          data-pinned={person.isPinned ? "true" : undefined}
           class:selected={selectedPersonId === person.id}
         >
-          <button
-            type="button"
-            class="person-card-click"
-            onclick={() => openDossier(person.id)}
-          >
-            <div class="person-card-top">
-              <div class="person-avatar-lg">
-                {#if person.avatarUrl}
-                  <img src={person.avatarUrl} alt={person.name} />
-                {:else}
-                  {getInitials(person.name)}
+          <div class="person-card-header">
+            <button
+              type="button"
+              class="person-card-identity"
+              onclick={() => openDossier(person.id)}
+            >
+              <div class="person-avatar-wrap">
+                <div class="person-avatar-lg">
+                  {#if person.avatarUrl}
+                    <img src={person.avatarUrl} alt={person.name} />
+                  {:else}
+                    {getInitials(person.name)}
+                  {/if}
+                </div>
+                {#if warmth && warmth.status !== "untracked"}
+                  <span
+                    class="avatar-warmth-dot"
+                    data-status={warmth.status}
+                    title={warmth.label}
+                    aria-hidden="true"
+                  ></span>
                 {/if}
               </div>
               <div class="person-card-head">
-                <h3 class="person-name">{person.name}</h3>
+                <h3 class="person-name">
+                  {#if person.salutation}
+                    <span class="person-salutation">{person.salutation}</span>
+                  {/if}
+                  <span class="person-name-text">{person.name}</span>
+                  {#if person.gender}
+                    <span
+                      class="person-gender-glyph"
+                      data-gender={person.gender}
+                      title={PERSON_GENDER_META[person.gender].label}
+                      aria-label={PERSON_GENDER_META[person.gender].label}
+                    >
+                      {PERSON_GENDER_META[person.gender].symbol}
+                    </span>
+                  {/if}
+                </h3>
                 {#if person.nickname}
                   <div class="person-nick">{person.nickname}</div>
                 {/if}
-                {#if person.role || person.organization}
+                {#if person.role || person.organization || person.location}
                   <div class="person-org">
-                    {[person.role, person.organization].filter(Boolean).join(" @ ")}
+                    {#if person.role || person.organization}
+                      <span>{[person.role, person.organization].filter(Boolean).join(" @ ")}</span>
+                    {/if}
+                    {#if person.location}
+                      <span class="person-loc">📍 {person.location}</span>
+                    {/if}
                   </div>
                 {/if}
               </div>
-            </div>
+            </button>
 
-            {#if person.memoryCue}
-              <p class="person-cue">🧠 {person.memoryCue}</p>
+            <div class="person-card-corner">
+              <span
+                class="circle-badge"
+                title={PERSON_CIRCLE_META[person.circle].label}
+              >
+                {PERSON_CIRCLE_META[person.circle].icon}
+              </span>
+              {#if onTogglePin}
+                <button
+                  type="button"
+                  class="pin-toggle-btn"
+                  class:pinned={person.isPinned}
+                  title={person.isPinned ? `Unpin ${person.name}` : `Pin ${person.name} to top`}
+                  aria-label={person.isPinned ? `Unpin ${person.name}` : `Pin ${person.name}`}
+                  aria-pressed={person.isPinned}
+                  onclick={() => void onTogglePin(person)}
+                >
+                  📌
+                </button>
+              {/if}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="person-card-body-click"
+            onclick={() => openDossier(person.id)}
+          >
+            {#if nextOcc}
+              <div class="person-upcoming-strip" data-source={nextOcc.source}>
+                <span aria-hidden="true">
+                  {nextOcc.source === "birthday" ? "🎂" : nextOcc.source === "mr" ? "🤝" : "📅"}
+                </span>
+                <span class="person-upcoming-title">{nextOcc.title}</span>
+                <span class="person-upcoming-when">{formatCountdown(nextOcc.occurrenceDateStr)}</span>
+              </div>
+            {/if}
+
+            {#if cuePreview}
+              <p class="person-cue">🧠 {cuePreview}</p>
             {:else if person.howWeMet}
               <p class="person-cue muted">✨ {person.howWeMet}</p>
             {/if}
 
             <div class="person-card-chips">
-              <span class="circle-chip">
-                {PERSON_CIRCLE_META[person.circle].icon} {PERSON_CIRCLE_META[person.circle].label}
-              </span>
               {#if bday}
                 <span class="bday-chip">🎂 {bday}</span>
               {/if}
-              {#if introducer}
-                <span class="intro-chip">via {introducer.name}</span>
-              {/if}
               {#if warmth}
                 <span class="warmth-pill" data-status={warmth.status}>{warmth.label}</span>
+              {/if}
+              {#if introducer}
+                <span class="intro-chip">via {introducer.name}</span>
               {/if}
               {#each person.quickFacts.filter((f) => f.pinned).slice(0, 2) as fact, idx (`${idx}:${fact.label}`)}
                 <span class="intro-chip" title="{fact.label}: {fact.value}">
@@ -798,6 +937,24 @@
               {/each}
             </div>
           </button>
+
+          {#if person.tags.length > 0}
+            <div class="person-card-tags">
+              {#each person.tags.slice(0, 3) as tag (tag)}
+                <button
+                  type="button"
+                  class="card-tag-pill"
+                  class:active={tagFilter === tag}
+                  onclick={() => (tagFilter = tagFilter === tag ? null : tag)}
+                >
+                  #{tag}
+                </button>
+              {/each}
+              {#if person.tags.length > 3}
+                <span class="card-tag-more">+{person.tags.length - 3}</span>
+              {/if}
+            </div>
+          {/if}
 
           <div class="person-card-footer">
             <button
@@ -934,6 +1091,26 @@
     align-items: center;
     gap: 0.45rem;
     flex-wrap: wrap;
+  }
+
+  .people-sort-select {
+    height: 36px;
+    padding: 0 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  :global(html[data-theme="dark"]) .people-sort-select,
+  :global(html.dark) .people-sort-select {
+    background: #27272a;
+    color: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.12);
   }
 
   .people-mode-switch {
@@ -1294,23 +1471,274 @@
     border-color: rgba(255, 255, 255, 0.09);
   }
 
-  .person-card-click {
+  .person-card[data-gender="male"] {
+    background: linear-gradient(
+      155deg,
+      color-mix(in oklab, var(--color-accent-cobalt) 10%, var(--color-surface)) 0%,
+      color-mix(in oklab, var(--color-accent-cobalt) 4%, var(--color-surface)) 100%
+    );
+    border-color: color-mix(in oklab, var(--color-accent-cobalt) 24%, var(--color-border));
+  }
+
+  .person-card[data-gender="female"] {
+    background: linear-gradient(
+      155deg,
+      color-mix(in oklab, var(--color-accent-rose) 10%, var(--color-surface)) 0%,
+      color-mix(in oklab, var(--color-accent-rose) 4%, var(--color-surface)) 100%
+    );
+    border-color: color-mix(in oklab, var(--color-accent-rose) 24%, var(--color-border));
+  }
+
+  .person-card[data-gender="other"] {
+    background: linear-gradient(
+      155deg,
+      color-mix(in oklab, var(--color-accent-violet) 10%, var(--color-surface)) 0%,
+      color-mix(in oklab, var(--color-accent-violet) 4%, var(--color-surface)) 100%
+    );
+    border-color: color-mix(in oklab, var(--color-accent-violet) 24%, var(--color-border));
+  }
+
+  :global(html[data-theme="dark"]) .person-card[data-gender="male"],
+  :global(html.dark) .person-card[data-gender="male"] {
+    background: linear-gradient(
+      155deg,
+      color-mix(in oklab, var(--color-accent-cobalt) 16%, #18181b) 0%,
+      color-mix(in oklab, var(--color-accent-cobalt) 7%, #18181b) 100%
+    );
+    border-color: color-mix(in oklab, var(--color-accent-cobalt) 30%, rgba(255, 255, 255, 0.09));
+  }
+
+  :global(html[data-theme="dark"]) .person-card[data-gender="female"],
+  :global(html.dark) .person-card[data-gender="female"] {
+    background: linear-gradient(
+      155deg,
+      color-mix(in oklab, var(--color-accent-rose) 16%, #18181b) 0%,
+      color-mix(in oklab, var(--color-accent-rose) 7%, #18181b) 100%
+    );
+    border-color: color-mix(in oklab, var(--color-accent-rose) 30%, rgba(255, 255, 255, 0.09));
+  }
+
+  :global(html[data-theme="dark"]) .person-card[data-gender="other"],
+  :global(html.dark) .person-card[data-gender="other"] {
+    background: linear-gradient(
+      155deg,
+      color-mix(in oklab, var(--color-accent-violet) 16%, #18181b) 0%,
+      color-mix(in oklab, var(--color-accent-violet) 7%, #18181b) 100%
+    );
+    border-color: color-mix(in oklab, var(--color-accent-violet) 30%, rgba(255, 255, 255, 0.09));
+  }
+
+  .person-card[data-gender="male"] .person-avatar-lg {
+    background: var(--color-accent-cobalt-soft);
+    color: var(--color-accent-cobalt);
+    border-color: color-mix(in oklab, var(--color-accent-cobalt) 25%, transparent);
+  }
+
+  .person-card[data-gender="female"] .person-avatar-lg {
+    background: var(--color-accent-rose-soft);
+    color: var(--color-accent-rose);
+    border-color: color-mix(in oklab, var(--color-accent-rose) 25%, transparent);
+  }
+
+  .person-card[data-gender="other"] .person-avatar-lg {
+    background: var(--color-accent-violet-soft);
+    color: var(--color-accent-violet);
+    border-color: color-mix(in oklab, var(--color-accent-violet) 25%, transparent);
+  }
+
+  .person-card:not([data-gender="unspecified"]) .person-cue {
+    background: color-mix(in oklab, var(--color-surface) 64%, transparent);
+  }
+
+  :global(html[data-theme="dark"]) .person-card:not([data-gender="unspecified"]) .person-cue,
+  :global(html.dark) .person-card:not([data-gender="unspecified"]) .person-cue {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .person-card-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding: 0.85rem 0.75rem 0 0.9rem;
+  }
+
+  .person-card-identity {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .person-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .avatar-warmth-dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--color-surface);
+    background: var(--color-secondary);
+  }
+
+  :global(html[data-theme="dark"]) .avatar-warmth-dot,
+  :global(html.dark) .avatar-warmth-dot {
+    border-color: #18181b;
+  }
+
+  .avatar-warmth-dot[data-status="fresh"] {
+    background: var(--color-accent-emerald);
+  }
+
+  .avatar-warmth-dot[data-status="due_soon"] {
+    background: var(--color-accent-amber);
+  }
+
+  .avatar-warmth-dot[data-status="drifting"] {
+    background: var(--color-tertiary);
+  }
+
+  .person-card-corner {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    flex-shrink: 0;
+  }
+
+  .circle-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    font-size: 0.8rem;
+    background: color-mix(in srgb, var(--color-secondary) 9%, transparent);
+  }
+
+  .pin-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    font-size: 0.78rem;
+    cursor: pointer;
+    opacity: 0.35;
+    transition: opacity 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
+  }
+
+  .person-card:hover .pin-toggle-btn,
+  .pin-toggle-btn:focus-visible,
+  .pin-toggle-btn.pinned {
+    opacity: 1;
+  }
+
+  .pin-toggle-btn:hover {
+    background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
+  }
+
+  .pin-toggle-btn.pinned {
+    background: var(--color-tertiary-soft);
+  }
+
+  .person-card-body-click {
     flex: 1;
     border: none;
     background: transparent;
     color: inherit;
     text-align: left;
-    padding: 0.9rem 0.95rem 0.7rem;
+    padding: 0.55rem 0.9rem 0.65rem;
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
+    gap: 0.55rem;
     cursor: pointer;
   }
 
-  .person-card-top {
+  .person-upcoming-strip {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.4rem;
+    padding: 0.32rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    background: var(--color-tertiary-soft);
+    color: var(--color-tertiary);
+    border: 1px solid color-mix(in oklab, var(--color-tertiary) 22%, transparent);
+  }
+
+  .person-upcoming-strip[data-source="birthday"] {
+    background: var(--color-accent-amber-soft);
+    color: var(--color-accent-amber);
+    border-color: color-mix(in oklab, var(--color-accent-amber) 24%, transparent);
+  }
+
+  .person-upcoming-title {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .person-upcoming-when {
+    flex-shrink: 0;
+    font-weight: 700;
+    font-size: 0.7rem;
+  }
+
+  .person-card-tags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding: 0 0.9rem 0.65rem;
+  }
+
+  .card-tag-pill {
+    font-size: 0.69rem;
+    font-weight: 600;
+    padding: 0.1rem 0.42rem;
+    border-radius: 4px;
+    border: 1px solid var(--color-border);
+    background: color-mix(in oklab, var(--color-surface) 60%, transparent);
+    color: var(--color-secondary);
+    cursor: pointer;
+  }
+
+  .card-tag-pill:hover,
+  .card-tag-pill.active {
+    background: var(--color-tertiary-soft);
+    border-color: var(--color-tertiary);
+    color: var(--color-tertiary);
+  }
+
+  :global(html[data-theme="dark"]) .card-tag-pill,
+  :global(html.dark) .card-tag-pill {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .card-tag-more {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--color-secondary);
   }
 
   .person-avatar-lg,
@@ -1356,6 +1784,38 @@
     font-size: 0.95rem;
     font-weight: 700;
     line-height: 1.25;
+    display: flex;
+    align-items: baseline;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+  }
+
+  .person-salutation {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--color-secondary);
+  }
+
+  .person-name-text {
+    min-width: 0;
+  }
+
+  .person-gender-glyph {
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .person-gender-glyph[data-gender="male"] {
+    color: var(--color-accent-cobalt);
+  }
+
+  .person-gender-glyph[data-gender="female"] {
+    color: var(--color-accent-rose);
+  }
+
+  .person-gender-glyph[data-gender="other"] {
+    color: var(--color-accent-violet);
   }
 
   .person-nick {
@@ -1365,12 +1825,17 @@
   }
 
   .person-org {
-    font-size: 0.77rem;
+    font-size: 0.76rem;
     color: var(--color-secondary);
-    margin-top: 0.1rem;
+    margin-top: 0.12rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.45rem;
+    line-height: 1.3;
+  }
+
+  .person-loc {
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .person-cue {
@@ -1404,18 +1869,21 @@
     gap: 0.3rem;
   }
 
-  .circle-chip,
   .bday-chip,
   .intro-chip,
   .warmth-pill,
-  .fact-chip,
-  .mr-status-chip {
+  .fact-chip {
     font-size: 0.7rem;
     font-weight: 600;
     padding: 0.12rem 0.48rem;
     border-radius: 4px;
     background: color-mix(in srgb, var(--color-secondary) 11%, transparent);
     color: var(--color-secondary);
+  }
+
+  .warmth-pill[data-status="due_soon"] {
+    background: var(--color-accent-amber-soft);
+    color: var(--color-accent-amber);
   }
 
   .warmth-pill[data-status="drifting"] {
