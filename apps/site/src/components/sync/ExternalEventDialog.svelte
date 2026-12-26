@@ -25,11 +25,16 @@
   const { occurrence, dateLocale, labels, onClose }: Props = $props()
 
   let dialog = $state<HTMLDialogElement | null>(null)
+  let closeButton = $state<HTMLButtonElement | null>(null)
 
   // Opening and closing the native dialog is a DOM side effect of `occurrence`.
   $effect(() => {
     if (!dialog) return
-    if (occurrence && !dialog.open) dialog.showModal()
+    if (occurrence && !dialog.open) {
+      dialog.showModal()
+      // Otherwise a long description, being scrollable, takes the focus.
+      closeButton?.focus({ preventScroll: true })
+    }
     else if (!occurrence && dialog.open) dialog.close()
   })
 
@@ -94,7 +99,7 @@
       {/if}
       <p class="ext-event__note">{labels.readOnly}</p>
       <div class="ext-event__actions">
-        <button type="button" class="ext-event__close" onclick={() => dialog?.close()}>{labels.close}</button>
+        <button type="button" class="ext-event__close" bind:this={closeButton} onclick={() => dialog?.close()}>{labels.close}</button>
       </div>
     </div>
   {/if}
@@ -103,7 +108,9 @@
 <style>
   .ext-event {
     width: min(30rem, calc(100vw - 2rem));
-    max-height: min(80vh, 40rem);
+    max-height: min(80dvh, 40rem);
+    /* The CSS reset drops the native centring. */
+    margin: auto;
     padding: 0;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg, 10px);
@@ -212,6 +219,7 @@
     padding: 0.6rem 0.7rem;
     border-radius: var(--radius-md, 6px);
     background: var(--color-surface-subtle);
+    flex: none;
     font-size: 0.86rem;
     line-height: 1.55;
     white-space: pre-wrap;
@@ -225,9 +233,15 @@
     color: var(--color-secondary);
   }
 
+  /* Stays in reach while a long event scrolls under it. */
   .ext-event__actions {
+    position: sticky;
+    bottom: 0;
     display: flex;
     justify-content: flex-end;
+    margin: 0 -1.2rem -1rem;
+    padding: 0.6rem 1.2rem 1rem;
+    background: var(--color-surface);
   }
 
   .ext-event__close {

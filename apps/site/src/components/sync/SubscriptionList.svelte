@@ -140,7 +140,15 @@
     })
     adding = false
     if (!result.ok) {
-      formError = result.error || messages["sync.add.failed"]
+      // The server's wording is English only: say it in the page's language.
+      formError =
+        result.status === 400
+          ? messages["sync.error.invalid_url"]
+          : result.status === 409
+            ? fill(messages["sync.add.limit"], { count: SUBSCRIPTION_MAX_COUNT })
+            : result.status === 429
+              ? messages["sync.error.tooMany"]
+              : messages["sync.add.failed"]
       return
     }
     subscriptions = [...subscriptions, result.subscription]
@@ -191,7 +199,7 @@
     } else {
       rowNotice = {
         ...rowNotice,
-        [row.id]: { tone: "error", text: result.error || messages["sync.error.saveFailed"] },
+        [row.id]: { tone: "error", text: messages["sync.error.saveFailed"] },
       }
     }
   }
@@ -207,7 +215,7 @@
     } else {
       rowNotice = {
         ...rowNotice,
-        [row.id]: { tone: "error", text: result.error || messages["sync.error.saveFailed"] },
+        [row.id]: { tone: "error", text: messages["sync.error.saveFailed"] },
       }
     }
   }
@@ -215,7 +223,9 @@
   function statusLine(row: SubscriptionDto): string {
     if (!row.lastAttemptAt) return messages["sync.status.never"]
     if (row.lastStatus === "error") {
-      return fill(messages["sync.status.failedAt"], {
+      // With no success yet there are no earlier events to speak of.
+      const key = row.lastSuccessAt ? "sync.status.failedAt" : "sync.status.failedNever"
+      return fill(messages[key], {
         when: relativeTime(row.lastAttemptAt, now, dateLocale),
       })
     }
@@ -615,6 +625,10 @@
   }
 
   .sub-form__field small {
+    /* The page's uppercase field labels must not catch the hint. */
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
     font-size: 0.78rem;
     line-height: 1.45;
     color: var(--color-secondary);

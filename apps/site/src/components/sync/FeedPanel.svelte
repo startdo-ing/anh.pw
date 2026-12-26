@@ -56,7 +56,7 @@
     busy = ""
     confirm = ""
     if (!result.ok) {
-      error = result.error || messages["sync.feed.failed"]
+      error = messages["sync.feed.failed"]
       return
     }
     feed = result.feed
@@ -72,7 +72,7 @@
     busy = ""
     confirm = ""
     if (!result.ok) {
-      error = result.error || messages["sync.feed.failed"]
+      error = messages["sync.feed.failed"]
       return
     }
     feed = result.feed

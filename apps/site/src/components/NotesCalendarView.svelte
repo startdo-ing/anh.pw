@@ -543,6 +543,8 @@
 <svelte:window
   onkeydown={(e) => {
     if (e.key !== "Escape" || hasUpperModalOpen || e.defaultPrevented) return
+    // The external event's own dialog is on top: leave Escape to it.
+    if (externalDetail) return
     if (dragPointerId !== null) {
       e.preventDefault()
       e.stopPropagation()
@@ -1187,6 +1189,22 @@
     onDismiss={() => linkHoverController.dismiss()}
   />
 {/if}
+
+<ExternalEventDialog
+  occurrence={externalDetail}
+  dateLocale={localeToDateLocale(locale)}
+  labels={{
+    untitled: t("sync.calendar.untitled"),
+    allDay: t("sync.event.allDay"),
+    tentative: t("sync.event.tentative"),
+    where: t("sync.event.where"),
+    link: t("sync.event.link"),
+    readOnly: t("sync.event.readOnly"),
+    close: t("sync.event.close"),
+    from: t("sync.event.from"),
+  }}
+  onClose={() => (externalDetail = null)}
+/>
 
 <style>
   .cal-view-shell {
@@ -1836,6 +1854,30 @@
 
   .cal-day-schedule-years {
     color: var(--color-tertiary);
+  }
+
+  /* Feed text can be one very long word: wrap it inside the row. */
+  .cal-day-schedule-row[data-external] .cal-day-schedule-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  /* Which followed calendar the row comes from. */
+  .cal-day-schedule-external {
+    display: inline-block;
+    max-width: 100%;
+    margin-left: 0.35rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--color-surface-subtle);
+    color: var(--color-secondary);
+    font-size: 0.66rem;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
   }
 
   .cal-day-schedule-meta {
