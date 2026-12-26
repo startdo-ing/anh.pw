@@ -7,6 +7,9 @@
     DialogTitle,
   } from "@ui-sdk/svelte/dialog"
   import { onMount } from "svelte"
+  import { createResizableDialog } from "../lib/ui/resizableDialog.svelte"
+  import DialogMaximizeButton from "./DialogMaximizeButton.svelte"
+  import DialogResizeHandles from "./DialogResizeHandles.svelte"
 
   interface RewriteResult {
     headline: string
@@ -36,6 +39,14 @@
     onclose,
     onapply,
   }: Props = $props()
+
+  const dialog = createResizableDialog({
+    storageKey: "anh.journalRewrite.dialogSize",
+    defaultW: 920,
+    defaultH: 700,
+    minW: 520,
+    minH: 420,
+  })
 
   let rewriteHeadline = $state(true)
   let extraInstruction = $state("")
@@ -138,15 +149,24 @@
   }}
 >
   <DialogBackdrop class="jr-backdrop" />
-  <DialogContent class="jr-modal">
-    <header class="jr-header">
+  <DialogContent
+    class="jr-modal"
+    data-full={dialog.full}
+    data-resizing={dialog.resizing}
+    style={`--dialog-w: ${dialog.w}px; --dialog-h: ${dialog.hCss};`}
+  >
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <header class="jr-header" ondblclick={dialog.handleHeaderDblClick}>
       <div class="jr-title-wrap">
         <DialogTitle class="jr-title">✨ AI Rewrite</DialogTitle>
         <a class="jr-settings-link" href="/notes/settings?section=ai">Edit prompt</a>
       </div>
-      <DialogClose class="jr-close-btn" disabled={loading || applying} aria-label="Close">
-        ✕
-      </DialogClose>
+      <div class="jr-header-actions">
+        <DialogMaximizeButton full={dialog.full} onclick={dialog.toggleFull} />
+        <DialogClose class="jr-close-btn" disabled={loading || applying} aria-label="Close">
+          ✕
+        </DialogClose>
+      </div>
     </header>
 
     <div class="jr-controls">
@@ -273,6 +293,12 @@
         {/if}
       </div>
     </footer>
+
+    <DialogResizeHandles
+      full={dialog.full}
+      onResizeStart={dialog.startResize}
+      onResetSize={dialog.resetSize}
+    />
   </DialogContent>
 </Dialog>
 
@@ -291,8 +317,10 @@
     left: 50%;
     transform: translate(-50%, -50%);
     z-index: 1201;
-    width: min(920px, calc(100vw - 2rem));
-    max-height: min(86vh, 780px);
+    width: min(var(--dialog-w, 920px), calc(100vw - 16px));
+    height: min(var(--dialog-h, 700px), calc(100dvh - 16px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
     display: flex;
     flex-direction: column;
     background: var(--color-surface);
@@ -303,13 +331,33 @@
     overflow: hidden;
   }
 
+  :global(.jr-modal[data-full="true"]) {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+    max-width: none;
+    max-height: none;
+    border-radius: 10px;
+  }
+
+  :global(.jr-modal[data-resizing="true"]) {
+    transition: none;
+    user-select: none;
+  }
+
   .jr-header {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.85rem 1.1rem;
     border-bottom: 1px solid var(--color-border);
+  }
+
+  .jr-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   .jr-title-wrap {
@@ -340,9 +388,9 @@
     border: 1px solid transparent;
     background: transparent;
     color: var(--color-secondary);
-    width: 28px;
-    height: 28px;
-    border-radius: 6px;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -356,6 +404,7 @@
   }
 
   .jr-controls {
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
@@ -419,9 +468,9 @@
   }
 
   .jr-body {
-    flex: 1;
-    min-height: 240px;
-    overflow-y: auto;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
     padding: 0.9rem 1.1rem;
     display: flex;
     flex-direction: column;
@@ -478,10 +527,19 @@
     text-underline-offset: 2px;
   }
 
-  .jr-headline-compare,
-  .jr-body-compare {
+  .jr-headline-compare {
+    flex-shrink: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .jr-body-compare {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 0.75rem;
   }
 
@@ -490,9 +548,11 @@
     flex-direction: column;
     gap: 0.35rem;
     min-width: 0;
+    min-height: 0;
   }
 
   .jr-col-label {
+    flex-shrink: 0;
     font-size: 0.72rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -526,8 +586,9 @@
   .jr-preview-pre,
   .jr-preview-textarea {
     margin: 0;
-    min-height: 260px;
-    max-height: 46vh;
+    flex: 1 1 0;
+    min-height: 0;
+    box-sizing: border-box;
     padding: 0.7rem 0.8rem;
     border-radius: 10px;
     border: 1px solid var(--color-border);
@@ -536,17 +597,17 @@
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;
+    overflow-y: auto;
   }
 
   .jr-preview-pre {
-    overflow-y: auto;
     background: var(--color-bg);
     color: var(--color-secondary);
   }
 
   .jr-preview-textarea {
     width: 100%;
-    resize: vertical;
+    resize: none;
     background: var(--color-surface);
     color: var(--color-primary);
     border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
@@ -559,6 +620,7 @@
   }
 
   .jr-footer {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -615,9 +677,8 @@
       grid-template-columns: 1fr;
     }
 
-    .jr-preview-pre,
-    .jr-preview-textarea {
-      min-height: 160px;
+    .jr-body-compare {
+      grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     }
   }
 </style>
