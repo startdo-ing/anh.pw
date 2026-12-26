@@ -218,6 +218,7 @@
   onMount(() => {
     void loadStatus()
     void loadConversations()
+    void tick().then(() => composerEl?.focus())
     return () => abortController?.abort()
   })
 
